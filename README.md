@@ -72,8 +72,6 @@ disk, Gamer mode, Crashes and the history work as on the Mac; Update drivers & a
 winget can update, each installed after your confirmation. On ASUS laptops Steinra also sets the performance and GPU
 modes and the battery charge limit.
 
-![The top bar's panel on Windows 11](docs/images/steinra-panel-win.png)
-
 ## The gate: let agents wait their turn
 
 A heavy job asks first and starts only when there is room:
