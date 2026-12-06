@@ -18,10 +18,14 @@ job should wait while another one already keeps the GPU busy.
 ## 1. Install Steinra
 
 ```bash
+brew tap dogancanyucel/tap
+brew trust --cask dogancanyucel/tap/steinra
 brew install --cask dogancanyucel/tap/steinra
 ```
 
-Open it once. Its menu bar item shows used and free memory, CPU load and temperature, and turns red while memory
+Recent Homebrew versions ask you to trust a tap that is not Homebrew's own (the second line); older ones have no
+`brew trust` and skip it. Or download the .dmg from
+[Releases](https://github.com/dogancanyucel/steinra/releases). Open it once. Its menu bar item shows used and free memory, CPU load and temperature, and turns red while memory
 pressure is red.
 
 ## 2. Give your agents the gate

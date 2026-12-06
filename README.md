@@ -25,10 +25,13 @@ Steinra to Applications. The app is signed with a Developer ID and notarized by 
 Or with [Homebrew](https://brew.sh):
 
 ```bash
+brew tap dogancanyucel/tap
+brew trust --cask dogancanyucel/tap/steinra
 brew install --cask dogancanyucel/tap/steinra
 ```
 
-`brew upgrade` updates it. Steinra never checks for its own updates.
+Recent Homebrew versions load a cask from a tap that is not Homebrew's own only after you trust it, which is the
+second line; older versions have no `brew trust` and do not need it. `brew upgrade` updates it. Steinra never checks for its own updates.
 
 Needs macOS 15 (Sequoia) or later on Apple Silicon.
 
