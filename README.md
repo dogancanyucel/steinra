@@ -10,8 +10,8 @@ drivers & apps asks Windows Update and winget), and it never closes or deletes a
 
 ![My jobs on a Mac: an agent's render waits at the gate for memory while another agent's job runs](docs/images/steinra-myjobs-mac.png)
 
-Free and open source (GPL-3.0). Made by Doğancan Yücel at Stonefold Studio —
-[stonefoldstudio.com](https://stonefoldstudio.com) · [dogancanyucel.com](https://dogancanyucel.com).
+Free and open source (GPL-3.0). Made by Doğancan Yücel at Stonefold Studio. Web page:
+[stonefoldstudio.com/steinra](https://stonefoldstudio.com/steinra/) · [dogancanyucel.com](https://dogancanyucel.com).
 
 You may use, share and change Steinra. A changed copy you give to others must carry the same license and its source code.
 
