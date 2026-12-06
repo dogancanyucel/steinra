@@ -41,6 +41,14 @@ Download `Steinra-<version>-Setup.exe` from [Releases](https://github.com/doganc
 It installs for your user only, with no administrator password, and puts the `steinra` command on your PATH. The
 installer is not code-signed yet, so SmartScreen may say "Windows protected your PC": choose More info, then Run anyway.
 
+Or from PowerShell:
+
+```powershell
+$url = (Invoke-RestMethod https://api.github.com/repos/dogancanyucel/steinra/releases/latest).assets.browser_download_url | Where-Object { $_ -like '*-Setup.exe' }
+Invoke-WebRequest $url -OutFile "$env:TEMP\Steinra-Setup.exe"
+Start-Process "$env:TEMP\Steinra-Setup.exe"
+```
+
 Needs a 64-bit Windows 11 PC.
 
 ## <img src="docs/images/os-macos.svg" alt="macOS" height="22"> What it does

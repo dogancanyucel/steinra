@@ -69,6 +69,21 @@ import Testing
         #expect(setup.contains("PostMessage(Strip, 16, 2, 0);") && strip.contains("if wParam == 2 { closingBy = .owner }"))
     }
 
+    /// Laptop 2026-12-06 (T122): `winget install` ran the Setup silently; Restart Manager closed the running Steinra and
+    /// the only launch line skips silent installs, so the strip stayed gone until the next sign-in. A silent install now
+    /// starts the strip as the sign-in task does.
+    @Test func aSilentInstallStartsTheStripAgain() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let setup = try String(contentsOf: root.appendingPathComponent("packaging/windows/Steinra.iss"), encoding: .utf8)
+            .replacingOccurrences(of: "\r\n", with: "\n")
+        let task = try String(contentsOf: root.appendingPathComponent("scripts/windows/startup-task.ps1"), encoding: .utf8)
+        let start = try #require(setup.range(of: "\n[Run]\n"))
+        let end = try #require(setup.range(of: "\n[UninstallRun]\n", range: start.upperBound..<setup.endIndex))
+        let run = setup[start.upperBound..<end.lowerBound]
+        #expect(run.contains("Filename: \"{app}\\Steinra.exe\"; Parameters: \"--background\"; WorkingDir: \"{app}\"; Flags: nowait; Check: WizardSilent"))
+        #expect(task.contains("$taskArgument = '--background'"))
+    }
+
     /// 2026-12-06: Windows logged every rule alert as a toast but never the gate's T44 notice, so an agent's
     /// `steinra run --at` was told on the Mac and silent on Windows. The gate's look must feed its timed jobs through
     /// `TimedNotices` to `raise`, as the Mac's GateKeeper hands them to its notifier.

@@ -44,7 +44,7 @@ WizardStyle=modern
 ; Steinra's own mark in place of Inno's stock art, at 100 / 150 / 200 % (scripts\windows\make-wizard-images.ps1).
 WizardImageFile={#Stage}\wizard\wizard-large-100.bmp,{#Stage}\wizard\wizard-large-150.bmp,{#Stage}\wizard\wizard-large-200.bmp
 WizardSmallImageFile={#Stage}\wizard\wizard-small-100.bmp,{#Stage}\wizard\wizard-small-150.bmp,{#Stage}\wizard\wizard-small-200.bmp
-; A running Steinra (and a gate command) holds its files: Windows' Restart Manager closes it, nothing restarts it.
+; A running Steinra (and a gate command) holds its files: Windows' Restart Manager closes it; [Run] starts it again.
 CloseApplications=yes
 RestartApplications=no
 ChangesEnvironment=yes
@@ -101,6 +101,9 @@ Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
   Flags: runhidden waituntilterminated
 Filename: "{app}\Steinra.exe"; Parameters: "--show-main"; Description: "{cm:LaunchProgram,Steinra}"; \
   Flags: nowait postinstall skipifsilent
+; A silent install (winget install / upgrade) has no finish page to start Steinra from, and its Restart Manager step
+; closed a running one: start the strip as sign-in does, or it stays gone until the next sign-in (owner, 2026-12-06, T122).
+Filename: "{app}\Steinra.exe"; Parameters: "--background"; WorkingDir: "{app}"; Flags: nowait; Check: WizardSilent
 
 [UninstallRun]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \

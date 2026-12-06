@@ -1,6 +1,9 @@
 # Changelog
 Keep a Changelog format. The top version here is the app's version (`scripts/bundle.sh` reads it).
 
+## [Unreleased]
+- Steinra for Windows starts again after a silent install, such as `winget install` or `winget upgrade`. The installer closes a running Steinra to replace its files; when it ran without its windows, nothing started Steinra again, so its bar along the top of the screen stayed gone until you next signed in.
+
 ## 0.1.0 — 2026-12-06
 - About: the privacy paragraph now also says that only Homebrew goes online, and only when you press a button on the Update apps page; before, it said only that Steinra makes no network connections. The README says the same. In all 106 languages.
 - Steinra for Windows names its disk the way Windows does. The disk's temperature under Overview's Temperature card and in the strip's panel reads "Disk" instead of "SSD", since a PC's disk may be a hard disk, and Narrator reads the top bar's disk value as "System disk … free" instead of the Mac's "Startup disk", in every language. In six languages (Armenian, Finnish, Georgian, Korean, Malayalam, Mongolian) the Laptop page's and the language notes no longer glue a grammatical ending onto the app's name.
