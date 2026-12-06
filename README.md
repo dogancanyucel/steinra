@@ -17,10 +17,12 @@ You may use, share and change Steinra. A changed copy you give to others must ca
 
 ## Install
 
+Every version, with its notes: [Releases](https://github.com/dogancanyucel/steinra/releases).
+
 ### <img src="docs/images/os-macos.svg" alt="macOS" height="22"> Mac
 
-Download `Steinra-<version>.dmg` from [Releases](https://github.com/dogancanyucel/steinra/releases), open it, and drag
-Steinra to Applications. The app is signed with a Developer ID and notarized by Apple.
+Download [Steinra-0.1.0.dmg](https://github.com/dogancanyucel/steinra/releases/download/v0.1.0/Steinra-0.1.0.dmg), open it, and drag Steinra to
+Applications. The app is signed with a Developer ID and notarized by Apple.
 
 Or with [Homebrew](https://brew.sh):
 
@@ -37,7 +39,7 @@ Needs macOS 15 (Sequoia) or later on Apple Silicon.
 
 ### <img src="docs/images/os-windows.svg" alt="Windows 11" height="22"> Windows 11
 
-Download `Steinra-<version>-Setup.exe` from [Releases](https://github.com/dogancanyucel/steinra/releases) and run it.
+Download [Steinra-0.1.0-Setup.exe](https://github.com/dogancanyucel/steinra/releases/download/v0.1.0/Steinra-0.1.0-Setup.exe) and run it.
 It installs for your user only, with no administrator password, and puts the `steinra` command on your PATH. The
 installer is not code-signed yet, so SmartScreen may say "Windows protected your PC": choose More info, then Run anyway.
 

@@ -128,6 +128,20 @@ def scan(root):
                 # The whole line, not only closed quotes: a quote of his often runs over two comment lines.
                 if len(set(TURKISH_WORDS.findall(line.lower()))) >= 2:
                     found.append(f"{where}: Turkish typed without its letters — {line.strip()[:90]}")
+    readme, changelog = os.path.join(root, "README.md"), os.path.join(root, "CHANGELOG.md")
+    if os.path.isfile(readme) and os.path.isfile(changelog):
+        found += readme_downloads(open(readme, encoding="utf-8").read(), changelog_version(root), app_name(root))
+    return found
+
+
+def readme_downloads(readme, version, name):
+    """README's Mac and Windows links download this version's own files (owner, 2026-12-06: two links to the same
+    Releases page; each system gets its own file). The names carry the version, so a release that bumps CHANGELOG
+    without the README leaves links to the old files: the scan, which the suite and every export run, says so."""
+    want = [f"{RELEASES}/v{version}/{name}-{version}.dmg", f"{RELEASES}/v{version}/{name}-{version}-Setup.exe"]
+    found = [f"README.md: no download link to {url}" for url in want if url not in readme]
+    found += [f"README.md: a download link to another release's file {url}"
+              for url in re.findall(re.escape(RELEASES) + r"/[^\s)\"'>]+", readme) if url not in want]
     return found
 
 
@@ -208,16 +222,16 @@ def export(target, commit):
     return 0
 
 
-def app_name():
+def app_name(root=REPO):
     """The product's name from its one source, Sources/PulseCore/ThisApp.swift (the line bundle.sh and release.sh read;
     ThisAppTests pins its shape). The .dmg is named after it, so a typed "Steinra" here would miss a rename."""
-    text = open(os.path.join(REPO, "Sources", "PulseCore", "ThisApp.swift"), encoding="utf-8").read()
+    text = open(os.path.join(root, "Sources", "PulseCore", "ThisApp.swift"), encoding="utf-8").read()
     return re.search(r'static let name = "([^"]+)"', text).group(1)
 
 
-def changelog_version():
+def changelog_version(root=REPO):
     """The app's version: the top "## x.y.z" line of CHANGELOG.md, the one source bundle.sh reads too."""
-    return next((l.split()[1] for l in open(os.path.join(REPO, "CHANGELOG.md"), encoding="utf-8")
+    return next((l.split()[1] for l in open(os.path.join(root, "CHANGELOG.md"), encoding="utf-8")
                  if re.match(r"^## \d+\.\d+\.\d+", l)), None)
 
 
@@ -348,6 +362,14 @@ def selftest():
         shutil.copy(os.path.abspath(__file__), os.path.join(tmp, "scripts", "public.py"))
         if scan(tmp):
             failures.append(f"public.py fails its own scan: {scan(tmp)}")
+    # README's download links: this version's two files pass; an old version's file, or a missing one, is named.
+    ok = f"[a]({RELEASES}/v9.8.7/App-9.8.7.dmg) [b]({RELEASES}/v9.8.7/App-9.8.7-Setup.exe)"
+    if readme_downloads(ok, "9.8.7", "App"):
+        failures.append(f"README downloads: a right README was flagged: {readme_downloads(ok, '9.8.7', 'App')}")
+    if len(readme_downloads(ok.replace("9.8.7", "9.8.6"), "9.8.7", "App")) != 4:
+        failures.append("README downloads: links to the previous release were not all named")
+    if len(readme_downloads(ok.split(" ")[0], "9.8.7", "App")) != 1:
+        failures.append("README downloads: a missing Setup.exe link was not named")
     # The cask: a release's numbers land on their lines; a bad checksum or a second version line is refused.
     cask = open(CASK, encoding="utf-8").read()
     good = cask_with(cask, "9.8.7", "ab" * 32)
