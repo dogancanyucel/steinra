@@ -1,0 +1,53 @@
+import Foundation
+
+/// What the desktop widget shows (T48, DECISIONS 2026-11-21): written by Steinra into the app group's folder, read by
+/// the sandboxed widget extension, which reads nothing else. The sentences arrive already written in Steinra's own
+/// language — the widget has no catalogs (they would add 1.3 MB to it) and cannot see the owner's language choice.
+public struct WidgetStatus: Codable, Sendable, Equatable {
+    /// Memory pressure as the widget colours it. Its own type, not PulseCore's `PressureLevel`: the widget links only
+    /// this module, and PulseCore would make it 1.35 MB instead of ~0.1 MB (measured 2026-11-21).
+    public enum Pressure: String, Codable, Sendable { case unknown, normal, warning, critical }
+
+    /// When Steinra wrote it; the widget shows it, since macOS redraws widgets on its own budget, not live.
+    public var written: Date
+    public var pressure: Pressure
+    /// "Memory".
+    public var memoryTitle: String
+    /// The free memory alone ("12.3 GB"), the small widget's big number; "—" before the first reading.
+    public var memoryFree: String
+    /// "Pressure Normal".
+    public var pressureText: String
+    /// "Free 12.3 GB · Pressure Normal", the medium widget's memory line.
+    public var memoryLine: String
+    /// "Disk free 158 GB"; nil while the startup disk was not read.
+    public var diskLine: String?
+    /// "Why is it slow?" in one sentence.
+    public var slowLine: String
+    /// "My jobs".
+    public var jobsTitle: String
+    /// At most `maxJobLines` lines: running jobs first, then how many wait; one "no jobs" line when there are none.
+    public var jobLines: [String]
+    /// `written` as the clock shows it in Steinra's language ("16:58").
+    public var writtenText: String
+
+    public static let maxJobLines = 3
+
+    public init(written: Date, pressure: Pressure, memoryTitle: String, memoryFree: String, pressureText: String,
+                memoryLine: String, diskLine: String?, slowLine: String, jobsTitle: String, jobLines: [String],
+                writtenText: String) {
+        self.written = written; self.pressure = pressure; self.memoryTitle = memoryTitle; self.memoryFree = memoryFree
+        self.pressureText = pressureText; self.memoryLine = memoryLine; self.diskLine = diskLine; self.slowLine = slowLine
+        self.jobsTitle = jobsTitle; self.jobLines = Array(jobLines.prefix(Self.maxJobLines)); self.writtenText = writtenText
+    }
+
+    /// The app group both sides are signed with: the owner's team, then `ThisApp.bundleID` (WidgetStatusTests holds the
+    /// two equal; bundle.sh signs with this name). Team-prefixed, so a Developer ID build needs no provisioning profile
+    /// (measured with Apple Development on the T48 probe, 2026-11-21). A build signed by another team, or ad hoc,
+    /// reaches no container: its widget shows the "open Steinra once" line.
+    public static let appGroup = "9V3ZFD8DXN.com.dogancanyucel.steinra"
+    public static let fileName = "widget-status.json"
+
+    /// The two kinds macOS knows the widgets by; renaming one drops the widget from every desktop that holds it.
+    public static let smallKind = "memory"
+    public static let mediumKind = "mac-and-jobs"
+}

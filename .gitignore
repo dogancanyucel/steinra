@@ -1,0 +1,21 @@
+.DS_Store
+.build/
+build/
+dist/
+*.xcresult
+.swiftpm/
+local.properties
+*.jks
+*.keystore
+*.p8
+*.p12
+*.mobileprovision
+*.pem
+serviceAccount*.json
+*-service-account*.json
+.env*
+.claude/settings.local.json
+
+# Firebase CLI logs (can hold account details)
+firebase-debug.log
+

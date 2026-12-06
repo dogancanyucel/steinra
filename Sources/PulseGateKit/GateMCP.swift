@@ -1,0 +1,238 @@
+import Foundation
+import PulseCore
+
+/// What one platform gives the MCP server: finding Steinra, its own path, the shell, a detached start, a stop.
+public struct GateMCPHost {
+    public var ensureRunning: (GateFiles) -> Bool
+    /// This `steinra` executable, which run_job starts again detached; nil when it cannot be found.
+    public var me: String?
+    /// A command line as the program and arguments that run it (the Mac: zsh -lc; Windows: Git Bash's bash -lc).
+    public var shell: (String) -> [String]
+    /// An absolute path of an existing folder, as this platform writes one.
+    public var isFolder: (String) -> Bool
+    /// Starts `argv` (argv[0] = `me`) in its own session with its output in the job's log; the log, or why not.
+    public var detach: (_ argv: [String], _ id: String, _ folder: String, _ files: GateFiles) -> Result<URL, GateDetachError>
+    /// cancel_job: asks the job's `steinra run` to stop; false when it could not be reached (already gone).
+    public var stop: (GateRequest) -> Bool
+    /// Whether a client still runs under that key. cancel_job takes a request whose client is gone out of the line
+    /// itself, as Steinra's look does: a killed client wrote no end, and with Steinra closed nothing else removes it
+    /// (laptop 2026-12-05, job 107 sat first in line after its client was killed). nil: never taken out here (the Mac,
+    /// until it passes its own).
+    public var alive: ((JobKey) -> Bool)?
+    public var physical: UInt64
+
+    public init(ensureRunning: @escaping (GateFiles) -> Bool, me: String?, shell: @escaping (String) -> [String],
+                isFolder: @escaping (String) -> Bool,
+                detach: @escaping ([String], String, String, GateFiles) -> Result<URL, GateDetachError>,
+                stop: @escaping (GateRequest) -> Bool, alive: ((JobKey) -> Bool)? = nil, physical: UInt64) {
+        self.ensureRunning = ensureRunning; self.me = me; self.shell = shell; self.isFolder = isFolder
+        self.detach = detach; self.stop = stop; self.alive = alive; self.physical = physical
+    }
+}
+
+public struct GateDetachError: Error, Sendable {
+    public var text: String
+    public init(text: String) { self.text = text }
+}
+
+/// `steinra mcp`: a Model Context Protocol server on stdin/stdout (one JSON-RPC message per line), a thin layer over the
+/// same gate as `steinra run` (owner, 2026-11-16: both a command and MCP). A tool call cannot wait hours for a GPU, so
+/// run_job starts `steinra run` detached with its output in a log file and answers at once; job_status follows it.
+/// Shared by the Mac and Windows (T51 part 4); `host` holds what differs.
+public struct GateMCP {
+    let files: GateFiles
+    let host: GateMCPHost
+
+    public init(files: GateFiles, host: GateMCPHost) { self.files = files; self.host = host }
+
+    /// The protocol versions this server speaks; it answers with the client's when it is one of them.
+    public static let versions = ["2025-06-18", "2025-03-26", "2024-11-05"]
+
+    public func serve() {
+        while let line = readLine(strippingNewline: true) {
+            guard !line.isEmpty, let data = line.data(using: .utf8),
+                  let message = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+                send(["jsonrpc": "2.0", "id": NSNull(), "error": ["code": -32700, "message": "parse error"]])
+                continue
+            }
+            guard let id = message["id"] else { continue }  // a notification: nothing to answer
+            let method = message["method"] as? String ?? ""
+            let params = message["params"] as? [String: Any] ?? [:]
+            switch method {
+            case "initialize":
+                let asked = params["protocolVersion"] as? String ?? ""
+                send(reply(id, [
+                    "protocolVersion": Self.versions.contains(asked) ? asked : Self.versions[0],
+                    "capabilities": ["tools": [String: Any]()],
+                    "serverInfo": ["name": "steinra", "version": "1"],
+                    "instructions": "Run every heavy GPU or memory job (renders, local AI models, big builds) through run_job "
+                        + "instead of starting it directly: Steinra starts jobs in the order asked, when the GPU and RAM "
+                        + "are enough. Check gpu_status first; follow a job with job_status.",
+                ]))
+            case "ping": send(reply(id, [String: Any]()))
+            case "tools/list": send(reply(id, ["tools": Self.tools]))
+            case "tools/call":
+                let name = params["name"] as? String ?? ""
+                let args = params["arguments"] as? [String: Any] ?? [:]
+                let (text, isError) = call(name, args)
+                send(reply(id, ["content": [["type": "text", "text": text]], "isError": isError]))
+            default:
+                send(["jsonrpc": "2.0", "id": id, "error": ["code": -32601, "message": "method not found: \(method)"]])
+            }
+        }
+    }
+
+    static var tools: [[String: Any]] { [
+        ["name": "gpu_status",
+         "description": "Free memory, memory pressure, GPU load, chip heat, and the jobs waiting and running in Steinra's gate.",
+         "inputSchema": ["type": "object", "properties": [String: Any]()]],
+        ["name": "run_job",
+         "description": "Queue a heavy job (render, local AI model, big build). Steinra starts it in the order asked, "
+            + "when the GPU and RAM are enough. Runs `command` with the shell in `folder`; output goes to a log file. Returns "
+            + "the job id at once — follow it with job_status. With `at`, a timed job: it runs once, at that time "
+            + "or later when the GPU and RAM allow; the owner is notified and can cancel it in My jobs.",
+         "inputSchema": ["type": "object", "required": ["name", "command", "folder"], "properties": [
+            "name": ["type": "string", "description": "Short name shown in Steinra, e.g. trellis-shot-12"],
+            "command": ["type": "string", "description": "Shell command line, run with \(GateText.shellNote)"],
+            "folder": ["type": "string", "description": "Absolute path of the folder to run it in"],
+            "ram_gb": ["type": "number", "description": "Most memory the job takes, in GB (default 4)"],
+            "gpu": ["type": "boolean", "description": "True when the job keeps the GPU busy"],
+            "at": ["type": "string", "description": "Start no earlier than this: HH:MM (the next such time), "
+                + "YYYY-MM-DDTHH:MM local, or ISO 8601 with a zone; at most 7 days ahead"],
+         ]]],
+        ["name": "job_status",
+         "description": "Where a job from run_job stands: waiting (place and reason), running, or ended (exit code), "
+            + "with the end of its log.",
+         "inputSchema": ["type": "object", "required": ["id"], "properties": ["id": ["type": "string"]]]],
+        ["name": "cancel_job",
+         "description": "Stop a job from run_job: a waiting job leaves the line; a running one is asked to end "
+            + "(SIGTERM on the Mac; on Windows its process tree is ended).",
+         "inputSchema": ["type": "object", "required": ["id"], "properties": ["id": ["type": "string"]]]],
+    ] }
+
+    public func call(_ tool: String, _ args: [String: Any]) -> (String, Bool) {
+        switch tool {
+        case "gpu_status":
+            guard let state = files.state() else { return (GateText.neverRan, true) }
+            return (GateText.status(state, running: state.isFresh(now: Date())), false)
+        case "run_job": return runJob(args)
+        case "job_status":
+            guard let id = args["id"] as? String, GateFiles.isValidID(id) else { return ("unknown id", true) }
+            return (status(id), false)
+        case "cancel_job":
+            guard let id = args["id"] as? String, GateFiles.isValidID(id) else { return ("unknown id", true) }
+            guard let r = files.request(id) else { return (files.done(id) == nil ? "unknown id" : "already ended", true) }
+            // The job's own `steinra run` stops the job, or leaves the line if it still waits.
+            if host.stop(r) { return ("asked to stop", false) }
+            guard let alive = host.alive else { return ("the job's process is already gone", true) }
+            return alive(r.client) ? ("the job's process could not be asked to stop", true) : dropGone(r)
+        default: return ("unknown tool: \(tool)", true)
+        }
+    }
+
+    /// A request whose client is gone leaves the line, and the published state stops naming it, so `steinra status`
+    /// and gpu_status no longer show it while Steinra is closed; Steinra's next look publishes its own state anyway.
+    private func dropGone(_ r: GateRequest) -> (String, Bool) {
+        files.dropOrphan(r.id)
+        if var state = files.state(), state.waiting.contains(where: { $0.id == r.id }) || state.running.contains(where: { $0.id == r.id }) {
+            state.waiting.removeAll { $0.id == r.id }
+            state.running.removeAll { $0.id == r.id }
+            for i in state.waiting.indices { state.waiting[i].place = i + 1 }
+            // `write`, not `publish`: the state keeps its time and Steinra's closing mark (T90), as it was.
+            try? files.write(state)
+        }
+        return ("its process was already gone: it left the line", false)
+    }
+
+    private func runJob(_ args: [String: Any]) -> (String, Bool) {
+        guard let name = args["name"] as? String, !name.isEmpty, let command = args["command"] as? String, !command.isEmpty,
+              let folder = args["folder"] as? String else { return ("name, command and folder are required", true) }
+        guard host.isFolder(folder) else { return ("folder must be an absolute path to an existing folder", true) }
+        // Refused here, before anything is queued, by the rule `steinra run` applies (T39: ram_gb 5000 answered
+        // "queued" and its run exited on the flag). A ram_gb that is not a number is refused too, not read as 4 GB.
+        var ram: Double?
+        if let given = args["ram_gb"], !(given is NSNull) {
+            guard let gb = Self.number(given) else { return ("ram_gb must be a number of GB", true) }
+            if let problem = Gate.ramProblem(gb: gb, physical: host.physical) {
+                return (GateText.describe(problem, gb: gb), true)
+            }
+            ram = gb
+        }
+        // A timed job's time is read here, before anything is queued, by the rule `steinra run --at` applies.
+        var at: Date?
+        if let given = args["at"], !(given is NSNull) {
+            guard let text = given as? String else { return ("at must be a time such as 03:00", true) }
+            // `steinra mcp` lives as long as its agent's session (hours), and Foundation keeps the time zone it read at
+            // start until told: "03:00" after a time zone change was read in the old zone (T113 part 10).
+            NSTimeZone.resetSystemTimeZone()
+            switch Gate.startTime(text, now: Date()) {
+            case .success(let d): at = d
+            case .failure(let p): return (GateText.describe(p, at: text), true)
+            }
+        }
+        guard GateClient.reachable(files, now: Date(), ensureRunning: host.ensureRunning) else {
+            return ("Steinra is not running and could not be opened.", true)
+        }
+        guard let me = host.me else { return ("cannot find the steinra command itself", true) }
+        let id = GateFiles.newID()
+        var argv = [me, "run", "--via", "mcp", "--id", id, "--name", String(name.prefix(60))]
+        if let ram { argv += ["--ram", String(ram)] }
+        if args["gpu"] as? Bool == true { argv.append("--gpu") }
+        if let at { argv += ["--at", GateClock.stamp(at)] }
+        argv += ["--"] + host.shell(command)
+        switch host.detach(argv, id, folder, files) {
+        case .failure(let e): return (e.text, true)
+        case .success(let log):
+            let when = at.map { "\nstarts: \(GateClock.local($0)) or later, when the GPU and RAM allow" } ?? ""
+            return ("queued\nid: \(id)\nlog: \(log.path)\(when)", false)
+        }
+    }
+
+    private func status(_ id: String) -> String {
+        var lines: [String] = []
+        switch files.stage(id, now: Date()) {
+        case .ended(let done): lines.append(done.waitEnd.map { "not started · " + $0.note } ?? "ended · exit code \(done.exitCode)")
+        case .running(let j):
+            lines.append("running · pid \(j.pid.map(String.init) ?? "starting")\(j.paused ? " · paused (memory pressure, heat or the owner)" : "")")
+        case .waiting(let w): lines.append("waiting · #\(w.place) · \(GateText.describe(w.wait, holders: files.state()?.gpuHolders))")
+        case .asked(let name): lines.append("asked (\(name))")
+        case .steinraNotAnswering: lines.append("waiting · Steinra is not answering")
+        case .starting: lines.append("starting")
+        case .endedWithoutRecord:
+            lines.append("ended without a record — its steinra run was stopped before it could write one; the log may say why")
+        case .unknown: return "unknown id"
+        }
+        if let tail = logTail(id), !tail.isEmpty { lines.append("--- log (end) ---"); lines.append(tail) }
+        return lines.joined(separator: "\n")
+    }
+
+    /// The last 4 KB of the job's log.
+    private func logTail(_ id: String) -> String? {
+        guard let h = FileHandle(forReadingAtPath: files.logsDir.appendingPathComponent(id + ".log").path) else { return nil }
+        defer { try? h.close() }
+        let end = (try? h.seekToEnd()) ?? 0
+        try? h.seek(toOffset: end > 4096 ? end - 4096 : 0)
+        return String(decoding: (try? h.readToEnd()) ?? Data(), as: UTF8.self)
+    }
+
+    /// A JSON number as a Double; nil for anything else, true and false included (T39: a ram_gb that is not a number is
+    /// refused, never read as 1 or 4 GB). The Mac's JSONSerialization gives NSNumber for both (a CFBoolean for true and
+    /// false); Windows' Foundation may give Swift's own Bool, Int and Double.
+    static func number(_ value: Any) -> Double? {
+        if type(of: value) == Bool.self { return nil }
+        #if canImport(Darwin)
+        if let n = value as? NSNumber { return CFGetTypeID(n) == CFBooleanGetTypeID() ? nil : n.doubleValue }
+        #endif
+        if let d = value as? Double { return d }
+        if let i = value as? Int { return Double(i) }
+        if let n = value as? NSNumber { return n.doubleValue }
+        return nil
+    }
+
+    private func reply(_ id: Any, _ result: [String: Any]) -> [String: Any] { ["jsonrpc": "2.0", "id": id, "result": result] }
+
+    private func send(_ object: [String: Any]) {
+        guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.withoutEscapingSlashes]) else { return }
+        FileHandle.standardOutput.write(data + Data("\n".utf8))
+    }
+}

@@ -1,0 +1,38 @@
+import Foundation
+import Testing
+@testable import PulseProbes
+
+/// The public copy's leak scan (`scripts/public.py`, T31) plants each kind of leak — a private record, a home folder,
+/// an e-mail address, the owner's Turkish, a token, a binary certificate — and checks it is caught. It ran only by hand;
+/// a rule loosened by mistake would have gone unnoticed until something leaked (T39 section 11, 2026-11-20).
+@Suite struct PublicCopyTests {
+    static let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent()
+
+    @Test func theLeakScanCatchesEveryPlantedLeak() throws {
+        let python = Process()
+        python.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        python.arguments = ["-I", Self.repo.appendingPathComponent("scripts/public.py").path, "selftest"]
+        let out = Pipe()
+        python.standardOutput = out
+        try python.run()
+        try #require(Subprocess.waitForExit(python, seconds: 60), "public.py selftest ended")
+        let said = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        #expect(python.terminationStatus == 0, "\(said)")
+        #expect(said.contains("10 leaks planted, 10 caught"), "\(said)")
+    }
+
+    /// The code itself, not only the scanner: the files the next commit would hold pass the same scan the export runs.
+    /// Without this, T45's made-up home folders and a Turkish example in a comment sat in HEAD until a release.
+    @Test func theRepositoryHasNoLeakToday() throws {
+        let python = Process()
+        python.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        python.arguments = ["-I", Self.repo.appendingPathComponent("scripts/public.py").path, "scan", "--work"]
+        let out = Pipe()
+        python.standardOutput = out
+        try python.run()
+        let said = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        try #require(Subprocess.waitForExit(python, seconds: 120), "public.py scan ended")
+        #expect(python.terminationStatus == 0 && said.contains("public: clean"), "\(said)")
+    }
+}

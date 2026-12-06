@@ -1,0 +1,188 @@
+import Foundation
+import PulseCore
+import WinSDK
+
+/// Clean up disk's large files on Windows (T97, DECISIONS "T97"): walks the scan's roots for files of
+/// `OldFiles.minimumBytes` or more, asks the Restart Manager which running programs have each open, and moves what the
+/// owner ticked to the Recycle Bin - each file checked again right before. What is listed and where it sits is
+/// `WinLargeFiles`'. Reading a file's dates through the directory listing does not touch its last-access date.
+public enum LargeFiles {
+    /// Every fixed drive's root, `C:\`, in letter order: game libraries live on second drives.
+    public static func fixedDrives() -> [String] {
+        let mask = GetLogicalDrives()
+        return (0..<26).compactMap { i -> String? in
+            guard mask & (1 << UInt32(i)) != 0 else { return nil }
+            let root = String(UnicodeScalar(UInt8(65 + i))) + ":\\"
+            return withWide(root) { GetDriveTypeW($0) } == UINT(DRIVE_FIXED) ? root : nil
+        }
+    }
+
+    /// The files a scan lists, largest first, and whether a folder could not be read (the list is then a floor). Laptop
+    /// 2026-12-05: PLAN.md "T97".
+    public static func scan(_ depth: OldFiles.Depth, places: WinPlaces, now: Date = Date()) -> (files: [WinLargeFile], unread: Bool) {
+        let owners = WinGoneRules.owners(InstalledApps.desktop(),
+                                         packages: Registry.subkeys(HKEY_CURRENT_USER, GoneLeftovers.packagesKey) ?? [])
+        var files: [WinLargeFile] = [], unread = false
+        for root in WinLargeFiles.roots(depth, places: places, drives: fixedDrives()) {
+            let found = walk(root, hidden: depth == .deep, places: places)
+            unread = unread || found.unread
+            for (path, bytes, touched) in found.files {
+                let file = WinLargeFile(path: path, bytes: bytes, touched: touched,
+                                        owner: WinLargeFiles.owner(path, owners: owners, places: places))
+                if WinLargeFiles.listed(file, depth: depth, now: now) { files.append(file) }
+            }
+        }
+        for i in files.indices {
+            if let open = openIn(files[i].path) { files[i].openIn = open } else { files[i].openUnread = true }
+        }
+        return (files.sorted { $0.bytes > $1.bytes }, unread)
+    }
+
+    /// Files of the minimum size or more under `root`. Links and junctions are never followed (a junction such as
+    /// `Application Data` loops back); a system-marked file is Windows' own (the page file, hiberfil.sys), but a
+    /// system-marked folder is entered - Windows marks `ProgramData\Microsoft`, where Visual Studio keeps its 0.73 GB
+    /// package cache (laptop 2026-12-05); its own folders there are left out by name (`WinLargeFiles.isSkipped`); a
+    /// cloud-only file (OneDrive's placeholder) is skipped, as reading it would download it. `hidden`: whether hidden
+    /// folders are entered (the deep scan's AppData is hidden).
+    static func walk(_ root: String, hidden: Bool, places: WinPlaces) -> (files: [(String, UInt64, Date?)], unread: Bool) {
+        var out: [(String, UInt64, Date?)] = [], unread = false
+        let start = root.hasSuffix("\\") ? String(root.dropLast()) : root
+        var stack = [start]
+        var data = WIN32_FIND_DATAW()
+        let skip = DWORD(FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_OFFLINE)
+            | DWORD(FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS) | DWORD(FILE_ATTRIBUTE_RECALL_ON_OPEN)
+        while let folder = stack.popLast() {
+            let handle = withWide(folder + "\\*") {
+                FindFirstFileExW($0, FindExInfoBasic, &data, FindExSearchNameMatch, nil, DWORD(FIND_FIRST_EX_LARGE_FETCH))
+            }
+            guard handle != INVALID_HANDLE_VALUE else {
+                // A root this user may not list is unknown, not empty. A folder deeper down that is refused (another
+                // user's, a service's, Windows' own) holds no file this user could move, so it does not make the list
+                // a floor.
+                if folder == start, GetLastError() == DWORD(ERROR_ACCESS_DENIED) { unread = true }
+                continue
+            }
+            repeat {
+                let name = DiskFolders.fileName(data)
+                guard name != ".", name != "..", data.dwFileAttributes & skip == 0 else { continue }
+                let path = folder + "\\" + name
+                if data.dwFileAttributes & DWORD(FILE_ATTRIBUTE_DIRECTORY) != 0 {
+                    if !hidden, data.dwFileAttributes & DWORD(FILE_ATTRIBUTE_HIDDEN) != 0 { continue }
+                    if !WinLargeFiles.isSkipped(path, places: places) { stack.append(path) }
+                    continue
+                }
+                let bytes = UInt64(data.nFileSizeHigh) << 32 | UInt64(data.nFileSizeLow)
+                guard bytes >= OldFiles.minimumBytes, data.dwFileAttributes & DWORD(FILE_ATTRIBUTE_SYSTEM) == 0 else { continue }
+                out.append((path, bytes, touched(data)))
+            } while FindNextFileW(handle, &data)
+            FindClose(handle)
+        }
+        return (out, unread)
+    }
+
+    /// The newest of the last access, the last write and the creation. A write date Windows keeps as 1980 (an
+    /// archive's stamp) is simply older; a zero date is none.
+    static func touched(_ data: WIN32_FIND_DATAW) -> Date? {
+        OldFiles.lastTouched([DiskFolders.date(data.ftLastAccessTime), DiskFolders.date(data.ftLastWriteTime),
+                              DiskFolders.date(data.ftCreationTime)])
+    }
+
+    /// One file's size and dates now, nil when it is gone, a folder, a link or system-marked.
+    static func current(_ path: String) -> (bytes: UInt64, touched: Date?)? {
+        var data = WIN32_FIND_DATAW()
+        let handle = withWide(path) { FindFirstFileExW($0, FindExInfoBasic, &data, FindExSearchNameMatch, nil, 0) }
+        guard handle != INVALID_HANDLE_VALUE else { return nil }
+        FindClose(handle)
+        let bad = DWORD(FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_SYSTEM)
+        guard data.dwFileAttributes & bad == 0 else { return nil }
+        return (UInt64(data.nFileSizeHigh) << 32 | UInt64(data.nFileSizeLow), touched(data))
+    }
+
+    // MARK: who has it open - the Restart Manager (rstrtmgr.dll), loaded by name: its header is not in Swift's WinSDK
+
+    typealias StartSession = @convention(c) (UnsafeMutablePointer<DWORD>, DWORD, UnsafeMutablePointer<WCHAR>) -> DWORD
+    typealias RegisterResources = @convention(c) (DWORD, UINT, UnsafePointer<UnsafePointer<WCHAR>?>?, UINT, UnsafeRawPointer?,
+                                                  UINT, UnsafePointer<UnsafePointer<WCHAR>?>?) -> DWORD
+    typealias GetList = @convention(c) (DWORD, UnsafeMutablePointer<UINT>, UnsafeMutablePointer<UINT>, UnsafeMutableRawPointer?,
+                                        UnsafeMutablePointer<DWORD>) -> DWORD
+    typealias EndSession = @convention(c) (DWORD) -> DWORD
+
+    struct RestartManager: @unchecked Sendable {
+        let start: StartSession, register: RegisterResources, list: GetList, end: EndSession
+    }
+
+    static let restartManager: RestartManager? = {
+        guard let dll = withWide("rstrtmgr.dll", { LoadLibraryW($0) }) else { return nil }  // not words: a DLL name
+        func proc<T>(_ name: String, _ type: T.Type) -> T? {
+            GetProcAddress(dll, name).map { unsafeBitCast($0, to: type) }
+        }
+        guard let s = proc("RmStartSession", StartSession.self), let r = proc("RmRegisterResources", RegisterResources.self),  // not words: API names
+              let l = proc("RmGetList", GetList.self), let e = proc("RmEndSession", EndSession.self) else { return nil }  // not words: API names
+        return RestartManager(start: s, register: r, list: l, end: e)
+    }()
+
+    /// RM_PROCESS_INFO: RM_UNIQUE_PROCESS (12 bytes), strAppName[256], strServiceShortName[64], then four 4-byte fields.
+    static let processInfoSize = 12 + 256 * 2 + 64 * 2 + 16
+
+    /// The running programs that have `path` open, by the name Windows gives them (a service by its own name), sorted;
+    /// nil when Windows would not say. The Restart Manager reads the system's open handles; it does not open the file.
+    public static func openIn(_ path: String) -> [String]? {
+        guard let rm = restartManager else { return nil }
+        var session: DWORD = 0
+        var key = [WCHAR](repeating: 0, count: 33)
+        guard rm.start(&session, 0, &key) == 0 else { return nil }
+        defer { _ = rm.end(session) }
+        let wide = Array(path.utf16) + [0]
+        let registered = wide.withUnsafeBufferPointer { w -> DWORD in
+            var names: [UnsafePointer<WCHAR>?] = [w.baseAddress]
+            return names.withUnsafeMutableBufferPointer { rm.register(session, 1, UnsafePointer($0.baseAddress), 0, nil, 0, nil) }
+        }
+        guard registered == 0 else { return nil }
+        var needed: UINT = 0, count: UINT = 8, reasons: DWORD = 0
+        for _ in 0..<3 {
+            var buffer = [UInt8](repeating: 0, count: Int(count) * processInfoSize)
+            let status = buffer.withUnsafeMutableBytes { rm.list(session, &needed, &count, $0.baseAddress, &reasons) }
+            if status == DWORD(ERROR_MORE_DATA) { count = needed; continue }
+            guard status == 0 else { return nil }
+            var names = Set<String>()
+            for i in 0..<Int(count) {
+                let base = i * processInfoSize
+                func text(_ offset: Int, _ length: Int) -> String {
+                    let units = (0..<length).map { UInt16(buffer[base + offset + 2 * $0]) | UInt16(buffer[base + offset + 2 * $0 + 1]) << 8 }
+                    return String(decoding: units.prefix { $0 != 0 }, as: UTF16.self)
+                }
+                let app = text(12, 256), service = text(12 + 512, 64)
+                let name = app.isEmpty ? service : app
+                if !name.isEmpty { names.insert(name) }
+            }
+            return names.sorted()
+        }
+        return nil
+    }
+
+    // MARK: moving
+
+    /// Moves each ticked file to the Recycle Bin, one at a time, each checked again right before: the guard, still the
+    /// same untouched large file, and no running program holding it. Returns one failure per file that stayed.
+    public static func moveToRecycleBin(_ files: [WinLargeFile], depth: OldFiles.Depth, places: WinPlaces, now: Date = Date()) -> [DiskFailure] {
+        let drives = fixedDrives()
+        var failures: [DiskFailure] = []
+        for file in files {
+            let label = DiskLabel.plain(file.path)
+            if DiskFolders.isGone(file.path) { continue }  // deleted since the scan: nothing left to move (T113)
+            guard let real = DiskFolders.finalPath(file.path),
+                  WinLargeFiles.isRemovable(file.path, resolved: real, depth: depth, places: places, drives: drives) else {
+                failures.append(DiskFailure(label: label, problems: [.outsideTheSafeFolders(file.path)])); continue
+            }
+            guard let now2 = current(file.path),
+                  WinLargeFiles.unchanged(scanned: file, nowTouched: now2.touched, nowBytes: now2.bytes, depth: depth, now: now) else {
+                failures.append(DiskFailure(label: label, problems: [.touchedSinceTheScan(file.path)])); continue
+            }
+            if let open = openIn(file.path), !open.isEmpty {
+                failures.append(DiskFailure(label: label, problems: [.refused(.held(WinPieceHold(restartDeletes: 0, openIn: open)))])); continue
+            }
+            if let refusal = DiskFolders.recycle(file.path) { failures.append(DiskFailure(label: label, problems: [.refused(refusal)])) }
+        }
+        return failures
+    }
+}

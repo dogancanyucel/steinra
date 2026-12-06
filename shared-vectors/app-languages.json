@@ -1,0 +1,429 @@
+{
+ "about": "The interface languages every app of the owner offers: 106 locales, English included, sorted by English name (owner, 2026-11-07, Cairn DECISIONS: 'Arayüz 105 dil'). Taken from Turquoise iOS's AppLanguages.swift. A label is 'English name / endonym', the endonym left out when the two are the same word. Rules every app follows: tl is built into fil's folder (Xcode makes no tl.lproj); a Chinese tag with no script is read by its region (TW, HK, MO write Traditional); yue reads Traditional; no and nn are nb.",
+ "languages": [
+  {
+   "code": "af",
+   "label": "Afrikaans"
+  },
+  {
+   "code": "sq",
+   "label": "Albanian / Shqip"
+  },
+  {
+   "code": "ar",
+   "label": "Arabic / العربية"
+  },
+  {
+   "code": "hy",
+   "label": "Armenian / Հայերեն"
+  },
+  {
+   "code": "az",
+   "label": "Azerbaijani / Azərbaycan dili"
+  },
+  {
+   "code": "eu",
+   "label": "Basque / Euskara"
+  },
+  {
+   "code": "be",
+   "label": "Belarusian / Беларуская"
+  },
+  {
+   "code": "bn",
+   "label": "Bengali / বাংলা"
+  },
+  {
+   "code": "bs",
+   "label": "Bosnian / Bosanski"
+  },
+  {
+   "code": "bg",
+   "label": "Bulgarian / Български"
+  },
+  {
+   "code": "ca",
+   "label": "Catalan / Català"
+  },
+  {
+   "code": "ceb",
+   "label": "Cebuano"
+  },
+  {
+   "code": "ny",
+   "label": "Chichewa"
+  },
+  {
+   "code": "zh-Hans",
+   "label": "Chinese (Simplified) / 简体中文"
+  },
+  {
+   "code": "zh-Hant",
+   "label": "Chinese (Traditional) / 繁體中文"
+  },
+  {
+   "code": "co",
+   "label": "Corsican / Corsu"
+  },
+  {
+   "code": "hr",
+   "label": "Croatian / Hrvatski"
+  },
+  {
+   "code": "cs",
+   "label": "Czech / Čeština"
+  },
+  {
+   "code": "da",
+   "label": "Danish / Dansk"
+  },
+  {
+   "code": "nl",
+   "label": "Dutch / Nederlands"
+  },
+  {
+   "code": "en",
+   "label": "English"
+  },
+  {
+   "code": "en-GB",
+   "label": "English (UK)"
+  },
+  {
+   "code": "eo",
+   "label": "Esperanto"
+  },
+  {
+   "code": "et",
+   "label": "Estonian / Eesti"
+  },
+  {
+   "code": "fil",
+   "label": "Filipino"
+  },
+  {
+   "code": "fi",
+   "label": "Finnish / Suomi"
+  },
+  {
+   "code": "fr",
+   "label": "French / Français"
+  },
+  {
+   "code": "fy",
+   "label": "Frisian / Frysk"
+  },
+  {
+   "code": "gl",
+   "label": "Galician / Galego"
+  },
+  {
+   "code": "ka",
+   "label": "Georgian / ქართული"
+  },
+  {
+   "code": "de",
+   "label": "German / Deutsch"
+  },
+  {
+   "code": "el",
+   "label": "Greek / Ελληνικά"
+  },
+  {
+   "code": "gu",
+   "label": "Gujarati / ગુજરાતી"
+  },
+  {
+   "code": "ht",
+   "label": "Haitian Creole / Kreyòl ayisyen"
+  },
+  {
+   "code": "ha",
+   "label": "Hausa"
+  },
+  {
+   "code": "haw",
+   "label": "Hawaiian / ʻŌlelo Hawaiʻi"
+  },
+  {
+   "code": "he",
+   "label": "Hebrew / עברית"
+  },
+  {
+   "code": "hi",
+   "label": "Hindi / हिन्दी"
+  },
+  {
+   "code": "hmn",
+   "label": "Hmong / Hmoob"
+  },
+  {
+   "code": "hu",
+   "label": "Hungarian / Magyar"
+  },
+  {
+   "code": "is",
+   "label": "Icelandic / Íslenska"
+  },
+  {
+   "code": "ig",
+   "label": "Igbo"
+  },
+  {
+   "code": "id",
+   "label": "Indonesian / Bahasa Indonesia"
+  },
+  {
+   "code": "ga",
+   "label": "Irish / Gaeilge"
+  },
+  {
+   "code": "it",
+   "label": "Italian / Italiano"
+  },
+  {
+   "code": "ja",
+   "label": "Japanese / 日本語"
+  },
+  {
+   "code": "jv",
+   "label": "Javanese / Basa Jawa"
+  },
+  {
+   "code": "kn",
+   "label": "Kannada / ಕನ್ನಡ"
+  },
+  {
+   "code": "kk",
+   "label": "Kazakh / Қазақ тілі"
+  },
+  {
+   "code": "km",
+   "label": "Khmer / ខ្មែរ"
+  },
+  {
+   "code": "rw",
+   "label": "Kinyarwanda"
+  },
+  {
+   "code": "ko",
+   "label": "Korean / 한국어"
+  },
+  {
+   "code": "ku",
+   "label": "Kurdish (Kurmanji) / Kurdî"
+  },
+  {
+   "code": "ky",
+   "label": "Kyrgyz / Кыргызча"
+  },
+  {
+   "code": "lo",
+   "label": "Lao / ລາວ"
+  },
+  {
+   "code": "la",
+   "label": "Latin"
+  },
+  {
+   "code": "lv",
+   "label": "Latvian / Latviešu"
+  },
+  {
+   "code": "lt",
+   "label": "Lithuanian / Lietuvių"
+  },
+  {
+   "code": "lb",
+   "label": "Luxembourgish / Lëtzebuergesch"
+  },
+  {
+   "code": "mk",
+   "label": "Macedonian / Македонски"
+  },
+  {
+   "code": "ms",
+   "label": "Malay / Bahasa Melayu"
+  },
+  {
+   "code": "ml",
+   "label": "Malayalam / മലയാളം"
+  },
+  {
+   "code": "mt",
+   "label": "Maltese / Malti"
+  },
+  {
+   "code": "mi",
+   "label": "Maori / Māori"
+  },
+  {
+   "code": "mr",
+   "label": "Marathi / मराठी"
+  },
+  {
+   "code": "mn",
+   "label": "Mongolian / Монгол"
+  },
+  {
+   "code": "my",
+   "label": "Myanmar (Burmese) / မြန်မာစာ"
+  },
+  {
+   "code": "ne",
+   "label": "Nepali / नेपाली"
+  },
+  {
+   "code": "nb",
+   "label": "Norwegian / Norsk"
+  },
+  {
+   "code": "or",
+   "label": "Odia (Oriya) / ଓଡ଼ିଆ"
+  },
+  {
+   "code": "fa",
+   "label": "Persian / فارسی"
+  },
+  {
+   "code": "pl",
+   "label": "Polish / Polski"
+  },
+  {
+   "code": "pt",
+   "label": "Portuguese / Português"
+  },
+  {
+   "code": "pa",
+   "label": "Punjabi / ਪੰਜਾਬੀ"
+  },
+  {
+   "code": "ro",
+   "label": "Romanian / Română"
+  },
+  {
+   "code": "ru",
+   "label": "Russian / Русский"
+  },
+  {
+   "code": "sm",
+   "label": "Samoan"
+  },
+  {
+   "code": "gd",
+   "label": "Scots Gaelic / Gàidhlig"
+  },
+  {
+   "code": "sr",
+   "label": "Serbian / Српски"
+  },
+  {
+   "code": "st",
+   "label": "Sesotho"
+  },
+  {
+   "code": "sn",
+   "label": "Shona"
+  },
+  {
+   "code": "sd",
+   "label": "Sindhi / سنڌي"
+  },
+  {
+   "code": "si",
+   "label": "Sinhala / සිංහල"
+  },
+  {
+   "code": "sk",
+   "label": "Slovak / Slovenčina"
+  },
+  {
+   "code": "sl",
+   "label": "Slovenian / Slovenščina"
+  },
+  {
+   "code": "so",
+   "label": "Somali / Soomaaliga"
+  },
+  {
+   "code": "es",
+   "label": "Spanish / Español"
+  },
+  {
+   "code": "su",
+   "label": "Sundanese / Basa Sunda"
+  },
+  {
+   "code": "sw",
+   "label": "Swahili / Kiswahili"
+  },
+  {
+   "code": "sv",
+   "label": "Swedish / Svenska"
+  },
+  {
+   "code": "tl",
+   "label": "Tagalog"
+  },
+  {
+   "code": "ta",
+   "label": "Tamil / தமிழ்"
+  },
+  {
+   "code": "tt",
+   "label": "Tatar / Татарча"
+  },
+  {
+   "code": "te",
+   "label": "Telugu / తెలుగు"
+  },
+  {
+   "code": "th",
+   "label": "Thai / ไทย"
+  },
+  {
+   "code": "tr",
+   "label": "Turkish / Türkçe"
+  },
+  {
+   "code": "uk",
+   "label": "Ukrainian / Українська"
+  },
+  {
+   "code": "ur",
+   "label": "Urdu / اردو"
+  },
+  {
+   "code": "ug",
+   "label": "Uyghur / ئۇيغۇرچە"
+  },
+  {
+   "code": "uz",
+   "label": "Uzbek / Oʻzbekcha"
+  },
+  {
+   "code": "vi",
+   "label": "Vietnamese / Tiếng Việt"
+  },
+  {
+   "code": "cy",
+   "label": "Welsh / Cymraeg"
+  },
+  {
+   "code": "xh",
+   "label": "Xhosa / isiXhosa"
+  },
+  {
+   "code": "yi",
+   "label": "Yiddish / ייִדיש"
+  },
+  {
+   "code": "yo",
+   "label": "Yoruba / Yorùbá"
+  },
+  {
+   "code": "zu",
+   "label": "Zulu / isiZulu"
+  }
+ ]
+}

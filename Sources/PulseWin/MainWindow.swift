@@ -1,0 +1,1010 @@
+// The main window, drawn as the Mac's (owner, 2026-11-22, his photo of the Mac window: "bu sekilde olmaliydi"): the
+// icon rail on the left, the glass behind, and each page's cards, rows and pill buttons painted on the glass as the
+// strip and the preview are (DECISIONS "T51 main window look"). Every drawn part a screen reader or the keyboard needs
+// carries an invisible native button (Reachable.swift); only the Quit and Force Quit confirmations are Windows' task
+// dialogs. The pages: OverviewPage.swift and FreeUpMemoryPage.swift.
+import Foundation
+import PulseCore
+import PulseText
+import PulseWinProbes
+import WinSDK
+
+/// The Mac's pages (PulseCore's RailPage), by the Mac's names for them.
+extension RailPage {
+    var title: String {
+        switch self {
+        case .overview: t(.sectionOverview)
+        case .health: t(.sectionHealth)
+        case .history: t(.sectionHistory)
+        case .report: t(.sectionReport)
+        case .jobs: t(.sectionJobs)
+        case .freeUp: t(.sectionOptimize)
+        case .disk: t(.sectionDisk)
+        case .background: t(.sectionBackground)
+        case .login: t(.sectionLogin)
+        case .uninstall: t(.sectionUninstall)
+        case .updates: t(.sectionUpdatesWindows)
+        case .crashes: t(.sectionCrashes)
+        case .laptop: t(.sectionLaptop)
+        case .settings: t(.sidebarSettings)
+        }
+    }
+}
+
+extension RailLink {
+    var title: String {
+        switch self {
+        case .sponsor: t(.sidebarSponsor)
+        case .updates: t(.sidebarUpdates)
+        case .reportBug: t(.sidebarReportBug)
+        }
+    }
+
+    /// Where the link goes. Report a bug fills the form's system and computer fields with Windows' own facts.
+    var address: String? {
+        switch self {
+        case .sponsor: ThisApp.sponsors
+        case .updates: ThisApp.releases
+        case .reportBug: bugReportAddress()
+        }
+    }
+}
+
+/// GitHub's bug form with Windows' own facts in the system and computer fields; from the Crashes page also the
+/// crash's line (T86, the Mac's T81).
+func bugReportAddress(crash: String? = nil) -> String? {
+    BugReport.url(version: installedVersion?.full,
+                  macOS: MachineFacts.windowsBuild().flatMap { BugReport.windowsLine(build: $0.build, revision: $0.revision) },
+                  mac: BugReport.macLine(chip: MachineFacts.processorName(), memoryBytes: MachineFacts.installedMemory() ?? 0),
+                  crash: crash)?.absoluteString
+}
+
+/// The installed version from install.ps1's `version.txt` beside the exe; nil for a build run in place.
+let installedVersion: AppVersion? = {
+    var buffer = [WCHAR](repeating: 0, count: 32_768)
+    let length = GetModuleFileNameW(nil, &buffer, DWORD(buffer.count))
+    guard length > 0 else { return nil }
+    let file = URL(fileURLWithPath: String(decoding: buffer.prefix(Int(length)), as: UTF16.self))
+        .deletingLastPathComponent().appendingPathComponent("version.txt")
+    return AppVersion(lines: try? String(contentsOf: file, encoding: .utf8))
+}()
+
+/// Opens an address (a web page, or a Windows Settings page) in its own app; Steinra itself connects to nothing.
+func openAddress(_ address: String) {
+    withWide("open") { verb in withWide(address) { _ = ShellExecuteW(nil, verb, $0, nil, nil, SW_SHOWNORMAL) } }
+}
+
+/// A file shown selected in a File Explorer window (the Mac's Show in Finder).
+func selectInExplorer(_ path: String) {
+    withWide("open") { verb in
+        withWide("explorer.exe") { exe in
+            withWide("/select,\"" + path + "\"") { _ = ShellExecuteW(nil, verb, exe, $0, nil, SW_SHOWNORMAL) }
+        }
+    }
+}
+
+/// What a drawn part of the main window is, and the id of its reachable button.
+enum MainTarget: Equatable {
+    case page(RailPage), link(RailLink), version, optimize, whySlowAction, batterySettings, windowsSettings
+    case card(Int), group(Int)
+    case message, force, toggleSmall
+    /// Clean up disk's Scan (and Scan again), Clean up selected… and its rows by their place in the drawn list.
+    case diskScan, diskClean, diskRow(Int)
+    /// Clean up disk's large files (T97): Deep scan, Show on the folded In use part, and a program file's Uninstall… by
+    /// its place among the rows that offer one.
+    case diskDeepScan, diskShowInUse, diskUninstallApp(Int)
+    /// Open at login's Refresh, and its rows, Don't open at login (or, on Steinra's own row while off, Open at login)
+    /// and Quit now by their place in the drawn list.
+    case loginRefresh, loginRow(Int), loginOff(Int), loginOn(Int), loginQuit(Int)
+    /// Health check's Refresh, and its rows and their buttons by their place among the rows shown.
+    case healthRefresh, healthRow(Int), healthAction(Int)
+    /// My jobs' rows and their Pause / Resume, Stop…, Force Quit…, Start an order / Add to order / Add now and Leave
+    /// running by their place in the drawn list; the run order's entries and their ↑ ↓ ✕ by their place in the order;
+    /// Resume all and clear; the conductor's switch.
+    case jobRow(Int), jobPause(Int), jobStop(Int), jobForce(Int), jobAdd(Int), jobLeave(Int)
+    case orderEntry(Int), orderUp(Int), orderDown(Int), orderOut(Int), orderResumeAll, conductorSwitch
+    /// The gate's waiting agents' jobs and their Cancel, by their place among the waiting rows shown (T51 part 4).
+    case gateRow(Int), gateCancel(Int)
+    case unProgram(Int), unPiece(Int), unBack, unUninstall, unLookNow, unMove
+    /// Uninstall apps' row buttons, by the row's place among the programs shown.
+    case unRowUninstall(Int)
+    /// Leftovers of removed programs (T96): the list card's Show leftovers, the view's back, Scan again and Move, and
+    /// its group rows and their Show in File Explorer by their place among the groups shown.
+    case goneOpen, goneBack, goneScan, goneMove, goneRow(Int), goneShow(Int)
+    /// Uninstall apps' search box, Windows' own text box: its control id lives in this table with every other one.
+    case searchField
+    /// Background items' Refresh, its three filter pills, its rows (a click ticks a tickable one) and their Stop /
+    /// Disable / Enable by their place among the rows shown, the still-running card's Quit, Tick all and Disable
+    /// selected (T103).
+    case bgRefresh, bgFilter(Int), bgRow(Int), bgAction(Int, WinBackgroundAction), bgQuit, bgTickAll, bgDisableTicked
+    /// Update drivers & apps' Check for updates, and its rows and their Install by their place among the rows shown.
+    case updCheck, updRow(Int), updInstall(Int)
+    /// Its app rows and their Install by their place among the apps shown, and an open app's Quit.
+    case updAppRow(Int), updAppInstall(Int), updAppQuit, updMakerRow(Int), updMakerAct(Int)
+    /// History's hour-range pills and "Memory by kind"'s span pills, by their place.
+    case histRange(Int), histSpan(Int)
+    /// Crashes' Refresh, and its rows and their Show in File Explorer and Report a bug by their place in the list (T86).
+    case crashesRefresh, crashRow(Int), crashShow(Int), crashReport(Int)
+    /// Weekly report's Refresh, Save as file, Show in File Explorer, the notifications-off card's Open Settings, and its
+    /// ideas' ticks by their place.
+    case reportRefresh, reportSave, reportShowFile, reportNotifySettings, reportIdea(Int)
+    /// Settings' language button, its choices by their place in `LanguageMenu.choices`, and the label's switches by
+    /// their place in `LabelItem.allCases`.
+    case languageMenu, languageChoice(Int), labelChip(Int)
+    /// Laptop's mode, GPU, refresh rate and keyboard light cards by their place in `LaptopMode.allCases` /
+    /// `LaptopGPU.allCases` / `LaptopScreen.allCases` / `LaptopKeyboard.allCases`, the charge limit's lower and raise, and
+    /// the OLED dimming's dim and brighten.
+    case laptopMode(Int), laptopGPU(Int), laptopScreen(Int), laptopKeyboard(Int), chargeDown, chargeUp, dimmingDown, dimmingUp
+    /// The keyboard colour card's effects, swatches, speeds and second-colour swatches by their place in
+    /// `offeredEffects` / `LaptopColours.swatches` / `LaptopSpeed.allCases` / `LaptopColours.swatches`.
+    case lightingEffect(Int), lightingColour(Int), lightingSpeed(Int), lightingColour2(Int)
+    /// The lit-states card's On / Off: row (startup, asleep, shut down) x 2, + 1 for Off.
+    case lightState(Int)
+    case visualMode(Int), visualTemperature(Int), visualGamut(Int)
+    /// A page's `.message` parts as placed, numbered in drawn order by `paintMain` (`numberMessages`).
+    case text(Int)
+    /// Free up memory's rows, by their place in the drawn list; a suggestion's Quit by its place among the suggestions.
+    case row(Int), quit(Int), suggestedQuit(Int)
+    /// Game mode (T114): Overview's on / off button, and its card's way off and GPU fix; its quit lists are the preview's
+    /// frame's (T115, `PreviewTarget`).
+    case gameMode, gameModeOff, gameGPUFix
+
+    var id: Int32 {
+        switch self {
+        case .page(let page): 100 + Int32(page.rawValue)
+        case .link(let link): 130 + Int32(link.rawValue)
+        case .version: 140
+        case .windowsSettings: 213
+        case .gameMode: 214
+        case .gameGPUFix: 215
+        case .gameModeOff: 217
+        case .optimize: 210
+        case .whySlowAction: 211
+        case .batterySettings: 212
+        case .card(let index): 220 + Int32(index)
+        case .group(let index): 240 + Int32(index)
+        case .message: 300
+        case .force: 301
+        case .toggleSmall: 302
+        case .diskScan: 310
+        case .diskClean: 311
+        case .diskRow(let index): 4000 + Int32(index)
+        case .diskDeepScan: 312
+        case .diskShowInUse: 313
+        case .diskUninstallApp(let index): 4600 + Int32(index)
+        case .loginRefresh: 320
+        case .loginRow(let index): 5000 + 3 * Int32(index)
+        // A row draws either Don't open at login or Open at login, so the two share its button's id.
+        case .loginOff(let index), .loginOn(let index): 5001 + 3 * Int32(index)
+        case .loginQuit(let index): 5002 + 3 * Int32(index)
+        case .healthRefresh: 330
+        case .healthRow(let index): 6000 + 2 * Int32(index)
+        case .healthAction(let index): 6001 + 2 * Int32(index)
+        case .jobRow(let index): 7000 + 8 * Int32(index)
+        case .jobPause(let index): 7001 + 8 * Int32(index)
+        case .jobStop(let index): 7002 + 8 * Int32(index)
+        case .jobForce(let index): 7003 + 8 * Int32(index)
+        case .jobAdd(let index): 7004 + 8 * Int32(index)
+        case .jobLeave(let index): 7005 + 8 * Int32(index)
+        case .orderEntry(let index): 8000 + 4 * Int32(index)
+        case .orderUp(let index): 8001 + 4 * Int32(index)
+        case .orderDown(let index): 8002 + 4 * Int32(index)
+        case .orderOut(let index): 8003 + 4 * Int32(index)
+        case .orderResumeAll: 340
+        case .conductorSwitch: 341
+        case .gateRow(let index): 9000 + 2 * Int32(index)
+        case .gateCancel(let index): 9001 + 2 * Int32(index)
+        case .unBack: 350
+        case .unUninstall: 351
+        case .unLookNow: 352
+        case .unMove: 353
+        case .unProgram(let index): 12000 + Int32(index)
+        case .unRowUninstall(let index): 13000 + Int32(index)
+        case .unPiece(let index): 14000 + Int32(index)
+        // Every control id is in this one switch, the search box's too: an id two parts share sends one's clicks to
+        // the other (T96: Show leftovers first took 354, the search box's, and its click went to the box).
+        case .searchField: 354
+        case .goneOpen: 520
+        case .goneBack: 521
+        case .goneScan: 522
+        case .goneMove: 523
+        case .goneRow(let index): 40000 + 2 * Int32(index)
+        case .goneShow(let index): 40001 + 2 * Int32(index)
+        case .bgRefresh: 360
+        case .bgQuit: 361
+        case .bgFilter(let index): 362 + Int32(index)
+        case .bgTickAll: 365
+        case .bgDisableTicked: 366
+        case .bgRow(let index): 16000 + 4 * Int32(index)
+        case .bgAction(let index, let action): 16001 + 4 * Int32(index) + Int32(WinBackgroundAction.allCases.firstIndex(of: action) ?? 0)
+        case .updCheck: 500
+        case .updRow(let index): 34000 + 2 * Int32(index)
+        case .updInstall(let index): 34001 + 2 * Int32(index)
+        case .updAppQuit: 501
+        case .updAppRow(let index): 36000 + 2 * Int32(index)
+        case .updAppInstall(let index): 36001 + 2 * Int32(index)
+        case .updMakerRow(let index): 38000 + 2 * Int32(index)
+        case .updMakerAct(let index): 38001 + 2 * Int32(index)
+        case .histRange(let index): 370 + Int32(index)
+        case .histSpan(let index): 375 + Int32(index)
+        case .crashesRefresh: 530
+        case .crashRow(let index): 42000 + 3 * Int32(index)
+        case .crashShow(let index): 42001 + 3 * Int32(index)
+        case .crashReport(let index): 42002 + 3 * Int32(index)
+        case .reportRefresh: 380
+        case .reportSave: 381
+        case .reportShowFile: 382
+        case .reportNotifySettings: 383
+        case .reportIdea(let index): 26000 + Int32(index)
+        case .languageMenu: 390
+        case .labelChip(let index): 395 + Int32(index)
+        case .languageChoice(let index): 30000 + Int32(index)
+        case .laptopMode(let index): 400 + Int32(index)
+        case .laptopGPU(let index): 410 + Int32(index)
+        case .laptopScreen(let index): 415 + Int32(index)
+        case .laptopKeyboard(let index): 430 + Int32(index)
+        case .lightingEffect(let index): 440 + Int32(index)
+        case .lightingColour(let index): 445 + Int32(index)
+        case .lightingSpeed(let index): 455 + Int32(index)
+        case .lightState(let index): 460 + Int32(index)
+        case .lightingColour2(let index): 470 + Int32(index)
+        case .visualMode(let index): 480 + Int32(index)
+        case .visualTemperature(let index): 490 + Int32(index)
+        case .visualGamut(let index): 497 + Int32(index)
+        case .chargeDown: 405
+        case .chargeUp: 406
+        case .dimmingDown: 407
+        case .dimmingUp: 408
+        case .text(let index): 28000 + Int32(index)
+        case .row(let index): 1000 + 2 * Int32(index)
+        case .quit(let index): 1001 + 2 * Int32(index)
+        case .suggestedQuit(let index): 3000 + Int32(index)
+        }
+    }
+}
+
+/// A drawn part: where it is (client pixels), what it is, and its words for a screen reader.
+struct Drawn {
+    var box: Box
+    var target: MainTarget
+    var name: () -> String
+}
+
+nonisolated(unsafe) var currentPage = RailPage.overview
+/// How far the page is scrolled, in points; the rail does not scroll.
+nonisolated(unsafe) var scrollY = 0.0
+nonisolated(unsafe) var contentHeight = 0.0
+nonisolated(unsafe) var mainDrawn: [Drawn] = []
+nonisolated(unsafe) var placedMainIDs: Set<Int32> = []
+
+/// Where the page starts: the closed rail's edge. The open rail lies over the page and moves nothing (the Mac's).
+let railWidth = RailMotion.closedWidth
+/// The rail's hover state: opened by the pointer (WM_SETCURSOR), then watched by `railTimer` while it moves or is open.
+nonisolated(unsafe) var rail = RailMotion()
+let railTimer: UINT_PTR = 5
+/// The last watch's clock (GetTickCount64, ms; 0 = not watching), the timer's pace now, and whether Windows'
+/// "Animation effects" were on when the rail started to move (read once per hover, not per frame).
+nonisolated(unsafe) var railTick: UInt64 = 0
+nonisolated(unsafe) var railPace: UINT = 0
+nonisolated(unsafe) var railAnimates = true
+/// The watch's pace while the rail moves (about one frame) and while it stands open: the pointer can leave the window
+/// straight from a rail button, and the window itself hears nothing of a move over its buttons, so it is polled.
+let railMovingPace: UINT = 15, railOpenPace: UINT = 100
+/// The title band: the ground runs under it, as the Mac's glass does where the window has no separate title bar; the
+/// page title sits in its middle and Windows' own minimise, maximise and close buttons at its right (drawn by DWM).
+let titleBand = 40.0
+
+/// No DWM backdrop (DWMSBT_NONE): since T88 every pixel of the window is painted opaque (`drawRogGround`), so the
+/// Acrylic blur it had (3) would be worked out by DWM and never seen.
+let mainBackdrop: Int32 = 1
+
+/// Points on a page, offset by the page's place and scroll, turned into client pixels.
+struct Painter {
+    let context: HDC?
+    let canvas: GlassPixels
+    let k: Double
+    let window: HWND
+    var originX = 0.0, originY = 0.0
+
+    func box(_ x: Double, _ y: Double, _ w: Double, _ h: Double) -> Box {
+        Box(x: (originX + x) * k, y: (originY + y) * k, w: w * k, h: h * k)
+    }
+    func f(_ size: Int32, _ weight: Int32, _ face: String = Face.text) -> HFONT? { font(size, weight, face, for: window) }
+    /// Whether any of `b` shows between the title band and the window's bottom. A part scrolled away is still laid out
+    /// (its reachable button keeps its place for Tab and a screen reader) but not drawn: Free up memory drew all 40-odd
+    /// rows on every 5 s repaint, and the text alone was the biggest part of the open window's cost (2026-11-22).
+    func isVisible(_ b: Box) -> Bool {
+        let (c0, c1) = canvas.columns
+        return b.bottom > max(titleBand * k, Double(canvas.top)) && b.y < Double(canvas.bottom) && b.right > Double(c0) && b.x < Double(c1 + 1)
+    }
+    /// A text's width in points.
+    func width(_ text: String, _ size: Int32, _ weight: Int32) -> Double { textWidth(context, text, f(size, weight)) / k }
+
+    /// The Mac's card surface (`pulseSurface`) in the ROG look: the panel colour, cut at two corners (`cut`, points).
+    func card(_ b: Box, cut: Double = Rog.cut) {
+        canvas.fillCut(b, cut: cut * k, Rog.panel) { _ in 1 }
+    }
+
+    /// A page's title in the ROG look (the Laptop page's, T87): capitals, heavy, the accent's slash 4 pt under the
+    /// 34 pt title box `b`; a page leaves `titleSlash` more points under its title for the slash.
+    func pageTitle(_ words: String, _ b: Box) {
+        text(capitals(words), b, 26, FW_HEAVY, Ink.white)
+        canvas.slash(Box(x: b.x, y: b.bottom + 4 * k, w: 110 * k, h: 3 * k), slant: 3 * k, Rog.accent)
+    }
+    static let titleSlash = 13.0
+
+    /// The Mac's `Eyebrow`: capitals, 10 pt semibold, tracked 1.6, dim.
+    func eyebrow(_ text: String, x: Double, y: Double) {
+        drawTracked(context, capitals(text), f(10, FW_SEMIBOLD), x: (originX + x) * k, y: (originY + y) * k, h: 14 * k,
+                    tracking: 1.6 * k, Rog.dim)
+    }
+
+    func text(_ words: String, _ b: Box, _ size: Int32, _ weight: Int32, _ colour: UInt32,
+              _ flags: Int32 = DT_LEFT | DT_VCENTER) {
+        drawText(context, words, f(size, weight), b, flags | DT_END_ELLIPSIS, colour)
+    }
+
+    /// Wrapped text from the top of `b`; returns its height in points.
+    @discardableResult
+    func wrapped(_ words: String, x: Double, y: Double, w: Double, _ size: Int32, _ weight: Int32, _ colour: UInt32) -> Double {
+        let height = wrappedHeight(context, words, f(size, weight), width: w * k) / k
+        drawWrapped(context, words, f(size, weight), box(x, y, w, height + 2), colour, centred: false)
+        return height
+    }
+
+    /// `filledDestructive`: solid red with white words, for the one step a page is for (Uninstall…, owner 2026-11-29:
+    /// the tinted red pill did not stand out).
+    enum PillKind { case prominent, destructive, filledDestructive, plain }
+
+    /// The Mac's `PillButton` in the ROG look: a small cut box with its title; returns its box. `x` is its left edge, or
+    /// its right edge when `fromRight`. With `draw` false only the box is worked out (a pill scrolled out of view). The
+    /// prominent pill's words are the warm orange: the accent itself on its own wash read 4.2 : 1, under 4.5.
+    func pill(_ title: String, x: Double, y: Double, fromRight: Bool = false, kind: PillKind, height: Double = 28,
+              draw: Bool = true) -> Box {
+        let w = width(title, 12, FW_SEMIBOLD) + 28
+        let b = box(fromRight ? x - w : x, y, w, height)
+        guard draw else { return b }
+        let cut = Rog.smallCut * k
+        if kind == .filledDestructive {
+            canvas.fillCut(b, cut: cut, Rog.dangerFill) { _ in 1 }
+            drawText(context, title, f(12, FW_SEMIBOLD), b, DT_CENTER | DT_VCENTER, Ink.white)
+            return b
+        }
+        canvas.fillCut(b, cut: cut, Rog.raised) { _ in 1 }
+        let (edge, words): (UInt32, UInt32) = switch kind {
+        case .prominent: (Rog.accent, Rog.warm)
+        case .destructive, .filledDestructive: (Ink.red, Rog.dangerWords)
+        case .plain: (Rog.line, Ink.white)
+        }
+        if kind != .plain { canvas.fillCut(b, cut: cut, edge) { _ in 0.16 } }
+        canvas.strokeCut(b, cut: cut, edge, alpha: kind == .plain ? 1 : 0.7, lineWidth: 1 * k)
+        drawText(context, title, f(12, FW_SEMIBOLD), b, DT_CENTER | DT_VCENTER, words)
+        return b
+    }
+
+    /// The Mac's `RingGauge` with its glow, as the preview draws it.
+    func ring(cx: Double, cy: Double, diameter: Double, lineWidth: Double, fraction: Double?, _ colour: UInt32) {
+        let x = (originX + cx) * k, y = (originY + cy) * k, radius = (diameter - lineWidth) / 2 * k
+        canvas.arc(cx: x, cy: y, radius: radius, lineWidth: lineWidth * k, fraction: 1, Rog.line, startAlpha: 1, endAlpha: 1)
+        guard let fraction else { return }
+        canvas.arc(cx: x, cy: y, radius: radius, lineWidth: lineWidth * 2.2 * k, fraction: min(max(fraction, 0), 1), colour,
+                   startAlpha: 0.18, endAlpha: 0.18)
+        canvas.arc(cx: x, cy: y, radius: radius, lineWidth: lineWidth * k, fraction: min(max(fraction, 0), 1), colour,
+                   startAlpha: 0.35, endAlpha: 1)
+    }
+
+    /// A 4 pt square bar, as the still's: the track and `fraction` of it in `colour`.
+    func bar(_ b: Box, fraction: Double, _ colour: UInt32) {
+        canvas.fillRounded(b, radius: 0, Rog.line, alpha: 1)
+        let filled = Box(x: b.x, y: b.y, w: max(b.h, b.w * min(max(fraction, 0), 1)), h: b.h)
+        canvas.fillRounded(filled, radius: 0, colour, alpha: 1)
+    }
+}
+
+/// What the battery is doing in words, when it is doing more than running the machine: nil on battery power.
+func batteryState(_ r: WinReadings) -> String? {
+    r.charging ? t(.batteryCharging) : r.pluggedIn ? t(.batteryPluggedIn) : nil
+}
+
+/// Each read-only sentence a page draws (`.message`) gets its own reachable button, numbered in drawn order. They
+/// shared one id, so each placed button replaced the one before and a screen reader heard only the page's last
+/// sentence: Weekly report's title, alerts and week line were silent behind its ideas' heading (UIA, 2026-11-28), as was
+/// any page drawing two at once, such as Clean up disk's intro beside its status.
+func numberMessages(_ parts: [Drawn]) -> [Drawn] {
+    var next = 0
+    return parts.map { part in
+        guard part.target == .message else { return part }
+        defer { next += 1 }
+        return Drawn(box: part.box, target: .text(next), name: part.name)
+    }
+}
+
+/// The ground under the page, right of the rail and under the title band: one place for the whole paint and the
+/// Laptop page's part paints, which must draw the same pixels.
+func drawPageGround(_ canvas: GlassPixels, width: Double, k: Double) {
+    drawRogGround(canvas, Box(x: railWidth * k, y: titleBand * k, w: (width - railWidth) * k, h: Double(canvas.bottom) + 1), k: k)
+}
+
+func paintMain(_ window: HWND) {
+    let k = windowScale(window)
+    var area = RECT()
+    GetClientRect(window, &area)
+    let width = Double(area.right) / k, height = Double(area.bottom) / k
+    var drawn: [Drawn] = []
+    var scrolledBack = false
+    defer { if scrolledBack { InvalidateRect(window, nil, false) } }
+    paintOnGlass(window) { context, canvas in
+        drawPageGround(canvas, width: width, k: k)
+        var page = Painter(context: context, canvas: canvas, k: k, window: window, originX: railWidth, originY: titleBand - scrollY)
+        let pageWidth = width - railWidth
+        let (used, parts) = switch currentPage {
+        case .overview: drawOverview(page, width: pageWidth)
+        case .freeUp: drawFreeUp(page, width: pageWidth)
+        case .disk: drawDisk(page, width: pageWidth)
+        case .login: drawLogin(page, width: pageWidth)
+        case .health: drawHealth(page, width: pageWidth)
+        case .jobs: drawJobs(page, width: pageWidth)
+        case .uninstall: drawUninstall(page, width: pageWidth)
+        case .background: drawBackground(page, width: pageWidth)
+        case .updates: drawUpdates(page, width: pageWidth)
+        case .crashes: drawCrashes(page, width: pageWidth)
+        case .history: drawHistory(page, width: pageWidth)
+        case .report: drawReport(page, width: pageWidth)
+        case .laptop: drawLaptop(page, width: pageWidth)
+        case .settings: drawSettings(page, width: pageWidth)
+        }
+        contentHeight = used
+        // A page that grew shorter while scrolled (or a window made taller) is scrolled back; this frame was laid out
+        // at the old place, so the window paints once more.
+        let fitted = PageScroll.clamped(scrollY, content: used, view: height - titleBand)
+        if fitted != scrollY { scrollY = fitted; scrolledBack = true }
+        page.originX = 0; page.originY = 0
+        // The rail is drawn over the page but comes first in the list: the Tab order is the order buttons are made.
+        drawn = drawRail(page, height: height) + numberMessages(parts)
+        // Content scrolled up goes under the title band, which shows the ground, a hairline and the page's title (the
+        // Mac's centred window title).
+        canvas.fillRounded(page.box(0, 0, width, titleBand), radius: 0, Rog.ground, alpha: 1)
+        canvas.fillRounded(page.box(0, titleBand - 1, width, 1), radius: 0, Rog.line, alpha: 1)
+        // Windows draws its minimize, maximize and close buttons under the page (the frame reaches over the whole
+        // window, makeMainGlass): where they sit the band stays clear, or the opaque ground hides them (T99).
+        if let buttons = captionButtonsBox(window, clientWidth: Double(area.right)) { canvas.clear(buttons) }
+        page.text(currentPage.title, page.box(0, 0, width, titleBand), 13, FW_SEMIBOLD, Ink.white, DT_CENTER | DT_VCENTER)
+        if keyboardCues, let id = focusedReachable(in: window), let focused = drawn.first(where: { $0.target.id == id }) {
+            canvas.strokeCut(focused.box.inset(-2 * k), cut: Rog.smallCut * k, Rog.accent, alpha: 0.95, lineWidth: 2 * k)
+        }
+    }
+    mainDrawn = drawn
+    // Each drawn part gets its reachable twin while it is in view; parts scrolled away or gone are hidden.
+    let view = Box(x: railWidth * k, y: titleBand * k, w: (width - railWidth) * k, h: (height - titleBand) * k)
+    let railEdge = Int32((rail.width * k).rounded())
+    var placed: Set<Int32> = []
+    for part in drawn {
+        // A part scrolled out of view keeps its button, moved off the window: Tab and a screen reader still reach
+        // it, and its focus scrolls it into view (WM_COMMAND below). It never stays under the title band, where an
+        // invisible button would catch a click meant for dragging the window; one cut by the bottom edge is cut too.
+        // Nor under the open rail: the page's buttons were made after the rail's, so they lie above them and would
+        // take a click on a rail title.
+        var place = part.box.rect
+        let onRail = part.box.x < view.x
+        let offWindow = RECT(left: -20_000, top: place.top, right: -20_000 + place.right - place.left, bottom: place.bottom)
+        if !onRail, part.box.y < view.y - 1 || part.box.y >= view.bottom || place.right <= railEdge {
+            place = offWindow
+        } else if !onRail {
+            place.bottom = min(place.bottom, Int32(view.bottom))
+            place.left = max(place.left, railEdge)
+        }
+        placeReachable(on: window, id: part.target.id, place: place, name: part.name)
+        placed.insert(part.target.id)
+    }
+    for id in placedMainIDs.subtracting(placed) { placeReachable(on: window, id: id, place: nil) { "" } }
+    placedMainIDs = placed
+    // Tab and a screen reader follow the buttons' order among the window's children, which is the order they were made:
+    // a part that came later (Open at login's rows after its worker read, Overview's battery button) went after
+    // everything drawn below it. Put back in drawn order, only when that order changed.
+    let order = drawn.map(\.target.id)
+    if order != mainTabOrder, let buttons = reachable[window] {
+        WindowOrder.arrange(order.compactMap { buttons[$0]?.button })
+        mainTabOrder = order
+    }
+    placeSearchField(window, showing: currentPage == .uninstall && uninstallChosen == nil && !goneOpen)
+}
+
+/// The drawn order the main window's buttons were last arranged in.
+nonisolated(unsafe) var mainTabOrder: [Int32] = []
+
+/// The Mac's rail in the ROG look: the pages' icons in a fixed column on the panel colour, the selected one on an
+/// accent wash with the accent's stripe, a hairline at its edge. Open (RailMotion), it lies over the page and throws a
+/// soft shadow on it (the Mac's `railBackground`), and once fully open each icon has its page's title beside it.
+func drawRail(_ p: Painter, height: Double) -> [Drawn] {
+    let width = rail.width
+    let open = (width - RailMotion.closedWidth) / (RailMotion.openWidth - RailMotion.closedWidth)
+    let surface = p.box(0, titleBand, width, height - titleBand)
+    p.canvas.fillRounded(surface, radius: 0, Rog.panel, alpha: 1)
+    if open > 0 {
+        for column in 0..<12 {
+            let alpha = 0.30 * open * (1 - Double(column) / 12)
+            p.canvas.fillRounded(p.box(width + Double(column), titleBand, 1, height - titleBand), radius: 0, 0x000000, alpha: alpha)
+        }
+    }
+    p.canvas.fillRounded(p.box(width - 1, titleBand, 1, height - titleBand), radius: 0, Rog.line, alpha: 1)
+    // The Mac's column: the ten pages from the top; Settings, Sponsor, Updates and Report a bug from the bottom, over
+    // the version line. A window too short for the Mac's 40 pt step draws the rows closer (RailMotion.rowStep).
+    let links = RailLink.allCases
+    let listed = RailPage.listed(laptop: laptopModel != nil)
+    let step = RailMotion.rowStep(height: height - titleBand, rows: listed.count + 1 + links.count)
+    let rowHeight = min(RailMotion.rowHeight, step - RailMotion.rowGap / 2)
+    let versionTop = height - RailMotion.bottomInset - RailMotion.versionHeight
+    var parts: [Drawn] = []
+    func row(_ index: Double, fromBottom: Bool, icon: LineIcon, title: String, selected: Bool, target: MainTarget,
+             name: @escaping () -> String) {
+        let y = fromBottom ? versionTop - index * step - rowHeight : titleBand + RailMotion.topInset + index * step
+        let b = p.box(8, y, width - 16, rowHeight)
+        if selected {
+            p.canvas.fillCut(b, cut: Rog.smallCut * p.k, Rog.accent) { _ in 0.16 }
+            p.canvas.fillRounded(p.box(8, y + Rog.smallCut, 3, rowHeight - Rog.smallCut), radius: 0, Rog.accent, alpha: 1)
+        }
+        // The Mac's row: 12 pt in, a 24 pt icon column (an 18 pt symbol in it), 12 pt, then the title.
+        let symbol = p.box(8 + 12 + 3, y + (rowHeight - 18) / 2, 18, 18)
+        p.canvas.icon(icon, x: symbol.x, y: symbol.y, size: symbol.w, selected ? Rog.warm : Rog.dim)
+        // Crashes' dot until the page is opened (the Mac's sidebar badge, T81): at the icon's upper right.
+        if target == .page(.crashes), unseenCrashes > 0 {
+            let dot = p.box(8 + 12 + 3 + 13, y + (rowHeight - 18) / 2 - 2, 8, 8)
+            p.canvas.fillRounded(dot, radius: 4 * p.k, Ink.red, alpha: 1)
+        }
+        if rail.showsTitles {
+            p.text(title, p.box(RailMotion.closedWidth - 8, y, width - RailMotion.closedWidth - 12, rowHeight), 13,
+                   selected ? FW_SEMIBOLD : FW_NORMAL, Ink.white)
+        }
+        parts.append(Drawn(box: b, target: target, name: name))
+    }
+    for page in listed + [.settings] {
+        let index = page == .settings ? Double(links.count) : Double(listed.firstIndex(of: page) ?? 0)
+        row(index, fromBottom: page == .settings, icon: page.icon, title: page.title, selected: page == currentPage,
+            target: .page(page)) {
+            let unseen = page == .crashes && unseenCrashes > 0 ? ", " + CrashWords.unseen(unseenCrashes) : ""
+            return page.title + unseen + (page == currentPage ? ", " + t(.commonSelected) : "")
+        }
+    }
+    for (index, link) in links.enumerated() {
+        row(Double(links.count - 1 - index), fromBottom: true, icon: link.icon, title: link.title, selected: false,
+            target: .link(link)) { link.title }
+    }
+    // The installed version: "0.1.0" under the icons while closed, "Version 0.1.0 (463)" once open (the Mac's).
+    if let version = installedVersion {
+        let sentence = tf(.sidebarVersion, ["version": version.full])
+        let b = rail.showsTitles ? p.box(20, versionTop + 6, width - 28, 14) : p.box(0, versionTop + 6, width, 14)
+        drawText(p.context, rail.showsTitles ? sentence : version.short, p.f(10, FW_NORMAL), b,
+                 (rail.showsTitles ? DT_LEFT : DT_CENTER) | DT_VCENTER | DT_END_ELLIPSIS, Rog.dim)
+        parts.append(Drawn(box: b, target: .version) { sentence })
+    }
+    return parts
+}
+
+func showPage(_ page: RailPage) {
+    currentPage = page
+    scrollY = 0
+    if let mainWindow {
+        withWide(page.title) { _ = SetWindowTextW(mainWindow, $0) }
+        InvalidateRect(mainWindow, nil, false)
+        // A hidden window reads when it is shown (WM_SHOWWINDOW): a toast's or the preview's page, shown next, reads once.
+        if IsWindowVisible(mainWindow) { readOnArrival(page) }
+    }
+    refreshMain()
+}
+
+/// The page is in front again - picked on the rail, or the window shown again with it - so it reads again, as the
+/// Mac's page does when it appears: an entry added or switched elsewhere meanwhile shows. The one list for both ways
+/// in: the window's own show had a shorter copy, and Uninstall apps, Weekly report and Crashes came back as they were
+/// left, hours old (T113 part 12).
+func readOnArrival(_ page: RailPage) {
+    if page == .login { startLoginRead() }
+    if page == .health { startHealthRead() }
+    if page == .uninstall && uninstallChosen == nil { if goneOpen { startGoneScan() } else { startUninstallRead() } }
+    if page == .background { startBackgroundRead() }
+    if page == .history { startGroupHistoryRead() }
+    if page == .report { startReportRead() }
+    // Opening the page is seeing it: the rail's dot goes once this read lands (the Mac's CrashesView).
+    if page == .crashes { startCrashRead(thenSeen: true) }
+    if page == .laptop { lookAtLaptop() }
+}
+
+func activateMain(_ target: MainTarget) {
+    switch target {
+    case .page(let page): showPage(page)
+    case .link(let link): if let address = link.address { openAddress(address) }
+    case .windowsSettings: if let address = currentPage.windowsSettings { openAddress(address) }
+    case .optimize: showPage(.freeUp)
+    case .gameMode: toggleGameMode()
+    case .gameModeOff: if gameModeOn { toggleGameMode() }
+    case .gameGPUFix: fixGameGPUs()
+    case .whySlowAction:
+        showPage(warnings.first?.page ?? .freeUp)
+    case .batterySettings:
+        ShellExecuteW(nil, wideForever("open"), wideForever("ms-settings:batterysaver"), nil, nil, SW_SHOWNORMAL)
+    case .force: forceQuitOffered()
+    case .toggleSmall:
+        showSmall.toggle()
+        if let mainWindow { InvalidateRect(mainWindow, nil, false) }
+    case .quit(let index): quitDrawnRow(index)
+    case .suggestedQuit(let index): quitSuggestion(index)
+    case .diskScan: startDiskScan()
+    case .diskClean: cleanUpSelected()
+    case .diskRow(let index): toggleDiskRow(index)
+    case .diskDeepScan: startDeepScan()
+    case .diskShowInUse:
+        diskInUseShown = true
+        if let mainWindow { InvalidateRect(mainWindow, nil, false) }
+    case .diskUninstallApp(let index): openUninstall(forDrawnApp: index)
+    case .loginRefresh: startLoginRead()
+    case .loginOff(let index): turnOffDrawnLogin(index)
+    case .loginOn(let index): turnOnDrawnLogin(index)
+    case .loginQuit(let index): quitDrawnLogin(index)
+    case .healthRefresh: startHealthRead()
+    case .healthAction(let index): runHealthAction(index)
+    case .jobPause(let index): pauseDrawnJob(index)
+    case .jobStop(let index): stopDrawnJob(index)
+    case .jobForce(let index): forceDrawnJob(index)
+    case .jobAdd(let index): addDrawnJob(index)
+    case .jobLeave(let index): leaveDrawnJob(index)
+    case .orderUp(let index): moveOrderEntry(index, by: -1)
+    case .orderDown(let index): moveOrderEntry(index, by: 1)
+    case .orderOut(let index): takeOutOrderEntry(index)
+    case .orderResumeAll: resumeAllJobs()
+    case .gateCancel(let index): cancelGateJob(index)
+    case .conductorSwitch: toggleConductor()
+    case .unProgram(let index): chooseDrawnProgram(index)
+    case .unRowUninstall(let index): uninstallDrawnProgram(index)
+    case .unPiece(let index): togglePiece(index)
+    case .unBack: backToPrograms()
+    case .unUninstall: uninstallChosenProgram()
+    case .unLookNow: lookForLeftoversNow()
+    case .unMove: moveTickedPieces()
+    case .goneOpen: openGone()
+    case .goneBack: closeGone()
+    case .goneScan: startGoneScan()
+    case .goneMove: moveTickedGone()
+    case .goneRow(let index): toggleGone(index)
+    case .goneShow(let index): showGoneFolder(index)
+    case .bgRefresh: startBackgroundRead()
+    case .bgFilter(let index): chooseBackgroundFilter(index)
+    case .bgAction(let index, let action): actOnDrawnBackground(index, action)
+    case .bgQuit: quitStillOpen()
+    case .bgRow(let index): toggleBackgroundTick(index)
+    case .bgTickAll: tickAllBackground()
+    case .bgDisableTicked: disableTickedBackground()
+    case .updCheck: startUpdateSearch()
+    case .updInstall(let index): installDrawnUpdate(index)
+    case .updAppInstall(let index): installDrawnApp(index)
+    case .updAppQuit: quitAppStillOpen()
+    case .updMakerAct(let index): actOnDrawnMaker(index)
+    case .histRange(let index): chooseHistoryRange(index)
+    case .histSpan(let index): chooseGroupSpan(index)
+    case .reportRefresh: startReportRead()
+    case .reportSave: saveReportFile()
+    case .reportShowFile: showReportFile()
+    case .crashesRefresh: startCrashRead(thenSeen: true)
+    case .crashShow(let index): showCrashReport(index)
+    case .crashReport(let index): reportCrash(index)
+    case .reportNotifySettings: openAddress(WinToast.settingsAddress)
+    case .reportIdea(let index): toggleDrawnIdea(index)
+    case .languageMenu: toggleLanguageList()
+    case .languageChoice(let index): pickLanguage(index)
+    case .labelChip(let index): toggleLabelItem(LabelItem.allCases[index])
+    case .laptopMode(let index): pickLaptopMode(LaptopMode.allCases[index])
+    case .laptopGPU(let index): pickLaptopGPU(LaptopGPU.allCases[index])
+    case .laptopScreen(let index): pickLaptopScreen(LaptopScreen.allCases[index])
+    case .laptopKeyboard(let index): pickLaptopKeyboard(LaptopKeyboard.allCases[index])
+    case .lightingEffect(let index): pickLighting { $0.effect = offeredEffects[index] }
+    case .lightingColour(let index): pickLighting { $0.colour = LaptopColours.swatches[index] }
+    case .lightingSpeed(let index): pickLighting { $0.speed = LaptopSpeed.allCases[index] }
+    case .lightingColour2(let index): pickLighting { $0.colour2 = LaptopColours.swatches[index] }
+    case .lightState(let index): pickLightPower { $0[keyPath: lightStatePath(index / 2)] = index % 2 == 0 }
+    case .visualMode(let index): pickVisualMode(index)
+    case .visualTemperature(let index): pickVisualTemperature(index)
+    case .visualGamut(let index): pickVisualGamut(index)
+    case .chargeDown: stepChargeLimit(up: false)
+    case .chargeUp: stepChargeLimit(up: true)
+    case .dimmingDown: stepDimming(up: false)
+    case .dimmingUp: stepDimming(up: true)
+    case .card, .group, .message, .text, .row, .searchField, .version, .loginRow, .healthRow, .jobRow, .orderEntry, .gateRow, .updRow, .updAppRow, .updMakerRow, .crashRow: break  // read by a screen reader, nothing to press
+    }
+}
+
+/// Reads what the shown page needs: the programs (Free up memory's rows, Overview's groups) and the settling quit.
+func refreshMain() {
+    guard let mainWindow, IsWindowVisible(mainWindow) else { return }
+    // Clean up disk shows only its own scan, which changes when the owner presses Scan or a clean-up ends (both repaint
+    // through `takeDiskNews`): the 5 s process walk and repaint put the scanned page at 1.01-1.25 % of a core against
+    // the 1 % budget (2026-11-22). A quit still settling keeps the walk, so its answer is not lost.
+    // Health check, Uninstall apps and Background items are the same: read on opening and after their own buttons only.
+    // Weekly report too: it reads the week on opening, on Refresh and when an alert is logged. Update drivers & apps
+    // asks Windows Update only on its button.
+    // Laptop changes only on its own buttons, a power change, its GPU worker, and G-Helper starting or quitting or the
+    // GPU switched elsewhere (looked at each 5 s).
+    if currentPage == .laptop && asked == nil && forceOffer == nil { lookAtLaptop(); return }
+    if [.disk, .health, .uninstall, .background, .report, .updates, .crashes].contains(currentPage) && asked == nil && forceOffer == nil { return }
+    // History draws from the rings the strip fills; only its minute-log card reads, once a minute, off this thread.
+    if currentPage == .history && asked == nil && forceOffer == nil {
+        refreshHistory()
+        InvalidateRect(mainWindow, nil, false)
+        return
+    }
+    // Settings draws only the label, from the strip's own readings: a repaint, no process walk.
+    if currentPage == .settings && asked == nil && forceOffer == nil {
+        InvalidateRect(mainWindow, nil, false)
+        return
+    }
+    // My jobs reads its own walk (parents, CPU time, paused threads) and needs nothing of Free up memory's.
+    if currentPage == .jobs && asked == nil && forceOffer == nil {
+        // The strip's 2 s tick may have just read them (an order on, memory short): one read serves both.
+        if jobReadAt.map({ Date().timeIntervalSince($0) >= 1.5 }) ?? true { readJobs() }
+        InvalidateRect(mainWindow, nil, false)
+        return
+    }
+    // No process list from Windows (T108): the rows, the groups and a quit's answer stay as last read; an empty list
+    // would say every program had quit.
+    guard let programs = RunningPrograms.read() else { return }
+    rows = WinFreeUp.rows(programs, windowsFolder: windowsFolder, ownName: ownName)
+        .sorted { $0.program.bytes != $1.program.bytes ? $0.program.bytes > $1.program.bytes : $0.program.name < $1.program.name }
+    settleQuit(programs)
+    if currentPage == .overview { overviewGroups = WinGroups.summarize(programs, windowsFolder: windowsFolder) }
+    // Open at login shows no memory numbers: the walk changes only its running tags and a quit's message, so it
+    // repaints only when one of those changed.
+    if currentPage == .login {
+        let shown = loginShownByWalk()
+        if shown == lastLoginShownByWalk { return }
+        lastLoginShownByWalk = shown
+    }
+    InvalidateRect(mainWindow, nil, false)
+}
+
+/// How often the open window reads the processes and repaints: the Mac's History step (`Monitor.historyStep`, 5 s), on
+/// its own timer that runs only while the window is shown. At the strip's 2 s the open page cost 1.35 % of a core
+/// against the 1 % budget (measured 2026-11-22; the walk opens every process), as the Mac's big pages did before T56.
+let runningTimer: UINT_PTR = 3
+let runningPaceMilliseconds: UINT = 5000
+/// While a quit's answer is out, the window reads every second, so "quit" shows as soon as it is true.
+let quitTimer: UINT_PTR = 4
+let quitPaceMilliseconds: UINT = 1000
+
+/// Reads the pointer against the rail and moves the rail one step: on the rail and over this window (not over another
+/// window lying on it), it opens; anywhere else it closes. The watch runs fast while the rail moves, slowly while it
+/// stands open, and stops once it is closed, so a closed rail costs nothing.
+func watchRail(_ window: HWND) {
+    var point = POINT()
+    GetCursorPos(&point)
+    let overThisWindow = WindowFromPoint(point).map { GetAncestor($0, UINT(GA_ROOT)) == window } ?? false
+    ScreenToClient(window, &point)
+    let k = windowScale(window)
+    let starting = !rail.isActive
+    rail.pointer(inside: overThisWindow && rail.contains(x: Double(point.x) / k, y: Double(point.y) / k, titleBand: titleBand))
+    let now = GetTickCount64()
+    if starting {
+        guard rail.wantsOpen else { return }
+        var animates: Int32 = 1
+        SystemParametersInfoW(UINT(SPI_GETCLIENTAREAANIMATION), 0, &animates, 0)
+        railAnimates = animates != 0
+        railTick = now
+    }
+    let elapsed = Double(now - railTick) / 1000
+    railTick = now
+    if rail.step(elapsed: elapsed, animate: railAnimates) { InvalidateRect(window, nil, false) }
+    let pace: UINT = !rail.isActive ? 0 : rail.progress == (rail.wantsOpen ? 1 : 0) ? railOpenPace : railMovingPace
+    guard pace != railPace else { return }
+    railPace = pace
+    if pace == 0 { KillTimer(window, railTimer) } else { SetTimer(window, railTimer, pace, nil) }
+}
+
+/// The window was hidden: the rail is closed for its next show, and nothing is watched.
+func resetRail(_ window: HWND) {
+    KillTimer(window, railTimer)
+    rail = RailMotion()
+    railPace = 0
+}
+
+func scroll(by points: Double) {
+    guard let mainWindow else { return }
+    var area = RECT()
+    GetClientRect(mainWindow, &area)
+    let view = Double(area.bottom) / windowScale(mainWindow) - titleBand
+    let next = PageScroll.clamped(scrollY + points, content: contentHeight, view: view)
+    guard next != scrollY else { return }
+    scrollY = next
+    InvalidateRect(mainWindow, nil, false)
+}
+
+/// The window's frame: dark mode, the frame over the whole client area (so the title band is the page's own) and no
+/// backdrop (`mainBackdrop`).
+func makeMainGlass(_ window: HWND) {
+    var margins = MARGINS(cxLeftWidth: -1, cxRightWidth: -1, cyTopHeight: -1, cyBottomHeight: -1)
+    DwmExtendFrameIntoClientArea(window, &margins)
+    var dark: Int32 = 1
+    DwmSetWindowAttribute(window, 20, &dark, 4)       // DWMWA_USE_IMMERSIVE_DARK_MODE
+    var backdrop = mainBackdrop
+    DwmSetWindowAttribute(window, 38, &backdrop, 4)   // DWMWA_SYSTEMBACKDROP_TYPE
+    // DWM paints the caption's place, which shows only behind its buttons (the band is clear there, paintMain), in the
+    // accent colour when "accent colour on title bars" is on; the page's own ground keeps the band one colour (T99).
+    // DWMWA_CAPTION_COLOR takes a COLORREF (0x00BBGGRR).
+    var ground = (Rog.ground & 0xFF) << 16 | (Rog.ground & 0xFF00) | (Rog.ground >> 16) & 0xFF
+    DwmSetWindowAttribute(window, 35, &ground, 4)
+}
+
+/// Where DWM draws the caption buttons, in client pixels as the page lays them out; nil when DWM does not say. The
+/// bounds are window-relative: the client area starts one side edge in, and its top is the window's own unless
+/// maximised (WM_NCCALCSIZE).
+func captionButtonsBox(_ window: HWND, clientWidth: Double) -> Box? {
+    var bounds = RECT()
+    guard DwmGetWindowAttribute(window, 5, &bounds, DWORD(MemoryLayout<RECT>.size)) >= 0,  // DWMWA_CAPTION_BUTTON_BOUNDS
+          bounds.right > bounds.left, bounds.bottom > bounds.top else { return nil }
+    var frame = RECT()
+    GetWindowRect(window, &frame)
+    var origin = POINT()
+    ClientToScreen(window, &origin)
+    let side = (Double(frame.right - frame.left) - clientWidth) / 2
+    return Box(x: Double(bounds.left) - side, y: Double(bounds.top - (origin.y - frame.top)),
+               w: Double(bounds.right - bounds.left), h: Double(bounds.bottom - bounds.top))
+}
+
+/// The resize edge kept at the top of the client area once the title bar is gone, in points.
+let topResizeEdge = 6.0
+
+let mainProcedure: WNDPROC = { window, message, wParam, lParam in
+    guard let window else { return 0 }
+    // DWM draws and answers the caption buttons over the glass (hover, press).
+    var answer: LRESULT = 0
+    if DwmDefWindowProc(window, message, wParam, lParam, &answer) { return answer }
+    switch message {
+    case UINT(WM_CREATE):
+        makeMainGlass(window)
+        withWide(currentPage.title) { _ = SetWindowTextW(window, $0) }
+        // Recompute the frame now, so WM_NCCALCSIZE below takes the title bar away from the first show on.
+        SetWindowPos(window, nil, 0, 0, 0, 0, UINT(SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE))
+        return 0
+    case UINT(WM_NCCALCSIZE) where wParam != 0:
+        // Windows' title bar goes: the client area runs to the window's top edge (the side and bottom edges stay
+        // Windows' own). Maximised, the window reaches past the screen by its frame, so the top keeps that much.
+        guard let sizes = UnsafeMutablePointer<NCCALCSIZE_PARAMS>(bitPattern: Int(lParam)) else { return 0 }
+        let top = sizes.pointee.rgrc.0.top
+        _ = DefWindowProcW(window, message, wParam, lParam)
+        let dpi = GetDpiForWindow(window)
+        let frame = GetSystemMetricsForDpi(SM_CYFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi)
+        sizes.pointee.rgrc.0.top = IsZoomed(window) ? top + frame : top
+        return 0
+    case UINT(WM_NCHITTEST):
+        let hit = DefWindowProcW(window, message, wParam, lParam)
+        guard hit == LRESULT(HTCLIENT) else { return hit }
+        var point = POINT(x: Int32(Int16(truncatingIfNeeded: lParam & 0xFFFF)),
+                          y: Int32(Int16(truncatingIfNeeded: (lParam >> 16) & 0xFFFF)))
+        ScreenToClient(window, &point)
+        let k = windowScale(window)
+        if !IsZoomed(window), Double(point.y) < topResizeEdge * k { return LRESULT(HTTOP) }
+        if Double(point.y) < titleBand * k { return LRESULT(HTCAPTION) }
+        return hit
+    case UINT(WM_SHOWWINDOW):
+        // Shown: read at once (after the show completes), then every 5 s, and each second while a quit settles; hidden:
+        // nothing is read and no timer runs (a settling quit's timer woke the machine each second for nothing).
+        if wParam != 0 {
+            PostMessageW(window, UINT(WM_TIMER), WPARAM(runningTimer), 0)
+            SetTimer(window, runningTimer, runningPaceMilliseconds, nil)
+            if asked != nil { SetTimer(window, quitTimer, quitPaceMilliseconds, nil) }
+            readOnArrival(currentPage)
+        } else {
+            KillTimer(window, runningTimer)
+            KillTimer(window, quitTimer)
+            resetRail(window)
+        }
+        return 0
+    case UINT(WM_SETCURSOR):
+        // Sent on every pointer move over the window and over its reachable buttons (a child's own handling hands it
+        // to its parent first), so the closed rail hears the pointer arrive; the cursor itself stays Windows' choice.
+        if !rail.isActive { watchRail(window) }
+        return DefWindowProcW(window, message, wParam, lParam)
+    case UINT(WM_ACTIVATE):
+        // Back in front, perhaps from Windows Settings where the user just switched Steinra's notifications.
+        if wParam & 0xFFFF != WPARAM(WA_INACTIVE), currentPage == .report { readNotificationSetting() }
+        return DefWindowProcW(window, message, wParam, lParam)
+    case UINT(WM_TIMER):
+        if wParam == railTimer { watchRail(window) } else { refreshMain() }
+        return 0
+    case diskWorkMessage:
+        takeDiskNews()
+        return 0
+    case loginWorkMessage:
+        takeLoginNews()
+        return 0
+    case healthWorkMessage:
+        takeHealthNews()
+        return 0
+    case uninstallWorkMessage:
+        takeUninstallNews()
+        return 0
+    case goneWorkMessage:
+        takeGoneNews()
+        return 0
+    case backgroundWorkMessage:
+        takeBackgroundNews()
+        return 0
+    case updatesWorkMessage:
+        takeUpdatesNews()
+        return 0
+    case historyWorkMessage:
+        takeGroupHistory()
+        return 0
+    case crashWorkMessage:
+        takeCrashNews()
+        return 0
+    case reportWorkMessage:
+        takeReportNews(reread: wParam == 1)
+        return 0
+    case UINT(WM_ERASEBKGND):
+        return 1
+    case UINT(WM_PAINT):
+        paintMain(window)
+        return 0
+    case UINT(WM_COMMAND):
+        let id = Int32(wParam & 0xFFFF), code = UINT((wParam >> 16) & 0xFFFF)
+        if id == searchFieldID {
+            if code == editChanged { searchFieldChanged() }
+            return 0
+        }
+        switch code {
+        case buttonClicked:
+            if let part = mainDrawn.first(where: { $0.target.id == id }) { activateMain(part.target) }
+        case buttonGotFocus, buttonLostFocus:
+            // The focus ring moves; a part focused by Tab below the fold scrolls into view.
+            if code == buttonGotFocus, let part = mainDrawn.first(where: { $0.target.id == id }) {
+                var area = RECT()
+                GetClientRect(window, &area)
+                let k = windowScale(window)
+                if part.box.bottom > Double(area.bottom) { scroll(by: (part.box.bottom - Double(area.bottom)) / k + 24) }
+                if part.box.y < titleBand * k { scroll(by: part.box.y / k - titleBand - 24) }
+            }
+            InvalidateRect(window, nil, false)
+        default:
+            break
+        }
+        return 0
+    case UINT(WM_CTLCOLOREDIT) where lParam == LPARAM(Int(bitPattern: UnsafeRawPointer(searchField))):
+        return searchFieldColours(HDC(bitPattern: UInt(wParam)))  // a GDI handle is sign-extended: Int(wParam) traps
+    case UINT(WM_DRAWITEM):
+        return 1  // the reachable buttons draw nothing: the page's drawing is their look
+    case UINT(WM_MOUSEWHEEL):
+        let delta = Double(Int16(truncatingIfNeeded: (wParam >> 16) & 0xFFFF))
+        scroll(by: -delta / 120 * 60)
+        return 0
+    case UINT(WM_KEYDOWN):
+        switch Int32(wParam) {
+        case VK_NEXT: scroll(by: 400)
+        case VK_PRIOR: scroll(by: -400)
+        case VK_HOME: scroll(by: -scrollY)
+        case VK_END: scroll(by: contentHeight)
+        default: break
+        }
+        return 0
+    case UINT(WM_SIZE):
+        scroll(by: 0)
+        InvalidateRect(window, nil, false)
+        return 0
+    case UINT(WM_GETMINMAXINFO):
+        // The Mac window's smallest size (820 x 580 points).
+        if let info = UnsafeMutablePointer<MINMAXINFO>(bitPattern: Int(lParam)) {
+            info.pointee.ptMinTrackSize = POINT(x: scaled(820, for: window), y: scaled(580, for: window))
+        }
+        return 0
+    case UINT(WM_DPICHANGED):
+        // Windows proposes the new size at the new DPI; take it, and the next paint draws at that scale.
+        if let suggested = UnsafePointer<RECT>(bitPattern: Int(lParam)) {
+            let r = suggested.pointee
+            SetWindowPos(window, nil, r.left, r.top, r.right - r.left, r.bottom - r.top, UINT(SWP_NOZORDER | SWP_NOACTIVATE))
+        }
+        setSteinraIcons(window, dpi: UINT((UInt(wParam) >> 16) & 0xFFFF))  // the new DPI is wParam's high word
+        InvalidateRect(window, nil, false)
+        return 0
+    case UINT(WM_CLOSE):
+        // Closing the main window keeps the strip, as closing the Mac's window keeps the menu bar item.
+        ShowWindow(window, SW_HIDE)
+        return 0
+    default:
+        return DefWindowProcW(window, message, wParam, lParam)
+    }
+}

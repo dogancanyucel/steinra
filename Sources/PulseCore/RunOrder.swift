@@ -1,0 +1,218 @@
+import Foundation
+
+/// A running process, told apart from a later process that reuses its pid by its start time. Every signal Pulse sends
+/// checks both first, so a pid freed by a finished job is never hit.
+public struct JobKey: Hashable, Codable, Sendable, CustomStringConvertible {
+    public var pid: Int32
+    /// Seconds since 1970 as the kernel reports the start; 0 when it could not be read (such a key never matches).
+    public var started: Double
+
+    public init(pid: Int32, started: Date?) {
+        self.pid = pid
+        self.started = started?.timeIntervalSince1970 ?? 0
+    }
+
+    public init(_ row: ProcessRow) { self.init(pid: row.pid, started: row.started) }
+
+    public var description: String { "pid \(pid)" }
+}
+
+/// Two readers feed the run order — My jobs' refresh and the order's own check — and each reads the process list before
+/// it waits. A reading taken earlier can finish later; applied, it would not contain a job that just joined, and the
+/// order would take that job for ended and wake it (change scan, 2026-11-14). Only a reading newer than the last one
+/// applied is used.
+public struct Freshness: Sendable {
+    public private(set) var newest: Date?
+    public init() {}
+
+    public mutating func accept(_ readAt: Date) -> Bool {
+        if let newest, readAt <= newest { return false }
+        newest = readAt
+        return true
+    }
+}
+
+/// The processes one job's signal goes to.
+public enum ProcessTree {
+    /// The root and everything under it, except a subtree another listed job owns (that job has its own row, its own
+    /// buttons and its own place in the order — pausing a Claude Code session must not pause the render it started
+    /// when the render runs first), except a gate client's subtree (`ActiveWork.isRelay`: pausing a session must not
+    /// freeze a client waiting for its grant — it would never start its job while the gate kept its memory reserved —
+    /// nor stop the gate's job, which has its own row) and except `never` (Pulse itself). Only the owner's processes;
+    /// the root is first.
+    public static func members(of root: Int32, rows: [ProcessRow], myUID: UInt32, otherRoots: Set<Int32>,
+                               never: Set<Int32>) -> [ProcessRow] {
+        var children: [Int32: [ProcessRow]] = [:]
+        for r in rows where r.pid != r.ppid { children[r.ppid, default: []].append(r) }
+        guard let top = rows.first(where: { $0.pid == root }), top.uid == myUID, !never.contains(root) else { return [] }
+        var out = [top], queue = [root], seen: Set<Int32> = [root]
+        while let pid = queue.popLast() {
+            for c in children[pid] ?? [] where !seen.contains(c.pid) {
+                seen.insert(c.pid)
+                if otherRoots.contains(c.pid) || never.contains(c.pid) || c.uid != myUID || ActiveWork.isRelay(c.path) { continue }
+                out.append(c)
+                queue.append(c.pid)
+            }
+        }
+        return out
+    }
+}
+
+/// The owner's run order (2026-11-14, DECISIONS): the jobs in it run one after another, the rest wait paused. Since
+/// T30 (owner 2026-11-16: "there is GPU and RAM, so why do jobs wait instead of starting" → "run the
+/// laptop at full capacity but still let me use it freely") a waiting job runs as soon as the Mac has room for it by
+/// the gate's rule (`Gate.room`): the order says who goes first, not that only one goes. While an order is on, work
+/// that starts later joins its end after `joinDelay` seconds unless the owner adds it sooner or leaves it running.
+public struct RunOrder: Sendable, Equatable {
+    public struct Entry: Sendable, Equatable, Identifiable {
+        public var key: JobKey
+        public var name: String
+        /// A render: it may keep the GPU busy, so it runs only while the GPU is not. A command needs memory only.
+        public var gpu: Bool
+        public var id: JobKey { key }
+    }
+
+    /// Owner: "if I do nothing for 10 seconds, let it join the order by itself".
+    public static let joinDelay: TimeInterval = 10
+    /// What a paused job is counted as needing to go on: nothing more than it holds — a paused process keeps its
+    /// memory, which the reading already counts as used. The gate's margin (4 GB) stays free for the owner's own apps
+    /// ("esnek kullanma"); a job that then grows is caught by memory pressure (`step`).
+    public static let resumeNeed: UInt64 = 0
+
+    public private(set) var entries: [Entry] = []
+    /// Work the order leaves alone: what was running when the order started, and what the owner chose to leave running.
+    public private(set) var settled: Set<JobKey> = []
+    /// Work that started while the order was on → when it was first seen.
+    public private(set) var arriving: [JobKey: Date] = [:]
+    /// Entries after #1 that run because the Mac had room → when they were let run.
+    public private(set) var roomy: [JobKey: Date] = [:]
+    /// Why the first waiting entry waits; nil when none waits.
+    public private(set) var waitReason: GateWait?
+    /// The entries the last step kept waiting.
+    private var waitedLast: Set<JobKey> = []
+    /// #1 held by gamer mode (T101 / T115: nothing new starts while the owner plays): an entry that waited and became
+    /// first when the one before it ended, or was moved up. nil otherwise, and as soon as gamer mode is off.
+    public private(set) var heldFirst: JobKey?
+
+    public init() {}
+
+    public var isOn: Bool { !entries.isEmpty }
+
+    public func position(of key: JobKey) -> Int? { entries.firstIndex { $0.key == key } }
+
+    /// Runs now: first in the order (unless gamer mode holds it), or let run because the Mac had room.
+    public func isRunning(_ key: JobKey) -> Bool { (entries.first?.key == key && heldFirst != key) || roomy[key] != nil }
+
+    /// When the arriving job joins on its own; nil when it is not arriving.
+    public func joinsAt(_ key: JobKey) -> Date? { arriving[key].map { $0.addingTimeInterval(Self.joinDelay) } }
+
+    /// - present: every listed job now. The first add starts the order, and what already runs is left alone — only
+    ///   work that starts later joins by itself.
+    public mutating func add(_ key: JobKey, name: String, gpu: Bool, present: [JobKey]) {
+        guard position(of: key) == nil else { return }
+        if entries.isEmpty { settled = Set(present); arriving = [:] }
+        entries.append(Entry(key: key, name: name, gpu: gpu))
+        settled.remove(key)
+        arriving[key] = nil
+    }
+
+    /// Out of the order: it runs again (the caller resumes it).
+    public mutating func remove(_ key: JobKey) {
+        entries.removeAll { $0.key == key }
+        roomy[key] = nil
+        settled.insert(key)
+        if entries.isEmpty { reset() }
+    }
+
+    public mutating func leaveRunning(_ key: JobKey) {
+        arriving[key] = nil
+        settled.insert(key)
+    }
+
+    /// Moves the job one place up (-1) or down (+1).
+    public mutating func move(_ key: JobKey, by offset: Int) {
+        guard let i = position(of: key) else { return }
+        let j = i + offset
+        guard entries.indices.contains(j) else { return }
+        entries.swapAt(i, j)
+    }
+
+    public mutating func reset() {
+        entries = []; settled = []; arriving = [:]; roomy = [:]; waitReason = nil; waitedLast = []; heldFirst = nil
+    }
+
+    public struct Step: Sendable, Equatable {
+        /// The job that runs now; nil when the order is off.
+        public var run: JobKey?
+        /// Jobs after #1 that run because the Mac has room.
+        public var alsoRun: [JobKey]
+        public var wait: [JobKey]
+        /// Arriving jobs that joined the end on this step, by themselves.
+        public var joined: [JobKey]
+        /// Entries whose process is gone (finished, stopped, crashed).
+        public var ended: [JobKey]
+    }
+
+    /// One look at the Mac.
+    /// - living: every process alive now.
+    /// - work: the listed jobs now, with their names and whether they are renders, in the page's order.
+    /// - reading: the gate's last reading of memory, pressure and GPU; nil when there is none (then nothing past #1
+    ///   is let run: unknown is never read as room).
+    /// - others: the gate's own jobs still loading, so the two lines do not hand out the same room twice.
+    public mutating func step(living: Set<JobKey>, work: [(key: JobKey, name: String, gpu: Bool)], now: Date,
+                              reading: GateReading?, others: [Gate.Loading] = []) -> Step {
+        let ended = entries.filter { !living.contains($0.key) }.map(\.key)
+        entries.removeAll { !living.contains($0.key) }
+        guard isOn else {
+            reset()
+            return Step(run: nil, alsoRun: [], wait: [], joined: [], ended: ended)
+        }
+        arriving = arriving.filter { living.contains($0.key) }
+        roomy = roomy.filter { key, _ in entries.dropFirst().contains { $0.key == key } }
+        var joined: [JobKey] = []
+        for (key, name, gpu) in work where position(of: key) == nil && !settled.contains(key) {
+            guard let seen = arriving[key] else { arriving[key] = now; continue }
+            if now.timeIntervalSince(seen) >= Self.joinDelay {
+                entries.append(Entry(key: key, name: name, gpu: gpu))
+                arriving[key] = nil
+                joined.append(key)
+            }
+        }
+        letRun(now: now, reading: reading, others: others)
+        // #1 always runs, except one that was waiting while gamer mode is on: it would start mid-game.
+        if let first = entries.first?.key, reading?.gamerMode == true, waitedLast.contains(first) {
+            heldFirst = first
+            waitReason = .gamerMode
+        } else {
+            heldFirst = nil
+        }
+        let rest = entries.dropFirst()
+        let wait = (heldFirst.map { [$0] } ?? []) + rest.filter { roomy[$0.key] == nil }.map(\.key)
+        waitedLast = Set(wait)
+        return Step(run: heldFirst == nil ? entries.first?.key : nil, alsoRun: rest.filter { roomy[$0.key] != nil }.map(\.key),
+                    wait: wait, joined: joined, ended: ended)
+    }
+
+    /// Every waiting job the Mac has room for goes on, in order; a render let run less than `Gate.warmup` ago keeps the next
+    /// render waiting until the GPU meter shows its load. A job that does not fit does not hold back one behind it
+    /// that does — a command waits for nothing a render waits for ("tam kapasite"); the order decides who goes first
+    /// when both fit. A job let run is not paused again here when room runs out: red pressure is the conductor's
+    /// (`Conductor`), the one place that answers it.
+    private mutating func letRun(now: Date, reading: GateReading?, others: [Gate.Loading]) {
+        waitReason = nil
+        guard let reading else {
+            if entries.count > roomy.count + 1 { waitReason = .unread }
+            return
+        }
+        var loading = others + entries.filter { roomy[$0.key].map { now.timeIntervalSince($0) < Gate.warmup } ?? false }
+            .map { Gate.Loading(need: Self.resumeNeed, gpu: $0.gpu) }
+        for entry in entries.dropFirst() where roomy[entry.key] == nil {
+            if let why = Gate.room(need: Self.resumeNeed, gpu: entry.gpu, reading: reading, loading: loading) {
+                waitReason = waitReason ?? why
+                continue
+            }
+            roomy[entry.key] = now
+            loading.append(Gate.Loading(need: Self.resumeNeed, gpu: entry.gpu))
+        }
+    }
+}

@@ -1,0 +1,96 @@
+import Foundation
+import PulseCore
+import PulseText
+import PulseProbes
+
+/// One reading of everything the dashboard shows. Optional fields stay nil when a read failed — the UI prints "—".
+struct Sample: Sendable {
+    var time: Date
+    var memory: MemorySnapshot?
+    var cpu: Double?
+    var gpu: Double?
+    var gpuMemory: UInt64?
+    var disk: SystemProbe.Disk?
+    var thermal: ProcessInfo.ThermalState
+    var temperatures: TemperatureSummary
+    var battery: BatterySnapshot?
+    var groups: [GroupSummary]?
+    /// The heavy job holding the lock, re-read every 30 s; nil when none runs.
+    var job: RunningJob?
+    /// T25: renders and the heavy job with their time left, for the menu bar's bottom row and the preview's job row.
+    var longJobs: [LongJob] = []
+    /// T42: the app using the most processor and Spotlight's share since the last process read; nil until the list was
+    /// read twice in a row (only while a view that lists groups is open).
+    var cpuUse: (top: AppCPU?, spotlight: Double)?
+    /// T43: the processes that hold the leak rule after this read; nil when the processes were not read.
+    var leaks: [LeakFinding]?
+}
+
+/// Owns the probes and runs off the main actor, so no system call ever stalls drawing.
+actor Sampler {
+    private let system = SystemProbe()
+    private let processes = ProcessProbe()
+    private let groupMemo = GroupMemo()
+    private let sensors = SensorProbe()
+    private let myUID = getuid()
+    /// Each pid's CPU time at the last process read, for T42's per-app share. Cleared when the reads stop for longer
+    /// than `cpuGap`: a share averaged over the minutes no view was open would describe the past, not now.
+    private var lastCPU: [Int32: UInt64] = [:]
+    private var lastCPURead: Date?
+    private static let cpuGap: TimeInterval = 15
+    /// T43: each process's lowest footprint per clock hour, fed by every process read (at least one a minute).
+    private var leakWatch = LeakWatch()
+
+    /// Slow-changing or costly reads are cached and refreshed on their own clock (measured 2026-11-12, release build):
+    /// sensors 21.6 ms wall / 1.6 ms CPU for 31 sensors, most of it in the system's HID service; disk 4.7 ms; battery
+    /// 0.8 ms; memory, CPU and GPU together < 0.03 ms — those are read every time.
+    private var disk = Cached<SystemProbe.Disk?>(every: 60)
+    private var battery = Cached<BatterySnapshot?>(every: 30)
+    private var temps = Cached<TemperatureSummary>(every: 15)
+    /// lock.json + one reservation (+ ledger.csv while a job runs): a few small files, for the job alerts.
+    private var job = Cached<RunningJob?>(every: 30)
+    /// render-run's state files, and the frames each render's output folder holds: 30 s unseen, 10 s while the preview
+    /// is open (the frame count walks the output folder two levels deep).
+    private var renders = Cached<[LongJob]>(every: 30)
+
+    /// `withGroups`: read every process (1.9 ms) — only while a view that lists them is open.
+    /// `visible`: something on screen shows temperatures, so they refresh every 4 s instead of 15 s.
+    func sample(withGroups: Bool, visible: Bool) -> Sample {
+        let now = Date()
+        let memory = system.memory()
+        let gpu = system.gpu()
+        let d = disk.value(now) { system.disk() }
+        let b = battery.value(now) { BatteryProbe.read() }
+        let t = temps.value(now, every: visible ? 4 : 15) { TemperatureSummary(sensors: sensors.read()) }
+        let j = job.value(now) { JobsProbe.runningJob() }
+        let r = renders.value(now, every: visible ? 10 : 30) {
+            JobsProbe.renders().map { LongJob.render($0.state, framesDone: $0.framesDone, now: now) }
+        }
+        var groups: [GroupSummary]?
+        var cpuUse: (top: AppCPU?, spotlight: Double)?
+        var leaks: [LeakFinding]?
+        if withGroups, let memory {
+            let rows = processes.read()
+            let since = lastCPURead.map { now.timeIntervalSince($0) } ?? 0
+            let isElectron = { self.processes.isElectron(appPath: $0) }
+            cpuUse = since <= Self.cpuGap
+                ? CPUUse.read(rows, previous: lastCPU, interval: since, cores: ProcessInfo.processInfo.activeProcessorCount,
+                              kind: { self.groupMemo.kind(of: $0, myUID: self.myUID, isElectron: isElectron) })
+                : nil
+            lastCPU = Dictionary(rows.map { ($0.pid, $0.cpuNanos) }, uniquingKeysWith: { a, _ in a })
+            lastCPURead = now
+            let readable = rows.reduce(UInt64(0)) { $0 + $1.footprint }
+            // Root processes and the kernel cannot be read without root; what the Mac uses beyond the readable sum is theirs.
+            let unreadable = memory.used > readable ? memory.used - readable : 0
+            groups = Grouper.summarize(rows, myUID: myUID, unreadable: unreadable, isElectron: isElectron, memo: groupMemo)
+            leaks = leakWatch.observe(rows.map { r in
+                let (g, name) = groupMemo.kind(of: r, myUID: myUID, isElectron: isElectron)
+                return WatchedProcess(pid: r.pid, started: r.started, path: r.path, name: name, group: g, footprint: r.footprint)
+            }, at: now)
+        }
+        return Sample(time: now, memory: memory, cpu: system.cpuPercent(), gpu: gpu.utilization, gpuMemory: gpu.memoryInUse,
+                      disk: d, thermal: system.thermalState(), temperatures: t, battery: b, groups: groups, job: j,
+                      longJobs: LongJobs.current(heavy: j, renders: r, now: now), cpuUse: cpuUse, leaks: leaks)
+    }
+}
+

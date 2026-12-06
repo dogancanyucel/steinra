@@ -1,0 +1,36 @@
+import Foundation
+import Testing
+
+/// T113 change scan of T115: the game frame's lines are read again every 5 s while the preview is open, and the jobs
+/// and programs move with their CPU and memory. A press found its line by its place in the list read now, so a click
+/// that came between a read and its repaint paused (no confirmation) or ticked whatever had moved into that place. The
+/// presses and the screen reader's names must take the lists as last drawn.
+@Suite struct GamerFramePressTests {
+    static let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent().appendingPathComponent("Sources/PulseWin")
+
+    /// A top-level function's body: from its name to the first line that closes it.
+    static func body(_ file: String, of function: String) throws -> String {
+        let text = try String(contentsOf: sources.appendingPathComponent(file), encoding: .utf8)
+        let start = try #require(text.range(of: "func \(function)("), "\(function) not found in \(file)")
+        let end = text.range(of: "\n}", range: start.upperBound..<text.endIndex)?.lowerBound ?? text.endIndex
+        return String(text[start.upperBound..<end])
+    }
+
+    @Test func aPressReachesTheLineAsDrawn() throws {
+        for function in ["toggleGamerJob", "stopGamerJob", "toggleGamerTick"] {
+            let code = try Self.body("GamerFrame.swift", of: function)
+            #expect(code.contains("gamerShown"), "\(function) does not take the list as drawn")
+            #expect(!code.contains("gamerJobs[") && !code.contains("gamerLists.all"), "\(function) reads the list read since")
+        }
+        let paint = try Self.body("GamerFrame.swift", of: "paintGamerFrame")
+        #expect(paint.contains("gamerShownJobs = gamerJobs") && paint.contains("gamerShownPrograms = "),
+                "the frame's paint does not keep what it draws")
+        // The preview's screen-reader names: the part from the first game frame case to the list's last one.
+        let preview = try String(contentsOf: Self.sources.appendingPathComponent("Preview.swift"), encoding: .utf8)
+        let names = try #require(preview.range(of: "case .gamerJobPause(let i):\n"))
+        let namesEnd = try #require(preview.range(of: "case .gamerPauseAll:", range: names.upperBound..<preview.endIndex))
+        let spoken = String(preview[names.upperBound..<namesEnd.lowerBound])
+        #expect(!spoken.contains("gamerJobs") && !spoken.contains("gamerLists"), "a name reads the list read since")
+    }
+}

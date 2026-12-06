@@ -1,0 +1,319 @@
+// Free up memory, the Mac's Optimize page on Windows (T51), drawn in the Mac's look (owner's photo, 2026-11-22): the
+// tiles, the suggestions with their Quit, what is never suggested, and everything running, biggest first, each with its
+// note. The suggestions are `FreeUpPlanner`'s through `WinFreeUp`. Quit is a normal quit (`WM_CLOSE`, the window's own
+// close button) after the owner's confirmation; a program still open after the wait gets Force Quit…, which asks a
+// second time (owner, 2026-11-12). The confirmations are Windows' task dialogs with the catalog's words.
+import PulseCore
+import PulseText
+import PulseWinProbes
+import WinSDK
+
+nonisolated(unsafe) var rows: [WinFreeUp.Row] = []
+/// The rows as last drawn: a Quit pressed on the screen acts on the program it was drawn beside, even when a refresh
+/// has re-sorted `rows` since.
+nonisolated(unsafe) var drawnRows: [WinFreeUp.Row] = []
+nonisolated(unsafe) var drawnSuggestions: [WinFreeUp.Row] = []
+/// Rows under 50 MB fold away, as the Mac's Running list folds them (`RunningListView.foldBelow`).
+nonisolated(unsafe) var showSmall = false
+let foldBelow: UInt64 = 50 << 20
+
+/// What the page says about the last Quit (`quitAsking`, `quitDone`, ...); nil before the first one.
+nonisolated(unsafe) var pageMessage: String?
+/// The page whose Quit `pageMessage` answers (Free up memory, or Open at login's Quit now): each shows only its own.
+nonisolated(unsafe) var pageMessagePage: RailPage?
+/// The program the answer is about while its rows can still show it (asked, still open, came back); nil once it
+/// ended, so a copy opened later never reads "quit" beside it (T51-msg).
+nonisolated(unsafe) var quitName: String?
+
+/// The answer's words and colour beside a row that carries it: amber while the program stays open.
+func quitAnswerInk() -> UInt32 { forceOffer == nil ? Rog.charge : Ink.amber }
+
+/// A confirmed normal quit whose answer is not in yet. One at a time: Quit waits while one is out.
+struct AskedQuit { var program: WinProgram; var askedAt: DWORD }
+nonisolated(unsafe) var asked: AskedQuit?
+/// The program still open after its normal quit: Force Quit… acts on it, after the second confirmation.
+nonisolated(unsafe) var forceOffer: WinProgram?
+
+/// How long a normal quit is given before the page says the program is still open. A program asking to save keeps
+/// its process, so this only decides when Force Quit… is offered, never that anything is forced.
+let quitGraceMilliseconds: DWORD = 6000
+
+let windowsFolder = RunningPrograms.windowsFolder()
+/// Steinra's own executable name, kept without Quit.
+let ownName: String = {
+    var buffer = [WCHAR](repeating: 0, count: 1024)
+    let length = GetModuleFileNameW(nil, &buffer, DWORD(buffer.count))
+    let path = String(decoding: buffer.prefix(Int(length)), as: UTF16.self)
+    return path.split(separator: "\\").last.map(String.init) ?? "Steinra.exe"
+}()
+
+/// The processes running now under a program's name.
+func pids(named name: String, in programs: [WinProgram]) -> [UInt32] {
+    programs.first { $0.name.lowercased() == name.lowercased() }?.pids ?? []
+}
+
+/// Reads how the confirmed quit ended: gone and came back are told at once, still open only after the grace.
+func settleQuit(_ programs: [WinProgram]) {
+    if let offer = forceOffer, Set(pids(named: offer.name, in: programs)).isDisjoint(with: offer.pids) {
+        // It ended by itself (a save prompt answered), or the owner closed it: "still open" is no longer true.
+        forceOffer = nil
+        pageMessage = tf(.quitDone, ["app": offer.name])
+        quitName = nil
+    }
+    guard let waiting = asked else { return }
+    let now = pids(named: waiting.program.name, in: programs)
+    let outcome = WinFreeUp.outcome(asked: waiting.program.pids, runningNow: now)
+    if outcome == .stillOpen && GetTickCount() &- waiting.askedAt < quitGraceMilliseconds { return }
+    asked = nil
+    KillTimer(mainWindow, quitTimer)
+    let name = waiting.program.name
+    switch outcome {
+    case .gone:
+        pageMessage = tf(.quitDone, ["app": name])
+        quitName = nil
+    case .cameBack: pageMessage = tf(.quitCameBack, ["app": name])
+    case .stillOpen:
+        pageMessage = tf(.quitStillOpen, ["app": name])
+        var still = waiting.program
+        still.pids = waiting.program.pids.filter(Set(now).contains)
+        forceOffer = still
+    }
+}
+
+// MARK: - Quit and Force Quit, each behind its own confirmation
+
+/// Windows' task dialog with the catalog's words on both buttons; Cancel is the default, Esc cancels. `parent` nil: the
+/// dialog stands alone in the screen's middle (a quit from the preview, with the main window hidden).
+func confirm(title: String, body: String, action: String, parent: HWND? = mainWindow) -> Bool {
+    let actionID: Int32 = 1001
+    return withWide(ThisApp.name) { caption in withWide(title) { instruction in withWide(body) { content in
+        withWide(action) { actionText in withWide(t(.commonCancel)) { cancelText in
+            let buttons = [TASKDIALOG_BUTTON(nButtonID: actionID, pszButtonText: actionText),
+                           TASKDIALOG_BUTTON(nButtonID: Int32(IDCANCEL), pszButtonText: cancelText)]
+            return buttons.withUnsafeBufferPointer { list -> Bool in
+                var config = TASKDIALOGCONFIG()
+                config.cbSize = UINT(MemoryLayout<TASKDIALOGCONFIG>.size)
+                config.hwndParent = parent
+                // TDF_ALLOW_DIALOG_CANCELLATION, and TDF_POSITION_RELATIVE_TO_WINDOW when there is a window to sit on.
+                config.dwFlags = parent == nil ? 0x0008 : 0x0008 | 0x1000
+                config.pszWindowTitle = caption
+                config.pszMainInstruction = instruction
+                config.pszContent = content
+                config.cButtons = UINT(list.count)
+                config.pButtons = list.baseAddress
+                config.nDefaultButton = Int32(IDCANCEL)
+                var pressed: Int32 = 0
+                return TaskDialogIndirect(&config, &pressed, nil, nil) == S_OK && pressed == actionID
+            }
+        }}
+    }}}
+}
+
+func quitDrawnRow(_ index: Int) {
+    guard index < drawnRows.count else { return }
+    quit(drawnRows[index])
+}
+
+func quitSuggestion(_ index: Int) {
+    guard index < drawnSuggestions.count else { return }
+    quit(drawnSuggestions[index])
+}
+
+func quit(_ row: WinFreeUp.Row) {
+    guard asked == nil, row.canQuit else { return }
+    let name = row.program.name
+    guard confirm(title: tf(.jobsQuitTitle, ["app": name]), body: t(.jobsQuitBody), action: t(.commonQuit)) else { return }
+    ProgramControl.askToClose(pids: row.program.pids, name: name)
+    asked = AskedQuit(program: row.program, askedAt: GetTickCount())
+    forceOffer = nil
+    pageMessage = tf(.quitAsking, ["app": name])
+    pageMessagePage = currentPage
+    quitName = name
+    SetTimer(mainWindow, quitTimer, quitPaceMilliseconds, nil)
+    if let mainWindow { InvalidateRect(mainWindow, nil, false) }
+}
+
+func forceQuitOffered() {
+    guard let offer = forceOffer else { return }
+    guard confirm(title: tf(.forceQuitTitle, ["job": offer.name]), body: t(.forceQuitBody),
+                  action: t(.forceQuitButton)) else { return }
+    if ProgramControl.forceEnd(pids: offer.pids, name: offer.name) > 0 {
+        forceOffer = nil
+        pageMessage = tf(.jobForceQuitDone, ["job": offer.name])
+        quitName = nil
+    } else {
+        pageMessage = tf(.quitStillOpen, ["app": offer.name])
+    }
+    refreshMain()
+}
+
+// MARK: - The page
+
+/// Draws the page from `p`'s origin; returns its height in points and its drawn parts.
+func drawFreeUp(_ p: Painter, width: Double) -> (Double, [Drawn]) {
+    var parts: [Drawn] = []
+    let pad = 24.0, inner = width - 2 * pad
+    let r = readings, dash = "\u{2014}"
+    var y = pad
+
+    // The Mac's PageHeader: the title and what the page does.
+    p.pageTitle(t(.sectionOptimize), p.box(pad, y, inner, 34))
+    y += 38 + Painter.titleSlash
+    y += p.wrapped(tf(.optSubtitleWindows, ["app": ThisApp.name]), x: pad, y: y, w: inner, 12, FW_NORMAL, Ink.dim) + 18
+
+    // Four tiles, the Mac's StatTiles: used, free now, the page file (Windows' swap) and what the suggestions free.
+    let tiles: [(String, String, UInt32)] = [
+        (r.total > 0 ? Format.bytes(r.used) : dash, t(.optTileUsed), Ink.red),
+        (r.total > 0 ? Format.bytes(r.free) : dash, t(.optTileFree), Ink.green),
+        (r.pageFileUsed.map { Format.bytes($0) } ?? dash, t(.panelPageFile), Ink.amber),
+        (Format.bytes(WinFreeUp.freedBytes(rows)), t(.optTileCouldFree), Rog.warm),
+    ]
+    let tileGap = 12.0, tileWidth = (inner - 3 * tileGap) / 4, tileHeight = 74.0
+    for (index, tile) in tiles.enumerated() {
+        let x = pad + Double(index) * (tileWidth + tileGap)
+        let b = p.box(x, y, tileWidth, tileHeight)
+        p.card(b)
+        p.text(tile.0, p.box(x + 14, y + 12, tileWidth - 28, 28), 22, FW_BOLD, tile.2)
+        p.eyebrow(tile.1, x: x + 14, y: y + 46)
+        parts.append(Drawn(box: b, target: .card(index)) { labelledText(tile.1, tile.0) })
+    }
+    y += tileHeight + 18
+
+    // Suggestions and the running rows on screen; the last Quit's answer sits beside its program's rows there.
+    let suggestions = rows.filter { $0.note == .suggested }
+    let big = rows.filter { $0.program.bytes >= foldBelow }, small = rows.filter { $0.program.bytes < foldBelow }
+    let shown = big + (showSmall ? small : [])
+    let answer = pageMessagePage == .freeUp ? pageMessage : nil
+    let carriers = answer == nil ? [] : WinFreeUp.answerRows(quitName: quitName, shown: (suggestions + shown).map(\.program.name))
+    let forceTitle = t(.forceQuitEllipsis)
+    // Force Quit… goes on the first row that carries the answer (one button, one id).
+    var forceAt = forceOffer == nil ? nil : carriers.first
+
+    // No row on screen is that program (it ended, or it is folded away): the answer at the top, as before.
+    if let message = answer, carriers.isEmpty {
+        let reserve = forceOffer == nil ? 0 : p.width(forceTitle, 12, FW_SEMIBOLD) + 28 + 16
+        let textW = inner - 28 - reserve
+        let textH = wrappedHeight(p.context, message, p.f(12, FW_NORMAL), width: textW * p.k) / p.k
+        let h = max(48, textH + 24)
+        let b = p.box(pad, y, inner, h)
+        p.card(b)
+        drawWrapped(p.context, message, p.f(12, FW_NORMAL), p.box(pad + 14, y, textW, h), Ink.white)
+        parts.append(Drawn(box: p.box(pad, y, inner - reserve, h), target: .message) { message })
+        if forceOffer != nil {
+            let force = p.pill(forceTitle, x: pad + inner - 14, y: y + (h - 28) / 2, fromRight: true, kind: .destructive)
+            parts.append(Drawn(box: force, target: .force) { forceTitle })
+        }
+        y += h + 18
+    }
+
+    /// The answer under a row's name, wrapped; returns its height (0 when the row carries none).
+    func answerHeight(_ place: Int, width: Double) -> Double {
+        guard let answer, carriers.contains(place) else { return 0 }
+        return wrappedHeight(p.context, answer, p.f(11, FW_SEMIBOLD), width: width * p.k) / p.k
+    }
+
+    // Suggested: the biggest idle programs, each with its Quit.
+    p.eyebrow(t(.optSuggested), x: pad, y: y)
+    y += 14 + 10
+    drawnSuggestions = suggestions
+    if suggestions.isEmpty {
+        p.text(tf(.jobsNothingToClose, ["size": Format.bytes(300 << 20)]), p.box(pad, y, inner, 20), 12, FW_NORMAL, Ink.dim)
+        y += 20 + 10
+    }
+    for (index, row) in suggestions.enumerated() {
+        let carriesForce = forceAt == index
+        let buttonTitle = carriesForce ? forceTitle : t(.commonQuit)
+        let buttonW = p.width(buttonTitle, 12, FW_SEMIBOLD) + 28
+        let textX = pad + 48, textW = inner - 48 - 12 - buttonW - 12 - 90 - 8
+        let said = answerHeight(index, width: textW)
+        let h = said == 0 ? 48.0 : 30 + said + 10
+        p.card(p.box(pad, y, inner, h))
+        drawText(p.context, "\u{E737}", p.f(18, FW_NORMAL, Face.icons), p.box(pad + 12, y, 28, said == 0 ? h : 40), DT_CENTER | DT_VCENTER, Rog.warm)
+        let button = p.pill(buttonTitle, x: pad + inner - 12, y: y + 10, fromRight: true, kind: .destructive)
+        let size = Format.bytes(row.program.bytes)
+        let sizeX = button.x / p.k - p.originX - 12 - 90
+        p.text(size, p.box(sizeX, y, 90, said == 0 ? h : 48), 12, FW_SEMIBOLD, Rog.warm, DT_RIGHT | DT_VCENTER)
+        p.text(row.program.name, p.box(textX, y, sizeX - textX - 8, said == 0 ? h : 48), 13, FW_SEMIBOLD, Ink.white)
+        if said > 0, let answer {
+            drawWrapped(p.context, answer, p.f(11, FW_SEMIBOLD), p.box(textX, y + 30, textW, said + 2), quitAnswerInk(), centred: false)
+            parts.append(Drawn(box: p.box(pad, y, button.x / p.k - p.originX - pad, h), target: .group(10 + index)) {
+                row.program.name + ", " + answer
+            })
+        }
+        if carriesForce {
+            parts.append(Drawn(box: button, target: .force) { forceTitle + ", " + row.program.name })
+            forceAt = nil
+        } else {
+            parts.append(Drawn(box: button, target: .suggestedQuit(index)) { tf(.commonQuitApp, ["app": row.program.name]) + ", " + size })
+        }
+        y += h + 8
+    }
+    y += 4
+    y += p.wrapped(tf(.optNeverSuggestedWindows, ["app": ThisApp.name]), x: pad, y: y, w: inner, 11, FW_NORMAL, Ink.dim) + 22
+
+    // Everything running, biggest first; the small ones fold away.
+    p.eyebrow(rows.isEmpty ? t(.runningReading) : tf(.runningHeading, ["count": numberText(rows.count)]), x: pad, y: y)
+    y += 14 + 10
+    drawnRows = shown
+    for (index, row) in shown.enumerated() {
+        let place = suggestions.count + index
+        let carriesForce = forceAt == place
+        let carries = answer != nil && carriers.contains(place)
+        let note = carries ? answer : row.note?.text
+        // Laid out always, drawn only in view (Painter.isVisible); the size of the right end is known before drawing.
+        var right = pad + inner - 12
+        let buttonTitle: String? = carriesForce ? forceTitle : row.canQuit ? t(.commonQuit) : nil
+        if let buttonTitle { right -= p.width(buttonTitle, 12, FW_SEMIBOLD) + 28 + 12 }
+        right -= 80 + 12
+        let processes = row.program.pids.count > 1 ? tf(.runningProcesses, ["count": numberText(row.program.pids.count)]) : ""
+        if !processes.isEmpty { right -= 110 + 8 }
+        let nameW = right - pad - 14
+        let said = carries ? answerHeight(place, width: nameW) : 0
+        let h = note == nil ? 44.0 : carries ? 30 + said + 10 : 54.0
+        let shows = p.isVisible(p.box(pad, y, inner, h))
+        if shows { p.card(p.box(pad, y, inner, h)) }
+        // A row that carries the answer keeps its button and size on its first line; the answer wraps below.
+        let line = carries ? 48.0 : h
+        var edge = pad + inner - 12
+        var buttonBox: Box?
+        if let buttonTitle {
+            let b = p.pill(buttonTitle, x: edge, y: y + (line - 28) / 2, fromRight: true, kind: .destructive, draw: shows)
+            buttonBox = b
+            edge = b.x / p.k - p.originX - 12
+        }
+        let size = Format.bytes(row.program.bytes)
+        if shows { p.text(size, p.box(edge - 80, y, 80, line), 12, FW_SEMIBOLD, Rog.warm, DT_RIGHT | DT_VCENTER) }
+        edge -= 80 + 12
+        if !processes.isEmpty, shows {
+            p.text(processes, p.box(edge - 110, y, 110, line), 11, FW_NORMAL, Ink.dim, DT_RIGHT | DT_VCENTER)
+        }
+        if shows, carries, let note {
+            p.text(row.program.name, p.box(pad + 14, y + 8, nameW, 20), 13, FW_SEMIBOLD, Ink.white)
+            drawWrapped(p.context, note, p.f(11, FW_SEMIBOLD), p.box(pad + 14, y + 30, nameW, said + 2), quitAnswerInk(), centred: false)
+        } else if shows, let note {
+            p.text(row.program.name, p.box(pad + 14, y + 8, nameW, 20), 13, FW_SEMIBOLD, Ink.white)
+            p.text(note, p.box(pad + 14, y + 28, nameW, 16), 11, FW_NORMAL, row.note == .suggested ? Rog.warm : Ink.dim)
+        } else if shows {
+            p.text(row.program.name, p.box(pad + 14, y, nameW, h), 13, FW_SEMIBOLD, Ink.white)
+        }
+        let spoken = [row.program.name, processes, size, note ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
+        let rowBox = p.box(pad, y, (buttonBox.map { $0.x / p.k - p.originX } ?? pad + inner) - pad, h)
+        parts.append(Drawn(box: rowBox, target: .row(index)) { spoken })
+        if let buttonBox, carriesForce {
+            parts.append(Drawn(box: buttonBox, target: .force) { forceTitle + ", " + row.program.name })
+            forceAt = nil
+        } else if let buttonBox {
+            parts.append(Drawn(box: buttonBox, target: .quit(index)) { tf(.commonQuitApp, ["app": row.program.name]) })
+        }
+        y += h + 8
+    }
+    if !small.isEmpty {
+        let title = showSmall ? t(.runningHideSmall)
+            : tf(.runningShowSmall, ["count": numberText(small.count),
+                                     "size": Format.bytes(small.reduce(0) { $0 + $1.program.bytes })])
+        let toggle = p.pill(title, x: pad, y: y + 4, kind: .plain)
+        parts.append(Drawn(box: toggle, target: .toggleSmall) { title })
+        y += 4 + 28 + 8
+    }
+    return (y + pad, parts)
+}

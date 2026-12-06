@@ -1,0 +1,21 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.dogancanyucel/steinra",
+  "title": "Steinra",
+  "description": "Queue heavy jobs until the Mac's memory and GPU have room (needs the Steinra app)",
+  "repository": {
+    "url": "https://github.com/dogancanyucel/steinra",
+    "source": "github"
+  },
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "mcpb",
+      "identifier": "https://github.com/dogancanyucel/steinra/releases/download/v0.1.0/steinra-mcp-0.1.0.mcpb",
+      "fileSha256": "b012638c694c48798dec66f3182ce0a0e334194bc969c250ab11b7a8cbcb2845",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

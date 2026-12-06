@@ -1,0 +1,54 @@
+# Steinra's "Report a bug" button opens this form with version, macos, mac (and crash, from the Crashes page) filled in from query parameters
+# named like the field ids (Sources/PulseCore/BugReport.swift; BugReportTests ties the ids). On Windows, macos holds
+# the Windows line and mac the processor with its memory; the ids stay as they are, so the Mac's links keep working.
+name: Bug report
+description: Something in Steinra does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting it. Steinra filled in its version, your system and your computer below; check them and
+        change anything you do not want to share. Please leave out personal file names and paths.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Steinra version
+      description: The sidebar shows it under Updates, for example 0.1.0 (431).
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS or Windows version
+      description: On a Mac, Apple menu → About This Mac, for example 26.1 (25B78). On Windows, Settings → System → About, for example Windows 11 (26200.7171).
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: Computer
+      description: The chip or processor and its memory, for example Apple M4 · 16 GB.
+  - type: input
+    id: crash
+    attributes:
+      label: Crash (optional)
+      description: |
+        Filled in when you came from Steinra's Crashes page: when, version, which part, the exception the system named.
+        You can attach the report itself from the Crashes page's Show button (it holds paths of this computer; check it
+        first).
+  - type: textarea
+    id: log
+    attributes:
+      label: Log (optional)
+      description: |
+        Steinra's own log holds counts and sizes, never file paths or names. On a Mac, paste the part around the problem from:
+        /usr/bin/log show --predicate 'subsystem == "com.dogancanyucel.steinra"' --last 1h
+      render: text

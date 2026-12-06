@@ -1,0 +1,126 @@
+import Darwin
+import Foundation
+import Testing
+@testable import PulseCore
+@testable import PulseProbes
+
+/// Real signals on a real child process: what My jobs' Pause, Resume and Stop do (owner, 2026-11-14).
+@Suite(.serialized) struct ProcessControlTests {
+    /// A `sleep` this test owns, reaped at the end so it never outlives the test.
+    final class Child {
+        let process = Process()
+        /// - catchesTerm: a shell that ends with status 3 from its own SIGTERM handler, as Blender and Claude Code
+        ///   handle a stop to close cleanly. Without a handler the kernel ends even a paused process on SIGTERM.
+        init(catchesTerm: Bool = false) throws {
+            if catchesTerm {
+                process.executableURL = URL(fileURLWithPath: "/bin/sh")
+                process.arguments = ["-c", "trap 'exit 3' TERM; while :; do sleep 0.1; done"]
+            } else {
+                process.executableURL = URL(fileURLWithPath: "/bin/sleep")
+                process.arguments = ["30"]
+            }
+            try process.run()
+        }
+        var pid: Int32 { process.processIdentifier }
+        var key: JobKey { JobKey(pid: pid, started: ProcessProbe.started(pid)) }
+        var row: ProcessRow? { ProcessProbe().read().first { $0.pid == pid } }
+        deinit { if process.isRunning { kill(pid, SIGKILL) }; Subprocess.waitForExit(process, seconds: 5) }
+    }
+
+    @Test func pauseThenResume() throws {
+        let c = try Child()
+        #expect(ProcessControl.send(.pause, to: [c.key]) == [c.key])
+        #expect(try #require(c.row).isStopped)
+        #expect(ProcessControl.send(.resume, to: [c.key]) == [c.key])
+        #expect(try #require(c.row).isStopped == false)
+    }
+
+    /// A paused program's own SIGTERM handler cannot run until it is woken; Stop wakes it so it really ends.
+    @Test func stopEndsEvenAPausedJob() async throws {
+        let c = try Child(catchesTerm: true)
+        try await Task.sleep(for: .milliseconds(200))  // let the shell set its trap
+        let key = c.key  // read while it lives: after the stop its start time is gone
+        ProcessControl.send(.pause, to: [key])
+        #expect(ProcessControl.send(.stop, to: [key]) == [key])
+        // Polled with a deadline, not waitUntilExit: a stop that never lands must fail the test, not hang it.
+        for _ in 0..<30 where c.process.isRunning { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(!c.process.isRunning, "a paused job ignored the stop")
+        if !c.process.isRunning { #expect(c.process.terminationReason == .exit && c.process.terminationStatus == 3, "ended by its own handler") }
+    }
+
+    /// The pid's start time is checked first: a pid a newer process took is never signalled.
+    @Test func aKeyWithAnotherStartTimeIsNotSignalled() throws {
+        let c = try Child()
+        let stale = JobKey(pid: c.pid, started: Date(timeIntervalSince1970: 1_000))
+        #expect(ProcessControl.send(.stop, to: [stale]).isEmpty)
+        #expect(c.process.isRunning)
+    }
+
+    /// Background items and Open at login keep their Quit card until the app has really ended (T14).
+    @Test func waitUntilGoneSeesAnEndAndAProcessStillThere() async throws {
+        let c = try Child()
+        let key = c.key
+        #expect(await ProcessControl.waitUntilGone([key], seconds: 0.5) == false)
+        ProcessControl.send(.stop, to: [key])
+        #expect(await ProcessControl.waitUntilGone([key], seconds: 5))
+    }
+
+    /// T58: what a Quit says once the wait ends, on real processes. `copies` stands in for NSWorkspace's list of the
+    /// app's copies; a child the test starts after the first ends plays the helper that opens the app again.
+    @MainActor @Test func settleTellsAnEndAComebackAndAProcessStillThere() async throws {
+        let first = try Child()
+        let firstKey = first.key
+        var later: Child?
+        let copies: @MainActor () -> [JobKey] = { [first.key, later?.key].compactMap { $0 }.filter { k in
+            ProcessProbe.started(k.pid).map { JobKey(pid: k.pid, started: $0) == k } ?? false } }
+
+        #expect(await ProcessControl.settle([firstKey], seconds: 0.3, grace: 0.3, copies: copies) == .stillOpen)
+
+        ProcessControl.send(.stop, to: [firstKey])
+        later = try Child()
+        #expect(await ProcessControl.settle([firstKey], seconds: 5, grace: 2, copies: copies) == .cameBack)
+
+        let laterKey = try #require(later?.key)
+        ProcessControl.send(.stop, to: [laterKey])
+        #expect(await ProcessControl.settle([laterKey], seconds: 5, grace: 0.3, copies: copies) == .gone)
+    }
+
+    @Test func pulseNeverSignalsItself() {
+        let me = JobKey(pid: getpid(), started: ProcessProbe.started(getpid()))
+        // SIGCONT, not SIGSTOP: if the guard ever broke, the test must fail, not freeze the runner.
+        #expect(ProcessControl.send(.resume, to: [me]).isEmpty)
+    }
+}
+
+/// Free up memory's Quit on a restart-by-itself service that My jobs has paused (change scan, 2026-11-14).
+@Suite(.serialized) struct QuitPausedTests {
+    @MainActor @Test func quittingAPausedServiceEndsIt() async throws {
+        let c = try ProcessControlTests.Child(catchesTerm: true)
+        try await Task.sleep(for: .milliseconds(200))  // let the shell set its trap
+        let key = c.key
+        // Quit checks the pid still runs the same program; /bin/sh hands over to another shell, so its real path is used.
+        let path = try #require(c.row?.path)
+        ProcessControl.send(.pause, to: [key])
+        JobsProbe.quit(Candidate(name: "test", appPath: path, bundleID: "", bytes: 0, isFrontmost: false, servicePID: c.pid))
+        for _ in 0..<30 where c.process.isRunning { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(!c.process.isRunning, "the paused service ignored the quit")
+    }
+}
+
+/// Which running apps a Quit reaches (T39, 2026-11-18).
+@Suite struct QuitMatchTests {
+    static func app(_ id: String, _ path: String) -> Candidate {
+        Candidate(name: "x", appPath: path, bundleID: id, bytes: 0, isFrontmost: false)
+    }
+
+    @Test func anAppIsFoundByItsBundleIDOrWithoutOneByItsPath() {
+        let slack = Self.app("com.tinyspeck.slackmacgap", "/Applications/Slack.app")
+        #expect(JobsProbe.isCopy(bundleID: "com.tinyspeck.slackmacgap", path: "/Applications/Slack.app", of: slack))
+        #expect(JobsProbe.isCopy(bundleID: "com.tinyspeck.slackmacgap", path: "/Users/o/Slack.app", of: slack), "a second copy")
+        #expect(!JobsProbe.isCopy(bundleID: nil, path: "/Applications/Other.app", of: slack))
+        // An app whose Info.plist names no bundle id: its Quit matched nothing.
+        let tool = Self.app("", "/Applications/Tool.app")
+        #expect(JobsProbe.isCopy(bundleID: nil, path: "/Applications/Tool.app", of: tool))
+        #expect(!JobsProbe.isCopy(bundleID: nil, path: "/Applications/Other.app", of: tool), "never every app without an id")
+    }
+}

@@ -1,0 +1,25 @@
+{
+  "manifest_version": "0.3",
+  "name": "steinra",
+  "display_name": "Steinra",
+  "version": "0.0.0",
+  "description": "Queue heavy jobs (renders, local AI models, big builds) until the Mac's memory and GPU have room.",
+  "long_description": "The MCP server of Steinra, a free menu bar app for Apple Silicon Macs. Agents send heavy jobs through run_job; Steinra starts each one in the order asked when memory pressure is normal, the job's memory fits and the GPU has room. Needs the Steinra app installed and running (brew install --cask dogancanyucel/tap/steinra, or the .dmg from GitHub Releases). Makes no network connections.",
+  "author": { "name": "Stonefold Studio", "url": "https://stonefoldstudio.com" },
+  "homepage": "https://github.com/dogancanyucel/steinra",
+  "repository": { "type": "git", "url": "https://github.com/dogancanyucel/steinra" },
+  "license": "GPL-3.0-only",
+  "server": {
+    "type": "binary",
+    "entry_point": "server/steinra",
+    "mcp_config": { "command": "${__dirname}/server/steinra", "args": ["mcp"] }
+  },
+  "tools": [
+    { "name": "gpu_status", "description": "Free memory, memory pressure, GPU load, and the jobs waiting and running." },
+    { "name": "run_job", "description": "Queue a heavy job; Steinra starts it when the GPU and memory are enough." },
+    { "name": "job_status", "description": "Where a job stands: waiting (place and reason), running, or ended." },
+    { "name": "cancel_job", "description": "Stop a job: a waiting job leaves the line, a running one is asked to end." }
+  ],
+  "keywords": ["macos", "gpu", "memory", "queue", "render", "local-llm"],
+  "compatibility": { "platforms": ["darwin"] }
+}

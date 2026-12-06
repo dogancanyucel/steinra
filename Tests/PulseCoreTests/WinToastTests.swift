@@ -1,0 +1,88 @@
+import Foundation
+import Testing
+@testable import PulseCore
+
+/// T51 notifications on Windows: the toast's XML and the page a click opens.
+@Suite struct WinToastTests {
+    @Test func aClickOpensTheMacsPageForEachAlert() {
+        #expect(WinToast.page(for: .pressure) == .freeUp)
+        #expect(WinToast.page(for: .leak) == .freeUp)
+        #expect(WinToast.page(for: .jobMemory) == .freeUp)
+        #expect(WinToast.page(for: .disk) == .disk)
+        #expect(WinToast.page(for: .jobTime) == .jobs)
+        #expect(WinToast.page(for: .timedJob) == .jobs)
+        #expect(WinToast.page(for: .selftest) == .report)
+    }
+
+    @Test func theToastCarriesTitleBodyAndLanguage() {
+        #expect(WinToast.xml(title: "Memory is short", body: "Quit what you can lose.", language: "en", opens: .freeUp)
+                == "<toast launch=\"freeUp\"><visual lang=\"en\">"
+                + "<binding template=\"ToastGeneric\"><text>Memory is short</text>"
+                + "<text>Quit what you can lose.</text></binding></visual></toast>")
+    }
+
+    @Test func aNameWithMarkupCannotBreakTheToast() {
+        let xml = WinToast.xml(title: "Cars & Trucks <beta>", body: "\"Job\" 'x'", language: "zh-Hans", opens: .report)
+        #expect(xml.contains("<text>Cars &amp; Trucks &lt;beta&gt;</text>"))
+        #expect(xml.contains("<text>&quot;Job&quot; &apos;x&apos;</text>"))
+        #expect(!xml.contains("& "))
+    }
+
+    /// Weekly report's card shows for every reason Windows gives for not showing toasts, never when they show, and
+    /// never on an answer that could not be read.
+    @Test func theOffCardShowsForEveryOffReasonOnly() {
+        #expect(WinToast.showsOffCard(setting: 0) == false)
+        for off: Int32 in [1, 2, 3, 4] { #expect(WinToast.showsOffCard(setting: off)) }
+        #expect(WinToast.showsOffCard(setting: nil) == false)
+        #expect(WinToast.settingsAddress == "ms-settings:notifications")
+    }
+
+    @Test func aClickNamesItsPageAndNothingElse() {
+        for page in RailPage.allCases { #expect(WinToast.page(launch: WinToast.launch(page)) == page) }
+        #expect(WinToast.page(launch: " report\n") == .report)
+        #expect(WinToast.page(launch: "") == nil)
+        #expect(WinToast.page(launch: "../../x") == nil)
+        #expect(WinToast.page(launch: "Report") == nil)
+    }
+
+    /// install.ps1 writes the class Windows calls on a click; it must be the one Steinra registers.
+    @Test func theInstallerRegistersTheActivatorSteinraListensOn() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let script = try String(contentsOf: root.appendingPathComponent("scripts/windows/install.ps1"), encoding: .utf8)
+        #expect(script.contains("$activator = '\(WinToast.activatorCLSID)'"))
+        #expect(script.contains("$appId = '\(WinToast.appID)'"))
+        // The Setup (T84) names the same two on its Start menu entry and its activator key.
+        let setup = try String(contentsOf: root.appendingPathComponent("packaging/windows/Steinra.iss"), encoding: .utf8)
+        #expect(setup.contains("#define AppID \"\(WinToast.appID)\""))
+        #expect(setup.contains("#define Activator \"\(WinToast.activatorCLSID)\""))
+    }
+
+    /// Laptop 2026-12-05: the uninstaller left a running Steinra and its files. It now closes the strip window the app
+    /// registers, with the code the strip reads as the owner's quit.
+    @Test func theUninstallerQuitsSteinraAsItsOwnerWould() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let setup = try String(contentsOf: root.appendingPathComponent("packaging/windows/Steinra.iss"), encoding: .utf8)
+        let app = try String(contentsOf: root.appendingPathComponent("Sources/PulseWin/main.swift"), encoding: .utf8)
+        let strip = try String(contentsOf: root.appendingPathComponent("Sources/PulseWin/Strip.swift"), encoding: .utf8)
+        #expect(setup.contains("function InitializeUninstall(): Boolean;"))
+        #expect(setup.contains("FindWindowByClassName('SteinraStrip')") && app.contains("let stripClass = wideForever(\"SteinraStrip\")"))
+        #expect(setup.contains("PostMessage(Strip, 16, 2, 0);") && strip.contains("if wParam == 2 { closingBy = .owner }"))
+    }
+
+    /// 2026-12-06: Windows logged every rule alert as a toast but never the gate's T44 notice, so an agent's
+    /// `steinra run --at` was told on the Mac and silent on Windows. The gate's look must feed its timed jobs through
+    /// `TimedNotices` to `raise`, as the Mac's GateKeeper hands them to its notifier.
+    @Test func aTimedJobIsToldOnWindowsAsOnTheMac() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let keeper = try String(contentsOf: root.appendingPathComponent("Sources/PulseWin/GateKeeper.swift"), encoding: .utf8)
+        let start = try #require(keeper.range(of: "func lookAtGate("))
+        let end = try #require(keeper.range(of: "\n}\n", range: start.upperBound..<keeper.endIndex))
+        let body = keeper[start.upperBound..<end.lowerBound]
+        #expect(body.contains("for job in gateTimedNotices.toTell(look.timed) { raise(TimedNotices.alert(job, now: now)) }"))
+        #expect(keeper.contains("var gateTimedNotices = TimedNotices()"))
+    }
+
+    @Test func theAppIDIsTheBundleID() {
+        #expect(WinToast.appID == "com.dogancanyucel.steinra")
+    }
+}

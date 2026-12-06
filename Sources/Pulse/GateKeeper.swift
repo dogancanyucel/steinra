@@ -1,0 +1,166 @@
+import Foundation
+import os
+import PulseCore
+import PulseProbes
+import PulseText
+
+/// Steinra's side of the gate (T27): on every sample it drops requests whose agent is gone, starts the first waiting
+/// job when the GPU and RAM are enough (`Gate`), and publishes the state the `steinra` command reads. Then the
+/// conductor (T30, `WorkControl.conduct`) answers red pressure for the gate's jobs and every other render or command.
+@MainActor @Observable
+final class GateKeeper {
+    static let shared = GateKeeper()
+    private init() {}
+
+    /// The last state published; nil until the first look. Not observed: its time and readings change on every look,
+    /// and a page reading it was drawn again every 5 s (T92) — pages read `shown`.
+    @ObservationIgnored private(set) var state: GateState?
+    /// The gate's jobs as My jobs shows them, set only when they changed.
+    private(set) var shown = GateShown()
+    /// The last reading and when it was taken: the run order judges room by it too (T30), so both lines read the Mac
+    /// the same way.
+    @ObservationIgnored private(set) var reading: (value: GateReading, at: Date)?
+
+    /// The reading if it is fresh (the gate looks every 5 s), else nil — an old reading is not room.
+    func freshReading(now: Date) -> GateReading? {
+        guard let reading, now.timeIntervalSince(reading.at) < GateState.staleAfter else { return nil }
+        return reading.value
+    }
+
+    /// The gate's jobs still loading: their declared need is not in the memory reading yet.
+    func loading(now: Date) -> [Gate.Loading] {
+        (state?.running ?? []).filter { now.timeIntervalSince($0.grantedAt) < Gate.warmup }
+            .map { Gate.Loading(need: $0.needRAM, gpu: $0.gpu) }
+    }
+
+    /// T101 (owner, 2026-12-06): gamer mode, turned on and off only by his press in the preview; while on, nothing new
+    /// starts (`GateReading.gamerMode`). Kept in memory: Steinra quitting ends it, so a forgotten one never outlives it.
+    var gamerMode = false {
+        didSet { if gamerMode != oldValue { Self.log.notice("gate: gamer mode \(self.gamerMode ? "on" : "off", privacy: .public)") } }
+    }
+
+    @ObservationIgnored private let files = GateFiles()
+    /// T82: keeps the last GPU-time read, so two looks 5 s apart name who holds the GPU for a long-waiting job.
+    @ObservationIgnored private let gpuWatch = GPUHolderWatch()
+    /// T95: running jobs asked without `--gpu` that were seen on the GPU; kept while they run (`GPUUse`).
+    @ObservationIgnored private var gpuSeen: Set<String> = []
+    /// The GPU meter jumps between samples; the gate judges the mean of the last few.
+    @ObservationIgnored private var gpuSamples: [Double] = []
+    static let gpuWindow = 3
+    /// The gate's jobs' own processes, as of the last look: the conductor manages them with the rest.
+    @ObservationIgnored private(set) var children: [JobKey] = []
+    @ObservationIgnored private var looking = false
+    /// A process-list read the gate started is still running.
+    @ObservationIgnored private var kicking = false
+    /// While a job waits, the process list is read again once it is older than this (the gate looks every 5 s)…
+    static let renderReadAge: TimeInterval = 4
+    /// …and a list older than this does not say whether a render runs.
+    static let renderReadMaxAge: TimeInterval = 15
+    /// Waiting jobs the owner cancelled in My jobs (owner, 2026-11-17: "add the cancel button"), and when each Cancel
+    /// may go out (`GateCancels`); their rows leave the page at once.
+    private(set) var cancels = GateCancels()
+    var cancelled: Set<String> { cancels.ids }
+    @ObservationIgnored private var lastPrune: Date = .distantPast
+    /// T44: the timed jobs already told, and where a new one is told (Monitor's alert path).
+    @ObservationIgnored private var timedNotices = TimedNotices()
+    @ObservationIgnored var tell: ((Alert) -> Void)?
+    private static let log = Logger(subsystem: ThisApp.bundleID, category: "gate")
+
+    func look(_ s: Sample) {
+        if let g = s.gpu { gpuSamples = Array((gpuSamples + [g]).suffix(Self.gpuWindow)) } else { gpuSamples = [] }
+        let pressure = s.memory?.pressure ?? .unknown
+        // One look at a time: a slow disk must not stack them up.
+        guard !looking else { return }
+        looking = true
+        let control = WorkControl.shared
+        // T37: a GPU job's limit depends on whether a render runs, which only the process list tells. While a job
+        // waits the list is read every look (2.3 ms a read); until two fresh reads exist the strict limit holds.
+        if state?.waitsForRoom == true, control.readOlder(than: Self.renderReadAge, now: s.time), !kicking {
+            kicking = true
+            Task { await control.readAndObserve(); kicking = false }
+        }
+        let reading = GateReading(
+            availableRAM: s.memory?.forJobs, pressure: pressure,
+            gpuBusy: gpuSamples.isEmpty ? nil : gpuSamples.reduce(0, +) / Double(gpuSamples.count),
+            totalRAM: s.memory?.total,
+            renderRunning: control.renderRunning(now: s.time, maxAge: Self.renderReadMaxAge) ?? true,
+            hottestSoC: s.temperatures.socMax, gamerMode: gamerMode)
+        self.reading = (reading, s.time)
+        let files = self.files, gpuWatch = self.gpuWatch, now = s.time, seenBefore = gpuSeen
+        let pausedIDs = Set((state?.running ?? []).filter { j in
+            j.pid.map { pid in control.isPaused(pid: pid) } ?? false
+        }.map(\.id))
+        let prune = now.timeIntervalSince(lastPrune) > 3600
+        if prune { lastPrune = now }
+        cancels.lookStarted()
+        let cancelledIDs = cancels.ids
+        Task {
+            let look = await Task.detached(priority: .utility) {
+                if prune { files.pruneDone(now: now) }
+                return GateDesk.look(files: files, reading: reading, now: now, paused: pausedIDs, cancelled: cancelledIDs,
+                                     gpuHolders: { gpuWatch.holders(now: now) }, gpuSeen: seenBefore,
+                                     gpuUse: { GPUUse.seen(jobs: $0, reading: GPUHolderWatch.readNow(now), parent: ProcessProbe.parent) }) {
+                    JobKey(pid: $0.pid, started: ProcessProbe.started($0.pid)) == $0
+                }
+            }.value
+            await apply(look, reading: reading, at: now)
+            looking = false
+            send(cancels.lookFinished())
+        }
+    }
+
+    private func apply(_ look: GateDesk.Look, reading: GateReading, at now: Date) async {
+        state = look.state
+        for _ in look.gpuSeen.subtracting(gpuSeen) { Self.log.notice("gate: a job asked without --gpu was seen on the GPU") }
+        gpuSeen = look.gpuSeen
+        let jobs = GateShown(running: look.state.running, waiting: look.state.waiting)
+        if jobs != shown { shown = jobs }
+        for _ in look.granted { Self.log.notice("gate: a job started") }
+        if !look.dropped.isEmpty { Self.log.notice("gate: \(look.dropped.count, privacy: .public) requests dropped, their agent gone") }
+        children = look.running.compactMap(\.request.child)
+        cancels.lookApplied(asked: look.asked)
+        for job in timedNotices.toTell(look.timed) {
+            Self.log.notice("gate: an agent set a timed job")
+            tell?(TimedNotices.alert(job, now: now))
+        }
+        await WorkControl.shared.conduct(reading: reading, now: now)
+    }
+
+    /// My jobs' Cancel on a waiting job: it leaves the line and its agent is told the owner cancelled it.
+    func cancel(id: String, name: String) {
+        guard GateFiles.isValidID(id) else { return }
+        send(cancels.ask(.init(id: id, name: name)))
+    }
+
+    private func send(_ jobs: [GateCancels.Job]) {
+        guard !jobs.isEmpty else { return }
+        let files = self.files, ids = cancels.ids
+        // No look has run yet (the page shows no waiting row then): the newest state on disk is the base.
+        let base = state ?? GateState(time: Date(), availableRAM: nil, pressure: .unknown, gpuBusy: nil, waiting: [], running: [])
+        Task {
+            let outcomes = await Task.detached(priority: .userInitiated) {
+                jobs.map { GateDesk.cancel($0.id, files: files, state: base, cancelled: ids) }
+            }.value
+            for (job, outcome) in zip(jobs, outcomes) {
+                switch outcome {
+                case .cancelled, .gone:
+                    Self.log.notice("gate: a waiting job was cancelled by the owner")
+                    WorkControl.shared.message = tf(.gateCancelled, ["job": job.name])
+                case .alreadyStarted:
+                    cancels.undo(job.id)
+                    WorkControl.shared.message = tf(.gateCancelTooLate, ["job": job.name])
+                case .notStopped:
+                    cancels.undo(job.id)
+                    WorkControl.shared.message = tf(.bgNotDone, ["label": job.name,
+                                                                 "reason": tf(.refusalNotPermitted, ["app": ThisApp.name])])
+                }
+            }
+        }
+    }
+}
+
+/// The part of the gate's state a page shows: its running and waiting jobs (a waiting row's reason carries its numbers).
+struct GateShown: Equatable {
+    var running: [GateState.Job] = []
+    var waiting: [GateState.Waiting] = []
+}

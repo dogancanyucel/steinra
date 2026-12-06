@@ -1,0 +1,356 @@
+import Foundation
+import Testing
+@testable import PulseCore
+@testable import PulseGateKit
+
+/// The `steinra` command's platform-free half (T51 part 4: shared by the Mac and Windows): its flags, the asks refused
+/// before anything is queued, the wait for the grant, the MCP server's checks, and Windows' command-line rules.
+@Suite struct GateClientTests {
+    static let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+    let files = GateFiles(root: FileManager.default.temporaryDirectory.appendingPathComponent("gate-\(UUID().uuidString)"))
+
+    // MARK: - Flags
+
+    @Test func flagsReadAndStartTheSameRunAgainDetached() throws {
+        let o = try #require(RunOptions(["--name", "shot-12", "--ram", "6", "--gpu", "--", "blender", "-b", "x.blend"]))
+        #expect(o.name == "shot-12")
+        #expect(o.ramGB == 6)
+        #expect(o.gpu)
+        #expect(o.command == ["blender", "-b", "x.blend"])
+        #expect(o.via == "cli")
+        let again = try #require(RunOptions(o.detachedArguments(id: "abc-1", at: Self.t0).dropFirst().map { $0 }))
+        #expect(again.id == "abc-1")
+        #expect(again.name == "shot-12")
+        #expect(again.ramGB == 6)
+        #expect(again.gpu)
+        #expect(again.command == o.command)
+        #expect(again.at == GateClock.stamp(Self.t0))
+        #expect(RunOptions(["--ram", "x", "--", "a"]) == nil, "a memory ask that is not a number is a usage mistake")
+        #expect(RunOptions(["--name", "a"]) == nil, "no command")
+        #expect(RunOptions(["--id", "../x", "--", "a"]) == nil, "an id that could leave the folder")
+    }
+
+    @Test func aJobWithoutANameIsNamedAfterItsProgramOnEitherSlash() {
+        #expect(RunOptions(["--", "C:\\Tools\\blender.exe"])?.jobName == "blender.exe")
+        #expect(RunOptions(["--", "/usr/bin/python3", "a.py"])?.jobName == "python3")
+    }
+
+    @Test func anAskThatCanNeverFitOrATimeThatIsNotOneIsRefusedWithAUsageCode() throws {
+        var said: [String] = []
+        let big = try #require(RunOptions(["--ram", "40", "--", "a"]))
+        #expect(GateClient.check(big, physical: 16 << 30, now: Self.t0) { said.append($0) } == .failure(GateExit(64)))
+        #expect(said.last?.contains("this \(GateText.machine)'s 16.0 GB") == true)
+        let late = try #require(RunOptions(["--at", "25:00", "--", "a"]))
+        #expect(GateClient.check(late, physical: 16 << 30, now: Self.t0) { said.append($0) } == .failure(GateExit(64)))
+        let fine = try #require(RunOptions(["--ram", "4", "--", "a"]))
+        #expect(GateClient.check(fine, physical: 16 << 30, now: Self.t0) { _ in } == .success(nil))
+    }
+
+    /// T113: `steinra run --at` and MCP's run_job judge the time, answer "set" / "queued", then hand the run on with its
+    /// id and the absolute time. "15:00" asked at 14:59:59.6 is 0.4 s ahead; the handed-on run started after it and
+    /// refused it as past (exit 64), so a job the agent was told is set never ran. Its starter already judged it.
+    @Test func aHandedOnRunWhoseTimeJustPassedStartsInsteadOfBeingRefused() throws {
+        let stamp = GateClock.stamp(Self.t0 - 1)
+        let handedOn = try #require(RunOptions(["--via", "mcp", "--id", "abc-1", "--at", stamp, "--", "a"]))
+        #expect(GateClient.check(handedOn, physical: 16 << 30, now: Self.t0) { _ in } == .success(Self.t0 - 1))
+        let asked = try #require(RunOptions(["--at", stamp, "--", "a"]))
+        #expect(GateClient.check(asked, physical: 16 << 30, now: Self.t0) { _ in } == .failure(GateExit(64)),
+                "an agent's own past time is still refused")
+    }
+
+    // MARK: - The wait for the grant
+
+    /// A clock and a sleep the test owns: each sleep moves the clock, and `onSleep` plays Steinra between looks.
+    final class FakeHost {
+        var now = GateClientTests.t0
+        var said: [String] = []
+        var stop: Int32?
+        var onSleep: (Date) -> Void = { _ in }
+        var opened = 0
+        func host(running: Bool = true) -> GateClientHost {
+            GateClientHost(ensureRunning: { _ in self.opened += 1; return running }, stopped: { self.stop },
+                           sleep: { self.now += $0; self.onSleep(self.now) }, say: { self.said.append($0) },
+                           now: { self.now })
+        }
+    }
+
+    func ask(_ id: String, at: Date, startAfter: Date? = nil) throws {
+        try files.ask(GateRequest(id: id, name: "job-\(id)", folder: "C:\\work", command: ["a"], needRAM: 1 << 30, gpu: false,
+                                  client: JobKey(pid: 7, started: Self.t0), askedAt: at, via: "cli", startAfter: startAfter))
+    }
+
+    @Test func theWaitEndsWhenSteinraGrantsAndSaysEachNewReasonOnce() throws {
+        let fake = FakeHost()
+        try ask("aa", at: Self.t0)
+        let full = GateReading(availableRAM: 0, pressure: .normal, gpuBusy: 0)
+        let room = GateReading(availableRAM: 24 << 30, pressure: .normal, gpuBusy: 0)
+        fake.onSleep = { now in
+            _ = GateDesk.look(files: self.files, reading: now < Self.t0 + 10 ? full : room, now: now, paused: []) { _ in true }
+        }
+        _ = GateDesk.look(files: files, reading: full, now: Self.t0, paused: []) { _ in true }
+        #expect(GateClient.waitForGrant("aa", startAfter: nil, files: files, host: fake.host()) == nil)
+        #expect(files.grant("aa") != nil)
+        #expect(fake.said.filter { $0.contains("short of its start") }.count == 1, "one line for one reason, not one a look")
+        #expect(fake.said.last == "starting")
+    }
+
+    @Test func aStopWhileWaitingTellsTheAgentTheOwnerCancelledWhenTheStateSaysSo() throws {
+        let fake = FakeHost()
+        try ask("aa", at: Self.t0)
+        let full = GateReading(availableRAM: 0, pressure: .normal, gpuBusy: 0)
+        let state = GateDesk.look(files: files, reading: full, now: Self.t0, paused: [], cancelled: ["aa"]) { _ in true }.state
+        #expect(state.wasCancelled("aa"))
+        fake.stop = 15
+        #expect(GateClient.waitForGrant("aa", startAfter: nil, files: files, host: fake.host()) == .cancelledByOwner)
+        #expect(fake.said.last == GateWaitEnd.cancelledByOwner.note)
+    }
+
+    @Test func steinraThatNeverComesBackIsOpenedThreeTimesThenTheWaitEndsButATimedJobBeforeItsTimeKeepsWaiting() throws {
+        let fake = FakeHost()
+        try ask("aa", at: Self.t0)
+        // No state at all, and opening it never brings a look: Steinra is gone.
+        #expect(GateClient.waitForGrant("aa", startAfter: nil, files: files, host: fake.host()) == .steinraGone)
+        #expect(fake.opened == Gate.maxReopens, "opened a few times, not on every look")
+        #expect(fake.now.timeIntervalSince(Self.t0) > GateClient.giveUpAfter)
+        // A timed job an hour away waits without Steinra and opens it only at its time.
+        let timed = FakeHost()
+        timed.onSleep = { now in
+            #expect(timed.opened == 0 || now > Self.t0 + 3600, "not opened before its time")
+            if now > Self.t0 + 3610 { timed.stop = 2 }
+        }
+        let end = GateClient.waitForGrant("aa", startAfter: Self.t0 + 3600, files: files, host: timed.host(running: false))
+        #expect(end == .stoppedWhileWaiting)
+        #expect(timed.opened == Gate.maxReopens)
+    }
+
+    /// T90: Steinra crashes while a job waits for room; the job opens it again, the new Steinra grants it.
+    @Test func aJobWaitingWhenSteinraCrashesOpensItAgainAndStarts() throws {
+        let fake = FakeHost()
+        try ask("aa", at: Self.t0)
+        let full = GateReading(availableRAM: 0, pressure: .normal, gpuBusy: 0)
+        let room = GateReading(availableRAM: 24 << 30, pressure: .normal, gpuBusy: 0)
+        _ = GateDesk.look(files: files, reading: full, now: Self.t0, paused: []) { _ in true }
+        // The crashed Steinra wrote nothing more; the one the job opens looks at once and has room.
+        let host = GateClientHost(ensureRunning: { files in
+            fake.opened += 1
+            _ = GateDesk.look(files: files, reading: room, now: fake.now, paused: []) { _ in true }
+            return true
+        }, stopped: { nil }, sleep: { fake.now += $0 }, say: { fake.said.append($0) }, now: { fake.now })
+        #expect(GateClient.waitForGrant("aa", startAfter: nil, files: files, host: host) == nil)
+        #expect(fake.opened == 1)
+        #expect(fake.now.timeIntervalSince(Self.t0) >= GateState.staleAfter, "opened once the crashed state went stale")
+    }
+
+    /// The owner's Quit, after Steinra asked, ends the wait at once with its own note; nothing is opened.
+    @Test func theOwnersQuitEndsTheWaitAtOnceWithoutOpeningSteinra() throws {
+        let fake = FakeHost()
+        try ask("aa", at: Self.t0)
+        // `write`, not `publish`: only `markClosed` publishes a closed state (T90-Mac), and it would hold this folder.
+        try files.write(GateState(time: Self.t0, availableRAM: nil, pressure: .normal, gpuBusy: nil,
+                                  waiting: [], running: [], closedBy: .owner))
+        #expect(GateClient.waitForGrant("aa", startAfter: nil, files: files, host: fake.host()) == .steinraQuit)
+        #expect(fake.opened == 0)
+        #expect(fake.now == Self.t0, "at once, not after the stale time")
+        #expect(fake.said.last == GateWaitEnd.steinraQuit.note)
+    }
+
+    // MARK: - The MCP server's checks
+
+    func mcp(detached: @escaping ([String]) -> Void = { _ in }, stopReached: Bool = true,
+             alive: ((JobKey) -> Bool)? = nil, opened: @escaping () -> Void = {}) -> GateMCP {
+        GateMCP(files: files, host: GateMCPHost(
+            ensureRunning: { _ in opened(); return true }, me: "steinra", shell: { ["sh", "-c", $0] }, isFolder: { $0 == "/work" },
+            detach: { argv, _, _, files in detached(argv); return .success(files.logsDir.appendingPathComponent("x.log")) },
+            stop: { _ in stopReached }, alive: alive, physical: 16 << 30))
+    }
+
+    @Test func runJobRefusesTrueFalseAndOtherNonNumbersAsTheMemoryAsk() {
+        let server = mcp()
+        for bad: Any in [true, false, "4", [4]] {
+            let (text, isError) = server.call("run_job", ["name": "a", "command": "x", "folder": "/work", "ram_gb": bad])
+            #expect(isError, "\(bad)")
+            #expect(text == "ram_gb must be a number of GB", "\(bad)")
+        }
+        #expect(GateMCP.number(6) == 6)
+        #expect(GateMCP.number(2.5) == 2.5)
+        #expect(GateMCP.number(true) == nil)
+    }
+
+    @Test func runJobStartsTheShellInTheFolderAndAnswersAtOnce() {
+        var started: [String] = []
+        let server = mcp(detached: { started = $0 })
+        let (text, isError) = server.call("run_job", ["name": "shot", "command": "make all", "folder": "/work", "ram_gb": 6, "gpu": true])
+        #expect(!isError)
+        #expect(text.hasPrefix("queued\nid: "))
+        #expect(started.prefix(4) == ["steinra", "run", "--via", "mcp"])
+        #expect(started.suffix(4) == ["--", "sh", "-c", "make all"])
+        #expect(started.contains("--gpu"))
+        #expect(started.contains("6.0"))
+        #expect(server.call("run_job", ["name": "shot", "command": "x", "folder": "relative"]).1, "a folder that is not one")
+    }
+
+    /// T113: quit.ps1 before an install marks the state "back soon" (T90), and the waits already leave Steinra to the
+    /// script for `Gate.backSoonGrace`; a job asked in that gap opened the old copy at once, which then held the files
+    /// the install writes. It now queues without opening Steinra; its wait opens it after the grace (`whileStale`).
+    @Test func aRunAskedWhileAScriptRestartsSteinraQueuesWithoutOpeningIt() throws {
+        let now = Date()
+        func closed(_ by: GateState.ClosedBy, ago: TimeInterval) throws {
+            try files.write(GateState(time: now - ago, availableRAM: nil, pressure: .normal, gpuBusy: nil, waiting: [],
+                                      running: [], closedBy: by))
+        }
+        var opened = 0
+        let open: (GateFiles) -> Bool = { _ in opened += 1; return false }
+        try closed(.backSoon, ago: 10)
+        #expect(GateClient.reachable(files, now: now, ensureRunning: open))
+        #expect(opened == 0)
+        var mcpOpened = 0
+        let (text, isError) = mcp(opened: { mcpOpened += 1 }).call("run_job", ["name": "a", "command": "x", "folder": "/work"])
+        #expect(!isError && text.hasPrefix("queued"), "\(text)")
+        #expect(mcpOpened == 0, "run_job left Steinra to the script")
+        // Past the grace, after the owner's Quit, or with no state: opened as before.
+        try closed(.backSoon, ago: Gate.backSoonGrace + 1)
+        #expect(!GateClient.reachable(files, now: now, ensureRunning: open))
+        try closed(.owner, ago: 10)
+        #expect(!GateClient.reachable(files, now: now, ensureRunning: open))
+        #expect(opened == 2)
+    }
+
+    @Test func cancelJobAnswersForAnUnknownAnEndedAndAWaitingJob() throws {
+        #expect(mcp().call("cancel_job", ["id": "zz"]) == ("unknown id", true))
+        try files.finish(.init(id: "dd", exitCode: 0, endedAt: Self.t0))
+        #expect(mcp().call("cancel_job", ["id": "dd"]) == ("already ended", true))
+        try ask("aa", at: Self.t0)
+        #expect(mcp().call("cancel_job", ["id": "aa"]) == ("asked to stop", false))
+        #expect(mcp(stopReached: false).call("cancel_job", ["id": "aa"]) == ("the job's process is already gone", true))
+        #expect(mcp(stopReached: false, alive: { _ in true }).call("cancel_job", ["id": "aa"])
+                == ("the job's process could not be asked to stop", true))
+        #expect(files.request("aa") != nil, "a client still there keeps its place")
+    }
+
+    /// Laptop 2026-12-05: job 107's `steinra run` was killed while it waited and Steinra was closed with it; the
+    /// request stayed first in line, `steinra status` kept showing it, and cancel_job refused it as already gone.
+    @Test func cancelJobTakesAJobWhoseClientIsGoneOutOfTheLineAndTheState() throws {
+        try ask("aa", at: Self.t0)
+        try ask("bb", at: Self.t0)
+        var state = GateState(time: Self.t0, availableRAM: 4 << 30, pressure: .normal, gpuBusy: 0,
+                              waiting: [.init(id: "aa", name: "job-aa", place: 1, wait: nil),
+                                        .init(id: "bb", name: "job-bb", place: 2, wait: nil)], running: [])
+        state.closedBy = .owner
+        try files.write(state)
+        let answer = mcp(stopReached: false, alive: { $0.pid != 7 }).call("cancel_job", ["id": "aa"])
+        #expect(answer == ("its process was already gone: it left the line", false))
+        #expect(files.request("aa") == nil)
+        let after = try #require(files.state())
+        #expect(after.waiting.map(\.id) == ["bb"] && after.waiting.first?.place == 1)
+        #expect(after.time == Self.t0 && after.closedBy == .owner, "Steinra's time and closing mark stay as they were")
+        #expect(files.request("bb") != nil, "only the job asked about leaves")
+    }
+
+    /// T94 + T116: a hot machine's reason, for `steinra status` and the waiting agent: the Mac's chip, Windows' machine.
+    @Test func aHotMachineSaysItsTemperatureAndItsLine() {
+        #if os(Windows)
+        #expect(GateText.describe(.heat(celsius: 99.4)) == "the machine is at 99 °C — starts once it is under 99 °C")
+        #else
+        #expect(GateText.describe(.heat(celsius: 99.4)) == "the chip is at 99 °C — starts once it is under 99 °C")
+        #endif
+    }
+
+    // MARK: - Windows' stop request
+
+    @Test func aStopRequestIsOnlyForAnAskedJobAndLeavesWithItsEnd() throws {
+        #expect(throws: (any Error).self) { try files.askToStop("aa") }
+        try ask("aa", at: Self.t0)
+        try files.askToStop("aa")
+        #expect(files.stopAsked("aa"))
+        #expect(!files.stopAsked("bb"))
+        #expect(!files.stopAsked("../aa"))
+        files.end(.init(id: "aa", exitCode: 143, endedAt: Self.t0))
+        #expect(!files.stopAsked("aa"))
+        try ask("bb", at: Self.t0)
+        try files.askToStop("bb")
+        files.dropOrphan("bb")
+        #expect(!files.stopAsked("bb"), "a client that died leaves no stop behind")
+    }
+
+    // MARK: - Windows' command line
+
+    @Test func argumentsSurviveWindowsOneStringCommandLine() {
+        #expect(WindowsCommandLine.join(["bash", "-lc", "echo hi"]) == #"bash -lc "echo hi""#)
+        #expect(WindowsCommandLine.quote("") == #""""#)
+        #expect(WindowsCommandLine.quote(#"say "hi""#) == #""say \"hi\"""#)
+        #expect(WindowsCommandLine.quote(#"C:\Program Files\"#) == #""C:\Program Files\\""#, "a trailing backslash before the closing quote doubles")
+        #expect(WindowsCommandLine.quote(#"C:\a\b"#) == #"C:\a\b"#, "backslashes alone stay as they are")
+        #expect(WindowsCommandLine.quote(#"a\"b"#) == #""a\\\"b""#)
+    }
+
+    @Test func aGitBashFolderIsReadAsWindowsWritesIt() {
+        #expect(WindowsCommandLine.nativeFolder("/c/Users/me/work") == #"C:\Users\me\work"#)
+        #expect(WindowsCommandLine.nativeFolder("/d") == #"D:\"#)
+        #expect(WindowsCommandLine.nativeFolder("C:/Users") == #"C:\Users"#)
+        #expect(WindowsCommandLine.nativeFolder(#"\\nas\share"#) == #"\\nas\share"#)
+        #expect(WindowsCommandLine.nativeFolder("/tmp") == nil)
+        #expect(WindowsCommandLine.nativeFolder("work") == nil)
+        #expect(WindowsCommandLine.nativeFolder("/cd/x") == nil, "a folder named cd is not a drive")
+    }
+
+    @Test func theStatusLinesNameThisMachine() {
+        let s = GateState(time: Self.t0, availableRAM: 8 << 30, pressure: .normal, gpuBusy: 12,
+                          waiting: [.init(id: "a", name: "shot", place: 1, wait: .unread)], running: [])
+        let text = GateText.status(s, running: true, now: Self.t0)
+        #expect(text.contains("memory: 8.0 GB free · pressure normal"))
+        #expect(text.contains("#1 shot — Steinra has not read the \(GateText.machine) yet"))
+        #expect(GateText.statusReply(nil, json: false).code == 75)
+        #expect(GateText.statusReply(s, json: true, now: Self.t0).code == 0)
+    }
+
+    /// Seen live on the laptop: `steinra run -- bash …` ran WSL's System32\bash.exe. The lookup follows PATH as the
+    /// agent's shell does.
+    @Test func aProgramIsLookedUpAlongPathAsTheShellDoes() {
+        let files: Set<String> = [#"C:\Program Files\Git\usr\bin\bash.exe"#, #"C:\WINDOWS\system32\bash.exe"#,
+                                  #"C:\tools\run.cmd"#, #"C:\tools\x.y"#]
+        let path = #"C:\Program Files\Git\usr\bin;C:\WINDOWS\system32;C:\tools\"#
+        func find(_ name: String) -> String? {
+            WindowsCommandLine.resolve(name, path: path, pathext: ".COM;.EXE;.BAT;.CMD", exists: { files.contains($0) })
+        }
+        #expect(find("bash") == #"C:\Program Files\Git\usr\bin\bash.exe"#, "PATH's first match, not System32's")
+        #expect(find("run") == #"C:\tools\run.cmd"#)
+        #expect(find("x.y") == #"C:\tools\x.y"#, "a name with an extension is looked up as written")
+        #expect(find("nothing") == nil)
+        #expect(find(#"C:\other\bash.exe"#) == nil, "a path is used as written")
+    }
+
+    /// Seen live on the laptop: `steinra run -- ./probe.sh a` failed with "%1 is not a valid Win32 application", exit
+    /// 127, where the Mac runs the script by its shebang. A `#!` file goes to Git Bash; programs start as before.
+    @Test func aShebangScriptRunsThroughGitBashAndAProgramAsBefore() {
+        let bash = #"C:\Program Files\Git\usr\bin\bash.exe"#
+        let heads: [String: [UInt8]] = ["./batch.sh": Array("#!".utf8), #"C:\tools\deploy.sh"#: Array("#!".utf8),
+                                        #"C:\c\x.sh"#: Array("#!".utf8), "./notes.txt": Array("hi".utf8),
+                                        #"C:\tools\fake.exe"#: Array("#!".utf8)]
+        func line(_ argv: [String], program: String? = nil, bash: String? = bash) -> [String] {
+            WindowsCommandLine.launchLine(argv, program: program ?? argv[0], bash: bash, head: { heads[$0] })
+        }
+        let exec = "exec \"$0\" \"$@\""
+        #expect(line(["./batch.sh", "k:ID", "a b"]) == [bash, "-c", exec, "./batch.sh", "k:ID", "a b"],
+                "a written path stays as written, the arguments untouched")
+        #expect(line(["deploy.sh", "x"], program: #"C:\tools\deploy.sh"#) == [bash, "-c", exec, "C:/tools/deploy.sh", "x"],
+                "a path found along PATH goes over with forward slashes")
+        #expect(line(["/c/c/x.sh"]) == [bash, "-c", exec, "/c/c/x.sh"], "a Git Bash path is read as Windows writes it")
+        #expect(line(["bash", "-lc", "make"], program: bash) == [bash, "-lc", "make"], "a program starts as before")
+        #expect(line(["fake.exe"], program: #"C:\tools\fake.exe"#) == [#"C:\tools\fake.exe"#],
+                "an .exe is never handed to bash, whatever its bytes")
+        #expect(line(["./notes.txt"]) == ["./notes.txt"], "no shebang: started as before, Windows says why it cannot")
+        #expect(line(["./batch.sh"], bash: nil) == ["./batch.sh"], "no bash on PATH: started as before")
+        #expect(line(["./missing.sh"]) == ["./missing.sh"], "an unreadable file: started as before")
+    }
+
+    /// Seen live on the laptop: Git Bash turned `cmd /c` into `cmd C:/` and the job was a bare cmd. The usage says so.
+    @Test func theUsageWarnsWindowsAgentsAboutGitBashRewritingSlashC() {
+        #if os(Windows)
+        #expect(GateText.usage.contains("write cmd's /c as //c"))
+        // T113: run_job's description promised cmd /c without Git; the line always goes to bash.
+        #expect(GateText.shellNote.contains("bash -lc") && !GateText.shellNote.contains("cmd"))
+        #else
+        #expect(!GateText.usage.contains("Git Bash"))
+        #endif
+    }
+}

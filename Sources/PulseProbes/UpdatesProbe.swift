@@ -1,0 +1,91 @@
+import Foundation
+import PulseCore
+
+/// Reads T79's update facts for the health check, only while the page reads (no timer). Nothing here reaches the
+/// network: the App Store's count is what macOS's own check left in its preferences, and Homebrew answers from the
+/// package list `brew update` last downloaded.
+public enum UpdatesProbe {
+    /// The App Store's waiting count and last check, from `com.apple.appstored`'s preferences (read through
+    /// cfprefsd, so the values are current).
+    public static func appStore() -> UpdateChannels.AppStore? {
+        let domain = "com.apple.appstored" as CFString
+        var prefs: [String: Any] = [:]
+        for key in ["BadgeCount", "LastUpdatesCheck"] {  // not words: the daemon's keys
+            if let v = CFPreferencesCopyAppValue(key as CFString, domain) { prefs[key] = v }
+        }
+        return UpdateChannels.appStore(prefs)
+    }
+
+    /// Where Homebrew installs itself: Apple silicon, then Intel.
+    static let brewPaths = ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"]
+
+    /// Switches that keep brew from fetching anything: no `brew update` before the command, and the downloaded package
+    /// list is used however old it is (brew re-downloads it otherwise after `HOMEBREW_API_AUTO_UPDATE_SECS`).
+    static let offline = ["HOMEBREW_NO_AUTO_UPDATE": "1", "HOMEBREW_NO_ANALYTICS": "1", "HOMEBREW_NO_ENV_HINTS": "1"]
+
+    /// `brew outdated --json=v2` (2.1 s measured 2026-11-27: 36 formulae and 3 casks on this Mac). Run only when brew's
+    /// package list is already on disk — without it brew would download one (`UpdateChannels.Homebrew.listMissing`).
+    public static func homebrew(home: String = NSHomeDirectory()) -> UpdateChannels.Homebrew? {
+        switch brewList(fetch: false, home: home) {
+        case .notInstalled: .notInstalled
+        case .listMissing: .listMissing
+        case .packages(let list): .outdated(list.map(\.name))
+        case .failed: nil
+        }
+    }
+
+    static var brew: String? { brewPaths.first { FileManager.default.isExecutableFile(atPath: $0) } }
+
+    /// What Update apps shows. `fetch` false reads the list `brew update` last downloaded (no network, the page's first
+    /// look); true first runs `brew update` — Homebrew fetches the newest list from its servers, only on the owner's
+    /// Check for updates (owner, 2026-12-05).
+    public enum BrewList: Sendable, Equatable {
+        case notInstalled
+        case listMissing
+        case packages([UpdateChannels.Package])
+        /// `brew update` or `brew outdated` failed: brew's exit code, nil when it timed out or could not start.
+        case failed(Int32?)
+    }
+
+    public static func brewList(fetch: Bool, home: String = NSHomeDirectory()) -> BrewList {
+        guard let brew else { return .notInstalled }
+        if fetch {
+            // 120 s: a first `brew update` downloads Homebrew's whole package list.
+            let u = Subprocess.run(brew, ["update", "--quiet"], timeout: 120, environment: quiet)
+            guard u.succeeded else { return .failed(exitCode(u)) }
+        } else {
+            let files = (FileManager.default.enumerator(atPath: home + "/Library/Caches/Homebrew/api")?.allObjects as? [String]) ?? []
+            guard UpdateChannels.hasPackageList(files) else { return .listMissing }
+        }
+        let r = Subprocess.run(brew, ["outdated", "--json=v2"], timeout: 30, environment: offline)
+        guard r.succeeded, let list = UpdateChannels.packages(brewJSON: Data(r.stdout.utf8)) else { return .failed(exitCode(r)) }
+        let casks = list.filter(\.cask).map(\.name)
+        return .packages(casks.isEmpty ? list : UpdateChannels.withApps(list, caskApps(casks)))
+    }
+
+    /// Each cask's app paths in one `brew info` for all of them (T91); nil when brew did not answer.
+    static func caskApps(_ casks: [String]) -> [String: [String]]? {
+        guard let brew else { return nil }
+        let r = Subprocess.run(brew, ["info", "--cask", "--json=v2"] + casks, timeout: 30, environment: offline)
+        return r.succeeded ? UpdateChannels.caskApps(infoJSON: Data(r.stdout.utf8)) : nil
+    }
+
+    /// Updates one package. 30 minutes: a large app downloads and installs inside it; past it the owner checks again.
+    /// No `brew update` first — Check for updates already fetched the list this Update came from.
+    public static func upgrade(_ p: UpdateChannels.Package) -> UpdateChannels.UpgradeOutcome {
+        guard let brew else { return .noAnswer }
+        let r = Subprocess.run(brew, UpdateChannels.upgradeArguments(p), timeout: 1800, environment: offline)
+        return UpdateChannels.upgradeOutcome(exitCode: exitCode(r), stderr: r.stderr)
+    }
+
+    /// Where a cask puts its apps, read now: an update names an app still open before it replaces it.
+    public static func appPaths(cask: String) -> [String] { caskApps([cask])?[cask] ?? [] }
+
+    /// `offline` without its no-update switch, for `brew update` itself.
+    static let quiet = offline.filter { $0.key != "HOMEBREW_NO_AUTO_UPDATE" }
+
+    static func exitCode(_ r: Subprocess.Result) -> Int32? {
+        if case .exited(let c) = r.outcome { return c }
+        return nil
+    }
+}

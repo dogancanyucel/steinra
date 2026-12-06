@@ -1,0 +1,451 @@
+#!/usr/bin/env python3
+"""The public copy of Steinra (T31): this private repository stays where the work happens, and a release copies the
+public part into the public repository's clone, one commit per release (owner, 2026-11-18: "Export script").
+
+    scripts/public.py scan [DIR | --work]    scan a tree (default: the files the export would copy, from HEAD;
+                                             --work: the working tree's files the next commit would hold)
+    scripts/public.py export DIR [--commit]  copy HEAD's public files into DIR (a git clone), scanned first;
+                                             --commit makes one local commit there. Never pushes: a push is the
+                                             owner's, once per push.
+    scripts/public.py cask-set VERSION SHA256  writes a release's version and checksum into the Homebrew cask
+                                             (release.sh runs it after a notarized .dmg is checked)
+    scripts/public.py tap DIR                copies the cask into the tap's clone (DIR/Casks/steinra.rb) once it names
+                                             CHANGELOG's version and the .dmg in dist/ has its checksum; never pushes
+    scripts/public.py mcpb APP [OUT_DIR]     packs APP's steinra command into steinra-mcp-<version>.mcpb (the MCP
+                                             registry's bundle; its name must hold "mcp"); prints "<sha256> <path>"
+    scripts/public.py registry-set VERSION SHA256  writes the bundle's version, URL and checksum into server.json
+    scripts/public.py selftest               plants each kind of leak in a throwaway tree and checks it is caught
+
+Only committed files leave (`git archive HEAD`), so a file that is not committed yet can never be published by mistake.
+The scan fails on: a private record file, a real home folder, an e-mail address, a key or token, and words in Turkish
+outside the translation data (the owner writes Turkish; a quote of his left in a comment is his note, not code).
+Comments that name a private record (DECISIONS, PLAN.md…) by date are allowed: they say nothing private, and
+CONTRIBUTING.md tells a reader those files are the maintainer's own.
+"""
+import hashlib
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import zipfile
+import json
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CASK = os.path.join(REPO, "packaging", "homebrew", "steinra.rb")
+UNSET_SHA = "0" * 64
+MCP = os.path.join(REPO, "packaging", "mcp")
+RELEASES = "https://github.com/dogancanyucel/steinra/releases/download"
+# A public commit carries its author's e-mail. The global git config holds the owner's personal address, so the
+# export commits as GitHub's private no-reply address for this account (user id 76875784, read from GitHub's public
+# API on 2026-11-18), which still credits the commit to the account.
+PUBLIC_AUTHOR = ("Dogancan Yucel", "76875784+dogancanyucel@users.noreply.github.com")
+# Addresses made to be read by every user: the studio's support inbox, named on stonefoldstudio.com/steinra/ (the app and
+# README name only GitHub: ThisApp's "Report a bug", owner 2026-11-20 "Sadece GitHub"). Any other address is a leak.
+PUBLIC_ADDRESSES = {"support@stonefoldstudio.com"}
+
+# The maintainer's records: kept in this repository only.
+PRIVATE_FILES = {"AGENTS.md", "BUG_SCAN_REPORT.md", "CLAUDE.md", "DECISIONS.md", "LESSONS.md", "PLAN.md",
+                 "SCAN_PLAN.md", "TASKS.md", "contextwindows.md", "MARKETING.md", "COMPRESS-LEDGER.md"}
+# Whole files that are translation data: any letter of any language belongs there.
+# The translation checker (strings.py) and this scan hold language rules as their data, so they are in the list too.
+LANGUAGE_DATA = re.compile(r"^(Resources/Strings/.*\.json|scripts/macos-terms\.json|shared-vectors/app-languages\.json|"
+                           r"Sources/PulseText/Language\.swift|scripts/strings\.py|scripts/public\.py)$")
+# Turkish letters that are examples of a rule, not the owner's words: each is code or test data.
+TURKISH_EXAMPLES = re.compile(r'Doğancan Yücel|"İ"|FİKİR|gönderdi\(n\)|uygulamasından|Çık|/Users/o/Doğa|'
+                              r"a-zçğıöşüə|a-záéíóöőúüű|-ot/-et/-öt|Steinra-ն|ın\|un\|ün|Èdè|Français|Türkçe|"
+                              # Windows' test data and examples (merged 2026-12-06): winget's German table, a
+                              # non-ASCII package id, Turkish dotted and dotless I in Uninstall's search, a Turkish
+                              # folder, a misread-encoding sample, and Windows' own Turkish button name.
+                              r"Verfügbare Version|Aktualisierungen verfügbar|Größe Äpfel|Ünicode\.App|Sélectionné|"
+                              r"İlaç|ILAÇ|ıntel|dotless ı|\"ı\"|dotted İ|Kullanıcılar|çalış|Ekranı aydınlat")
+TURKISH_LETTER = re.compile(r"[çğıöşüÇĞÖŞÜİ]")
+# Turkish typed without its letters (the owner's quick messages): two or more of these words inside one quote.
+TURKISH_WORDS = re.compile(r"\b(ve|bir|olsun|gibi|icin|yap|dahil|sadece|degil|mudahale|uygulamalar\w*|islem\w*|"
+                           r"calis\w*|kirmizi|gozuksun|baslat\w*|yonet\w*|tum|kapat\w*|cikmiyor|olmali|hepsi|neden|"
+                           r"zaten|ama|sonra|kendi|edemiyorsun|burada|orada|sistem|kuyruk\w*|yetince|sirayla|gerek\w*|"
+                           r"istiyorum|ekle|duzelt\w*|seviye\w*|olarak|agentleri|gorunecek|erisecek|bekletiliyor)\b")
+# An AI tool's credit line (owner, 2026-11-20: "no Claude tag in the repo, keep the repo clean"): a co-author trailer
+# naming the AI tool or its maker, or the tool's "Generated with" footer. The rule is written in split pieces so that
+# this file, which is published too, passes its own scan. Mentions of Claude as a product Steinra works
+# with (its sessions are jobs, Claude Desktop is never quit) are the app's subject, not a credit, and stay.
+AI_CREDIT = re.compile(r"co-authored-by:[^\n]*(cl" r"aude|anthr" r"opic)|generated with \[?cl" r"aude code", re.IGNORECASE)
+# Binary files the scan cannot read for words: only these kinds may leave. Any other binary — a .p12 certificate, a
+# DER key, a keychain, a database — was skipped unread and would have been published (T39 section 11, 2026-11-20).
+# .tiff: the .dmg window's background, drawn by scripts/make-dmg-background.swift (T61; checked 2026-11-21: its tags
+# hold sizes and compression only — no host, user or software name). .ico: the Windows app's icon, PNG images drawn
+# by scripts/make-icon.swift like the .icns (2026-11-27). .res: its compiled resource, made by
+# scripts/windows/make-icon.ps1 (checked 2026-11-22: no user name, path, text chunk or software name).
+BINARY_OK = {".icns", ".ico", ".png", ".tiff", ".res"}
+# Either slash, single or escaped in source text: Windows writes `C:\Users\<name>` (2026-12-06: the laptop's tests held
+# its real user name and a project's folder in that form, which a `/Users/` rule never saw). `...` is an ellipsis.
+HOME = re.compile(r"[/\\]+Users[/\\]+(?!(?:o|x|y|me|you|Shared|Public|Default)\b|\.\.\.)[A-Za-z0-9._-]+")
+EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b")
+SECRET = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY|\bghp_[A-Za-z0-9]{20,}|\bgithub_pat_\w{20,}|\bsk-ant-[\w-]{10,}|"
+                    r"\bsk-[A-Za-z0-9]{32,}|\bAKIA[0-9A-Z]{16}\b|\bxox[bp]-[\w-]{10,}|\b[a-z]{4}-[a-z]{4}-[a-z]{4}-[a-z]{4}\b")
+
+
+def scan(root):
+    """Every leak in the tree at `root`, as `path:line: what` lines; an empty list means it may be published."""
+    found = []
+    for folder, dirs, names in os.walk(root):
+        dirs[:] = [d for d in dirs if d != ".git"]
+        for name in sorted(names):
+            path = os.path.join(folder, name)
+            # Forward slashes on every system: LANGUAGE_DATA and the findings name paths the git way, and on Windows
+            # relpath's backslashes made every catalog a "Turkish words" finding (2,461 on the laptop, 2026-11-21).
+            rel = os.path.relpath(path, root).replace(os.sep, "/")
+            if name in PRIVATE_FILES:
+                found.append(f"{rel}: a private record file")
+                continue
+            try:
+                text = open(path, encoding="utf-8").read()
+            except (UnicodeDecodeError, OSError):
+                if os.path.splitext(name)[1].lower() not in BINARY_OK:
+                    found.append(f"{rel}: a binary file the scan cannot read — only {sorted(BINARY_OK)} may leave")
+                continue  # the icon: no words to leak
+            for n, line in enumerate(text.split("\n"), 1):
+                where = f"{rel}:{n}"
+                if m := HOME.search(line):
+                    found.append(f"{where}: a real home folder {m.group(0)}")
+                for address in EMAIL.findall(line):
+                    # The no-reply address is made to be public (it hides the real one); so is the support inbox.
+                    # A Windows function in its DLL (`CreateHardLinkW@kernel32.dll`, Inno Setup's import form) is no address.
+                    if not address.endswith("@users.noreply.github.com") and address not in PUBLIC_ADDRESSES \
+                            and not address.lower().endswith(".dll"):
+                        found.append(f"{where}: an e-mail address {address}")
+                if SECRET.search(line):
+                    found.append(f"{where}: something shaped like a key or token")
+                if AI_CREDIT.search(line):
+                    found.append(f"{where}: an AI tool's credit line — {line.strip()[:90]}")
+                if LANGUAGE_DATA.match(rel):
+                    continue
+                if TURKISH_LETTER.search(TURKISH_EXAMPLES.sub("", line)):
+                    found.append(f"{where}: Turkish words — {line.strip()[:90]}")
+                    continue
+                # The whole line, not only closed quotes: a quote of his often runs over two comment lines.
+                if len(set(TURKISH_WORDS.findall(line.lower()))) >= 2:
+                    found.append(f"{where}: Turkish typed without its letters — {line.strip()[:90]}")
+    return found
+
+
+def head_tree(dest):
+    """HEAD's public files, extracted into `dest` (committed content only)."""
+    archive = subprocess.run(["git", "-C", REPO, "archive", "--format=tar", "HEAD"], check=True,
+                             capture_output=True).stdout
+    with tempfile.TemporaryFile() as f:
+        f.write(archive)
+        f.seek(0)
+        with tarfile.open(fileobj=f) as tar:
+            members = [m for m in tar.getmembers() if os.path.basename(m.name) not in PRIVATE_FILES]
+            # The "data" filter where Python has it (3.12+, and back-ported); the Mac's own python3 is 3.9. The archive
+            # is this repository's own `git archive`, so the filter is a second guard, not the only one.
+            safe = {"filter": "data"} if hasattr(tarfile, "data_filter") else {}
+            tar.extractall(dest, members=members, **safe)
+    return dest
+
+
+def work_tree(dest):
+    """The files the next commit would hold, copied from the working tree into `dest`: tracked ones plus new ones git
+    does not ignore, minus the private records. The suite scans this (PublicCopyTests), so a leak is caught in the
+    session that writes it, not on release day — T45's test paths and comment reached HEAD unseen (2026-11-21)."""
+    listed = subprocess.run(["git", "-C", REPO, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+                            check=True, capture_output=True).stdout.decode("utf-8").split("\0")
+    for rel in filter(None, listed):
+        src = os.path.join(REPO, rel)
+        if os.path.basename(rel) in PRIVATE_FILES or not os.path.isfile(src) or os.path.islink(src):
+            continue
+        os.makedirs(os.path.dirname(os.path.join(dest, rel)), exist_ok=True)
+        shutil.copyfile(src, os.path.join(dest, rel))
+    return dest
+
+
+def report(found):
+    for line in found:
+        print("  " + line)
+    print(f"public: {len(found)} finding(s)" if found else "public: clean")
+    return 1 if found else 0
+
+
+def export(target, commit):
+    if not os.path.isdir(os.path.join(target, ".git")):
+        sys.exit(f"public: {target} is not a git clone — clone the public repository there first (or git init)")
+    with tempfile.TemporaryDirectory() as tmp:
+        tree = head_tree(os.path.join(tmp, "tree"))
+        found = scan(tree)
+        if found:
+            report(found)
+            sys.exit("public: nothing copied — fix the findings, commit, run again")
+        # The target becomes exactly HEAD's public files: what was deleted here is deleted there.
+        for name in os.listdir(target):
+            if name != ".git":
+                p = os.path.join(target, name)
+                shutil.rmtree(p) if os.path.isdir(p) and not os.path.islink(p) else os.remove(p)
+        shutil.copytree(tree, target, dirs_exist_ok=True, symlinks=True)
+    head = subprocess.run(["git", "-C", REPO, "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+    version = changelog_version() or "?"
+    subprocess.run(["git", "-C", target, "add", "-A"], check=True)
+    changed = subprocess.run(["git", "-C", target, "status", "--short"], capture_output=True, text=True).stdout
+    print(f"public: copied HEAD {head} (version {version}) into {target}; {len(changed.splitlines())} path(s) changed")
+    if commit and changed:
+        name, email = PUBLIC_AUTHOR
+        identity = ["-c", f"user.name={name}", "-c", f"user.email={email}"]
+        subprocess.run(["git", "-C", target, *identity, "commit", "-q", "-m", f"Steinra {version}"], check=True,
+                       env={**os.environ, "GIT_AUTHOR_NAME": name, "GIT_AUTHOR_EMAIL": email,
+                            "GIT_COMMITTER_NAME": name, "GIT_COMMITTER_EMAIL": email})
+        author = subprocess.run(["git", "-C", target, "log", "-1", "--format=%ae %ce"], capture_output=True,
+                                text=True).stdout.split()
+        if author != [email, email]:
+            sys.exit(f"public: the commit carries another e-mail than {email} — do not push it")
+        # Every commit the clone holds, not only this one: a commit made there by hand would be pushed too.
+        history = subprocess.run(["git", "-C", target, "log", "--format=%an %ae%n%cn %ce%n%B"], capture_output=True,
+                                 text=True).stdout
+        if AI_CREDIT.search(history) or re.search(r"anthropic|\bclaude\b", history, re.IGNORECASE):
+            sys.exit("public: the clone's history carries an AI tool's credit or name — do not push it")
+        print("public: committed locally — not pushed")
+    return 0
+
+
+def app_name():
+    """The product's name from its one source, Sources/PulseCore/ThisApp.swift (the line bundle.sh and release.sh read;
+    ThisAppTests pins its shape). The .dmg is named after it, so a typed "Steinra" here would miss a rename."""
+    text = open(os.path.join(REPO, "Sources", "PulseCore", "ThisApp.swift"), encoding="utf-8").read()
+    return re.search(r'static let name = "([^"]+)"', text).group(1)
+
+
+def changelog_version():
+    """The app's version: the top "## x.y.z" line of CHANGELOG.md, the one source bundle.sh reads too."""
+    return next((l.split()[1] for l in open(os.path.join(REPO, "CHANGELOG.md"), encoding="utf-8")
+                 if re.match(r"^## \d+\.\d+\.\d+", l)), None)
+
+
+def cask_with(text, version, sha):
+    """The cask's text with this release's version and .dmg checksum; refuses anything but one line of each."""
+    if not re.fullmatch(r"\d+\.\d+\.\d+", version) or not re.fullmatch(r"[0-9a-f]{64}", sha) or sha == UNSET_SHA:
+        raise ValueError(f"not a version and a sha256: {version!r} {sha!r}")
+    text, versions = re.subn(r'^(  version )"[^"]*"$', rf'\g<1>"{version}"', text, flags=re.M)
+    text, shas = re.subn(r'^(  sha256 )"[^"]*"$', rf'\g<1>"{sha}"', text, flags=re.M)
+    if (versions, shas) != (1, 1):
+        raise ValueError("the cask needs exactly one version line and one sha256 line")
+    return text
+
+
+def cask_set(path, version, sha):
+    """Writes the release's numbers into the cask file. The text is read and checked before the file is opened for
+    writing: `open(path, "w").write(cask_with(open(path).read(), ...))` truncated the cask first and then read it
+    empty, so the first real release (2026-12-06) emptied the cask and stopped at exit 6."""
+    text = cask_with(open(path, encoding="utf-8").read(), version, sha)
+    # LF on every system: a Windows write would turn the cask's line ends into CRLF.
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+
+
+def cask_field(text, field):
+    m = re.search(rf'^  {field} "([^"]*)"$', text, flags=re.M)
+    return m.group(1) if m else None
+
+
+def tap(target):
+    """Copies the cask into the tap's clone, only when it describes the release that is in dist/."""
+    if not os.path.isdir(os.path.join(target, ".git")):
+        sys.exit(f"public: {target} is not a git clone of the tap repository")
+    text = open(CASK, encoding="utf-8").read()
+    version, sha = cask_field(text, "version"), cask_field(text, "sha256")
+    if version != changelog_version():
+        sys.exit(f"public: the cask says {version}, CHANGELOG says {changelog_version()} — run release.sh first")
+    name = app_name()
+    dmg = os.path.join(REPO, "dist", f"{name}-{version}.dmg")
+    if sha == UNSET_SHA or not os.path.exists(dmg):
+        sys.exit(f"public: no released .dmg for {version} (dist/{name}-{version}.dmg) — run release.sh first")
+    actual = hashlib.sha256(open(dmg, "rb").read()).hexdigest()
+    if actual != sha:
+        sys.exit(f"public: the cask's sha256 is not dist/{name}-{version}.dmg's ({actual}) — run release.sh again")
+    os.makedirs(os.path.join(target, "Casks"), exist_ok=True)
+    shutil.copyfile(CASK, os.path.join(target, "Casks", "steinra.rb"))
+    print(f"public: Casks/steinra.rb {version} copied into {target} — not committed, not pushed")
+    return 0
+
+
+def mcpb(app, out_dir, version):
+    """The MCP bundle: the manifest at this version and the app's own `steinra` command, one copy of one build, so the
+    bundle and the app it talks to (through the gate's files) are always the same release. Returns its path."""
+    command = os.path.join(app, "Contents", "Helpers", "steinra")
+    if not os.access(command, os.X_OK):
+        raise ValueError(f"no steinra command in {app}")
+    manifest = json.load(open(os.path.join(MCP, "manifest.json"), encoding="utf-8"))
+    manifest["version"] = version
+    path = os.path.join(out_dir, f"steinra-mcp-{version}.mcpb")
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("manifest.json", json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
+        info = zipfile.ZipInfo("server/steinra", date_time=(2026, 1, 1, 0, 0, 0))
+        info.external_attr = 0o100755 << 16  # a regular file the client may run
+        info.compress_type = zipfile.ZIP_DEFLATED
+        z.writestr(info, open(command, "rb").read())
+    return path
+
+
+def registry_with(entry, version, sha):
+    """server.json for this release: its version, the bundle's release URL and the bundle's checksum."""
+    if not re.fullmatch(r"\d+\.\d+\.\d+", version) or not re.fullmatch(r"[0-9a-f]{64}", sha) or sha == UNSET_SHA:
+        raise ValueError(f"not a version and a sha256: {version!r} {sha!r}")
+    packages = [p for p in entry.get("packages", []) if p.get("registryType") == "mcpb"]
+    if len(packages) != 1:
+        raise ValueError("server.json needs exactly one mcpb package")
+    entry["version"] = version
+    packages[0]["identifier"] = f"{RELEASES}/v{version}/steinra-mcp-{version}.mcpb"
+    packages[0]["fileSha256"] = sha
+    return entry
+
+
+def selftest():
+    """Each kind of leak is caught, and a clean tree passes: the scan's own red check."""
+    # Built from pieces, so this file itself never holds a leak the export would refuse.
+    plants = {
+        "DECISIONS.md": "x",
+        "Sources/A.swift": 'let p = "/Users/' + 'alice/Desktop"',
+        "Sources/B.swift": "// write to someone" + "@example.com or 1+me@users.noreply.github.com",
+        "Sources/C.swift": "// (owner, 2026-11-12: \"önce sadece öneri göster\")",
+        "Sources/D.swift": "// (owner: \"gpu ve ram var ama neden baslamiyor\")",
+        "Sources/E.swift": "/// (owner: \"var olan islemlere mudahale\n/// edemiyorsun\"). Every row has Stop",
+        "scripts/e.sh": "TOKEN=ghp" + "_abcdefghijklmnopqrstuvwxyz123456",
+        "Sources/F.swift": "// Co-Authored-By: " + "Cl" + "aude Opus",
+        "Sources/G.md": "Generated with " + "[Claude Code](https://claude.com/claude-code)",
+        "signing/dev.p12": b"\x30\x82\x0a\xff\xfe\x00 a certificate's DER bytes",
+    }
+    clean = {
+        "Sources/Ok.swift": '// Turkish "İ", never "I"; /Users/o/Desktop and /Users/Shared are placeholders\n'
+                            'let maker = "Stonefold Studio — Doğancan Yücel"\n// "at most once per hour"\n'
+                            '// Claude Desktop is never quit; a patch is credited with a `Co-authored-by:` line',
+        "Resources/Strings/tr.json": '{"quit": "Çıkış"}',
+        "Sources/Help.swift": 'let address = "support' + '@stonefoldstudio.com"',
+        "Resources/AppIcon.icns": b"icns\x00\x00\xff\xfe",
+        "Resources/AppIcon.ico": b"\x00\x00\x01\x00\x08\x00\xff\xfe",
+    }
+    failures = []
+    with tempfile.TemporaryDirectory() as tmp:
+        def put(path, content):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            if isinstance(content, bytes):
+                open(path, "wb").write(content)
+            else:
+                open(path, "w", encoding="utf-8", newline="\n").write(content)
+        for rel, text in clean.items():
+            put(os.path.join(tmp, rel), text)
+        if scan(tmp):
+            failures.append(f"a clean tree was flagged: {scan(tmp)}")
+        for rel, text in plants.items():
+            path = os.path.join(tmp, rel)
+            put(path, text)
+            if not any(f.startswith(rel) for f in scan(tmp)):
+                failures.append(f"missed: {rel}")
+            os.remove(path)
+    # This file is published too, so it must pass its own scan: the first AI-credit rule held its own words in one
+    # piece and made every export refuse itself (2026-11-20).
+    with tempfile.TemporaryDirectory() as tmp:
+        os.makedirs(os.path.join(tmp, "scripts"))
+        shutil.copy(os.path.abspath(__file__), os.path.join(tmp, "scripts", "public.py"))
+        if scan(tmp):
+            failures.append(f"public.py fails its own scan: {scan(tmp)}")
+    # The cask: a release's numbers land on their lines; a bad checksum or a second version line is refused.
+    cask = open(CASK, encoding="utf-8").read()
+    good = cask_with(cask, "9.8.7", "ab" * 32)
+    if cask_field(good, "version") != "9.8.7" or cask_field(good, "sha256") != "ab" * 32 or "#{version}" not in good:
+        failures.append("cask-set did not write the version and checksum")
+    for bad in [("9.8", "ab" * 32), ("9.8.7", "xyz"), ("9.8.7", UNSET_SHA)]:
+        try:
+            cask_with(cask, *bad)
+            failures.append(f"cask-set accepted {bad}")
+        except ValueError:
+            pass
+    try:
+        cask_with(cask + '\n  version "1.0.0"', "9.8.7", "ab" * 32)
+        failures.append("cask-set accepted a cask with two version lines")
+    except ValueError:
+        pass
+    # The command's own path, on a copy: the numbers land in the file, and a refused call leaves it as it was.
+    with tempfile.TemporaryDirectory() as tmp:
+        copy = os.path.join(tmp, "steinra.rb")
+        shutil.copyfile(CASK, copy)
+        cask_set(copy, "9.8.7", "cd" * 32)
+        written = open(copy, encoding="utf-8").read()
+        if cask_field(written, "version") != "9.8.7" or cask_field(written, "sha256") != "cd" * 32:
+            failures.append(f"cask-set left the file without the release's numbers ({len(written)} bytes)")
+        try:
+            cask_set(copy, "9.8", "cd" * 32)
+        except ValueError:
+            pass
+        if open(copy, encoding="utf-8").read() != written:
+            failures.append("a refused cask-set changed the file")
+    # The MCP bundle: the manifest at the release's version, the command runnable, nothing else inside.
+    with tempfile.TemporaryDirectory() as tmp:
+        helpers = os.path.join(tmp, "Steinra.app", "Contents", "Helpers")
+        os.makedirs(helpers)
+        open(os.path.join(helpers, "steinra"), "wb").write(b"#!/bin/sh\n")
+        os.chmod(os.path.join(helpers, "steinra"), 0o755)
+        with zipfile.ZipFile(mcpb(os.path.join(tmp, "Steinra.app"), tmp, "9.8.7")) as z:
+            names = sorted(z.namelist())
+            version = json.loads(z.read("manifest.json")).get("version")
+            mode = z.getinfo("server/steinra").external_attr >> 16 if "server/steinra" in names else 0
+        if names != ["manifest.json", "server/steinra"] or version != "9.8.7" or not mode & 0o100:
+            failures.append(f"mcpb: {names}, version {version}, mode {oct(mode)}")
+    entry = registry_with(json.load(open(os.path.join(MCP, "server.json"), encoding="utf-8")), "9.8.7", "cd" * 32)
+    if (entry["version"], entry["packages"][0]["fileSha256"]) != ("9.8.7", "cd" * 32) or \
+            not entry["packages"][0]["identifier"].endswith("/v9.8.7/steinra-mcp-9.8.7.mcpb"):
+        failures.append("registry-set did not write the version, URL and checksum")
+    try:
+        registry_with({"packages": []}, "9.8.7", "cd" * 32)
+        failures.append("registry-set accepted a server.json with no mcpb package")
+    except ValueError:
+        pass
+    for f in failures:
+        print("  " + f)
+    print(f"public selftest: {len(plants)} leaks planted, {len(plants) - len([f for f in failures if f.startswith('missed')])} caught; "
+          f"clean tree {'flagged' if any(f.startswith('a clean') for f in failures) else 'passed'}")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    if args[:1] == ["scan"]:
+        if args[1:] == ["--work"]:
+            with tempfile.TemporaryDirectory() as tmp:
+                sys.exit(report(scan(work_tree(os.path.join(tmp, "tree")))))
+        if len(args) > 1:
+            sys.exit(report(scan(args[1])))
+        with tempfile.TemporaryDirectory() as tmp:
+            sys.exit(report(scan(head_tree(os.path.join(tmp, "tree")))))
+    if args[:1] == ["export"] and len(args) >= 2:
+        sys.exit(export(os.path.abspath(args[1]), "--commit" in args))
+    if args[:1] == ["cask-set"] and len(args) == 3:
+        try:
+            cask_set(CASK, args[1], args[2])
+        except ValueError as e:
+            sys.exit(f"public: {e}")
+        print(f"public: cask set to {args[1]}")
+        sys.exit(0)
+    if args[:1] == ["tap"] and len(args) == 2:
+        sys.exit(tap(os.path.abspath(args[1])))
+    if args[:1] == ["mcpb"] and len(args) in (2, 3):
+        app = os.path.abspath(args[1])
+        out = os.path.abspath(args[2]) if len(args) == 3 else os.path.join(REPO, "dist")
+        try:
+            path = mcpb(app, out, changelog_version())
+        except ValueError as e:
+            sys.exit(f"public: {e}")
+        # The checksum first: the path may hold spaces (this repository's folder does), and `read sha path` keeps them.
+        print(f"{hashlib.sha256(open(path, 'rb').read()).hexdigest()} {path}")
+        sys.exit(0)
+    if args[:1] == ["registry-set"] and len(args) == 3:
+        server = os.path.join(MCP, "server.json")
+        try:
+            entry = registry_with(json.load(open(server, encoding="utf-8")), args[1], args[2])
+        except ValueError as e:
+            sys.exit(f"public: {e}")
+        open(server, "w", encoding="utf-8", newline="\n").write(json.dumps(entry, indent=2, ensure_ascii=False) + "\n")
+        print(f"public: server.json set to {args[1]}")
+        sys.exit(0)
+    if args == ["selftest"]:
+        sys.exit(selftest())
+    sys.exit(__doc__)

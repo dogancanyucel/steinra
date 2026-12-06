@@ -1,0 +1,50 @@
+import Darwin
+import Foundation
+import PulseCore
+import PulseProbes
+
+// `steinra` — the command agents use to reach Steinra's gate (T27, owner 2026-11-16). Its output is for agents and
+// terminals and is English like every developer tool's (NoStrayWordsTests lists this folder's files as not shown on
+// the owner's screen). Copied into the app as Contents/Helpers/steinra; ~/.local/bin/steinra links to it. The protocol,
+// the texts and the MCP server are shared with Windows' `steinra.exe` (PulseGateKit, T51 part 4); this target keeps the
+// Mac's own half: posix_spawn, signals, `open -g`.
+
+let usage = GateText.usage
+let files = GateFiles()
+var arguments = Array(CommandLine.arguments.dropFirst())
+guard let verb = arguments.first else { FileHandle.standardError.write(Data((usage + "\n").utf8)); exit(64) }
+arguments.removeFirst()
+
+/// The Mac's half of the MCP server.
+let mcpHost = GateMCPHost(
+    ensureRunning: Steinra.ensureRunning, me: Bundle.main.executablePath,
+    shell: { ["/bin/zsh", "-lc", $0] },
+    isFolder: { folder in
+        var isDir: ObjCBool = false
+        return folder.hasPrefix("/") && FileManager.default.fileExists(atPath: folder, isDirectory: &isDir) && isDir.boolValue
+    },
+    detach: { argv, id, folder, files in GateDetach.start(argv, id: id, folder: folder, files: files) },
+    // The job's own `steinra run` passes SIGTERM on to the job, or leaves the line if it still waits.
+    stop: { !ProcessControl.send(.stop, to: [$0.client]).isEmpty },
+    physical: ProcessInfo.processInfo.physicalMemory)
+
+switch verb {
+case "run":
+    guard let options = RunOptions(arguments) else { FileHandle.standardError.write(Data((usage + "\n").utf8)); exit(64) }
+    exit(GateRun(files: files, options: options).run())
+case "status":
+    let reply = GateText.statusReply(files.state(), json: arguments.contains("--json"))
+    print(reply.text)
+    exit(reply.code)
+case "mcp":
+    GateMCP(files: files, host: mcpHost).serve()
+    exit(0)
+case "keep-up":
+    exit(KeepUp.run(arguments))
+case "-h", "--help", "help":
+    print(usage)
+    exit(0)
+default:
+    FileHandle.standardError.write(Data((usage + "\n").utf8))
+    exit(64)
+}

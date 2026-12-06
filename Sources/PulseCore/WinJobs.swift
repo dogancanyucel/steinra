@@ -1,0 +1,295 @@
+import Foundation
+
+/// A process the conductor put in Windows' efficiency mode, with the priority class it had, so calm, the owner, quit and
+/// the next launch after a crash give back exactly that.
+public struct SlowedProcess: Codable, Sendable, Equatable {
+    public var key: JobKey
+    /// The process's own priority class before it was slowed (NORMAL_PRIORITY_CLASS is 0x20).
+    public var priority: UInt32
+    public init(key: JobKey, priority: UInt32) { self.key = key; self.priority = priority }
+}
+
+/// What My jobs on Windows does to processes: Windows' own calls in the app (`WorkProbe`), fakes in the tests. Every
+/// call checks each key's start time first, so a pid Windows gave to another program is never reached.
+public struct JobHands {
+    /// Suspends each process; returns the ones suspended.
+    public var pause: ([JobKey]) -> [JobKey]
+    public var resume: ([JobKey]) -> Void
+    /// Efficiency mode on; returns the ones reached, with what to give back.
+    public var slow: ([JobKey]) -> [SlowedProcess]
+    public var unslow: ([SlowedProcess]) -> Void
+    /// Every change to what Steinra paused or slowed: a crash leaves a list the next launch undoes.
+    public var save: (_ held: [JobKey], _ slowed: [SlowedProcess]) -> Void
+
+    public init(pause: @escaping ([JobKey]) -> [JobKey], resume: @escaping ([JobKey]) -> Void,
+                slow: @escaping ([JobKey]) -> [SlowedProcess], unslow: @escaping ([SlowedProcess]) -> Void,
+                save: @escaping ([JobKey], [SlowedProcess]) -> Void) {
+        self.pause = pause; self.resume = resume; self.slow = slow; self.unslow = unslow; self.save = save
+    }
+}
+
+/// My jobs on Windows, part 3 (T51; owner 2026-11-28: all four parts of the Mac's My jobs, in order): the Mac's
+/// `WorkControl` on Windows' rows - the owner's run order (`RunOrder`: #1 runs, the others run while the laptop has room
+/// and wait paused when it has none, new work joins after 10 s) and the conductor (`Conductor`: while memory is red, the
+/// least needed render or command is slowed, then paused, one step per 30 s, undone on calm). Pure: it decides, the
+/// hands act; the app owns one for its whole life, so the order goes on with the window closed.
+public struct WinJobs {
+    /// A pause this young is not judged by a reading: NtSuspendProcess returns before every thread has stopped, and a
+    /// busy thread on another core can read as running for a moment (SIGSTOP on the Mac is immediate).
+    public static let pauseSettles: TimeInterval = 4
+
+    public private(set) var work: [WorkItem] = []
+    public private(set) var processes: [WinProcess] = []
+    public private(set) var order = RunOrder()
+    public private(set) var conductor = Conductor()
+    /// Jobs Steinra paused (the owner's Pause, the order's wait, the conductor) -> the processes it suspended.
+    public private(set) var held: [JobKey: [JobKey]] = [:]
+    /// Jobs the conductor slowed -> the processes it put in efficiency mode.
+    public private(set) var slowed: [JobKey: [SlowedProcess]] = [:]
+    private var heldAt: [JobKey: Date] = [:]
+    /// A check's own jobs (`--jobs-only`): new work joins and the conductor acts only on these, so a check never
+    /// pauses or slows another session's job (the Mac's `arrivalFilter`). nil = all.
+    public var only: ((JobKey) -> Bool)?
+    /// The gate's jobs still loading (granted under `Gate.warmup` ago): the order counts their memory as taken, so the
+    /// two lines never hand out the same room twice (the Mac's `RunOrder.step(others:)`). Set on every gate look.
+    public var gateLoading: [Gate.Loading] = []
+    private let ownPID: Int32
+    private let hands: JobHands
+
+    public init(ownPID: Int32, hands: JobHands) {
+        self.ownPID = ownPID
+        self.hands = hands
+    }
+
+    // MARK: - Reading
+
+    public var living: Set<JobKey> { Set(processes.map { JobKey(pid: $0.pid, started: $0.started) }) }
+
+    /// One reading of the processes and the rows `WinWork.find` made of it. Returns how many new jobs joined the
+    /// order by themselves on this look.
+    /// - reading: the laptop's room now (`Gate.room`); nil lets nothing past #1 run (unknown is never room).
+    @discardableResult
+    public mutating func observe(processes: [WinProcess], work: [WorkItem], readAt: Date, reading: GateReading?) -> Int {
+        self.processes = processes
+        self.work = work
+        let joined = restep(now: readAt, reading: reading)
+        forgetGone(readAt: readAt)
+        return joined
+    }
+
+    /// The order's look on the last reading (also after a button changed it).
+    @discardableResult
+    public mutating func restep(now: Date, reading: GateReading?) -> Int {
+        let step = order.step(living: living, work: arrivals, now: now, reading: reading, others: gateLoading)
+        for key in step.ended { release(key) }
+        // A job the conductor paused for red stays paused until calm: the order's room rule is not the one to wake it.
+        for key in [step.run].compactMap({ $0 }) + step.alsoRun where conductor.levels[key] != .paused { release(key) }
+        for key in step.wait where held[key] == nil { hold(key, at: now) }
+        return step.joined.count
+    }
+
+    /// Every row's job that can join an order, in page order, with its name and whether it is a render.
+    var orderable: [(key: JobKey, name: String, gpu: Bool)] {
+        work.filter(\.joinsOrder).map { ($0.key, $0.name + ($0.detail.isEmpty ? "" : " · " + $0.detail), $0.kind == .render) }
+    }
+
+    /// A command another app or agent started joins and is eased off only once the owner put it in the order (the
+    /// Mac's T28 rule, `ActiveWork.autoManaged`).
+    var ownerOnly: Set<JobKey> {
+        let auto = Set(ActiveWork.autoManaged(work) { order.position(of: $0) != nil }.map(\.key))
+        return Set(work.filter(\.joinsOrder).map(\.key)).subtracting(auto)
+    }
+
+    var arrivals: [(key: JobKey, name: String, gpu: Bool)] {
+        orderable.filter { !ownerOnly.contains($0.key) && (only?($0.key) ?? true) }
+    }
+
+    public func isPaused(_ key: JobKey) -> Bool {
+        held[key] != nil || processes.contains { $0.pid == key.pid && JobKey(pid: $0.pid, started: $0.started) == key && $0.isSuspended }
+    }
+
+    public func isSlowed(_ key: JobKey) -> Bool { slowed[key] != nil }
+
+    /// The job's processes: its own and what runs under it, never another row's subtree nor Steinra.
+    public func members(of key: JobKey) -> [JobKey] {
+        guard living.contains(key) else { return [] }  // a pid a newer process took is not this job
+        let byPID = Dictionary(processes.map { ($0.pid, $0) }, uniquingKeysWith: { a, _ in a })
+        let otherRoots = Set(work.map(\.pid)).subtracting([key.pid])
+        // A gate client waiting for its grant is never paused with the session above it: it would freeze when the grant
+        // came, and the gate would keep its memory for nothing (the Mac's `ActiveWork.isRelay`).
+        let relays = processes.filter { WinWork.isRelay($0.path) }.map(\.pid)
+        return WinWork.tree(of: key.pid, in: processes, otherRoots: otherRoots, never: Set(relays + [ownPID]))
+            .compactMap { byPID[$0].map { JobKey(pid: $0.pid, started: $0.started) } }
+    }
+
+    // MARK: - The owner's buttons
+
+    /// The owner's Pause takes the job out of the order as his Resume does: left in, the order's next look let it run
+    /// again (#1 always runs), so the row said "Paused" while it ran (seen on the laptop, 2026-11-28).
+    public mutating func pause(_ key: JobKey, now: Date) {
+        spare(key)
+        if order.position(of: key) != nil { order.remove(key) }
+        guard held[key] == nil else { return }
+        hold(key, at: now)
+    }
+
+    public mutating func resume(_ key: JobKey) {
+        spare(key)
+        if order.position(of: key) != nil { order.remove(key) }
+        let mine = held[key] != nil
+        release(key)
+        // Someone else's pause (Resource Monitor, a debugger) is not in `held`: wake the processes themselves.
+        if !mine { hands.resume(members(of: key)) }
+    }
+
+    /// Gamer mode's "Pause all heavy jobs" (T115, the Mac's `WorkControl.pauseAll`): every render and command not paused
+    /// already, the gate's jobs included; Claude Code sessions and the Claude app never. Returns how many it paused.
+    @discardableResult
+    public mutating func pauseAll(now: Date) -> Int {
+        var paused = 0
+        for item in work where item.kind.joinsOrder && !isPaused(item.key) {
+            pause(item.key, now: now)
+            if isPaused(item.key) { paused += 1 }
+        }
+        return paused
+    }
+
+    /// Before Stop… or Force Quit…: out of the order and the conductor's hands, and awake, so a window can answer the
+    /// close it is asked.
+    public mutating func letGo(_ key: JobKey) {
+        spare(key)
+        if order.position(of: key) != nil { order.remove(key) }
+        release(key)
+    }
+
+    /// Returns the job's place (1 = first), or nil when it cannot join (a session, the Claude app, not listed).
+    @discardableResult
+    public mutating func add(_ key: JobKey, now: Date, reading: GateReading?) -> Int? {
+        guard let item = work.first(where: { $0.key == key }), item.joinsOrder else { return nil }
+        order.add(key, name: item.name + (item.detail.isEmpty ? "" : " · " + item.detail), gpu: item.kind == .render,
+                  present: orderable.map(\.key))
+        restep(now: now, reading: reading)
+        return order.position(of: key).map { $0 + 1 }
+    }
+
+    public mutating func remove(_ key: JobKey) {
+        spare(key)
+        order.remove(key)
+        release(key)
+    }
+
+    public mutating func move(_ key: JobKey, by offset: Int, now: Date, reading: GateReading?) {
+        order.move(key, by: offset)
+        restep(now: now, reading: reading)
+    }
+
+    public mutating func leaveRunning(_ key: JobKey) { order.leaveRunning(key) }
+
+    /// Ends the order and wakes everything Steinra paused or slowed.
+    public mutating func resumeAll() {
+        order.reset()
+        for key in Array(held.keys) { release(key) }
+        undoConductor()
+    }
+
+    // MARK: - The conductor (the Mac's T30)
+
+    /// One look by the conductor. - on: the owner's switch; off undoes whatever it did. - heat: the hottest sensor in °C,
+    /// nil when unread; at `Heat.hotAt` it eases jobs off as red memory does (T116, the Mac's T94). - gameMode: game mode is
+    /// on (T115, the Mac's T101): red still eases jobs off, calm undoes nothing until it is off.
+    public mutating func conduct(pressure: PressureLevel?, heat: Double? = nil, on: Bool, gameMode: Bool = false, now: Date) {
+        guard on else {
+            undoConductor()
+            return
+        }
+        let ownerOnly = self.ownerOnly
+        var seen = Set<JobKey>()
+        // The gate's jobs too: they never join the order, but under red memory they are eased off like any other (T30).
+        let gateJobs = work.filter(\.viaGate).map(\.key)
+        let candidates = (orderable.map(\.key) + gateJobs).filter { key in
+            // Paused by someone else (the owner, the order's wait, Resource Monitor) is not the conductor's to touch.
+            !ownerOnly.contains(key) && (only?(key) ?? true) && seen.insert(key).inserted
+                && (conductor.levels[key] == .paused || !isPaused(key))
+        }
+        let change = conductor.step(jobs: candidates.map { Conductor.Job(key: $0, place: order.position(of: $0)) },
+                                    pressure: pressure, heat: heat, hold: gameMode, now: now)
+        // A job the conductor let go of - ended, paused by someone else, spared - does not stay slowed.
+        for key in Array(slowed.keys) where conductor.levels[key] == nil { unslow(key) }
+        // One it had paused whose row went away while it still runs is woken, not left frozen.
+        for key in conductor.letGo where living.contains(key) { release(key) }
+        switch change {
+        case .slow(let key)?:
+            let reached = hands.slow(members(of: key))
+            if !reached.isEmpty { slowed[key] = reached; save() }
+        case .pause(let key)?: hold(key, at: now)
+        case .resume(let key)?: release(key)
+        case .unslow(let key)?: unslow(key)
+        case nil: break
+        }
+    }
+
+    // MARK: - Steinra's own life
+
+    /// At quit: nothing Steinra paused or slowed stays so with nobody left to undo it.
+    public mutating func wakeAll() {
+        hands.resume(held.values.flatMap { $0 })
+        hands.unslow(slowed.values.flatMap { $0 })
+        held = [:]
+        heldAt = [:]
+        slowed = [:]
+        order.reset()
+        _ = conductor.reset()
+        save()
+    }
+
+    // MARK: - Inside
+
+    /// The owner acted on the job: the conductor lets go of it, and a slowing it did is undone.
+    private mutating func spare(_ key: JobKey) {
+        if conductor.spare(key) != nil { unslow(key) }
+    }
+
+    private mutating func undoConductor() {
+        for (key, level) in conductor.reset() where level == .paused { release(key) }
+        for key in Array(slowed.keys) { unslow(key) }
+    }
+
+    private mutating func unslow(_ key: JobKey) {
+        guard let members = slowed.removeValue(forKey: key) else { return }
+        hands.unslow(members)
+        save()
+    }
+
+    private mutating func hold(_ key: JobKey, at now: Date) {
+        let paused = hands.pause(members(of: key))
+        guard !paused.isEmpty else { return }  // gone meanwhile: nothing to wake later
+        held[key] = paused
+        heldAt[key] = now
+        save()
+    }
+
+    private mutating func release(_ key: JobKey) {
+        heldAt[key] = nil
+        guard let members = held.removeValue(forKey: key) else { return }
+        hands.resume(members)
+        save()
+    }
+
+    /// Jobs that ended: nothing left to wake. A job Steinra paused that something else woke (Resource Monitor's Resume,
+    /// a debugger) is no longer Steinra's: it leaves the paused list, the conductor and the order, so its row does not say
+    /// "paused" while it runs - and its other processes are woken too, or they would stay frozen.
+    private mutating func forgetGone(readAt: Date) {
+        let alive = living
+        for key in Array(held.keys) where !alive.contains(key) { release(key) }
+        for key in Array(slowed.keys) where !alive.contains(key) { slowed[key] = nil; save() }
+        let running = Set(processes.filter { !$0.isSuspended }.map { JobKey(pid: $0.pid, started: $0.started) })
+        for key in Array(held.keys) where running.contains(key)
+            && (heldAt[key].map { readAt.timeIntervalSince($0) >= Self.pauseSettles } ?? false) {
+            release(key)
+            _ = conductor.spare(key)
+            if order.position(of: key) != nil { order.remove(key) }
+        }
+    }
+
+    private func save() { hands.save(held.values.flatMap { $0 }, slowed.values.flatMap { $0 }) }
+}

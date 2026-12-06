@@ -1,0 +1,4 @@
+// Steinra.exe's icon (scripts/windows/make-icon.ps1 compiles this into Steinra.res). Id 1 is the first icon, the one
+// Explorer and the taskbar show; PulseWin's window classes load it by the same id (AppIcon.swift). The .ico is the
+// Mac's own (scripts/make-icon.swift draws it with the .icns), used as it is: no Windows copy to fall out of step.
+1 ICON "..\\AppIcon.ico"

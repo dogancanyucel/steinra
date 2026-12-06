@@ -1,0 +1,108 @@
+import Foundation
+import Testing
+@testable import PulseProbes
+import PulseCore
+
+/// The one tool runner (T14): output from both pipes, a timeout that really stops the tool, and a failure text that is
+/// never empty and never an exception's own words.
+@Suite struct SubprocessTests {
+    @Test func readsBothPipesAndTheExitCode() {
+        let r = Subprocess.run("/bin/sh", ["-c", "echo out; echo err >&2; exit 3"])
+        #expect(r.outcome == .exited(3))
+        #expect(r.stdout == "out\n" && r.stderr == "err\n")
+        #expect(r.failure("sh") == .toolSaid("err"))
+    }
+
+    /// 200 KB on stderr before anything on stdout: a runner that drains stdout first never returns.
+    @Test(.timeLimit(.minutes(1))) func aToolFillingStderrDoesNotHang() {
+        let r = Subprocess.run("/bin/sh", ["-c", "head -c 200000 /dev/zero >&2; echo done"], timeout: 20)
+        #expect(r.outcome == .exited(0))
+        #expect(r.stdout == "done\n" && r.stderr.utf8.count == 200_000)
+    }
+
+    @Test func aToolThatDoesNotAnswerIsStopped() {
+        let start = Date()
+        let r = Subprocess.run("/bin/sleep", ["30"], timeout: 1)
+        #expect(r.outcome == .timedOut(seconds: 1))
+        #expect(Date().timeIntervalSince(start) < 5)
+        #expect(r.failure("sleep") == .timedOut(tool: "sleep", seconds: 1))
+    }
+
+    @Test func aToolThatCannotStartSaysSoInPlainWords() {
+        let r = Subprocess.run("/nonexistent/tool", [])
+        #expect(r.outcome == .couldNotStart)
+        #expect(r.failure("tool") == .couldNotStart(tool: "tool"))
+    }
+
+    /// osascript failing with nothing on stderr showed an empty error box.
+    @Test func aSilentFailureStillSaysSomething() {
+        let r = Subprocess.run("/bin/sh", ["-c", "exit 1"])
+        #expect(r.failure("osascript") == .exitedSilently(tool: "osascript", code: 1))
+        let checked = LaunchControl.runChecked("/bin/sh", ["-c", "exit 4"])
+        #expect(checked.0 == 4 && checked.1 == .exitedSilently(tool: "sh", code: 4))
+    }
+
+    @Test func loginItemsExplainARefusalAndATimeout() {
+        let refused = Subprocess.Result(outcome: .exited(1), stdout: "", stderr: "execution error: Not authorized (-1743)")
+        #expect(LoginItems.refusal(refused) == .automationNotAllowed)
+        let slow = Subprocess.Result(outcome: .timedOut(seconds: 180), stdout: "", stderr: "")
+        #expect(LoginItems.refusal(slow) == .systemEventsWaiting(.timedOut(tool: "System Events", seconds: 180)))
+    }
+
+    /// A grandchild that keeps stdout open past the tool's end: the output is not waited for, and the result says it
+    /// was not read instead of passing "" off as the answer (change scan T14).
+    @Test func outputLeftUnreadIsNotASuccess() {
+        let r = Subprocess.run("/bin/sh", ["-c", "sleep 6 & echo hi"], timeout: 20)
+        #expect(r.outcome == .exited(0) && !r.complete && !r.succeeded)
+        #expect(r.failure("sh") == .outputUnread(tool: "sh"))
+    }
+
+    /// The pipes are read on threads of their own. They were read on GCD's shared utility pool (2026-11-18, T33): while
+    /// other work held that pool's threads — readers of slow tools, a test suite — a fresh tool's readers waited
+    /// past the 2 s allowed after it ended, and its answer read as unread (the health check's six reads at once hit it).
+    @Test func aBusyThreadPoolDoesNotLoseAToolsOutput() {
+        let release = DispatchSemaphore(value: 0)
+        let busy = DispatchGroup()
+        for _ in 0..<128 {
+            busy.enter()
+            DispatchQueue.global(qos: .utility).async { _ = release.wait(timeout: .now() + 8); busy.leave() }
+        }
+        let r = Subprocess.run("/bin/sh", ["-c", "echo x"], timeout: 20)
+        for _ in 0..<128 { release.signal() }
+        busy.wait()
+        #expect(r.succeeded && r.stdout == "x\n")
+    }
+
+    /// A failed read is nil, never "": "" was read as no agents loaded, no snapshot, no simulator, no receipt.
+    @Test func aFailedReadIsNilNotEmpty() {
+        #expect(BackgroundProbe.run("/bin/sh", ["-c", "echo x"]) == "x\n")
+        #expect(BackgroundProbe.run("/bin/sh", ["-c", "echo partial; exit 1"]) == nil)
+        #expect(BackgroundProbe.run("/nonexistent/tool", []) == nil)
+    }
+
+    /// A tool that ignores SIGTERM is killed two seconds later; the run still returns.
+    @Test func aToolIgnoringTheStopIsKilled() {
+        let start = Date()
+        let r = Subprocess.run("/bin/sh", ["-c", "trap '' TERM; while :; do sleep 0.2; done"], timeout: 1)
+        #expect(r.outcome == .timedOut(seconds: 1))
+        #expect(Date().timeIntervalSince(start) < 8)
+    }
+}
+
+/// The bounded wait that replaced `waitUntilExit`: it gives up at its deadline on a process still running, and sees
+/// the end of one that has stopped.
+@Suite struct SubprocessWaitTests {
+    @Test func waitsUpToTheDeadlineAndSeesTheEnd() throws {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        p.arguments = ["30"]
+        try p.run()
+        defer { if p.isRunning { kill(p.processIdentifier, SIGKILL) } }
+        let start = Date()
+        #expect(Subprocess.waitForExit(p, seconds: 0.3) == false)
+        #expect(Date().timeIntervalSince(start) >= 0.3)
+        kill(p.processIdentifier, SIGKILL)
+        #expect(Subprocess.waitForExit(p, seconds: 5))
+        #expect(!p.isRunning)
+    }
+}

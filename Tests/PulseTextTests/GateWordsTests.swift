@@ -1,0 +1,30 @@
+import Foundation
+import Testing
+@testable import PulseCore
+@testable import PulseText
+
+/// T27: what My jobs says about an agent's job waiting at the gate.
+@Suite struct GateWordsTests {
+    init() { English.use() }
+
+    @Test func eachReasonReadsAsItsCause() {
+        #expect(GateWords.reason(nil) == "next in line")
+        // What it waits for is its start line (its ask plus the headroom), not its ask (T39: a 12 GB job waiting at 15 GB
+        // free read "needs 12.0 GB, 15.0 GB free").
+        #expect(GateWords.reason(.memory(need: 12 << 30, available: 15 << 30, startsAt: 16 << 30)) == "needs 16.0 GB, 15.0 GB free")
+        #expect(GateWords.reason(.memory(need: 12 << 30, available: 9 << 30)) == "needs 12.0 GB, 9.0 GB free", "an old state")
+        #expect(GateWords.reason(.gpuBusy(percent: 97)) == "GPU 97% busy")
+        #expect(GateWords.reason(.gpuJobStarting) == "another GPU job is starting")
+        #expect(GateWords.reason(.pressure(.critical)) == "Memory pressure")
+        // Unknown is said, never left blank as if nothing held the job.
+        #expect(GateWords.reason(.unread) == "Unknown")
+        #expect(GateWords.reason(.heldForFirst) == nil)
+        #expect(GateWords.reason(.gamerMode) == "Gamer mode")
+        // T116: Windows' heat is its hottest sensor, not a SoC: T105's sentence names it.
+        #if os(Windows)
+        #expect(GateWords.reason(.heat(celsius: 99.4)) == "too hot: 99°C")
+        #else
+        #expect(GateWords.reason(.heat(celsius: 97.4)) == "SoC too hot: 97°C")
+        #endif
+    }
+}

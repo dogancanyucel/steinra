@@ -1,0 +1,143 @@
+import Foundation
+import PulseCore
+#if canImport(PulseProbes)
+import PulseProbes
+#endif
+
+/// Why a step failed, and what the list pages say after an action — written from the probes' facts (T20).
+extension Refusal {
+    public var text: String {
+        switch self {
+        case .gone: t(.refusalGone)
+        // Windows' pages name Windows: "macOS refused (error 5)" showed under Open at login, Uninstall apps and Clean
+        // up disk on the laptop (2026-11-28).
+        case .notPermitted: tf(Refusal.onWindows ? .refusalNotPermittedWindows : .refusalNotPermitted, ["app": ThisApp.name])
+        case .diskFull: t(.refusalDiskFull)
+        case .readOnly: t(.refusalReadOnly)
+        case .systemCode(let code): tf(Refusal.onWindows ? .refusalSystemCodeWindows : .refusalSystemCode, ["code": String(code)])
+        case .couldNotStart(let tool): tf(.refusalCouldNotStart, ["app": ThisApp.name, "tool": tool])
+        case .timedOut(let tool, let s):
+            tf(.refusalTimedOut, ["tool": tool, "time": Format.duration(Double(s)), "app": ThisApp.name])
+        case .outputUnread(let tool): tf(.refusalOutputUnread, ["tool": tool])
+        case .exitedSilently(let tool, let code): tf(.refusalExitedSilently, ["tool": tool, "code": String(code)])
+        case .toolSaid(let said): said
+        case .cancelled: t(.refusalCancelled)
+        // On Windows a piece Steinra's own checks refuse (T96, T83) read launchd's sentence until 2026-12-05.
+        case .unsafeLabel: Refusal.onWindows ? tf(.refusalUnsafeWindows, ["app": ThisApp.name]) : t(.refusalUnsafeLabel)
+        case .fileStillInPlace(let path): tf(.refusalFileStillInPlace, ["path": path])
+        case .protectedApp(let name): tf(.refusalProtectedApp, ["name": name, "app": ThisApp.name])
+        case .appRunning(let name): tf(.refusalAppRunning, ["name": name])
+        case .adminPartNotDone(let why): tf(.refusalAdminPart, ["reason": why.text])
+        case .automationNotAllowed: tf(.refusalAutomation, ["app": ThisApp.name])
+        case .systemEventsWaiting(let why): tf(.refusalSystemEventsWaiting, ["reason": why.text, "app": ThisApp.name])
+        // A restart clears both: the deletes run and the program holding a file is gone; so it is named first.
+        case .held(let hold) where hold.restartDeletes > 0: t(.unHeldRestartWindows)
+        case .held(let hold) where hold.openUnread: t(.lfOpenUnreadWindows)
+        case .held(let hold): tf(.unHeldOpenWindows, ["programs": hold.openIn.joined(separator: ", ")])
+        case .stillInstalled(let name): tf(.lfVendor, ["app": name])
+        }
+    }
+}
+
+extension Refusal {
+    /// Which system's name a refusal carries: the build's own.
+    static var onWindows: Bool { HostSystem.current == .windows }
+}
+
+/// What the owner reads when a step fails — a short reason in plain words, never an exception's own text (user-level
+/// rule; change scan T14). Written to follow "<what> failed: " or "Not saved: ".
+public enum PlainError {
+    public static func text(_ error: Error) -> String { Refusal(error).text }
+}
+
+extension QuitOffers.News {
+    public var text: String {
+        switch self {
+        case .asking(let app): tf(.quitAsking, ["app": app])
+        case .quit(let app): tf(.quitDone, ["app": app])
+        case .stillOpen(let app): tf(.quitStillOpen, ["app": app])
+        case .cameBack(let app): tf(.quitCameBack, ["app": app])
+        }
+    }
+}
+
+#if canImport(PulseProbes)
+// LoginItems reads launchd and the Login Items list (PulseProbes, macOS only); PulseText builds on Windows without it (T51).
+extension LoginItems.Page.News {
+    public var text: String {
+        switch self {
+        case .quit(let news): news.text
+        case .removed(let app): tf(.loginRemoved, ["app": app])
+        case .disabled(let label): tf(.loginDisabled, ["label": label])
+        case .failed(let why): why.text
+        }
+    }
+}
+#endif
+
+extension Candidate {
+    /// The app's name, or a background service's words: "Media analysis (restarts by itself)".
+    public var title: String {
+        servicePID == nil ? name : tf(.serviceRestarts, ["name": SafeServices.title(name)])
+    }
+}
+
+extension SafeServices {
+    /// A background service's name in words, by its executable; the executable itself when it has none.
+    public static func title(_ exe: String) -> String {
+        switch exe {
+        case "Spotlight": t(.serviceSpotlight)
+        case "corespotlightd": t(.serviceSpotlightIndex)
+        case "mdworker_shared": t(.serviceSpotlightIndexer)
+        case "mediaanalysisd": t(.serviceMediaAnalysis)
+        case "photoanalysisd": t(.servicePhotoAnalysis)
+        case "siriactionsd": t(.serviceSiriActions)
+        case "siriknowledged": t(.serviceSiriKnowledge)
+        case "knowledge-agent": t(.serviceKnowledgeAgent)
+        case "suggestd": t(.serviceSuggestions)
+        default: exe
+        }
+    }
+}
+
+extension RunningEntry {
+    /// The line's name in words: an app's own name, "Claude Code — sessions: 2", a service's words, the kernel's.
+    public var title: String {
+        switch name {
+        case .plain(let n): n
+        case .claudeCode(let count): tf(.runningClaudeCode, ["count": numberText(count)])
+        case .service(let exe): tf(.serviceRestarts, ["name": SafeServices.title(exe)])
+        case .kernelAndRoot: t(.groupKernelAndRoot)
+        }
+    }
+}
+
+extension RunningEntry.Note {
+    public var text: String {
+        switch self {
+        case .endsClaudeSessions: t(.noteEndsClaudeSessions)
+        case .keptRunning: t(.noteKeptRunning)
+        case .partOfMacOS: t(.notePartOfMacOS)
+        case .mayRunAJob: t(.noteMayRunAJob)
+        case .claudeSessions: t(.noteClaudeSessions)
+        case .macOSRestartsIt: t(.noteMacOSRestartsIt)
+        case .toolOrJob: t(.noteToolOrJob)
+        case .buildHelper: t(.noteBuildHelper)
+        case .rootOnly: t(.noteRootOnly)
+        }
+    }
+}
+
+/// The Windows notes (T51): the Mac's words where the fact is the same, Windows' own where it differs.
+extension WinFreeUp.Note {
+    public var text: String {
+        switch self {
+        case .suggested: t(.noteSuggested)
+        case .keptRunning: t(.noteKeptRunning)
+        case .endsClaudeSessions: t(.noteEndsClaudeSessions)
+        case .partOfWindows: t(.notePartOfWindows)
+        case .noWindow: t(.noteNoWindow)
+        case .mayRunAJob: t(.noteMayRunAJobWindows)
+        }
+    }
+}
