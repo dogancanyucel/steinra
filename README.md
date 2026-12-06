@@ -17,7 +17,7 @@ You may use, share and change Steinra. A changed copy you give to others must ca
 
 ## Install
 
-### Mac
+### <img src="docs/images/os-macos.svg" alt="macOS" height="22"> Mac
 
 Download `Steinra-<version>.dmg` from [Releases](https://github.com/dogancanyucel/steinra/releases), open it, and drag
 Steinra to Applications. The app is signed with a Developer ID and notarized by Apple.
@@ -35,7 +35,7 @@ second line; older versions have no `brew trust` and do not need it. `brew upgra
 
 Needs macOS 15 (Sequoia) or later on Apple Silicon.
 
-### Windows 11
+### <img src="docs/images/os-windows.svg" alt="Windows 11" height="22"> Windows 11
 
 Download `Steinra-<version>-Setup.exe` from [Releases](https://github.com/dogancanyucel/steinra/releases) and run it.
 It installs for your user only, with no administrator password, and puts the `steinra` command on your PATH. The
@@ -43,7 +43,7 @@ installer is not code-signed yet, so SmartScreen may say "Windows protected your
 
 Needs a 64-bit Windows 11 PC.
 
-## What it does
+## <img src="docs/images/os-macos.svg" alt="macOS" height="22"> What it does
 
 - **Menu bar:** used and free memory, CPU load and the hottest chip temperature, in two small rows. The label turns
   red while memory pressure is red, the disk is almost full, or a job runs over its budget. A click opens a small
@@ -62,7 +62,7 @@ Needs a 64-bit Windows 11 PC.
 - **Gamer mode:** one press holds every agent's new heavy job while you play, and lists what you may pause or quit.
 - **106 languages.**
 
-## On Windows 11
+## <img src="docs/images/os-windows.svg" alt="Windows 11" height="22"> On Windows 11
 
 ![My jobs on Windows 11, the same jobs as on the Mac](docs/images/steinra-myjobs-win.png)
 
