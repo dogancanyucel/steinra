@@ -1,7 +1,9 @@
 # Changelog
 Keep a Changelog format. The top version here is the app's version (`scripts/bundle.sh` reads it).
 
-## [Unreleased]
+## 0.1.1 — 2026-12-12
+Windows only; the Mac stays on 0.1.0, which these changes do not touch.
+- Steinra for Windows no longer freezes the console of an AI agent's connection to it. When an agent session connected through `steinra mcp`, Steinra took that connection's Windows console helper for a job the agent had started, listed it, and when memory turned red it slowed it and paused it, which could leave that session's connection to Steinra stuck. Steinra now leaves it alone.
 - Steinra for Windows starts again after a silent install, such as `winget install` or `winget upgrade`. The installer closes a running Steinra to replace its files; when it ran without its windows, nothing started Steinra again, so its bar along the top of the screen stayed gone until you next signed in.
 
 ## 0.1.0 — 2026-12-06

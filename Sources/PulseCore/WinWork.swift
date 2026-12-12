@@ -112,6 +112,9 @@ public enum WinWork {
             let name = exe(p.path)
             let up = ancestors(p)
             if isRelay(p.path) { continue }
+            // A client's console host (`steinra mcp` started from a session gets one) is its plumbing, not the job it
+            // started: read as a gate job, the conductor suspended another session's MCP console under red (2026-12-12).
+            if plumbing.contains(name), up.first.map({ isRelay($0.path) }) == true { continue }
             if let client = up.first, isRelay(client.path) {
                 // A gate job: its kind is a render when a render runs anywhere in its tree (heavy-run's Python or a
                 // `bash -lc` root with Blender below), and it never joins the run order (the gate queues it).

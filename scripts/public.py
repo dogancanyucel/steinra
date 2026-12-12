@@ -130,15 +130,20 @@ def scan(root):
                     found.append(f"{where}: Turkish typed without its letters — {line.strip()[:90]}")
     readme, changelog = os.path.join(root, "README.md"), os.path.join(root, "CHANGELOG.md")
     if os.path.isfile(readme) and os.path.isfile(changelog):
-        found += readme_downloads(open(readme, encoding="utf-8").read(), changelog_version(root), app_name(root))
+        windows = changelog_version(root)
+        cask = os.path.join(root, "packaging", "homebrew", "steinra.rb")
+        mac = cask_field(open(cask, encoding="utf-8").read(), "version") if os.path.isfile(cask) else windows
+        found += readme_downloads(open(readme, encoding="utf-8").read(), mac or windows, windows, app_name(root))
     return found
 
 
-def readme_downloads(readme, version, name):
-    """README's Mac and Windows links download this version's own files (owner, 2026-12-06: two links to the same
-    Releases page; each system gets its own file). The names carry the version, so a release that bumps CHANGELOG
-    without the README leaves links to the old files: the scan, which the suite and every export run, says so."""
-    want = [f"{RELEASES}/v{version}/{name}-{version}.dmg", f"{RELEASES}/v{version}/{name}-{version}-Setup.exe"]
+def readme_downloads(readme, mac, windows, name):
+    """README's Mac and Windows links download each system's own file (owner, 2026-12-06: two links to the same
+    Releases page; each system gets its own file). The Mac's .dmg is the cask's version (release.sh writes it), the
+    Windows Setup the CHANGELOG's: a release may carry one system only (owner, 2026-12-12: 0.1.1 for Windows only). The
+    names carry the version, so a release that bumps either without the README leaves links to old files: the scan,
+    which the suite and every export run, says so."""
+    want = [f"{RELEASES}/v{mac}/{name}-{mac}.dmg", f"{RELEASES}/v{windows}/{name}-{windows}-Setup.exe"]
     found = [f"README.md: no download link to {url}" for url in want if url not in readme]
     found += [f"README.md: a download link to another release's file {url}"
               for url in re.findall(re.escape(RELEASES) + r"/[^\s)\"'>]+", readme) if url not in want]
@@ -362,14 +367,20 @@ def selftest():
         shutil.copy(os.path.abspath(__file__), os.path.join(tmp, "scripts", "public.py"))
         if scan(tmp):
             failures.append(f"public.py fails its own scan: {scan(tmp)}")
-    # README's download links: this version's two files pass; an old version's file, or a missing one, is named.
+    # README's download links: each system's own file passes; an old version's file, or a missing one, is named.
     ok = f"[a]({RELEASES}/v9.8.7/App-9.8.7.dmg) [b]({RELEASES}/v9.8.7/App-9.8.7-Setup.exe)"
-    if readme_downloads(ok, "9.8.7", "App"):
-        failures.append(f"README downloads: a right README was flagged: {readme_downloads(ok, '9.8.7', 'App')}")
-    if len(readme_downloads(ok.replace("9.8.7", "9.8.6"), "9.8.7", "App")) != 4:
+    if readme_downloads(ok, "9.8.7", "9.8.7", "App"):
+        failures.append(f"README downloads: a right README was flagged: {readme_downloads(ok, '9.8.7', '9.8.7', 'App')}")
+    if len(readme_downloads(ok.replace("9.8.7", "9.8.6"), "9.8.7", "9.8.7", "App")) != 4:
         failures.append("README downloads: links to the previous release were not all named")
-    if len(readme_downloads(ok.split(" ")[0], "9.8.7", "App")) != 1:
+    if len(readme_downloads(ok.split(" ")[0], "9.8.7", "9.8.7", "App")) != 1:
         failures.append("README downloads: a missing Setup.exe link was not named")
+    # A Windows-only release: the Mac link stays on the cask's older .dmg, the Windows link moves on.
+    split = f"[a]({RELEASES}/v9.8.6/App-9.8.6.dmg) [b]({RELEASES}/v9.8.7/App-9.8.7-Setup.exe)"
+    if readme_downloads(split, "9.8.6", "9.8.7", "App"):
+        failures.append(f"README downloads: a one-system release was flagged: {readme_downloads(split, '9.8.6', '9.8.7', 'App')}")
+    if len(readme_downloads(split, "9.8.7", "9.8.7", "App")) != 2:
+        failures.append("README downloads: a Mac link behind the cask's version was not named")
     # The cask: a release's numbers land on their lines; a bad checksum or a second version line is refused.
     cask = open(CASK, encoding="utf-8").read()
     good = cask_with(cask, "9.8.7", "ab" * 32)

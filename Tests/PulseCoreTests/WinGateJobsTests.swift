@@ -74,6 +74,22 @@ import Testing
         #expect(world.log == ["slow 802,803"])
     }
 
+    /// Laptop 2026-12-12: a session's `steinra mcp` had Windows' console host under it; the conhost read as the job the
+    /// client started, and under red memory the conductor slowed and suspended it - another session's MCP console,
+    /// frozen. Console plumbing under a client is never a gate job, so nothing eases it off.
+    @Test func aClientsConsoleHostIsNoGateJobAndIsNeverEasedOff() {
+        let tree = Self.tree + [Self.p(804, 800, "C:\\WINDOWS\\system32\\conhost.exe", 0, 100, 50, false)]
+        let previous = Dictionary(uniqueKeysWithValues: tree.map { ($0.pid, $0.cpuNanos) })
+        let rows = WinWork.find(tree, previous: previous, interval: 2, now: Self.t0,
+                                cwd: { $0 == 2964 ? "C:\\work\\Engine" : nil }, gateNames: [701: "ue-render-shot-12", 802: "trellis"])
+        #expect(!rows.contains { $0.pid == 804 }, "the conhost is the client's console, not a job")
+        let world = WinJobsTests.World(tree)
+        var jobs = WinJobs(ownPID: 99, hands: world.hands)
+        jobs.observe(processes: world.processes, work: rows, readAt: Self.t0, reading: nil)
+        jobs.conduct(pressure: .critical, on: true, now: Self.t0)
+        #expect(world.log == ["slow 802,803"], "the newest real gate job, never the younger conhost")
+    }
+
     @Test func theOrderCountsTheGatesLoadingJobsAsTaken() {
         let w = WinJobsTests.laptop()
         var j = WinJobsTests.jobs(w)
