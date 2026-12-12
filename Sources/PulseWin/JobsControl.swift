@@ -57,9 +57,11 @@ func readJobs() {
     let now = Date()
     // No process list from Windows (T108): the rows and the order stay as last read; an empty list would end every job.
     guard let processes = WorkProbe.read() else { return }
+    let members = gateMembers
     let items = WinWork.find(processes, previous: jobPrevious, interval: jobReadAt.map { now.timeIntervalSince($0) } ?? 0,
                              now: now, ownPID: Int32(bitPattern: GetCurrentProcessId()), cwd: WorkProbe.folder,
-                             arguments: WorkProbe.arguments, gateNames: gateNames)
+                             arguments: WorkProbe.arguments, gateNames: gateNames, gateMembers: members)
+    jobControl.gateMembers = members
     jobPrevious = Dictionary(processes.map { ($0.pid, $0.cpuNanos) }, uniquingKeysWith: { a, _ in a })
     jobProcesses = processes
     jobItems = items

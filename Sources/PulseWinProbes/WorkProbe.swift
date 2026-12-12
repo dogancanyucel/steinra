@@ -36,8 +36,6 @@ public enum WorkProbe {
         static let next = 0x00, threads = 0x04, createTime = 0x20, userTime = 0x28, kernelTime = 0x30
         static let pid = 0x50, parent = 0x58, session = 0x64, privateBytes = 0xC8, firstThread = 0x100
         static let threadSize = 0x50, threadState = 0x44, waitReason = 0x48
-        /// KTHREAD_STATE Waiting and KWAIT_REASON Suspended.
-        static let waiting: UInt32 = 5, suspended: UInt32 = 5
     }
 
     /// Every process in this sign-in session whose path Windows gives (other users' and services' are left out, as
@@ -52,7 +50,8 @@ public enum WorkProbe {
             out.append(WinProcess(pid: pid, ppid: Int32(truncatingIfNeeded: field(Layout.parent)), path: path,
                                   cpuNanos: UInt64(signed(Layout.userTime) + signed(Layout.kernelTime)) * 100,
                                   bytes: UInt64(field(Layout.privateBytes)),
-                                  started: date(fromFileTime: signed(Layout.createTime)), isSuspended: suspended))
+                                  started: date(fromFileTime: signed(Layout.createTime)), isSuspended: suspended.all,
+                                  isHeld: suspended.held))
             return true
         }
         return answered ? out : nil
@@ -76,17 +75,18 @@ public enum WorkProbe {
         var answer: Bool?
         walk { found, suspended, _ in
             guard found == pid else { return true }
-            answer = suspended
+            answer = suspended.all
             return false
         }
         return answer
     }
 
-    /// Walks the system's process list (this sign-in session's processes, pid over 4): each one's pid, whether every
-    /// thread waits suspended, and an 8-byte field reader; `visit` returns false to stop. False when Windows gave no
-    /// list: the buffer is walked only after the call succeeded (before T108 any other failure walked unwritten memory).
+    /// Walks the system's process list (this sign-in session's processes, pid over 4): each one's pid, what its threads
+    /// say about a suspension (`WinThreads.judge`), and an 8-byte field reader; `visit` returns false to stop. False
+    /// when Windows gave no list: the buffer is walked only after the call succeeded (before T108 any other failure
+    /// walked unwritten memory).
     @discardableResult
-    static func walk(_ visit: (Int32, Bool, (Int) -> UInt) -> Bool) -> Bool {
+    static func walk(_ visit: (Int32, (all: Bool, held: Bool), (Int) -> UInt) -> Bool) -> Bool {
         guard let nt = NtDll.shared else { return false }
         var size: ULONG = 512 * 1024
         var buffer = UnsafeMutableRawPointer.allocate(byteCount: Int(size), alignment: 8)
@@ -110,13 +110,11 @@ public enum WorkProbe {
             let pid = Int32(truncatingIfNeeded: read(Layout.pid, UInt.self))
             if pid > 4, read(Layout.session, UInt32.self) == mySession {
                 let threads = Int(read(Layout.threads, UInt32.self))
-                var suspended = threads > 0
-                for t in 0..<threads where suspended {
+                let states = (0..<threads).map { t -> (state: UInt32, reason: UInt32) in
                     let base = Layout.firstThread + t * Layout.threadSize
-                    suspended = read(base + Layout.threadState, UInt32.self) == Layout.waiting
-                        && read(base + Layout.waitReason, UInt32.self) == Layout.suspended
+                    return (read(base + Layout.threadState, UInt32.self), read(base + Layout.waitReason, UInt32.self))
                 }
-                if !visit(pid, suspended, { read($0, UInt.self) }) { return true }
+                if !visit(pid, WinThreads.judge(states), { read($0, UInt.self) }) { return true }
             }
             let next = Int(read(Layout.next, UInt32.self))
             if next == 0 { break }
@@ -232,6 +230,15 @@ public enum WorkProbe {
             CloseHandle(process)
         }
         return done
+    }
+
+    /// The pids in a gate job's job object, opened by the name `steinra run` gave it (`GateJobObject`, T123); nil when
+    /// there is none by that name (a job started by an older gate, or one that ended) or Windows does not answer.
+    public static func gateJobMembers(_ pid: Int32) -> Set<Int32>? {
+        // JOB_OBJECT_QUERY (0x0004): enough to list the members, nothing to change the job.
+        guard let job = withWide(GateJobObject.name(pid: pid), { OpenJobObjectW(DWORD(0x0004), false, $0) }) else { return nil }
+        defer { CloseHandle(job) }
+        return jobMembers(job).map(Set.init)
     }
 
     /// The pids in a job object (JOBOBJECT_BASIC_PROCESS_ID_LIST: two counts, then one ULONG_PTR per process); nil when

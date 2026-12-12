@@ -53,6 +53,9 @@ public struct WinJobs {
     /// The gate's jobs still loading (granted under `Gate.warmup` ago): the order counts their memory as taken, so the
     /// two lines never hand out the same room twice (the Mac's `RunOrder.step(others:)`). Set on every gate look.
     public var gateLoading: [Gate.Loading] = []
+    /// The gate's running jobs by their process's pid -> the pids in their job objects (T123), so Pause and the
+    /// conductor reach a job's process whose parent chain broke. Set on every read, before `observe`.
+    public var gateMembers: [Int32: Set<Int32>] = [:]
     private let ownPID: Int32
     private let hands: JobHands
 
@@ -118,8 +121,19 @@ public struct WinJobs {
         // A gate client waiting for its grant is never paused with the session above it: it would freeze when the grant
         // came, and the gate would keep its memory for nothing (the Mac's `ActiveWork.isRelay`).
         let relays = processes.filter { WinWork.isRelay($0.path) }.map(\.pid)
-        return WinWork.tree(of: key.pid, in: processes, otherRoots: otherRoots, never: Set(relays + [ownPID]))
-            .compactMap { byPID[$0].map { JobKey(pid: $0.pid, started: $0.started) } }
+        let never = Set(relays + [ownPID])
+        var pids = WinWork.tree(of: key.pid, in: processes, otherRoots: otherRoots, never: never)
+        // A gate job's job object holds what its broken chains hide (T123), but not another job inside it: a nested
+        // `steinra run` puts its own job in both objects, and that job has its own row.
+        if let inJob = gateMembers[key.pid] {
+            let others = otherRoots.reduce(into: Set<Int32>()) { set, root in
+                set.formUnion(gateMembers[root] ?? [])
+                set.formUnion(WinWork.tree(of: root, in: processes, never: never))
+            }
+            let known = Set(pids)
+            pids += inJob.filter { !known.contains($0) && !others.contains($0) && !never.contains($0) && byPID[$0] != nil }.sorted()
+        }
+        return pids.compactMap { byPID[$0].map { JobKey(pid: $0.pid, started: $0.started) } }
     }
 
     // MARK: - The owner's buttons
@@ -282,7 +296,8 @@ public struct WinJobs {
         let alive = living
         for key in Array(held.keys) where !alive.contains(key) { release(key) }
         for key in Array(slowed.keys) where !alive.contains(key) { slowed[key] = nil; save() }
-        let running = Set(processes.filter { !$0.isSuspended }.map { JobKey(pid: $0.pid, started: $0.started) })
+        // Woken means no suspension is left on it, not merely "some thread is not waiting Suspended" (T124).
+        let running = Set(processes.filter { !$0.isHeld }.map { JobKey(pid: $0.pid, started: $0.started) })
         for key in Array(held.keys) where running.contains(key)
             && (heldAt[key].map { readAt.timeIntervalSince($0) >= Self.pauseSettles } ?? false) {
             release(key)

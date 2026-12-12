@@ -75,7 +75,9 @@ func lookAtGate(now: Date = Date()) {
 /// hold every later GPU job to 50 % until that job ends.
 private func gateGPUUse(_ jobs: [String: Int32], now: Date) -> Set<String> {
     guard let processes = WorkProbe.links() else { return [] }
-    return GPUUse.seen(jobs: jobs, reading: gateGPUWatch.reading(now: now), parent: WinWork.parentPID(in: processes))
+    // A GPU user whose Git Bash parent ended is still its job's, by the job object (T123).
+    let parent = GateJobObject.parent(WinWork.parentPID(in: processes), members: gateMembers)
+    return GPUUse.seen(jobs: jobs, reading: gateGPUWatch.reading(now: now), parent: parent)
 }
 
 /// The page shows names, places, reasons and running jobs; the state's time and numbers change on every look.
@@ -87,6 +89,16 @@ private func sameRows(_ a: GateState, _ b: GateState) -> Bool {
 /// The gate's running jobs by their process's pid, so their rows say which job each is.
 var gateNames: [Int32: String] {
     Dictionary((gateState?.running ?? []).compactMap { j in j.pid.map { ($0, j.name) } }, uniquingKeysWith: { a, _ in a })
+}
+
+/// The gate's running jobs by their process's pid -> the processes in their job objects (T123); a job whose object
+/// cannot be opened (started by an older gate) is left to its parent chain.
+var gateMembers: [Int32: Set<Int32>] {
+    var out: [Int32: Set<Int32>] = [:]
+    for pid in (gateState?.running ?? []).compactMap(\.pid) {
+        if let members = WorkProbe.gateJobMembers(pid) { out[pid] = members }
+    }
+    return out
 }
 
 /// My jobs' Cancel on a waiting job: it leaves the line and its agent is told the owner cancelled it.

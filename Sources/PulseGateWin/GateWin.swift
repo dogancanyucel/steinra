@@ -106,7 +106,14 @@ enum WinSpawn {
             WinSteinra.say("could not start \(argv[0]): \(WinSteinra.errorText(code))")
             return .failure(GateExit(127))
         }
-        let job = CreateJobObjectW(nil, nil)
+        // Named after the job's process, so Steinra can list every process in the job, a Blender whose Git Bash parent
+        // ended included (`GateJobObject`, T123). A name already taken is an older job still open whose first process
+        // ended and left its pid to this one: joining it would mix two jobs, so this one runs in an unnamed object.
+        var job = withWide(GateJobObject.name(pid: Int32(bitPattern: started.dwProcessId))) { CreateJobObjectW(nil, $0) }
+        if job != nil, GetLastError() == DWORD(ERROR_ALREADY_EXISTS) {
+            CloseHandle(job)
+            job = CreateJobObjectW(nil, nil)
+        }
         // A job that cannot join one (refused by an outer job) still runs; a stop then ends its first process only.
         if let job, !AssignProcessToJobObject(job, started.hProcess) { CloseHandle(job); return .success(resume(started, job: nil)) }
         return .success(resume(started, job: job))

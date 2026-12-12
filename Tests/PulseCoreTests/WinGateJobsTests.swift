@@ -90,6 +90,80 @@ import Testing
         #expect(world.log == ["slow 802,803"], "the newest real gate job, never the younger conhost")
     }
 
+    /// Laptop 2026-12-12 (T123): `steinra run --name 122 -- bash -c 'exec ./batch.sh'`; Blender's parent was a Git Bash
+    /// shell that had ended, so Blender was a render row of its own: the conductor suspended it while job 122 read as
+    /// running. The job object lists Blender in job 122, so it is that job's - no row of its own, paused with it.
+    static let brokenChain: [WinProcess] = [
+        p(2964, 11564, WinWorkTests.code, 3000, 100, 3000, false),
+        p(13584, 2964, WinWorkTests.bash, 0, 100, 700, false),
+        p(700, 13584, steinra, 0, 100, 300, false),
+        p(701, 700, WinWorkTests.bash, 0, 100, 299, false),
+        p(905, 904, WinWorkTests.blender, 0, 3900, 298, false),  // 904: the ended bash, not listed
+        // An older gate job, so 122 is the least needed one the conductor eases off first.
+        p(710, 13584, steinra, 0, 100, 600, false),
+        p(711, 710, WinWorkTests.bash, 0, 100, 599, false),
+    ]
+
+    static func brokenRows(members: [Int32: Set<Int32>]) -> [WorkItem] {
+        let previous = Dictionary(uniqueKeysWithValues: brokenChain.map { ($0.pid, $0.cpuNanos) })
+        let now = brokenChain.map { q -> WinProcess in
+            var q = q
+            if q.pid == 905 { q.cpuNanos += UInt64(4e9) }
+            return q
+        }
+        return WinWork.find(now, previous: previous, interval: 2, now: t0, cwd: { $0 == 2964 ? "C:\\work\\Engine" : nil },
+                            gateNames: [701: "122", 711: "older"], gateMembers: members)
+    }
+
+    @Test func aGateJobOwnsItsProcessWhoseParentChainBroke() throws {
+        let members: [Int32: Set<Int32>] = [701: [701, 905]]
+        let rows = Self.brokenRows(members: members)
+        #expect(!rows.contains { $0.pid == 905 }, "Blender is job 122's, not a render of its own")
+        let job = try #require(rows.first { $0.pid == 701 })
+        #expect(job.kind == .render && job.name == "122")
+        let world = WinJobsTests.World(Self.brokenChain)
+        var jobs = WinJobs(ownPID: 99, hands: world.hands)
+        jobs.gateMembers = members
+        jobs.observe(processes: world.processes, work: rows, readAt: Self.t0, reading: nil)
+        #expect(Set(jobs.members(of: job.key).map(\.pid)) == [701, 905])
+        jobs.conduct(pressure: .critical, on: true, now: Self.t0)
+        #expect(world.log == ["slow 701,905"], "the job and its Blender together, as one")
+    }
+
+    @Test func aJobObjectNeverHandsOneJobAnotherRowsProcesses() {
+        // A nested `steinra run` inside job 701 puts its own job 802 in both job objects: 802's processes stay its own.
+        let tree = Self.brokenChain + [Self.p(801, 701, Self.steinra, 0, 100, 200, false),
+                                       Self.p(802, 801, WinWorkTests.bash, 0, 100, 199, false)]
+        let members: [Int32: Set<Int32>] = [701: [701, 905, 801, 802], 802: [802]]
+        let world = WinJobsTests.World(tree)
+        var jobs = WinJobs(ownPID: 99, hands: world.hands)
+        jobs.gateMembers = members
+        let previous = Dictionary(uniqueKeysWithValues: tree.map { ($0.pid, $0.cpuNanos) })
+        let rows = WinWork.find(tree, previous: previous, interval: 2, now: Self.t0, cwd: { _ in nil },
+                                gateNames: [701: "122", 802: "inner"], gateMembers: members)
+        jobs.observe(processes: world.processes, work: rows, readAt: Self.t0, reading: nil)
+        let outer = JobKey(pid: 701, started: Self.t0 - 299)
+        #expect(Set(jobs.members(of: outer).map(\.pid)) == [701, 905], "no client, no inner job")
+    }
+
+    @Test func aGPUUserWhoseChainBrokeCountsForItsJob() {
+        let parent = GateJobObject.parent({ $0 == 701 ? 700 : nil }, members: [701: [701, 905]])
+        #expect(parent(905) == 701)
+        #expect(parent(701) == 700, "the root itself keeps its real parent")
+        #expect(GPUUse.seen(jobs: ["job-122": 701], reading: GPUHolders.Reading(at: Self.t0, gpuNanos: [905: GPUUse.seenAfter], names: [:]),
+                            parent: parent) == ["job-122"])
+        #expect(GateJobObject.name(pid: 701) == "Local\\Steinra-gate-job-701")
+    }
+
+    @Test func theGateAndSteinraNameTheJobObjectTheSameWay() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let gate = try String(contentsOf: root.appendingPathComponent("Sources/PulseGateWin/GateWin.swift"), encoding: .utf8)
+        let probe = try String(contentsOf: root.appendingPathComponent("Sources/PulseWinProbes/WorkProbe.swift"), encoding: .utf8)
+        #expect(gate.contains("withWide(GateJobObject.name(pid: Int32(bitPattern: started.dwProcessId))) { CreateJobObjectW(nil, $0) }"))
+        #expect(gate.contains("GetLastError() == DWORD(ERROR_ALREADY_EXISTS)"))
+        #expect(probe.contains("withWide(GateJobObject.name(pid: pid), { OpenJobObjectW(DWORD(0x0004), false, $0) })"))
+    }
+
     @Test func theOrderCountsTheGatesLoadingJobsAsTaken() {
         let w = WinJobsTests.laptop()
         var j = WinJobsTests.jobs(w)

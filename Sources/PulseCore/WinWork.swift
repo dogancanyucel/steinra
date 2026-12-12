@@ -15,11 +15,14 @@ public struct WinProcess: Sendable, Equatable {
     public var started: Date?
     /// Every thread suspended (wait reason Suspended): paused by Steinra or by anyone (Resource Monitor, a debugger).
     public var isSuspended: Bool
+    /// Still under a suspension, though a thread that was blocked when it came keeps its old wait reason
+    /// (`WinThreads.judge`'s `held`, T124): what tells Steinra its own pause still holds.
+    public var isHeld: Bool
 
     public init(pid: Int32, ppid: Int32, path: String, cpuNanos: UInt64 = 0, bytes: UInt64 = 0, started: Date? = nil,
-                isSuspended: Bool = false) {
+                isSuspended: Bool = false, isHeld: Bool? = nil) {
         self.pid = pid; self.ppid = ppid; self.path = path; self.cpuNanos = cpuNanos; self.bytes = bytes
-        self.started = started; self.isSuspended = isSuspended
+        self.started = started; self.isSuspended = isSuspended; self.isHeld = isHeld ?? isSuspended
     }
 }
 
@@ -42,11 +45,14 @@ public enum WinWork {
     public static func isRelay(_ path: String) -> Bool { relays.contains(exe(path)) }
 
     /// - gateNames: the gate's running jobs by their process's pid -> the name the agent gave ("ue-render-shot-12").
+    /// - gateMembers: the gate's running jobs by their process's pid -> the pids in that job's job object
+    ///   (`GateJobObject`), which hold a process whose parent chain broke on the way (T123).
     public static func find(_ processes: [WinProcess], previous: [Int32: UInt64], interval: TimeInterval, now: Date = Date(),
                             ownPID: Int32 = -1, cwd: (Int32) -> String?, arguments: (Int32) -> [String]? = { _ in nil },
-                            gateNames: [Int32: String] = [:])
+                            gateNames: [Int32: String] = [:], gateMembers: [Int32: Set<Int32>] = [:])
         -> [WorkItem]
     {
+        let inGateJob = GateJobObject.roots(gateMembers)
         let byPID = Dictionary(processes.map { ($0.pid, $0) }, uniquingKeysWith: { a, _ in a })
         func cpu(_ p: WinProcess) -> Double? {
             guard interval > 0, let before = previous[p.pid], p.cpuNanos >= before else { return nil }
@@ -118,7 +124,7 @@ public enum WinWork {
             if let client = up.first, isRelay(client.path) {
                 // A gate job: its kind is a render when a render runs anywhere in its tree (heavy-run's Python or a
                 // `bash -lc` root with Blender below), and it never joins the run order (the gate queues it).
-                let tree = Set(tree(of: p.pid, in: processes))
+                let tree = Set(tree(of: p.pid, in: processes)).union(gateMembers[p.pid] ?? [])
                 let renders = processes.contains { tree.contains($0.pid) && isRender($0) }
                 let from = origin(client)
                 items.append(WorkItem(kind: renders ? .render : .command, name: gateNames[p.pid] ?? displayName(p.path),
@@ -126,7 +132,8 @@ public enum WinWork {
                                       session: from.session, viaGate: true))
                 continue
             }
-            if up.contains(where: { isRelay($0.path) }) { continue }  // deeper in a gate job: its row is the job's
+            // Deeper in a gate job: its row is the job's - by the chain, or by the job object when the chain broke.
+            if up.contains(where: { isRelay($0.path) }) || inGateJob[p.pid] != nil { continue }
             if isClaudeCode(p.path) {
                 guard isSession(p) else { continue }
                 items.append(WorkItem(kind: .claudeSession, name: "Claude Code", detail: folder(p.pid).map(lastPart) ?? "",  // not words: a product's name

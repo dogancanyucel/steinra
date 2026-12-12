@@ -1,6 +1,11 @@
 # Changelog
 Keep a Changelog format. The top version here is the app's version (`scripts/bundle.sh` reads it).
 
+## 0.1.2 — 2026-12-12
+Windows only; the Mac stays on 0.1.0, which these changes do not touch.
+- Steinra for Windows keeps every process of an agent's job together. A job started through Git Bash could leave a process, such as a Blender render, whose shell had already ended; Steinra listed it as a separate job, so easing off jobs under red memory paused it while the agent's job still read as running, and its GPU use did not count for the job. Steinra now asks Windows which processes belong to each job.
+- Steinra for Windows keeps a job paused once it pauses it. For a job started through Git Bash, Steinra took its own pause for someone else's resume a few seconds later and let the job run again.
+
 ## 0.1.1 — 2026-12-12
 Windows only; the Mac stays on 0.1.0, which these changes do not touch.
 - Steinra for Windows no longer freezes the console of an AI agent's connection to it. When an agent session connected through `steinra mcp`, Steinra took that connection's Windows console helper for a job the agent had started, listed it, and when memory turned red it slowed it and paused it, which could leave that session's connection to Steinra stuck. Steinra now leaves it alone.

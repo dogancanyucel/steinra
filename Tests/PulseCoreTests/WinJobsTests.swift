@@ -31,6 +31,7 @@ import Testing
             for k in keys {
                 guard let i = processes.firstIndex(where: { JobKey(pid: $0.pid, started: $0.started) == k }) else { continue }
                 processes[i].isSuspended = suspended
+                processes[i].isHeld = suspended
                 done.append(k)
             }
             return done
@@ -343,13 +344,43 @@ import Testing
         j.add(w.key(10), now: Self.t0, reading: Self.room(1))
         j.add(w.key(20), now: Self.t0, reading: Self.room(1))
         // Resource Monitor resumes the root only; its helper stays suspended.
-        w.processes[w.processes.firstIndex { $0.pid == 20 }!].isSuspended = false
+        let root = w.processes.firstIndex { $0.pid == 20 }!
+        w.processes[root].isSuspended = false
+        w.processes[root].isHeld = false
         _ = Self.look(&j, w, at: 2, Self.room(1))
         #expect(j.order.position(of: w.key(20)) == 1)  // 2 s: the pause may still be settling
         _ = Self.look(&j, w, at: WinJobs.pauseSettles, Self.room(1))
         #expect(j.order.position(of: w.key(20)) == nil)
         #expect(j.held.isEmpty)
         #expect(!w.anySuspended)  // the helper woken too
+    }
+
+    /// Laptop 2026-12-12 (T124): a Git Bash root Steinra suspended read 3 of 5 threads Suspended - the other two were
+    /// blocked in waits when the suspension came and keep their old reason. Steinra took that for someone else's
+    /// wake-up and let the job run again; a process still under a suspension keeps Steinra's pause.
+    @Test func aPauseHoldsWhileSomeThreadsKeepTheirOldWaitReason() {
+        let w = Self.laptop()
+        var j = Self.jobs(w)
+        _ = Self.look(&j, w, at: 0, Self.room(1))
+        j.add(w.key(10), now: Self.t0, reading: Self.room(1))
+        j.add(w.key(20), now: Self.t0, reading: Self.room(1))
+        #expect(j.held[w.key(20)] != nil)
+        let root = w.processes.firstIndex { $0.pid == 20 }!
+        w.processes[root].isSuspended = false  // not every thread reads Suspended
+        w.processes[root].isHeld = true        // but none can run and some still wait Suspended
+        _ = Self.look(&j, w, at: WinJobs.pauseSettles + 2, Self.room(1))
+        #expect(j.held[w.key(20)] != nil, "still Steinra's pause")
+        #expect(j.order.position(of: w.key(20)) == 1)
+    }
+
+    @Test func threadStatesAsMeasuredOnAGitBashRoot() {
+        // Waiting/Suspended x3 and two threads Waiting for other reasons (UserRequest 6, WrQueue 15): held, not all.
+        let bash: [(state: UInt32, reason: UInt32)] = [(5, 5), (5, 5), (5, 5), (5, 6), (5, 15)]
+        #expect(WinThreads.judge(bash) == (all: false, held: true))
+        #expect(WinThreads.judge([(5, 5), (5, 5)]) == (all: true, held: true))
+        #expect(WinThreads.judge([(5, 5), (2, 0)]) == (all: false, held: false), "a running thread: awake")
+        #expect(WinThreads.judge([(5, 6), (5, 15)]) == (all: false, held: false), "idle, nothing suspended: awake")
+        #expect(WinThreads.judge([]) == (all: false, held: false))
     }
 
     @Test func aJobsMembersLeaveOtherRowsAndSteinraOut() {
