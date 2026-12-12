@@ -1,6 +1,10 @@
 # Changelog
 Keep a Changelog format. The top version here is the app's version (`scripts/bundle.sh` reads it).
 
+## 0.1.3 — 2026-12-12
+Windows only; the Mac stays on 0.1.0, which these changes do not touch.
+- `steinra run` on Windows runs a program or batch file written with forward slashes, as Git Bash writes paths. `steinra run -- ./gradlew.bat` ran nothing: Windows' command processor read the slash as an option and said "'.' is not recognized", and `sub/tool.exe` was not found. Steinra now hands such a path to Windows with backslashes.
+
 ## 0.1.2 — 2026-12-12
 Windows only; the Mac stays on 0.1.0, which these changes do not touch.
 - Steinra for Windows keeps every process of an agent's job together. A job started through Git Bash could leave a process, such as a Blender render, whose shell had already ended; Steinra listed it as a separate job, so easing off jobs under red memory paused it while the agent's job still read as running, and its GPU use did not count for the job. Steinra now asks Windows which processes belong to each job.

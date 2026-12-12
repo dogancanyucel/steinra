@@ -55,7 +55,10 @@ public enum WindowsCommandLine {
         let dot = program.lastIndex(of: ".").map { program[program.index(after: $0)...].lowercased() }
         let isWindowsProgram = dot.map { windowsKinds.contains($0) && !$0.contains("\\") && !$0.contains("/") } ?? false
         var line = argv
-        line[0] = program
+        // A Windows program written with forward slashes, as Git Bash writes paths, goes over with backslashes: a batch
+        // file runs through cmd.exe, which read `./gradlew.bat`'s `/` as a switch and ran nothing ("'.' is not
+        // recognized", exit 1), and CreateProcess did not find `sub/tool.exe` (exit 127) (T126, 2026-12-12).
+        line[0] = isWindowsProgram && program.contains("/") ? nativeFolder(program) ?? program.replacingOccurrences(of: "/", with: "\\") : program
         guard !isWindowsProgram, let bash, head(nativeFolder(program) ?? program)?.starts(with: [0x23, 0x21]) == true else {
             return line
         }

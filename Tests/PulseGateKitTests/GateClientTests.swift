@@ -343,6 +343,23 @@ import Testing
         #expect(line(["./missing.sh"]) == ["./missing.sh"], "an unreadable file: started as before")
     }
 
+    /// T126, reported by the Cairn agent: `steinra run -- ./gradlew.bat ...` from Git Bash ran nothing - cmd.exe read the
+    /// `/` as a switch ("'.' is not recognized", exit 1) - and `sub/tool.exe` was not found (exit 127). A Windows program
+    /// written with forward slashes goes over with backslashes; one found along PATH, or with none, as before.
+    @Test func aWindowsProgramWrittenWithForwardSlashesGoesOverWithBackslashes() {
+        func line(_ argv: [String], program: String? = nil) -> [String] {
+            WindowsCommandLine.launchLine(argv, program: program ?? argv[0], bash: #"C:\Git\bin\bash.exe"#, head: { _ in nil })
+        }
+        #expect(line(["./gradlew.bat", ":app:test", "--tests", "*Group*"]) == [#".\gradlew.bat"#, ":app:test", "--tests", "*Group*"],
+                "the arguments stay untouched")
+        #expect(line(["../w/run.CMD"]) == [#"..\w\run.CMD"#])
+        #expect(line(["sub/tool.exe"]) == [#"sub\tool.exe"#])
+        #expect(line(["C:/w/gradlew.bat"]) == [#"C:\w\gradlew.bat"#])
+        #expect(line(["/c/w/gradlew.bat"]) == [#"C:\w\gradlew.bat"#], "a Git Bash path is read as Windows writes it")
+        #expect(line(["gradlew.bat"], program: #"C:\w\gradlew.bat"#) == [#"C:\w\gradlew.bat"#])
+        #expect(line([#".\gradlew.bat"#]) == [#".\gradlew.bat"#])
+    }
+
     /// Seen live on the laptop: Git Bash turned `cmd /c` into `cmd C:/` and the job was a bare cmd. The usage says so.
     @Test func theUsageWarnsWindowsAgentsAboutGitBashRewritingSlashC() {
         #if os(Windows)

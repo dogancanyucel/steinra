@@ -35,13 +35,15 @@ import WinSDK
     @Test func aProgramUnzippedIntoDownloadsIsListedWithItsFolderAndTask() throws {
         let f = try Fixture()
         defer { f.cleanUp() }
-        let started = Date()
+        let started = ThreadClock.seconds()
         let found = PortablePrograms.find(places: f.places, installed: InstalledApps.desktop())
-        let seconds = Date().timeIntervalSince(started)
+        let cpu = ThreadClock.seconds() - started
         let entry = try #require(found.first { $0.installLocation?.lowercased() == f.folder.lowercased() })
         #expect(entry.isPortable && entry.name == f.id && entry.estimatedBytes == 4)
         #expect(!found.contains { $0.installLocation?.lowercased() == f.downloads.lowercased() }, "Downloads itself is never one")
-        #expect(seconds < 20, "the list waits for it: \(seconds) s")
+        // The list's own CPU time, not wall time (T125): 0.67 s CPU in 1.2 s wall on a quiet laptop (2026-12-12), while a
+        // full one stretched the wall time to 103 s. 10 s still catches a walk gone too deep.
+        #expect(cpu < 10, "the list waits for it: \(cpu) s of CPU")
         let pieces = InstalledApps.pieces(entry, all: InstalledApps.desktop(), places: f.places)
         let folder = try #require(pieces.first { $0.piece.kind == .installFolder })
         #expect(folder.piece.match == .exact && folder.holdsPrograms && !folder.tickedByDefault && !folder.needsAdmin)

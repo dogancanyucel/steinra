@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
+
+PackageIdentifier: StonefoldStudio.Steinra
+PackageVersion: 0.1.3
+MinimumOSVersion: 10.0.22000.0
+InstallerType: inno
+Scope: user
+InstallModes:
+- interactive
+- silent
+- silentWithProgress
+InstallerSwitches:
+  Silent: /SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+  SilentWithProgress: /SP- /SILENT /SUPPRESSMSGBOXES /NORESTART
+UpgradeBehavior: install
+Commands:
+- steinra
+ReleaseDate: 2026-12-12
+ElevationRequirement: elevationProhibited
+AppsAndFeaturesEntries:
+- DisplayName: Steinra
+  Publisher: Stonefold Studio — Doğancan Yücel
+  DisplayVersion: 0.1.3
+  ProductCode: '{D65521F3-10C8-4639-A295-D198ED1FAF4D}_is1'
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/dogancanyucel/steinra/releases/download/v0.1.3/Steinra-0.1.3-Setup.exe
+  InstallerSha256: 8681FC49CC8BB9BD49F1DF7734545D071A2FC6AFA8349F6E0470232DF7CFDF07
+  ProductCode: '{D65521F3-10C8-4639-A295-D198ED1FAF4D}_is1'
+ManifestType: installer
+ManifestVersion: 1.28.0

@@ -8,21 +8,26 @@ import WinSDK
 /// never over a class someone else chose; a child started under a lowered process found and raised with it; the power
 /// mode overlay read in the form its setter takes.
 @Suite(.serialized) struct GameModeProbeTests {
-    /// A PowerShell that starts one child PowerShell after `delay` ms and both wait; returns the parent. Both live 120 s
-    /// (the test ends them): with 20 s the child was gone, or not yet started, under a full Defender scan's load
-    /// (failed once in 1156, 2026-12-06).
-    func startParent(delayMs: Int) throws -> Process {
+    /// A cmd.exe that starts one child ping.exe after about `delaySeconds`, then waits on its own standard input, which
+    /// the test never writes, so `terminate()` ends it and leaves no process of its own behind; returns the parent and
+    /// that pipe (the caller keeps it open). The child lives 120 s; the test ends it. cmd and ping start in milliseconds,
+    /// where a PowerShell parent and child each loaded .NET: with 1.4 GB free and other agents' jobs the child had not
+    /// started in 60 s (T125, 2026-12-12); with a 20 s life under a full Defender scan it was gone or not yet started
+    /// (2026-12-06).
+    func startParent(delaySeconds: Int) throws -> (process: Process, input: Pipe) {
         let parent = Process()
-        parent.executableURL = URL(fileURLWithPath: "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe")
-        parent.arguments = ["-NoProfile", "-Command",
-                            "Start-Sleep -Milliseconds \(delayMs); Start-Process powershell -ArgumentList '-NoProfile','-Command','Start-Sleep 120' -NoNewWindow; Start-Sleep 120"]
+        let input = Pipe()
+        parent.executableURL = URL(fileURLWithPath: RunningPrograms.windowsFolder() + "\\System32\\cmd.exe")
+        // `ping -n N` waits about N - 1 seconds.
+        parent.arguments = ["/d", "/c", "ping -n \(delaySeconds + 1) 127.0.0.1 >nul & start /b ping -n 121 127.0.0.1 >nul & set /p _="]
+        parent.standardInput = input
         try parent.run()
-        return parent
+        return (parent, input)
     }
 
     @Test func lowersRaisesAndLeavesOthersAlone() throws {
-        let parent = try startParent(delayMs: 2500)
-        defer { parent.terminate() }
+        let (parent, input) = try startParent(delaySeconds: 2)
+        defer { parent.terminate(); try? input.fileHandleForWriting.close() }
         Sleep(800)
         let key = WorkProbe.key(parent.processIdentifier)
         #expect(GameModeProbe.priority(key) == WinGameMode.normalPriority)
@@ -45,9 +50,9 @@ import WinSDK
         while found == nil, Date() < deadline {
             Sleep(250)
             processes = WorkProbe.read() ?? []
-            // The child PowerShell itself (a console host Windows may start beside it is not the one asked).
+            // The child ping itself (a console host Windows may start beside it is not the one asked).
             found = WinGameMode.inherited(processes, lowered: lowered, since: since).first { key in
-                processes.contains { $0.pid == key.pid && $0.path.lowercased().hasSuffix("powershell.exe") }
+                processes.contains { $0.pid == key.pid && $0.path.lowercased().hasSuffix("\\ping.exe") }
             }
         }
         let child = try #require(found, "the lowered parent started its child within 60 s")
