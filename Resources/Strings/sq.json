@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Disku i sistemit ende i palexuar",
   "labelSpokenDiskWindows": "hapësira e lirë në diskun e sistemit",
   "aboutPrivacyHomebrew": "Vetëm Homebrew lidhet me internetin, dhe vetëm kur shtypni një buton në faqen “{page}”.",
-  "refusalProcessesUnread": "macOS nuk tregoi cilat programe po punojnë — provoni përsëri."
+  "refusalProcessesUnread": "macOS nuk tregoi cilat programe po punojnë — provoni përsëri.",
+  "alertKindStuck": "Raportues rrëzimesh i bllokuar",
+  "alertStuckTitle": "Programi {app} është bllokuar",
+  "alertStuckBody": "Po përdor {percent} të një bërthame procesori prej {time}, pasi programi për të cilin raporton u mbyll. Mbyllja e tij humb vetëm atë raport rrëzimi të padërguar."
 }

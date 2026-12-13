@@ -63,6 +63,10 @@ final class Monitor {
     @ObservationIgnored private var alertsReady = false
     /// T43: every leak key in the alert log and every one rung since — one notification per process for good.
     @ObservationIgnored private var rungLeaks: Set<String> = []
+    @ObservationIgnored private var rungStuck: Set<String> = []
+    /// The stuck crash reporters at the last process read (at least once a minute): kept between reads so "Why is it
+    /// slow?" does not drop the cause on a sample that read no processes.
+    private(set) var stuck: [StuckFinding] = []
     @ObservationIgnored private var aggregator = MinuteAggregator()
     /// RAM per app group is read once a minute for the log (1.9 ms a read, measured 2026-11-12), not every 5 s.
     @ObservationIgnored private var lastGroupRead: Date = .distantPast
@@ -93,6 +97,7 @@ final class Monitor {
             let logged = await store.alerts()
             engine = AlertEngine(recent: logged)
             rungLeaks = Set(logged.filter { $0.kind == .leak }.map(\.key))
+            rungStuck = Set(logged.filter { $0.kind == .stuckReporter }.map(\.key))
             alerts = AlertEngine.lastWeek(logged, now: Date())
             alertsReady = true
             // `--alert-selftest`: the real pressure rule fed 31 s of red, delivered through the real notification path,
@@ -161,6 +166,7 @@ final class Monitor {
         sample = s
         samples += 1
         if let g = s.groups { groups = g; lastGroupRead = s.time }
+        if let found = s.stuck { stuck = found }
         // Before the label: it shows the conditions this very sample made true (T24).
         evaluateAlerts(s)
         updateLabel(s)
@@ -215,6 +221,10 @@ final class Monitor {
             rungLeaks.insert(a.key)
             deliver(a)
         }
+        for a in StuckWatch.toRing(s.stuck ?? [], rung: rungStuck, now: s.time) {
+            rungStuck.insert(a.key)
+            deliver(a)
+        }
     }
 
     /// The biggest group that is not macOS's own — what the pressure alert and "Why is it slow?" name.
@@ -228,7 +238,7 @@ final class Monitor {
         return WhySlow.diagnose(SlowInput(
             pressure: s.memory?.pressure ?? .unknown, swapUsed: s.memory?.swapUsed, hot: WarningReason.isHot(s.thermal),
             cpu: s.cpu, gpu: s.gpu, diskFree: s.disk?.free, diskTotal: s.disk?.total, biggestGroup: biggestGroup,
-            topCPU: s.cpuUse?.top, spotlightCPU: s.cpuUse?.spotlight))
+            topCPU: s.cpuUse?.top, spotlightCPU: s.cpuUse?.spotlight, stuck: stuck.first))
     }
 
     private func deliver(_ a: Alert) {
@@ -240,6 +250,8 @@ final class Monitor {
         case .disk: .disk
         case .jobTime, .timedJob: .jobs
         case .selftest: .report
+        // "Why is it slow?" names it with its Quit, behind a confirmation.
+        case .stuckReporter: .overview
         }
         notifier.deliver(a, section: section)
         let store = store

@@ -9,6 +9,8 @@ public enum AlertKind: String, Codable, Sendable, CaseIterable {
     case leak
     /// T44: an agent set a timed job (`TimedNotices`). A notice, not a problem: the weekly report does not count it.
     case timedJob
+    /// A crash reporter left spinning by a program that ended (`StuckWatch`, owner 2026-12-13). Rung once per process.
+    case stuckReporter
     /// Delivered by `--alert-selftest` only, so the notification path can be seen without real memory pressure.
     /// Kept in the log so the page shows it, and left out of the weekly report.
     case selftest
@@ -43,6 +45,8 @@ public enum AlertFacts: Codable, Sendable, Equatable {
     case leak(app: String, fromBytes: UInt64, toBytes: UInt64, hours: Int)
     /// T44: the job's name as its agent gave it, and the time it may start.
     case timedJob(job: String, at: Date)
+    /// The reporter's executable name, its share of one core in percent, and the minutes it has held it.
+    case stuckReporter(app: String, percent: Int, minutes: Int)
 }
 
 /// An app group and what it holds — "Browsers 6.2 GB" in the pressure alert.

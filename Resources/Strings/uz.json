@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Tizim diski hali oʻqilmagan",
   "labelSpokenDiskWindows": "tizim diskidagi boʻsh joy",
   "aboutPrivacyHomebrew": "Faqat Homebrew internetga ulanadi, u ham faqat “{page}” sahifasidagi tugmani bosganingizda.",
-  "refusalProcessesUnread": "macOS qaysi dasturlar ishlayotganini aytmadi — qaytadan urinib koʻring."
+  "refusalProcessesUnread": "macOS qaysi dasturlar ishlayotganini aytmadi — qaytadan urinib koʻring.",
+  "alertKindStuck": "Qotib qolgan nosozlik hisobotchisi",
+  "alertStuckTitle": "{app} dasturi qotib qoldi",
+  "alertStuckBody": "U hisobot beradigan dastur yopilganidan keyin {time} davomida bitta protsessor yadrosining {percent} qismini ishlatmoqda. Uni yopish faqat yuborilmagan oʻsha nosozlik hisobotini yoʻqotadi."
 }

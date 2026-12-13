@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Sistem diski hələ oxunmayıb",
   "labelSpokenDiskWindows": "sistem diskində boş yer",
   "aboutPrivacyHomebrew": "Yalnız Homebrew internetə qoşulur, o da yalnız “{page}” səhifəsində düyməyə basdığınız zaman.",
-  "refusalProcessesUnread": "macOS hansı proqramların işlədiyini bildirmədi — yenidən cəhd edin."
+  "refusalProcessesUnread": "macOS hansı proqramların işlədiyini bildirmədi — yenidən cəhd edin.",
+  "alertKindStuck": "İlişib qalmış qəza hesabatçısı",
+  "alertStuckTitle": "{app} proqramı ilişib qalıb",
+  "alertStuckBody": "Haqqında hesabat verdiyi proqram bağlandıqdan sonra {time} ərzində prosessor nüvəsinin {percent} qədərini istifadə edir. Onu bağlamaq yalnız göndərilməmiş həmin qəza hesabatını itirir."
 }

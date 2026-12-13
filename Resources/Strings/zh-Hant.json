@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "尚未讀取系統磁碟",
   "labelSpokenDiskWindows": "系統磁碟的可用空間",
   "aboutPrivacyHomebrew": "只有 Homebrew 會連上網際網路，而且只在你按下「{page}」頁面上的按鈕時才會連線。",
-  "refusalProcessesUnread": "macOS 沒有告知哪些程式正在執行 — 請再試一次。"
+  "refusalProcessesUnread": "macOS 沒有告知哪些程式正在執行 — 請再試一次。",
+  "alertKindStuck": "卡住的當機報告程式",
+  "alertStuckTitle": "程式「{app}」卡住了",
+  "alertStuckBody": "在它所回報的程式結束後，它已佔用一個處理器核心的 {percent} 長達 {time}。結束它只會遺失那份未送出的當機報告。"
 }

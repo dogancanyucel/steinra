@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Disk sistem teu acan dibaca",
   "labelSpokenDiskWindows": "rohangan kosong dina disk sistem",
   "aboutPrivacyHomebrew": "Ngan Homebrew anu nyambung ka internét, sareng ngan upami anjeun mencét tombol dina kaca “{page}”.",
-  "refusalProcessesUnread": "macOS henteu nyarioskeun program mana anu nuju jalan — cobian deui."
+  "refusalProcessesUnread": "macOS henteu nyarioskeun program mana anu nuju jalan — cobian deui.",
+  "alertKindStuck": "Pelapor crash anu macet",
+  "alertStuckTitle": "Program {app} macet",
+  "alertStuckBody": "Program ieu parantos nganggo {percent} tina hiji inti prosesor salami {time} saparantos program anu dilaporkeunana ditutup. Upami ditutup, anu leungit ngan ukur laporan crash anu teu acan dikintunkeun."
 }

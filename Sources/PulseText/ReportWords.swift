@@ -34,6 +34,7 @@ extension AlertKind {
         case .jobTime: t(.alertKindJobTime)
         case .leak: t(.alertKindLeak)
         case .timedJob: t(.alertKindTimedJob)
+        case .stuckReporter: t(.alertKindStuck)
         case .selftest: t(.alertKindTest)
         }
     }

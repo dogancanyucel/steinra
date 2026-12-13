@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Disg system heb ei ddarllen eto",
   "labelSpokenDiskWindows": "lle rhydd ar y disg system",
   "aboutPrivacyHomebrew": "Dim ond Homebrew sy'n mynd ar-lein, a dim ond pan fyddwch yn pwyso botwm ar y dudalen “{page}”.",
-  "refusalProcessesUnread": "Ni ddywedodd macOS pa raglenni sy’n rhedeg — rhowch gynnig arall arni."
+  "refusalProcessesUnread": "Ni ddywedodd macOS pa raglenni sy’n rhedeg — rhowch gynnig arall arni.",
+  "alertKindStuck": "Adroddwr chwalfa sy’n sownd",
+  "alertStuckTitle": "Mae’r rhaglen {app} yn sownd",
+  "alertStuckBody": "Mae wedi defnyddio {percent} o un o greiddiau’r prosesydd am {time} ar ôl i’r rhaglen mae’n adrodd arni gau. Wrth ei gau, dim ond yr adroddiad chwalfa heb ei anfon sy’n cael ei golli."
 }

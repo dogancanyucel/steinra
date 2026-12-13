@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "A kò tíì ka dísìkì ètò",
   "labelSpokenDiskWindows": "ààyè òfo lórí dísìkì ètò",
   "aboutPrivacyHomebrew": "Homebrew nìkan ló ń sopọ̀ mọ́ íńtánẹ́ẹ̀tì, ìgbà tí ẹ bá tẹ bọ́tìnnì kan lójú ewé “{page}” nìkan ni.",
-  "refusalProcessesUnread": "macOS kò sọ àwọn ètò tí ń ṣiṣẹ́ — ẹ tún gbìyànjú."
+  "refusalProcessesUnread": "macOS kò sọ àwọn ètò tí ń ṣiṣẹ́ — ẹ tún gbìyànjú.",
+  "alertKindStuck": "Olùfirọ́ròyìn ìjàǹbá tí ó dí",
+  "alertStuckTitle": "Ètò {app} ti dí",
+  "alertStuckBody": "Ó ti ń lo {percent} nínú kókó processor kan fún {time} lẹ́yìn tí ètò tí ó ń rọ̀yìn nípa rẹ̀ ti pa. Pípa á máa ń mú kí ìròyìn ìjàǹbá tí a kò tíì fi ránṣẹ́ yẹn nìkan sọnù."
 }

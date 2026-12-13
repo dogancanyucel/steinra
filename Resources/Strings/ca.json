@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "El disc del sistema encara no s’ha llegit",
   "labelSpokenDiskWindows": "espai lliure al disc del sistema",
   "aboutPrivacyHomebrew": "Només Homebrew es connecta a internet, i només quan prems un botó a la pàgina «{page}».",
-  "refusalProcessesUnread": "macOS no ha dit quins programes s’estan executant — torna-ho a provar."
+  "refusalProcessesUnread": "macOS no ha dit quins programes s’estan executant — torna-ho a provar.",
+  "alertKindStuck": "Informador d’errors bloquejat",
+  "alertStuckTitle": "El programa {app} s’ha encallat",
+  "alertStuckBody": "Fa {time} que fa servir el {percent} d’un nucli del processador després que es tanqués el programa sobre el qual informa. Tancar-lo només fa perdre aquest informe d’error no enviat."
 }

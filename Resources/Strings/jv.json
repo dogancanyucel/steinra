@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Disk sistem durung kawaca",
   "labelSpokenDiskWindows": "papan kosong ing disk sistem",
   "aboutPrivacyHomebrew": "Mung Homebrew sing nyambung menyang internet, lan mung nalika panjenengan mencet tombol ing kaca “{page}”.",
-  "refusalProcessesUnread": "macOS ora ngandhani program endi sing lagi mlaku — coba maneh."
+  "refusalProcessesUnread": "macOS ora ngandhani program endi sing lagi mlaku — coba maneh.",
+  "alertKindStuck": "Pelapor crash sing macet",
+  "alertStuckTitle": "Program {app} macet",
+  "alertStuckBody": "Program iki wis nganggo {percent} saka siji inti prosesor suwene {time} sawise program sing dilaporake ditutup. Nutup program iki mung ngilangake laporan crash sing durung dikirim kuwi."
 }

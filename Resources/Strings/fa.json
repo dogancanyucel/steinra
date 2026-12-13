@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "دیسک سیستم هنوز خوانده نشده",
   "labelSpokenDiskWindows": "فضای آزاد دیسک سیستم",
   "aboutPrivacyHomebrew": "فقط Homebrew به اینترنت وصل می‌شود، آن هم فقط وقتی دکمه‌ای را در صفحهٔ «{page}» فشار دهید.",
-  "refusalProcessesUnread": "macOS نگفت کدام برنامه‌ها در حال اجرا هستند — دوباره امتحان کنید."
+  "refusalProcessesUnread": "macOS نگفت کدام برنامه‌ها در حال اجرا هستند — دوباره امتحان کنید.",
+  "alertKindStuck": "گزارشگر خرابیِ گیرکرده",
+  "alertStuckTitle": "برنامه {app} گیر کرده است",
+  "alertStuckBody": "پس از بسته شدن برنامه‌ای که درباره‌اش گزارش می‌دهد، {time} است که {percent} از یک هسته پردازنده را مصرف می‌کند. بستن آن فقط همین گزارش خرابیِ ارسال‌نشده را از بین می‌برد."
 }

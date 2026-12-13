@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Disk sistem belum terbaca",
   "labelSpokenDiskWindows": "ruang kosong di disk sistem",
   "aboutPrivacyHomebrew": "Hanya Homebrew yang terhubung ke internet, dan hanya ketika Anda menekan tombol di halaman “{page}”.",
-  "refusalProcessesUnread": "macOS tidak memberi tahu program mana yang sedang berjalan — coba lagi."
+  "refusalProcessesUnread": "macOS tidak memberi tahu program mana yang sedang berjalan — coba lagi.",
+  "alertKindStuck": "Pelapor crash yang macet",
+  "alertStuckTitle": "Program {app} macet",
+  "alertStuckBody": "Program ini telah memakai {percent} dari satu inti prosesor selama {time} setelah program yang dilaporkannya ditutup. Menutupnya hanya menghilangkan laporan crash yang belum terkirim itu."
 }

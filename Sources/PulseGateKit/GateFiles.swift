@@ -383,12 +383,13 @@ public enum GateDesk {
             waiting: still.compactMap { r in
                 places[r.id].map { GateState.Waiting(id: r.id, name: r.name, place: $0, wait: why[r.id], need: r.need,
                                                      startsAt: Gate.startsAt(need: r.need, reading: reading,
-                                                                             running: running, now: now)) }
+                                                                             running: running, now: now),
+                                                     folder: r.folder) }
             }.sorted { $0.place < $1.place },
             running: running.map {
                 GateState.Job(id: $0.request.id, name: $0.request.name, pid: $0.request.child?.pid, gpu: $0.request.gpu,
                               needRAM: $0.request.need, grantedAt: $0.grantedAt, paused: $0.paused,
-                              gpuSeen: $0.gpuSeen ? true : nil)
+                              gpuSeen: $0.gpuSeen ? true : nil, folder: $0.request.folder)
             },
             cancelled: requests.map(\.id).filter { cancelled.contains($0) && grants[$0] == nil }.sorted(),
             gpuHolders: GPUHolders.wanted(waiting: still, reasons: why, now: now) ? gpuHolders() : nil,

@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Systeemskiif noch net lêzen",
   "labelSpokenDiskWindows": "frije romte op de systeemskiif",
   "aboutPrivacyHomebrew": "Allinnich Homebrew giet online, en allinnich as jo op in knop op de side “{page}” drukke.",
-  "refusalProcessesUnread": "macOS hat net sein hokker programma’s rinne — besykje it nochris."
+  "refusalProcessesUnread": "macOS hat net sein hokker programma’s rinne — besykje it nochris.",
+  "alertKindStuck": "Fêstrûne crashrapporteur",
+  "alertStuckTitle": "It programma {app} is fêstrûn",
+  "alertStuckBody": "It brûkt al {time} {percent} fan in prosessorkearn, nei’t it programma dêr’t it oer rapportearret, sletten is. It sluten dêrfan smyt allinnich dat net-ferstjoerde crashrapport fuort."
 }

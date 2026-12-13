@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Níor léadh an diosca córais fós",
   "labelSpokenDiskWindows": "spás saor ar an diosca córais",
   "aboutPrivacyHomebrew": "Ní théann ach Homebrew ar líne, agus sin amháin nuair a bhrúnn tú cnaipe ar an leathanach “{page}”.",
-  "refusalProcessesUnread": "Níor dhúirt macOS cé na cláir atá ag rith — bain triail eile as."
+  "refusalProcessesUnread": "Níor dhúirt macOS cé na cláir atá ag rith — bain triail eile as.",
+  "alertKindStuck": "Tuairisceoir tuairteála i bhfostú",
+  "alertStuckTitle": "Tá an clár {app} i bhfostú",
+  "alertStuckBody": "Tá {percent} de chroí próiseálaí in úsáid aige le {time} tar éis don chlár a dtuairiscíonn sé air dúnadh. Má scoirtear é, ní chailltear ach an tuairisc tuairteála sin nár seoladh."
 }

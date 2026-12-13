@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "システムディスクはまだ読み取っていません",
   "labelSpokenDiskWindows": "システムディスクの空き容量",
   "aboutPrivacyHomebrew": "インターネットに接続するのはHomebrewだけで、それも「{page}」ページでボタンを押したときだけです。",
-  "refusalProcessesUnread": "macOS が実行中のプログラムを返しませんでした — もう一度お試しください。"
+  "refusalProcessesUnread": "macOS が実行中のプログラムを返しませんでした — もう一度お試しください。",
+  "alertKindStuck": "止まらないクラッシュレポーター",
+  "alertStuckTitle": "プログラム「{app}」が止まらなくなっています",
+  "alertStuckBody": "報告対象のプログラムが終了した後も、{time}にわたってプロセッサコア1基の{percent}を使用しています。終了しても、失われるのは未送信のクラッシュレポートだけです。"
 }

@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Systémový disk ještě není přečtený",
   "labelSpokenDiskWindows": "volné místo na systémovém disku",
   "aboutPrivacyHomebrew": "Do internetu se připojuje jen Homebrew, a to jen když stisknete tlačítko na stránce „{page}“.",
-  "refusalProcessesUnread": "macOS neuvedl, které programy běží — zkuste to znovu."
+  "refusalProcessesUnread": "macOS neuvedl, které programy běží — zkuste to znovu.",
+  "alertKindStuck": "Zaseknutý hlásič pádů",
+  "alertStuckTitle": "Program {app} se zasekl",
+  "alertStuckBody": "Už {time} využívá {percent} jednoho jádra procesoru, i když program, o kterém podává hlášení, už skončil. Jeho ukončením se ztratí jen toto neodeslané hlášení o pádu."
 }

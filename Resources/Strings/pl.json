@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Dysk systemowy jeszcze nieodczytany",
   "labelSpokenDiskWindows": "wolne miejsce na dysku systemowym",
   "aboutPrivacyHomebrew": "Z internetem łączy się tylko Homebrew i tylko wtedy, gdy naciśniesz przycisk na stronie „{page}”.",
-  "refusalProcessesUnread": "macOS nie podał, które programy działają — spróbuj ponownie."
+  "refusalProcessesUnread": "macOS nie podał, które programy działają — spróbuj ponownie.",
+  "alertKindStuck": "Zawieszony program zgłaszania awarii",
+  "alertStuckTitle": "Program {app} się zawiesił",
+  "alertStuckBody": "Od {time} używa {percent} jednego rdzenia procesora, choć program, o którym zgłasza awarię, już się zakończył. Zamknięcie go oznacza utratę jedynie tego niewysłanego raportu o awarii."
 }

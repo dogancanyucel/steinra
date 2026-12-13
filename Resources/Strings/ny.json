@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Disiki ya system sinawerengedwe",
   "labelSpokenDiskWindows": "malo aulere pa disiki ya system",
   "aboutPrivacyHomebrew": "Homebrew yokha ndiyo imalumikizana ndi intaneti, ndipo pokhapokha mukadina batani patsamba la “{page}”.",
-  "refusalProcessesUnread": "macOS sinanene mapulogalamu omwe akuthamanga — yesaninso."
+  "refusalProcessesUnread": "macOS sinanene mapulogalamu omwe akuthamanga — yesaninso.",
+  "alertKindStuck": "Wofotokoza za kuwonongeka amene wakakamira",
+  "alertStuckTitle": "Pulogalamu {app} yakakamira",
+  "alertStuckBody": "Yakhala ikugwiritsa ntchito {percent} ya pakati pa purosesa kwa {time} pambuyo poti pulogalamu imene imafotokoza zake yatsekedwa. Kuitseka kumataya lipoti la kuwonongeka limene silinatumizidwe lokha."
 }

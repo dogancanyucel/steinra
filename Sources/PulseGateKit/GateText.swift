@@ -108,14 +108,22 @@ public enum GateText {
         if let holders = s.gpuHolders, !holders.isEmpty { lines.append("GPU held by: \(GPUHolders.line(holders))") }
         lines.append("running: \(s.running.count)")
         for j in s.running {
-            lines.append("  \(j.name)\(j.gpu ? " [GPU]" : j.gpuSeen == true ? " [GPU seen, asked without --gpu]" : "") · pid \(j.pid.map(String.init) ?? "starting") · needs \(gb(j.needRAM))\(j.paused ? " · PAUSED (memory pressure, heat or the owner)" : "")")
+            lines.append("  \(j.name)\(j.gpu ? " [GPU]" : j.gpuSeen == true ? " [GPU seen, asked without --gpu]" : "") · pid \(j.pid.map(String.init) ?? "starting") · needs \(gb(j.needRAM))\(j.paused ? " · PAUSED (memory pressure, heat or the owner)" : "")\(from(j.folder))")
         }
         lines.append("waiting: \(s.waiting.count)")
         for w in s.waiting {
             let ask = w.need.map { n in " — asks \(gb(n))" + (w.startsAt.map { ", starts at \(gb($0)) free" } ?? "") } ?? ""
-            lines.append("  #\(w.place) \(w.name)\(ask) — \(describe(w.wait))")
+            lines.append("  #\(w.place) \(w.name)\(ask) — \(describe(w.wait))\(from(w.folder))")
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// " · from ~/Desktop/Projects/x": the folder a job was asked from, so the owner and the agents see which project,
+    /// and so which agent, runs it; the home folder reads as ~. Empty for a state written before the field.
+    static func from(_ folder: String?, home: String = NSHomeDirectory()) -> String {
+        guard let folder, !folder.isEmpty else { return "" }
+        let shown = folder == home ? "~" : folder.hasPrefix(home + "/") ? "~" + folder.dropFirst(home.count) : folder
+        return " · from \(shown)"
     }
 
     public static let neverRan = "Steinra has never run the gate on this \(machine)."

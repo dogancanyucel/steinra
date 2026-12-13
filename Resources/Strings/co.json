@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Discu di u sistema micca ancu lettu",
   "labelSpokenDiskWindows": "spaziu liberu nant'à u discu di u sistema",
   "aboutPrivacyHomebrew": "Solu Homebrew si cunnetta à l'internet, è solu quandu vo pressate un buttone in a pagina «{page}».",
-  "refusalProcessesUnread": "macOS ùn hà micca dettu chì prugrammi funziunanu — pruvate torna."
+  "refusalProcessesUnread": "macOS ùn hà micca dettu chì prugrammi funziunanu — pruvate torna.",
+  "alertKindStuck": "Raportore di crash bluccatu",
+  "alertStuckTitle": "U prugramma {app} hè bluccatu",
+  "alertStuckBody": "Adopra {percent} d’un core di u processore dapoi {time}, dopu chì u prugramma ch’ellu raporta s’hè chjosu. Chjudelu ùn fà perde chè stu raportu di crash micca mandatu."
 }

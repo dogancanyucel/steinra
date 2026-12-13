@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "පද්ධති තැටිය තවම කියවා නැත",
   "labelSpokenDiskWindows": "පද්ධති තැටියේ නිදහස් ඉඩ",
   "aboutPrivacyHomebrew": "අන්තර්ජාලයට සම්බන්ධ වන්නේ Homebrew පමණි, එයත් ඔබ “{page}” පිටුවේ බොත්තමක් එබූ විට පමණි.",
-  "refusalProcessesUnread": "ධාවනය වන වැඩසටහන් මොනවාදැයි macOS කීවේ නැත — නැවත උත්සාහ කරන්න."
+  "refusalProcessesUnread": "ධාවනය වන වැඩසටහන් මොනවාදැයි macOS කීවේ නැත — නැවත උත්සාහ කරන්න.",
+  "alertKindStuck": "හිරවූ බිඳවැටීම් වාර්තාකරු",
+  "alertStuckTitle": "{app} වැඩසටහන හිරවී ඇත",
+  "alertStuckBody": "එය වාර්තා කරන වැඩසටහන වැසූ පසු {time} පුරා එය එක් ප්‍රොසෙසර හරයක {percent} භාවිත කරයි. එය වැසුවහොත් අහිමි වන්නේ නොයැවූ එම බිඳවැටීම් වාර්තාව පමණි."
 }

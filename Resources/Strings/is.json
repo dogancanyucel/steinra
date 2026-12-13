@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Kerfisdiskur ekki lesinn enn",
   "labelSpokenDiskWindows": "laust pláss á kerfisdiski",
   "aboutPrivacyHomebrew": "Aðeins Homebrew tengist netinu, og aðeins þegar þú ýtir á hnapp á síðunni „{page}“.",
-  "refusalProcessesUnread": "macOS sagði ekki hvaða forrit eru í gangi — reyndu aftur."
+  "refusalProcessesUnread": "macOS sagði ekki hvaða forrit eru í gangi — reyndu aftur.",
+  "alertKindStuck": "Fastur hrunaskýrsluforrit",
+  "alertStuckTitle": "Forritið {app} er fast",
+  "alertStuckBody": "Það hefur notað {percent} af einum örgjörvakjarna í {time} eftir að forritið sem það segir frá lokaðist. Að loka því tapar aðeins þeirri hrunaskýrslu sem var ekki send."
 }

@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Discul de sistem nu a fost citit încă",
   "labelSpokenDiskWindows": "spațiul liber pe discul de sistem",
   "aboutPrivacyHomebrew": "Doar Homebrew se conectează la internet și doar când apăsați un buton pe pagina „{page}”.",
-  "refusalProcessesUnread": "macOS nu a spus ce programe rulează — încercați din nou."
+  "refusalProcessesUnread": "macOS nu a spus ce programe rulează — încercați din nou.",
+  "alertKindStuck": "Raportor de blocări rămas agățat",
+  "alertStuckTitle": "Programul {app} s-a blocat",
+  "alertStuckBody": "Folosește {percent} dintr-un nucleu al procesorului de {time}, după ce programul despre care raportează s-a închis. Închiderea lui pierde doar acel raport de blocare netrimis."
 }

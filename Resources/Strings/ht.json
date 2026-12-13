@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Disk sistèm lan poko li",
   "labelSpokenDiskWindows": "espas lib sou disk sistèm lan",
   "aboutPrivacyHomebrew": "Se Homebrew sèlman ki konekte sou entènèt, epi sèlman lè ou peze yon bouton sou paj “{page}” la.",
-  "refusalProcessesUnread": "macOS pa di ki pwogram k ap mache — eseye ankò."
+  "refusalProcessesUnread": "macOS pa di ki pwogram k ap mache — eseye ankò.",
+  "alertKindStuck": "Rapòtè aksidan ki bloke",
+  "alertStuckTitle": "Pwogram {app} la bloke",
+  "alertStuckBody": "Li sèvi ak {percent} nan yon nwayo processeur depi {time} apre pwogram li rapòte sou li a fin fèmen. Fèmen l fè pèdi sèlman rapò aksidan sa a ki pa t voye a."
 }

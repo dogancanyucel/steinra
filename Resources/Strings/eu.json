@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Sistema-diskoa oraindik irakurri gabe",
   "labelSpokenDiskWindows": "sistema-diskoko leku librea",
   "aboutPrivacyHomebrew": "Homebrew bakarrik konektatzen da internetera, eta «{page}» orrian botoi bat sakatzen duzunean bakarrik.",
-  "refusalProcessesUnread": "macOS-ek ez du esan zer programa ari diren exekutatzen — saiatu berriro."
+  "refusalProcessesUnread": "macOS-ek ez du esan zer programa ari diren exekutatzen — saiatu berriro.",
+  "alertKindStuck": "Blokeatutako hutsegite-txostengilea",
+  "alertStuckTitle": "{app} programa blokeatuta dago",
+  "alertStuckBody": "Prozesadore-nukleo baten {percent} erabili du, {time} iraunean, txostena egiten duen programa itxi ondoren. Ixteak bidali gabeko hutsegite-txosten hori bakarrik galarazten du."
 }

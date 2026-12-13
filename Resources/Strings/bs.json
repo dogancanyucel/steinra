@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Sistemski disk još nije pročitan",
   "labelSpokenDiskWindows": "slobodan prostor na sistemskom disku",
   "aboutPrivacyHomebrew": "Samo se Homebrew povezuje s internetom, i to samo kada pritisnete dugme na stranici „{page}“.",
-  "refusalProcessesUnread": "macOS nije rekao koji programi rade — pokušajte ponovo."
+  "refusalProcessesUnread": "macOS nije rekao koji programi rade — pokušajte ponovo.",
+  "alertKindStuck": "Zaglavljeni izvještač o rušenju",
+  "alertStuckTitle": "Program {app} je zaglavljen",
+  "alertStuckBody": "Već {time} koristi {percent} jednog jezgra procesora nakon što se program o kojem izvještava zatvorio. Zatvaranjem se gubi samo taj neposlani izvještaj o rušenju."
 }

@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Chưa đọc được ổ đĩa hệ thống",
   "labelSpokenDiskWindows": "dung lượng trống trên ổ đĩa hệ thống",
   "aboutPrivacyHomebrew": "Chỉ Homebrew kết nối internet, và chỉ khi bạn nhấn một nút trên trang “{page}”.",
-  "refusalProcessesUnread": "macOS không cho biết chương trình nào đang chạy — hãy thử lại."
+  "refusalProcessesUnread": "macOS không cho biết chương trình nào đang chạy — hãy thử lại.",
+  "alertKindStuck": "Trình báo lỗi bị treo",
+  "alertStuckTitle": "Chương trình {app} bị treo",
+  "alertStuckBody": "Chương trình này đã dùng {percent} một lõi bộ xử lý trong {time} sau khi chương trình mà nó báo cáo đã đóng. Đóng nó chỉ làm mất báo cáo lỗi chưa gửi đó."
 }

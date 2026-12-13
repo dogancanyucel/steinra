@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Systemdisk nach net gelies",
   "labelSpokenDiskWindows": "fräi Plaz op der Systemdisk",
   "aboutPrivacyHomebrew": "Nëmmen Homebrew geet online, an nëmmen wann Dir op der Säit „{page}“ e Knäppchen dréckt.",
-  "refusalProcessesUnread": "macOS huet net gesot, wéi eng Programmer lafen — probéiert nach eng Kéier."
+  "refusalProcessesUnread": "macOS huet net gesot, wéi eng Programmer lafen — probéiert nach eng Kéier.",
+  "alertKindStuck": "Hänkende Crashbericht-Programm",
+  "alertStuckTitle": "De Programm {app} hänkt",
+  "alertStuckBody": "Et benotzt zënter {time} {percent} vun engem Prozessorkär, nodeems de Programm, iwwer deen et bericht, zougemaach gouf. Beim Zoumaache geet just dee net geschéckte Crashbericht verluer."
 }

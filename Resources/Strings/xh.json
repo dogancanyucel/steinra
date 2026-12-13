@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Idiski yenkqubo ayikafundwa",
   "labelSpokenDiskWindows": "indawo ekhululekileyo kwidiski yenkqubo",
   "aboutPrivacyHomebrew": "NguHomebrew kuphela oqhagamshela kwi-intanethi, kwaye kuphela xa ucinezela iqhosha kwiphepha elithi “{page}”.",
-  "refusalProcessesUnread": "I-macOS ayixelanga ukuba zeziphi iinkqubo ezisebenzayo — zama kwakhona."
+  "refusalProcessesUnread": "I-macOS ayixelanga ukuba zeziphi iinkqubo ezisebenzayo — zama kwakhona.",
+  "alertKindStuck": "Umxeli wokuwa obambekileyo",
+  "alertStuckTitle": "Inkqubo {app} ibambekile",
+  "alertStuckBody": "Isebenzisa umlinganiselo we {percent} wesiseko esinye seprosesa kangangexesha elingu {time} emva kokuba inkqubo eyixelayo ivaliwe. Ukuyivala kulahla kuphela loo ngxelo yokuwa ingathunyelwanga."
 }

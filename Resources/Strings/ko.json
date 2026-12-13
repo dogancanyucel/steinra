@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "시스템 디스크를 아직 읽지 않음",
   "labelSpokenDiskWindows": "시스템 디스크의 여유 공간",
   "aboutPrivacyHomebrew": "Homebrew만 인터넷에 연결하며, ‘{page}’ 페이지에서 버튼을 누를 때만 연결합니다.",
-  "refusalProcessesUnread": "macOS가 실행 중인 프로그램을 알려 주지 않았습니다 — 다시 시도하십시오."
+  "refusalProcessesUnread": "macOS가 실행 중인 프로그램을 알려 주지 않았습니다 — 다시 시도하십시오.",
+  "alertKindStuck": "멈추지 않는 충돌 보고 프로그램",
+  "alertStuckTitle": "{app} 프로그램이 멈추지 않습니다",
+  "alertStuckBody": "보고 대상 프로그램이 종료된 뒤에도 {time} 동안 프로세서 코어 하나를 {percent} 사용하고 있습니다. 종료해도 보내지 않은 충돌 보고서만 사라집니다."
 }

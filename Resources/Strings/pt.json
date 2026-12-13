@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Disco do sistema ainda não lido",
   "labelSpokenDiskWindows": "espaço livre no disco do sistema",
   "aboutPrivacyHomebrew": "Só o Homebrew se conecta à internet, e só quando você pressiona um botão na página “{page}”.",
-  "refusalProcessesUnread": "O macOS não informou quais programas estão abertos — tente de novo."
+  "refusalProcessesUnread": "O macOS não informou quais programas estão abertos — tente de novo.",
+  "alertKindStuck": "Relator de falhas travado",
+  "alertStuckTitle": "O programa {app} travou",
+  "alertStuckBody": "Ele usa {percent} de um núcleo do processador há {time}, depois que o programa sobre o qual informa foi encerrado. Encerrá-lo só faz perder esse relatório de falha não enviado."
 }

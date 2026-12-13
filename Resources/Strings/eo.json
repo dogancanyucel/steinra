@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Sistema disko ankoraŭ ne legita",
   "labelSpokenDiskWindows": "libera spaco sur la sistema disko",
   "aboutPrivacyHomebrew": "Nur Homebrew konektiĝas al la interreto, kaj nur kiam vi premas butonon en la paĝo “{page}”.",
-  "refusalProcessesUnread": "macOS ne diris, kiuj programoj rulas — reprovu."
+  "refusalProcessesUnread": "macOS ne diris, kiuj programoj rulas — reprovu.",
+  "alertKindStuck": "Blokita kraŝraportilo",
+  "alertStuckTitle": "La programo {app} blokiĝis",
+  "alertStuckBody": "Ĝi uzas {percent} de procesora kerno jam {time} post kiam la programo, pri kiu ĝi raportas, finiĝis. Ĉesigi ĝin perdigas nur tiun nesenditan kraŝraporton."
 }

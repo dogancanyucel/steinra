@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Sistemos diskas dar neperskaitytas",
   "labelSpokenDiskWindows": "laisva vieta sistemos diske",
   "aboutPrivacyHomebrew": "Prie interneto jungiasi tik Homebrew ir tik tada, kai paspaudžiate mygtuką puslapyje „{page}“.",
-  "refusalProcessesUnread": "macOS nenurodė, kurios programos veikia — bandykite dar kartą."
+  "refusalProcessesUnread": "macOS nenurodė, kurios programos veikia — bandykite dar kartą.",
+  "alertKindStuck": "Užstrigusi strigčių ataskaitų programa",
+  "alertStuckTitle": "Programa {app} užstrigo",
+  "alertStuckBody": "Ji jau {time} naudoja {percent} vieno procesoriaus branduolio, nors programa, apie kurią ji praneša, jau užsidarė. Ją uždarius, prarandama tik ta neišsiųsta strigties ataskaita."
 }

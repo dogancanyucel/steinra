@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "سسٹم ڈسک ابھی نہیں پڑھی گئی",
   "labelSpokenDiskWindows": "سسٹم ڈسک پر خالی جگہ",
   "aboutPrivacyHomebrew": "صرف Homebrew انٹرنیٹ سے جڑتا ہے، اور وہ بھی صرف تب جب آپ “{page}” صفحے پر کوئی بٹن دباتے ہیں۔",
-  "refusalProcessesUnread": "macOS نے نہیں بتایا کہ کون سے پروگرام چل رہے ہیں — دوبارہ کوشش کریں۔"
+  "refusalProcessesUnread": "macOS نے نہیں بتایا کہ کون سے پروگرام چل رہے ہیں — دوبارہ کوشش کریں۔",
+  "alertKindStuck": "اٹکا ہوا کریش رپورٹر",
+  "alertStuckTitle": "پروگرام {app} اٹک گیا ہے",
+  "alertStuckBody": "جس پروگرام کی یہ رپورٹ دیتا ہے اس کے بند ہونے کے بعد سے یہ {time} تک پروسیسر کے ایک کور کا {percent} استعمال کر رہا ہے۔ اسے بند کرنے سے صرف وہ نہ بھیجی گئی کریش رپورٹ ضائع ہوتی ہے۔"
 }

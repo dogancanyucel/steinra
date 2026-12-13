@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Ba a karanta faifan tsarin ba tukuna",
   "labelSpokenDiskWindows": "wuri kyauta a faifan tsarin",
   "aboutPrivacyHomebrew": "Homebrew kaɗai ke shiga intanet, kuma sai lokacin da kuka danna maɓalli a shafin “{page}”.",
-  "refusalProcessesUnread": "macOS bai faɗi waɗanne shirye-shirye ke gudana ba — ku sake gwadawa."
+  "refusalProcessesUnread": "macOS bai faɗi waɗanne shirye-shirye ke gudana ba — ku sake gwadawa.",
+  "alertKindStuck": "Mai rahoton faɗuwa da ya makale",
+  "alertStuckTitle": "Shirin {app} ya makale",
+  "alertStuckBody": "Yana amfani da {percent} na ƙwayar na'ura mai sarrafawa tsawon {time} bayan shirin da yake bayar da rahoto a kansa ya rufe. Idan kuka rufe shi, rahoton faɗuwa da ba a aika ba ne kaɗai zai ɓace."
 }

@@ -1,6 +1,10 @@
 # Changelog
 Keep a Changelog format. The top version here is the app's version (`scripts/bundle.sh` reads it).
 
+## [Unreleased]
+- Steinra on the Mac notices a crash reporter left spinning after the program it reports on has ended, such as Unreal's CrashReportClient after a crashed cook or render, which can hold a whole processor core for days. After 15 minutes at half a core or more it sends one notification, and Overview's Why is it slow? names it with a Quit button that asks first. Steinra never quits it by itself.
+- `steinra status` and the agents' gpu_status name the folder each running or waiting job was asked from ("from ~/Desktop/Projects/noodlewhy"), so you and the agents can see which project, and so which agent, started a render. Before, a line gave only the job's name and process number.
+
 ## 0.1.4 — 2026-12-13
 Mac only; Windows stays on 0.1.3, which these changes do not touch.
 - My jobs on the Mac: pausing a job that is in the run order, or pressing Pause all jobs (also from Gamer mode), now keeps it paused and takes it out of the order. Before, the order woke its first job, and any job it had room for, about five seconds later. Adding a job to an order says it waits as number N only when it really waits.

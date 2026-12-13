@@ -5,6 +5,9 @@ import PulseCore
 extension SlowCause {
     public var text: String {
         switch self {
+        case .stuckReporter(let s):
+            // The title is a heading without a full stop: joined as "<title>: <body>" in the language's typography.
+            return labelledText(tf(.alertStuckTitle, ["app": s.name]), StuckWords.body(percent: s.percent, since: s.since))
         case .memoryFull(let biggest):
             var parts = [t(.whyMemoryFull)]
             if let b = biggest { parts.append(tf(.alertPressureBiggest, ["group": b.group.title, "size": Format.bytes(b.bytes)])) }
@@ -41,6 +44,19 @@ extension SlowAction {
         case .cleanDisk: t(.sectionDisk)
         case .myJobs: t(.sectionJobs)
         case .quit(let name, _): tf(.commonQuitApp, ["app": appName(name)])
+        case .quitStuck(let s): tf(.commonQuitApp, ["app": s.name])
         }
+    }
+}
+
+/// A stuck crash reporter's sentence (`StuckWatch`): its share of one core and how long it has held it, said the same
+/// in the notification, the alert list, "Why is it slow?" and the confirmation before quitting it.
+public enum StuckWords {
+    public static func body(percent: Int, minutes: Int) -> String {
+        tf(.alertStuckBody, ["percent": percentText(percent), "time": Format.duration(Double(minutes) * 60)])
+    }
+
+    public static func body(percent: Int, since: Date, now: Date = Date()) -> String {
+        body(percent: percent, minutes: Int(now.timeIntervalSince(since) / 60))
     }
 }

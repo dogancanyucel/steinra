@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Disque système pas encore lu",
   "labelSpokenDiskWindows": "espace libre sur le disque système",
   "aboutPrivacyHomebrew": "Seul Homebrew se connecte à Internet, et seulement quand vous appuyez sur un bouton de la page « {page} ».",
-  "refusalProcessesUnread": "macOS n’a pas indiqué quels programmes sont ouverts — réessayez."
+  "refusalProcessesUnread": "macOS n’a pas indiqué quels programmes sont ouverts — réessayez.",
+  "alertKindStuck": "Rapporteur de plantage bloqué",
+  "alertStuckTitle": "Le programme {app} est bloqué",
+  "alertStuckBody": "Il utilise {percent} d’un cœur du processeur depuis {time}, alors que le programme dont il rend compte s’est fermé. Le quitter ne fait perdre que ce rapport de plantage non envoyé."
 }

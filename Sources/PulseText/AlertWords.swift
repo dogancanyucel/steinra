@@ -22,6 +22,7 @@ extension Alert {
         case .jobTime(let job, _, _): return tf(.alertJobTimeTitle, ["job": job])
         case .leak(let app, _, _, _): return tf(.alertLeakTitle, ["app": appName(app)])
         case .timedJob: return t(.alertTimedJobTitle)
+        case .stuckReporter(let app, _, _): return tf(.alertStuckTitle, ["app": app])
         }
     }
 
@@ -50,6 +51,8 @@ extension Alert {
         case .timedJob(let job, let at):
             // The day is named when it is not the day the job was set: "03:00" read on the page next week would mislead.
             text = tf(.alertTimedJobBody, ["job": job, "time": Format.moment(at, from: time)])
+        case .stuckReporter(_, let percent, let minutes):
+            text = StuckWords.body(percent: percent, minutes: minutes)
         }
         return kind == .selftest ? tf(.alertTestBody, ["body": text]) : text
     }

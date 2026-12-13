@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Wala pa mabasa ang system disk",
   "labelSpokenDiskWindows": "libre nga lugar sa system disk",
   "aboutPrivacyHomebrew": "Ang Homebrew lang ang mo-online, ug kung mopindot ka lang og buton sa panid nga “{page}”.",
-  "refusalProcessesUnread": "Wala gisulti sa macOS kung unsang mga programa ang nagdagan — sulayi pag-usab."
+  "refusalProcessesUnread": "Wala gisulti sa macOS kung unsang mga programa ang nagdagan — sulayi pag-usab.",
+  "alertKindStuck": "Na-stuck nga crash reporter",
+  "alertStuckTitle": "Na-stuck ang programa nga {app}",
+  "alertStuckBody": "Naggamit kini og {percent} sa usa ka processor core sulod sa {time} human nasira ang programa nga gi-report niini. Ang pagsira niini mopapas lang sa wala pa mapadala nga crash report."
 }

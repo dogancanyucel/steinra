@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Sistem diski henüz okunmadı",
   "labelSpokenDiskWindows": "sistem diskindeki boş alan",
   "aboutPrivacyHomebrew": "Yalnızca Homebrew internete bağlanır, o da yalnızca “{page}” sayfasında bir düğmeye bastığınızda.",
-  "refusalProcessesUnread": "macOS hangi programların çalıştığını bildirmedi — yeniden deneyin."
+  "refusalProcessesUnread": "macOS hangi programların çalıştığını bildirmedi — yeniden deneyin.",
+  "alertKindStuck": "Takılı kalan çökme raporlayıcısı",
+  "alertStuckTitle": "{app} programı takıldı",
+  "alertStuckBody": "Rapor ettiği program kapandığından beri {time} süredir bir işlemci çekirdeğinin {percent} kadarını kullanıyor. Kapatmak yalnızca gönderilmemiş o çökme raporunu kaybettirir."
 }

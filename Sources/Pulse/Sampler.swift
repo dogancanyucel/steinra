@@ -24,6 +24,8 @@ struct Sample: Sendable {
     var cpuUse: (top: AppCPU?, spotlight: Double)?
     /// T43: the processes that hold the leak rule after this read; nil when the processes were not read.
     var leaks: [LeakFinding]?
+    /// Crash reporters left spinning (`StuckWatch`); nil when the processes were not read.
+    var stuck: [StuckFinding]?
 }
 
 /// Owns the probes and runs off the main actor, so no system call ever stalls drawing.
@@ -40,6 +42,7 @@ actor Sampler {
     private static let cpuGap: TimeInterval = 15
     /// T43: each process's lowest footprint per clock hour, fed by every process read (at least one a minute).
     private var leakWatch = LeakWatch()
+    private var stuckWatch = StuckWatch()
 
     /// Slow-changing or costly reads are cached and refreshed on their own clock (measured 2026-11-12, release build):
     /// sensors 21.6 ms wall / 1.6 ms CPU for 31 sensors, most of it in the system's HID service; disk 4.7 ms; battery
@@ -69,6 +72,7 @@ actor Sampler {
         var groups: [GroupSummary]?
         var cpuUse: (top: AppCPU?, spotlight: Double)?
         var leaks: [LeakFinding]?
+        var stuck: [StuckFinding]?
         // No process list: groups, CPU use and the leak watch stay unread for this sample, not "nothing runs" (T123).
         if withGroups, let memory, let rows = processes.read() {
             let since = lastCPURead.map { now.timeIntervalSince($0) } ?? 0
@@ -87,10 +91,11 @@ actor Sampler {
                 let (g, name) = groupMemo.kind(of: r, myUID: myUID, isElectron: isElectron)
                 return WatchedProcess(pid: r.pid, started: r.started, path: r.path, name: name, group: g, footprint: r.footprint)
             }, at: now)
+            stuck = stuckWatch.observe(rows, myUID: myUID, at: now)
         }
         return Sample(time: now, memory: memory, cpu: system.cpuPercent(), gpu: gpu.utilization, gpuMemory: gpu.memoryInUse,
                       disk: d, thermal: system.thermalState(), temperatures: t, battery: b, groups: groups, job: j,
-                      longJobs: LongJobs.current(heavy: j, renders: r, now: now), cpuUse: cpuUse, leaks: leaks)
+                      longJobs: LongJobs.current(heavy: j, renders: r, now: now), cpuUse: cpuUse, leaks: leaks, stuck: stuck)
     }
 }
 

@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Disco del sistema aún no leído",
   "labelSpokenDiskWindows": "espacio libre en el disco del sistema",
   "aboutPrivacyHomebrew": "Solo Homebrew se conecta a internet, y solo cuando pulsas un botón en la página «{page}».",
-  "refusalProcessesUnread": "macOS no indicó qué programas están en ejecución: vuelve a intentarlo."
+  "refusalProcessesUnread": "macOS no indicó qué programas están en ejecución: vuelve a intentarlo.",
+  "alertKindStuck": "Notificador de fallos bloqueado",
+  "alertStuckTitle": "El programa {app} se ha bloqueado",
+  "alertStuckBody": "Lleva {time} usando el {percent} de un núcleo del procesador desde que se cerró el programa del que informa. Cerrarlo solo hace perder ese informe de fallo sin enviar."
 }

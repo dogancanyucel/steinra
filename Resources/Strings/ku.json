@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Dîska pergalê hê nehatiye xwendin",
   "labelSpokenDiskWindows": "cihê vala li ser dîska pergalê",
   "aboutPrivacyHomebrew": "Tenê Homebrew bi înternetê ve girê dide, û tenê dema ku tu li ser rûpela “{page}” bişkokekê bitikînî.",
-  "refusalProcessesUnread": "macOS negot ka kîjan bername dixebitin — dîsa biceribîne."
+  "refusalProcessesUnread": "macOS negot ka kîjan bername dixebitin — dîsa biceribîne.",
+  "alertKindStuck": "Raporkerê têkçûnê yê asê mayî",
+  "alertStuckTitle": "Bernameya {app} asê ma",
+  "alertStuckBody": "Piştî ku bernameya ku ew raporê li ser dide hat girtin, ew ji {time} ve {percent} ji navika pêvajoyekerê bi kar tîne. Girtina wê tenê wê rapora têkçûnê ya neşandî winda dike."
 }

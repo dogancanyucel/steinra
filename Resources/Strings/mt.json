@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Id-diska tas-sistema għadha ma nqratx",
   "labelSpokenDiskWindows": "spazju ħieles fuq id-diska tas-sistema",
   "aboutPrivacyHomebrew": "Homebrew biss jidħol fuq l-internet, u biss meta tagħfas buttuna fil-paġna “{page}”.",
-  "refusalProcessesUnread": "macOS ma qalx liema programmi qed jaħdmu — erġa’ pprova."
+  "refusalProcessesUnread": "macOS ma qalx liema programmi qed jaħdmu — erġa’ pprova.",
+  "alertKindStuck": "Rapportatur tal-ħabtiet imwaħħal",
+  "alertStuckTitle": "Il-programm {app} imwaħħal",
+  "alertStuckBody": "Ilu {time} juża {percent} ta’ qalba waħda tal-proċessur wara li l-programm li jirrapporta dwaru ngħalaq. Jekk jingħalaq, jintilef biss dak ir-rapport tal-ħabta li ma ntbagħatx."
 }

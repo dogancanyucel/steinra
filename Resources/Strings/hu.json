@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "A rendszerlemez még nincs beolvasva",
   "labelSpokenDiskWindows": "szabad hely a rendszerlemezen",
   "aboutPrivacyHomebrew": "Csak a Homebrew csatlakozik az internethez, és csak akkor, ha megnyomsz egy gombot ezen az oldalon: „{page}”.",
-  "refusalProcessesUnread": "A macOS nem közölte, mely programok futnak — próbáld újra."
+  "refusalProcessesUnread": "A macOS nem közölte, mely programok futnak — próbáld újra.",
+  "alertKindStuck": "Elakadt összeomlás-jelentő",
+  "alertStuckTitle": "{app} nevű program elakadt",
+  "alertStuckBody": "Már {time} óta egy processzormag {percent} részét használja, pedig a program, amelyről jelentést küld, már leállt. Bezárásával csak ez az el nem küldött összeomlás-jelentés vész el."
 }

@@ -11,6 +11,8 @@ struct WhySlowCard: View {
     @Environment(\.pulseTheme) private var theme
     /// What a Quit pressed here is doing now (asking / quit / still open), as Background items says it.
     @State private var quitNews: String?
+    /// A stuck crash reporter waiting for the owner's yes (hard rule: nothing is quit without his confirmation).
+    @State private var confirmStuck: StuckFinding?
 
     var body: some View {
         let cause = monitor.whySlow
@@ -34,6 +36,24 @@ struct WhySlowCard: View {
             }
         }
         .accessibilityElement(children: .combine)
+        .confirmationDialog(tf(.jobsQuitTitle, ["app": confirmStuck?.name ?? ""]),
+                            isPresented: Binding(get: { confirmStuck != nil }, set: { if !$0 { confirmStuck = nil } }),
+                            titleVisibility: .visible) {
+            Button(t(.commonQuit)) { if let s = confirmStuck { quitStuck(s) } }
+            Button(t(.commonCancel), role: .cancel) {}
+        } message: { Text(confirmStuck.map { StuckWords.body(percent: $0.percent, since: $0.since) } ?? "") }
+    }
+
+    /// SIGTERM to this pid only while it still has the start time Steinra saw (`ProcessControl.send` skips a pid taken
+    /// by a newer process), as a normal quit: the reporter's own handler ends it.
+    private func quitStuck(_ s: StuckFinding) {
+        let reached = ProcessControl.send(.stop, to: [s.process])
+        quitNews = reached.isEmpty ? QuitOffers.News.quit(s.name).text : QuitOffers.News.asking(s.name).text
+        guard !reached.isEmpty else { return }
+        Task {
+            let gone = await ProcessControl.waitUntilGone(reached, seconds: 10)
+            quitNews = (gone ? QuitOffers.News.quit(s.name) : QuitOffers.News.stillOpen(s.name)).text
+        }
     }
 
     private func run(_ action: SlowAction) {
@@ -41,6 +61,7 @@ struct WhySlowCard: View {
         case .freeMemory: MainWindowOpener.show(.optimize)
         case .cleanDisk: MainWindowOpener.show(.disk)
         case .myJobs: MainWindowOpener.show(.jobs)
+        case .quitStuck(let s): confirmStuck = s
         case .quit(let name, let appPath):
             // The app found by its bundle, as it runs now; gone already → nothing to ask.
             guard let id = NSWorkspace.shared.runningApplications

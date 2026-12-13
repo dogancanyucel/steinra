@@ -19,7 +19,10 @@ import Testing
         try #require(Subprocess.waitForExit(python, seconds: 60), "public.py selftest ended")
         let said = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         #expect(python.terminationStatus == 0, "\(said)")
-        #expect(said.contains("10 leaks planted, 10 caught"), "\(said)")
+        // Every planted leak caught, however many the selftest plants: a fixed "10 of 10" failed the suite when 0.1.4's
+        // export added an eleventh kind (2026-12-13).
+        let counts = said.firstMatch(of: /(\d+) leaks planted, (\d+) caught/).map { (Int($0.1) ?? 0, Int($0.2) ?? -1) }
+        #expect(counts.map { $0.0 >= 11 && $0.0 == $0.1 } == true, "\(said)")
     }
 
     /// The code itself, not only the scanner: the files the next commit would hold pass the same scan the export runs.

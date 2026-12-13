@@ -15,6 +15,8 @@ public enum WinToast {
         case .disk: .disk
         case .jobTime, .timedJob: .jobs
         case .selftest: .report
+        // Windows has no stuck-reporter watch yet; Overview is where the Mac offers its Quit.
+        case .stuckReporter: .overview
         }
     }
 

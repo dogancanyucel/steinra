@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Disco di sistema non ancora letto",
   "labelSpokenDiskWindows": "spazio libero sul disco di sistema",
   "aboutPrivacyHomebrew": "Solo Homebrew si collega a internet, e solo quando premi un pulsante nella pagina «{page}».",
-  "refusalProcessesUnread": "macOS non ha indicato quali programmi sono aperti — riprova."
+  "refusalProcessesUnread": "macOS non ha indicato quali programmi sono aperti — riprova.",
+  "alertKindStuck": "Segnalatore di arresti anomali bloccato",
+  "alertStuckTitle": "Il programma {app} è bloccato",
+  "alertStuckBody": "Usa il {percent} di un core del processore da {time}, dopo la chiusura del programma di cui fa la segnalazione. Chiuderlo fa perdere solo quella segnalazione di arresto anomalo non inviata."
 }

@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "لم يُقرأ قرص النظام بعد",
   "labelSpokenDiskWindows": "المساحة الحرة على قرص النظام",
   "aboutPrivacyHomebrew": "لا يتصل بالإنترنت إلا Homebrew، ولا يتصل إلا عندما تضغط زرًا في صفحة «{page}».",
-  "refusalProcessesUnread": "لم يذكر macOS البرامج قيد التشغيل — حاول مرة أخرى."
+  "refusalProcessesUnread": "لم يذكر macOS البرامج قيد التشغيل — حاول مرة أخرى.",
+  "alertKindStuck": "مُبلِّغ أعطال عالق",
+  "alertStuckTitle": "البرنامج {app} عالق",
+  "alertStuckBody": "يستخدم {percent} من نواة معالج منذ {time} بعد أن أُغلق البرنامج الذي يُبلّغ عنه. إنهاؤه لا يُفقد إلا تقرير العطل الذي لم يُرسَل."
 }

@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Järjestelmälevyä ei ole vielä luettu",
   "labelSpokenDiskWindows": "vapaa tila järjestelmälevyllä",
   "aboutPrivacyHomebrew": "Vain Homebrew muodostaa yhteyden internetiin, ja vain kun painat painiketta sivulla ”{page}”.",
-  "refusalProcessesUnread": "macOS ei kertonut, mitkä ohjelmat ovat käynnissä — yritä uudelleen."
+  "refusalProcessesUnread": "macOS ei kertonut, mitkä ohjelmat ovat käynnissä — yritä uudelleen.",
+  "alertKindStuck": "Jumiutunut kaatumisraportoija",
+  "alertStuckTitle": "Ohjelma {app} on jumissa",
+  "alertStuckBody": "Se on käyttänyt {percent} yhdestä suoritinytimestä ajan {time} sen jälkeen, kun ohjelma, josta se raportoi, päättyi. Sen sulkeminen hävittää vain tämän lähettämättömän kaatumisraportin."
 }

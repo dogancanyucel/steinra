@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Systemlaufwerk noch nicht gelesen",
   "labelSpokenDiskWindows": "freier Platz auf dem Systemlaufwerk",
   "aboutPrivacyHomebrew": "Nur Homebrew geht online, und nur, wenn du auf der Seite „{page}“ eine Taste drückst.",
-  "refusalProcessesUnread": "macOS hat nicht gemeldet, welche Programme laufen — versuche es noch einmal."
+  "refusalProcessesUnread": "macOS hat nicht gemeldet, welche Programme laufen — versuche es noch einmal.",
+  "alertKindStuck": "Hängender Absturzberichter",
+  "alertStuckTitle": "Das Programm {app} hängt",
+  "alertStuckBody": "Es nutzt seit {time} {percent} eines Prozessorkerns, obwohl das Programm, über das es berichtet, beendet ist. Beim Beenden geht nur dieser nicht gesendete Absturzbericht verloren."
 }

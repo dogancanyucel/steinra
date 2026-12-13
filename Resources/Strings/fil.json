@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Hindi pa nababasa ang system disk",
   "labelSpokenDiskWindows": "bakanteng espasyo sa system disk",
   "aboutPrivacyHomebrew": "Homebrew lang ang nag-o-online, at kapag pumindot ka lang ng button sa page na “{page}”.",
-  "refusalProcessesUnread": "Hindi sinabi ng macOS kung aling mga program ang tumatakbo — subukang muli."
+  "refusalProcessesUnread": "Hindi sinabi ng macOS kung aling mga program ang tumatakbo — subukang muli.",
+  "alertKindStuck": "Naka-stuck na crash reporter",
+  "alertStuckTitle": "Naka-stuck ang programang {app}",
+  "alertStuckBody": "Gumagamit ito ng {percent} ng isang processor core sa loob ng {time} matapos magsara ang programang inuulat nito. Ang pagsasara rito ay nagpapawala lang sa hindi naipadalang crash report na iyon."
 }

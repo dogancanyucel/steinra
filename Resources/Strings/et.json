@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Süsteemiketast pole veel loetud",
   "labelSpokenDiskWindows": "vaba ruum süsteemikettal",
   "aboutPrivacyHomebrew": "Ainult Homebrew loob ühenduse internetiga ja ainult siis, kui vajutate lehel „{page}” nuppu.",
-  "refusalProcessesUnread": "macOS ei öelnud, millised programmid töötavad — proovige uuesti."
+  "refusalProcessesUnread": "macOS ei öelnud, millised programmid töötavad — proovige uuesti.",
+  "alertKindStuck": "Kinni jäänud krahhiraportöör",
+  "alertStuckTitle": "Programm {app} on kinni jäänud",
+  "alertStuckBody": "See on {time} kasutanud {percent} ühest protsessorituumast, kuigi programm, millest see raporteerib, on lõpetanud. Selle sulgemisel läheb kaotsi ainult see saatmata krahhiraport."
 }

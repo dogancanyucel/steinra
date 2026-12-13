@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Systemdisken er ikke lest ennå",
   "labelSpokenDiskWindows": "ledig plass på systemdisken",
   "aboutPrivacyHomebrew": "Bare Homebrew kobler seg til internett, og bare når du trykker på en knapp på siden «{page}».",
-  "refusalProcessesUnread": "macOS sa ikke hvilke programmer som kjører – prøv igjen."
+  "refusalProcessesUnread": "macOS sa ikke hvilke programmer som kjører – prøv igjen.",
+  "alertKindStuck": "Hengende krasjrapportør",
+  "alertStuckTitle": "Programmet {app} henger",
+  "alertStuckBody": "Det har brukt {percent} av én prosessorkjerne i {time} etter at programmet det rapporterer om, ble avsluttet. Å avslutte det mister bare den usendte krasjrapporten."
 }

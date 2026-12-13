@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Cha deach an diosg siostaim a leughadh fhathast",
   "labelSpokenDiskWindows": "àite saor air an diosg siostaim",
   "aboutPrivacyHomebrew": "Chan eil ach Homebrew a' dol air loidhne, agus sin dìreach nuair a bhrùthas tu putan air an duilleag “{page}”.",
-  "refusalProcessesUnread": "Cha do dh’innis macOS dè na prògraman a tha a’ ruith — feuch ris a-rithist."
+  "refusalProcessesUnread": "Cha do dh’innis macOS dè na prògraman a tha a’ ruith — feuch ris a-rithist.",
+  "alertKindStuck": "Aithrisiche tuislidh an sàs",
+  "alertStuckTitle": "Tha am prògram {app} an sàs",
+  "alertStuckBody": "Tha e air {percent} de choraidh pròiseasair a chleachdadh fad {time} às dèidh dhan phrògram air a bheil e ag aithris dùnadh. Ma dhùinear e, cha chaillear ach an aithris tuislidh sin nach deach a chur."
 }

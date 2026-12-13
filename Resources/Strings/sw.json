@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Diski ya mfumo bado haijasomwa",
   "labelSpokenDiskWindows": "nafasi wazi kwenye diski ya mfumo",
   "aboutPrivacyHomebrew": "Ni Homebrew pekee inayounganishwa na intaneti, na tu unapobonyeza kitufe kwenye ukurasa wa “{page}”.",
-  "refusalProcessesUnread": "macOS haikusema ni programu zipi zinazoendeshwa — jaribu tena."
+  "refusalProcessesUnread": "macOS haikusema ni programu zipi zinazoendeshwa — jaribu tena.",
+  "alertKindStuck": "Kiripoti cha kuanguka kilichokwama",
+  "alertStuckTitle": "Programu {app} imekwama",
+  "alertStuckBody": "Imekuwa ikitumia {percent} ya kiini kimoja cha kichakataji kwa {time} baada ya programu inayoiripoti kufungwa. Kuifunga kunapoteza tu ripoti hiyo ya kuanguka ambayo haijatumwa."
 }

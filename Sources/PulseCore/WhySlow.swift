@@ -68,13 +68,15 @@ public struct SlowInput: Sendable, Equatable {
     public var topCPU: AppCPU?
     /// Readable Spotlight processes' share of the whole processor; nil when the process list was not read twice yet.
     public var spotlightCPU: Double?
+    /// The longest-stuck crash reporter (`StuckWatch`); nil when none is stuck or the processes were not read.
+    public var stuck: StuckFinding?
 
     public init(pressure: PressureLevel, swapUsed: UInt64? = nil, hot: Bool = false, cpu: Double? = nil, gpu: Double? = nil,
                 diskFree: UInt64? = nil, diskTotal: UInt64? = nil, biggestGroup: GroupMemory? = nil, topCPU: AppCPU? = nil,
-                spotlightCPU: Double? = nil) {
+                spotlightCPU: Double? = nil, stuck: StuckFinding? = nil) {
         self.pressure = pressure; self.swapUsed = swapUsed; self.hot = hot; self.cpu = cpu; self.gpu = gpu
         self.diskFree = diskFree; self.diskTotal = diskTotal; self.biggestGroup = biggestGroup; self.topCPU = topCPU
-        self.spotlightCPU = spotlightCPU
+        self.spotlightCPU = spotlightCPU; self.stuck = stuck
     }
 }
 
@@ -82,6 +84,8 @@ public struct SlowInput: Sendable, Equatable {
 public enum SlowCause: Sendable, Equatable {
     /// Memory pressure red: macOS is compressing and swapping hard.
     case memoryFull(biggest: GroupMemory?)
+    /// A crash reporter left spinning by a program that ended (`StuckWatch`): a core lost for nothing until it is quit.
+    case stuckReporter(StuckFinding)
     /// macOS is slowing the chip to cool it; `top` names what heats it when known.
     case hot(top: AppCPU?)
     /// The startup disk is under the low-disk alert's line.
@@ -104,6 +108,8 @@ public enum SlowAction: Sendable, Equatable {
     case freeMemory, cleanDisk, myJobs
     /// Quit the named app the owner's way (it may ask to save; it is never forced) — the button is his click.
     case quit(name: String, appPath: String)
+    /// Quit a stuck crash reporter: the card asks first, then SIGTERM reaches only this pid with this start time.
+    case quitStuck(StuckFinding)
 }
 
 public enum WhySlow {
@@ -116,6 +122,8 @@ public enum WhySlow {
     /// processor or GPU is one app's work. One cause on purpose — the owner asked for one sentence and one action.
     public static func diagnose(_ i: SlowInput) -> SlowCause {
         if i.pressure == .critical { return .memoryFull(biggest: i.biggestGroup) }
+        // Before heat and a busy processor: a stuck reporter is often what heats the chip, and quitting it is the cure.
+        if let s = i.stuck { return .stuckReporter(s) }
         if i.hot { return .hot(top: i.topCPU) }
         if let free = i.diskFree, let total = i.diskTotal, Levels.disk(free: free, total: total) == .danger {
             return .diskFull(percentFree: Int((Double(free) / Double(total) * 100).rounded(.down)))
@@ -138,6 +146,7 @@ public enum WhySlow {
     public static func action(for cause: SlowCause) -> SlowAction? {
         switch cause {
         case .memoryFull, .memoryTight: return .freeMemory
+        case .stuckReporter(let s): return .quitStuck(s)
         case .diskFull: return .cleanDisk
         case .hot, .gpuBusy: return .myJobs
         case .cpuBusy(_, let top):
@@ -154,7 +163,7 @@ public enum WhySlow {
     public static func level(of cause: SlowCause) -> Level? {
         switch cause {
         case .memoryFull, .hot, .diskFull: .danger
-        case .memoryTight, .spotlight, .cpuBusy, .gpuBusy: .attention
+        case .memoryTight, .spotlight, .cpuBusy, .gpuBusy, .stuckReporter: .attention
         case .nothingFound: .normal
         case .notKnown: nil
         }

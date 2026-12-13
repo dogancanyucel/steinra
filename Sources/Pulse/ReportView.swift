@@ -104,11 +104,12 @@ struct ReportView: View {
         case .jobTime: "timer"
         case .leak: "arrow.up.right"
         case .timedJob: "clock"
+        case .stuckReporter: "exclamationmark.arrow.circlepath"
         case .selftest: "checkmark.seal"
         }
     }
 
-    private func color(_ k: AlertKind) -> Color { k == .selftest ? Neon.cyan : (k == .disk || k == .leak ? Neon.amber : Neon.red) }
+    private func color(_ k: AlertKind) -> Color { k == .selftest ? Neon.cyan : (k == .disk || k == .leak || k == .stuckReporter ? Neon.amber : Neon.red) }
 
     // MARK: report
 

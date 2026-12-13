@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Discus systematis nondum lectus",
   "labelSpokenDiskWindows": "spatium liberum in disco systematis",
   "aboutPrivacyHomebrew": "Solum Homebrew cum interreti conectitur, et solum cum pugam in pagina “{page}” premis.",
-  "refusalProcessesUnread": "macOS non dixit quae programmata currant — iterum conare."
+  "refusalProcessesUnread": "macOS non dixit quae programmata currant — iterum conare.",
+  "alertKindStuck": "Nuntius ruinarum haerens",
+  "alertStuckTitle": "Programma {app} haeret",
+  "alertStuckBody": "Iam {time} {percent} unius nuclei processoris adhibet, postquam programma de quo nuntiat clausum est. Id claudere solum illam ruinae relationem non missam amittit."
 }

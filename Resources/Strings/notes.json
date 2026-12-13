@@ -907,5 +907,8 @@
   "spokenDiskUnreadWindows": "Windows' screen reader's words for the top bar's disk value before it is read (the Mac's spokenDiskUnread says 'Startup disk').",
   "labelSpokenDiskWindows": "What the top bar's disk switch shows, read after 'Top bar shows' on Windows (the Mac's labelSpokenDisk says 'startup disk'): the disk Windows is installed on, usually C:.",
   "aboutPrivacyHomebrew": "In the About window, as its own line under the privacy paragraph. {page} is the title of the Update apps page, where Check for updates and Update run Homebrew.",
-  "refusalProcessesUnread": "Why a local AI model was not moved to the Trash: right before the move, macOS gave no list of running programs, so whether the model is loaded is unknown. Translated by Claude (agent), 2026-12-13."
+  "refusalProcessesUnread": "Why a local AI model was not moved to the Trash: right before the move, macOS gave no list of running programs, so whether the model is loaded is unknown. Translated by Claude (agent), 2026-12-13.",
+  "alertKindStuck": "The kind of an alert, in the week's alert list (like \"Memory leak\", \"Memory pressure\"). A crash reporter is the small program that sends a crash report after another program crashed; this one never finished.",
+  "alertStuckTitle": "Notification title and the first sentence of a card. {app} is a program's own name (\"CrashReportClient\", never translated). It keeps the processor busy and never ends.",
+  "alertStuckBody": "Notification body and the confirmation shown before quitting it. {percent} is a share of one core (\"98%\"); {time} is a duration (\"2 days 5 hr\"). \"The program it reports on\" is the program that crashed (a game or editor), not this app."
 }

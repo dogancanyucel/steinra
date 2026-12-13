@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "דיסק המערכת עדיין לא נקרא",
   "labelSpokenDiskWindows": "מקום פנוי בדיסק המערכת",
   "aboutPrivacyHomebrew": "רק Homebrew מתחבר לאינטרנט, ורק כשלוחצים על כפתור בעמוד „{page}”.",
-  "refusalProcessesUnread": "‏macOS לא דיווחה אילו תוכנות פועלות — יש לנסות שוב."
+  "refusalProcessesUnread": "‏macOS לא דיווחה אילו תוכנות פועלות — יש לנסות שוב.",
+  "alertKindStuck": "מדווח קריסות תקוע",
+  "alertStuckTitle": "התוכנה {app} תקועה",
+  "alertStuckBody": "היא משתמשת ב־{percent} מליבת מעבד אחת כבר {time}, אחרי שהתוכנה שעליה היא מדווחת נסגרה. סגירתה מאבדת רק את דוח הקריסה הזה שלא נשלח."
 }

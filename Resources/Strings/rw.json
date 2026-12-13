@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Disiki ya sisitemu ntiramenyekana",
   "labelSpokenDiskWindows": "umwanya usigaye kuri disiki ya sisitemu",
   "aboutPrivacyHomebrew": "Homebrew yonyine ni yo ijya kuri internet, kandi ari uko ukanze buto ku rupapuro “{page}” gusa.",
-  "refusalProcessesUnread": "macOS ntiyavuze porogaramu zikora — ongera ugerageze."
+  "refusalProcessesUnread": "macOS ntiyavuze porogaramu zikora — ongera ugerageze.",
+  "alertKindStuck": "Porogaramu itanga raporo z’impanuka yafashwe",
+  "alertStuckTitle": "Porogaramu {app} yafashwe",
+  "alertStuckBody": "Imaze {time} ikoresha {percent} by’intangiriro imwe ya porosesori nyuma y’aho porogaramu itangaho raporo ifungiwe. Kuyifunga bitakaza gusa iyo raporo y’impanuka itoherejwe."
 }

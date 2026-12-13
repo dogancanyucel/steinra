@@ -293,6 +293,23 @@ import Testing
         #expect(WindowsCommandLine.nativeFolder("/cd/x") == nil, "a folder named cd is not a drive")
     }
 
+    /// Owner 2026-12-13: two renders ran and steinra status did not say which agent asked them; each line names its
+    /// folder, the home as ~, and a state written before the field shows none.
+    @Test func eachJobLineNamesTheFolderItWasAskedFrom() {
+        let home = NSHomeDirectory()
+        let s = GateState(time: Self.t0, availableRAM: 8 << 30, pressure: .normal, gpuBusy: 12,
+                          waiting: [.init(id: "a", name: "ue-render", place: 1, wait: .unread, folder: home + "/Desktop/Projects/noodlewhy")],
+                          running: [.init(id: "b", name: "t248-final", pid: 47074, gpu: true, needRAM: 8 << 30,
+                                          grantedAt: Self.t0, paused: false, folder: "/Volumes/Big/work"),
+                                    .init(id: "c", name: "old", pid: 1, gpu: false, needRAM: 1 << 30, grantedAt: Self.t0, paused: false)])
+        let text = GateText.status(s, running: true, now: Self.t0)
+        #expect(text.contains("t248-final [GPU] · pid 47074 · needs 8.0 GB · from /Volumes/Big/work"))
+        #expect(text.contains("#1 ue-render — Steinra has not read the \(GateText.machine) yet · from ~/Desktop/Projects/noodlewhy"))
+        #expect(text.contains("  old · pid 1 · needs 1.0 GB\n"), "no folder, no from")
+        let json = Data(GateText.statusReply(s, json: true, now: Self.t0).text.utf8)
+        #expect(String(decoding: json, as: UTF8.self).contains("Big"), "the JSON form carries the folder too")
+    }
+
     @Test func theStatusLinesNameThisMachine() {
         let s = GateState(time: Self.t0, availableRAM: 8 << 30, pressure: .normal, gpuBusy: 12,
                           waiting: [.init(id: "a", name: "shot", place: 1, wait: .unread)], running: [])

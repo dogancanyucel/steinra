@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Agụbeghị diski sistemụ",
   "labelSpokenDiskWindows": "ohere efu na diski sistemụ",
   "aboutPrivacyHomebrew": "Ọ bụ naanị Homebrew na-ejikọ na ịntanetị, ma ọ bụ naanị mgbe ị pịrị bọtịnụ na ibe “{page}”.",
-  "refusalProcessesUnread": "macOS ekwughị mmemme ndị na-agba — nwaa ọzọ."
+  "refusalProcessesUnread": "macOS ekwughị mmemme ndị na-agba — nwaa ọzọ.",
+  "alertKindStuck": "Onye na-akọ ọdịda nke rapaara",
+  "alertStuckTitle": "Mmemme {app} arapaala",
+  "alertStuckBody": "Ọ na-eji {percent} nke otu isi processor kemgbe {time} mgbe mmemme ọ na-akọ maka ya mechiri. Imechi ya na-eme ka naanị akụkọ ọdịda ahụ e zigaghị efu."
 }

@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Cakera sistem belum dibaca",
   "labelSpokenDiskWindows": "ruang kosong pada cakera sistem",
   "aboutPrivacyHomebrew": "Hanya Homebrew yang bersambung ke internet, dan hanya apabila anda menekan butang pada halaman “{page}”.",
-  "refusalProcessesUnread": "macOS tidak memberitahu program mana yang sedang berjalan — cuba lagi."
+  "refusalProcessesUnread": "macOS tidak memberitahu program mana yang sedang berjalan — cuba lagi.",
+  "alertKindStuck": "Pelapor ranap yang tersekat",
+  "alertStuckTitle": "Program {app} tersekat",
+  "alertStuckBody": "Ia telah menggunakan {percent} daripada satu teras pemproses selama {time} selepas program yang dilaporkannya ditutup. Menutupnya hanya menghilangkan laporan ranap yang belum dihantar itu."
 }

@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Sistēmas disks vēl nav nolasīts",
   "labelSpokenDiskWindows": "brīvā vieta sistēmas diskā",
   "aboutPrivacyHomebrew": "Internetam pieslēdzas tikai Homebrew, un tikai tad, kad nospiežat pogu lapā “{page}”.",
-  "refusalProcessesUnread": "macOS nepateica, kuras programmas darbojas — mēģiniet vēlreiz."
+  "refusalProcessesUnread": "macOS nepateica, kuras programmas darbojas — mēģiniet vēlreiz.",
+  "alertKindStuck": "Iestrēdzis avāriju ziņotājs",
+  "alertStuckTitle": "Programma {app} ir iestrēgusi",
+  "alertStuckBody": "Tā jau {time} izmanto {percent} no viena procesora kodola pēc tam, kad programma, par kuru tā ziņo, ir aizvērta. Aizverot to, zūd tikai šis nenosūtītais avārijas ziņojums."
 }

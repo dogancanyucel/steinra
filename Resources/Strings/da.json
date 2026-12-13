@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Systemdisken er endnu ikke læst",
   "labelSpokenDiskWindows": "ledig plads på systemdisken",
   "aboutPrivacyHomebrew": "Kun Homebrew går på internettet, og kun når du trykker på en knap på siden “{page}”.",
-  "refusalProcessesUnread": "macOS oplyste ikke, hvilke programmer der kører — prøv igen."
+  "refusalProcessesUnread": "macOS oplyste ikke, hvilke programmer der kører — prøv igen.",
+  "alertKindStuck": "Hængende nedbrudsrapportør",
+  "alertStuckTitle": "Programmet {app} hænger",
+  "alertStuckBody": "Det har brugt {percent} af en processorkerne i {time}, efter at programmet, det rapporterer om, er lukket. At afslutte det mister kun den ikke-sendte nedbrudsrapport."
 }

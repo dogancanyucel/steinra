@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Idiski yesistimu ayikafundwa",
   "labelSpokenDiskWindows": "isikhala esikhululekile kudiski yesistimu",
   "aboutPrivacyHomebrew": "NguHomebrew kuphela oxhumana ne-inthanethi, futhi kuphela uma ucindezela inkinobho ekhasini elithi “{page}”.",
-  "refusalProcessesUnread": "I-macOS ayishongo ukuthi yiziphi izinhlelo ezisebenzayo — zama futhi."
+  "refusalProcessesUnread": "I-macOS ayishongo ukuthi yiziphi izinhlelo ezisebenzayo — zama futhi.",
+  "alertKindStuck": "Umbiki wokuphahlazeka obambekile",
+  "alertStuckTitle": "Uhlelo {app} lubambekile",
+  "alertStuckBody": "Selusebenzise isilinganiso esingu {percent} somongo owodwa weprosesa isikhathi esingu {time} ngemuva kokuvalwa kohlelo olubikayo ngalo. Ukuluvala kulahla kuphela lowo mbiko wokuphahlazeka ongathunyelwanga."
 }

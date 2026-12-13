@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Stelselskyf nog nie gelees nie",
   "labelSpokenDiskWindows": "vrye spasie op die stelselskyf",
   "aboutPrivacyHomebrew": "Net Homebrew gaan aanlyn, en net wanneer jy ’n knoppie op die blad “{page}” druk.",
-  "refusalProcessesUnread": "macOS het nie gesê watter programme loop nie — probeer weer."
+  "refusalProcessesUnread": "macOS het nie gesê watter programme loop nie — probeer weer.",
+  "alertKindStuck": "Vasgehaakte omvalverslaggewer",
+  "alertStuckTitle": "Die program {app} het vasgehaak",
+  "alertStuckBody": "Dit gebruik al {time} lank {percent} van ’n verwerkerkern nadat die program waaroor dit verslag doen, gesluit het. Om dit af te sluit, verloor net daardie onversende omvalverslag."
 }

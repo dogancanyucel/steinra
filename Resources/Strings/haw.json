@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "ʻAʻole i heluhelu ʻia ka pā ʻōnaehana",
   "labelSpokenDiskWindows": "ka wahi kaʻawale ma ka pā ʻōnaehana",
   "aboutPrivacyHomebrew": "ʻO Homebrew wale nō ka mea e komo ana i ka pūnaewele, a i ka manawa wale nō e kaomi ai ʻoe i kekahi pihi ma ka ʻaoʻao “{page}”.",
-  "refusalProcessesUnread": "ʻAʻole i haʻi ʻo macOS i nā polokalamu e holo nei — e hoʻāʻo hou."
+  "refusalProcessesUnread": "ʻAʻole i haʻi ʻo macOS i nā polokalamu e holo nei — e hoʻāʻo hou.",
+  "alertKindStuck": "Polokalamu hōʻike hāʻule paʻa",
+  "alertStuckTitle": "Ua paʻa ka polokalamu {app}",
+  "alertStuckBody": "Ua hoʻohana ʻo ia i {percent} o kekahi kumu kaʻina hana no {time} ma hope o ka pani ʻia ʻana o ka polokalamu āna e hōʻike ai. Inā e pani ʻoe iā ia, ʻo ka hōʻike hāʻule i hoʻouna ʻole ʻia wale nō ke nalowale."
 }

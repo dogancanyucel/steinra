@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "سسٽم ڊسڪ اڃا پڙهي ناهي وئي",
   "labelSpokenDiskWindows": "سسٽم ڊسڪ تي خالي جاءِ",
   "aboutPrivacyHomebrew": "صرف Homebrew انٽرنيٽ سان ڳنڍجي ٿو، ۽ اهو به صرف تڏهن جڏهن توهان “{page}” صفحي تي ڪو بٽڻ دٻايو.",
-  "refusalProcessesUnread": "macOS نه ٻڌايو ته ڪهڙا پروگرام هلي رهيا آهن — ٻيهر ڪوشش ڪريو."
+  "refusalProcessesUnread": "macOS نه ٻڌايو ته ڪهڙا پروگرام هلي رهيا آهن — ٻيهر ڪوشش ڪريو.",
+  "alertKindStuck": "ڦاسي پيل ڪريش رپورٽر",
+  "alertStuckTitle": "پروگرام {app} ڦاسي پيو آهي",
+  "alertStuckBody": "جنهن پروگرام بابت اهو رپورٽ ڪري ٿو، ان جي بند ٿيڻ کان پوءِ {time} تائين اهو پروسيسر جي هڪ ڪور جو {percent} استعمال ڪري رهيو آهي. ان کي بند ڪرڻ سان صرف اها نه موڪليل ڪريش رپورٽ گم ٿئي ٿي."
 }

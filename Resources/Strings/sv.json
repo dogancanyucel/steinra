@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Systemdisken inte avläst än",
   "labelSpokenDiskWindows": "ledigt utrymme på systemdisken",
   "aboutPrivacyHomebrew": "Bara Homebrew går ut på internet, och bara när du trycker på en knapp på sidan ”{page}”.",
-  "refusalProcessesUnread": "macOS angav inte vilka program som körs — försök igen."
+  "refusalProcessesUnread": "macOS angav inte vilka program som körs — försök igen.",
+  "alertKindStuck": "Hängande kraschrapportör",
+  "alertStuckTitle": "Programmet {app} har hängt sig",
+  "alertStuckBody": "Det har använt {percent} av en processorkärna i {time} efter att programmet det rapporterar om avslutades. Att avsluta det tappar bara den oskickade kraschrapporten."
 }

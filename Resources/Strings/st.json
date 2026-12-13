@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Disiki ya sistimi ha e so balwe",
   "labelSpokenDiskWindows": "sebaka se lokolohileng disiking ya sistimi",
   "aboutPrivacyHomebrew": "Ke Homebrew feela e kenang inthaneteng, mme feela ha o tobetsa konopo leqepheng la “{page}”.",
-  "refusalProcessesUnread": "macOS ha e a bolela hore na ke mananeo afe a sebetsang — leka hape."
+  "refusalProcessesUnread": "macOS ha e a bolela hore na ke mananeo afe a sebetsang — leka hape.",
+  "alertKindStuck": "Motlaleho wa ho putlama o tshwarehileng",
+  "alertStuckTitle": "Lenaneo la {app} le tshwarehile",
+  "alertStuckBody": "Le sebedisitse {percent} ya motheo o le mong wa processor nako ya {time} kamora hore lenaneo leo le tlalehang ka lona le kwalwe. Ho le kwala ho lahla feela tlaleho eo ya ho putlama e sa romelwang."
 }

@@ -46,9 +46,10 @@ import WinSDK
         #expect(files.grant("bb") == nil)
         let state = try #require(files.state())
         #expect(state.running.map(\.id) == ["aa"])
+        #expect(state.running.first?.folder == "/tmp", "the folder it was asked from (owner 2026-12-13)")
         // It fits and starts at the next look; its row says what it asked and the free memory it starts at (T36).
         #expect(state.waiting == [GateState.Waiting(id: "bb", name: "job-bb", place: 1, wait: nil, need: 2 * Self.gb,
-                                                    startsAt: 2 * Self.gb + Gate.margin)])
+                                                    startsAt: 2 * Self.gb + Gate.margin, folder: "/tmp")])
         #expect(state.isFresh(now: Self.t0 + 3))
     }
 

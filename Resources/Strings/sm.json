@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "E leʻi faitauina le tisiki o le system",
   "labelSpokenDiskWindows": "avanoa i le tisiki o le system",
   "aboutPrivacyHomebrew": "Na o Homebrew lava e alu i luga o le initaneti, ma na o le taimi e te oomi ai se faamau i le itulau “{page}”.",
-  "refusalProcessesUnread": "E leʻi taʻua e macOS polokalame o loʻo tamoʻe — toe taumafai."
+  "refusalProcessesUnread": "E leʻi taʻua e macOS polokalame o loʻo tamoʻe — toe taumafai.",
+  "alertKindStuck": "Polokalame lipoti faʻalavelave ua mau",
+  "alertStuckTitle": "Ua mau le polokalame {app}",
+  "alertStuckBody": "Ua faʻaaogā e ia le {percent} o se tasi o totonugalemu o le processor mo le {time} talu ona tapuni le polokalame o loʻo ia lipotia. O le tapunia e naʻo lena lipoti faʻalavelave e leʻi lafoina e leiloa."
 }

@@ -392,18 +392,25 @@ public struct GateState: Codable, Sendable, Equatable {
         /// The job's own ask and the free memory it starts at (`Gate.wanted`), so `steinra status` can tell a full Mac
         /// from a cautious rule (T36). Optional: a state written before them reads as unknown.
         public var need: UInt64?, startsAt: UInt64?
-        public init(id: String, name: String, place: Int, wait: GateWait?, need: UInt64? = nil, startsAt: UInt64? = nil) {
+        /// The folder the job was asked from: which project, so which agent, asked it (owner, 2026-12-13). Optional: a
+        /// state written before reads as unknown.
+        public var folder: String?
+        public init(id: String, name: String, place: Int, wait: GateWait?, need: UInt64? = nil, startsAt: UInt64? = nil,
+                    folder: String? = nil) {
             self.id = id; self.name = name; self.place = place; self.wait = wait; self.need = need; self.startsAt = startsAt
+            self.folder = folder
         }
     }
     public struct Job: Codable, Sendable, Equatable {
         public var id: String, name: String, pid: Int32?, gpu: Bool, needRAM: UInt64, grantedAt: Date, paused: Bool
         /// T95: asked without `--gpu` but seen using the GPU (`GPUUse`). Optional: a state written before reads as no.
         public var gpuSeen: Bool?
+        /// As `Waiting.folder`.
+        public var folder: String?
         public init(id: String, name: String, pid: Int32?, gpu: Bool, needRAM: UInt64, grantedAt: Date, paused: Bool,
-                    gpuSeen: Bool? = nil) {
+                    gpuSeen: Bool? = nil, folder: String? = nil) {
             self.id = id; self.name = name; self.pid = pid; self.gpu = gpu; self.needRAM = needRAM
-            self.grantedAt = grantedAt; self.paused = paused; self.gpuSeen = gpuSeen
+            self.grantedAt = grantedAt; self.paused = paused; self.gpuSeen = gpuSeen; self.folder = folder
         }
     }
     public var time: Date

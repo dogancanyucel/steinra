@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Systeemschijf nog niet gelezen",
   "labelSpokenDiskWindows": "vrije ruimte op de systeemschijf",
   "aboutPrivacyHomebrew": "Alleen Homebrew gaat online, en alleen als je op een knop op de pagina ‘{page}’ drukt.",
-  "refusalProcessesUnread": "macOS heeft niet gemeld welke programma’s actief zijn — probeer het opnieuw."
+  "refusalProcessesUnread": "macOS heeft niet gemeld welke programma’s actief zijn — probeer het opnieuw.",
+  "alertKindStuck": "Vastgelopen crashrapporteur",
+  "alertStuckTitle": "Het programma {app} is vastgelopen",
+  "alertStuckBody": "Het gebruikt al {time} {percent} van een processorkern nadat het programma waarover het rapporteert, is gestopt. Stoppen ervan doet alleen dat niet-verstuurde crashrapport verloren gaan."
 }

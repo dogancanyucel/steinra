@@ -1109,5 +1109,8 @@
   "spokenDiskUnreadWindows": "Sistemski disk še ni prebran",
   "labelSpokenDiskWindows": "prosti prostor na sistemskem disku",
   "aboutPrivacyHomebrew": "Z internetom se poveže samo Homebrew, in to samo, ko pritisnete gumb na strani »{page}«.",
-  "refusalProcessesUnread": "macOS ni sporočil, kateri programi tečejo — poskusite znova."
+  "refusalProcessesUnread": "macOS ni sporočil, kateri programi tečejo — poskusite znova.",
+  "alertKindStuck": "Zataknjen poročevalec o sesutjih",
+  "alertStuckTitle": "Program {app} se je zataknil",
+  "alertStuckBody": "Že {time} uporablja {percent} enega procesorskega jedra, čeprav se je program, o katerem poroča, že zaprl. Z zaprtjem se izgubi le to neposlano poročilo o sesutju."
 }
