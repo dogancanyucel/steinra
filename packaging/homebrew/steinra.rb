@@ -7,9 +7,18 @@ cask "steinra" do
   desc "Menu bar monitor that queues heavy jobs until memory and GPU have room"
   homepage "https://github.com/dogancanyucel/steinra"
 
+  # The newest release that carries a .dmg: a release may ship Windows only (0.1.1-0.1.3), and the repository's latest
+  # release then has no Mac file.
   livecheck do
     url :url
-    strategy :github_latest
+    regex(/^Steinra[._-]v?(\d+(?:\.\d+)+)\.dmg$/i)
+    strategy :github_releases do |json, regex|
+      json.map do |release|
+        next if release["draft"] || release["prerelease"]
+
+        release["assets"]&.map { |asset| asset["name"][regex, 1] }
+      end.flatten.compact
+    end
   end
 
   depends_on arch: :arm64
