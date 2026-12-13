@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Tizim diskida {size} boʻsh",
   "spokenDiskUnreadWindows": "Tizim diski hali oʻqilmagan",
   "labelSpokenDiskWindows": "tizim diskidagi boʻsh joy",
-  "aboutPrivacyHomebrew": "Faqat Homebrew internetga ulanadi, u ham faqat “{page}” sahifasidagi tugmani bosganingizda."
+  "aboutPrivacyHomebrew": "Faqat Homebrew internetga ulanadi, u ham faqat “{page}” sahifasidagi tugmani bosganingizda.",
+  "refusalProcessesUnread": "macOS qaysi dasturlar ishlayotganini aytmadi — qaytadan urinib koʻring."
 }

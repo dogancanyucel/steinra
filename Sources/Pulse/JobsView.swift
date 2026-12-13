@@ -32,6 +32,8 @@ final class JobsStore {
         let (snap, rows, avail) = await Task.detached(priority: .utility) {
             (JobsProbe.read(), ProcessProbe().read(includeUnreadable: true), JobsProbe.availableGB())
         }.value
+        // No list is no news: My jobs and Free up memory keep their last reading (T123).
+        guard let rows else { return }
         await control.observe(rows: rows, renders: snap.renders, readAt: readAt)
         lastRead = Date()
         // Set only when changed: an @Observable property draws its page again on every set, equal or not, and My jobs

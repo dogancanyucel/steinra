@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Disk sistem kosong {size}",
   "spokenDiskUnreadWindows": "Disk sistem teu acan dibaca",
   "labelSpokenDiskWindows": "rohangan kosong dina disk sistem",
-  "aboutPrivacyHomebrew": "Ngan Homebrew anu nyambung ka internét, sareng ngan upami anjeun mencét tombol dina kaca “{page}”."
+  "aboutPrivacyHomebrew": "Ngan Homebrew anu nyambung ka internét, sareng ngan upami anjeun mencét tombol dina kaca “{page}”.",
+  "refusalProcessesUnread": "macOS henteu nyarioskeun program mana anu nuju jalan — cobian deui."
 }

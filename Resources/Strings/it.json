@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Disco di sistema: {size} liberi",
   "spokenDiskUnreadWindows": "Disco di sistema non ancora letto",
   "labelSpokenDiskWindows": "spazio libero sul disco di sistema",
-  "aboutPrivacyHomebrew": "Solo Homebrew si collega a internet, e solo quando premi un pulsante nella pagina «{page}»."
+  "aboutPrivacyHomebrew": "Solo Homebrew si collega a internet, e solo quando premi un pulsante nella pagina «{page}».",
+  "refusalProcessesUnread": "macOS non ha indicato quali programmi sono aperti — riprova."
 }

@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Discul de sistem are {size} liber",
   "spokenDiskUnreadWindows": "Discul de sistem nu a fost citit încă",
   "labelSpokenDiskWindows": "spațiul liber pe discul de sistem",
-  "aboutPrivacyHomebrew": "Doar Homebrew se conectează la internet și doar când apăsați un buton pe pagina „{page}”."
+  "aboutPrivacyHomebrew": "Doar Homebrew se conectează la internet și doar când apăsați un buton pe pagina „{page}”.",
+  "refusalProcessesUnread": "macOS nu a spus ce programe rulează — încercați din nou."
 }

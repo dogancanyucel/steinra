@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Systémový disk: volné {size}",
   "spokenDiskUnreadWindows": "Systémový disk ještě není přečtený",
   "labelSpokenDiskWindows": "volné místo na systémovém disku",
-  "aboutPrivacyHomebrew": "Do internetu se připojuje jen Homebrew, a to jen když stisknete tlačítko na stránce „{page}“."
+  "aboutPrivacyHomebrew": "Do internetu se připojuje jen Homebrew, a to jen když stisknete tlačítko na stránce „{page}“.",
+  "refusalProcessesUnread": "macOS neuvedl, které programy běží — zkuste to znovu."
 }

@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Disiki ya sistimi e na le {size} e lokolohileng",
   "spokenDiskUnreadWindows": "Disiki ya sistimi ha e so balwe",
   "labelSpokenDiskWindows": "sebaka se lokolohileng disiking ya sistimi",
-  "aboutPrivacyHomebrew": "Ke Homebrew feela e kenang inthaneteng, mme feela ha o tobetsa konopo leqepheng la “{page}”."
+  "aboutPrivacyHomebrew": "Ke Homebrew feela e kenang inthaneteng, mme feela ha o tobetsa konopo leqepheng la “{page}”.",
+  "refusalProcessesUnread": "macOS ha e a bolela hore na ke mananeo afe a sebetsang — leka hape."
 }

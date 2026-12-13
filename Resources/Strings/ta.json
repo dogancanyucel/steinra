@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "சிஸ்டம் வட்டில் {size} காலி",
   "spokenDiskUnreadWindows": "சிஸ்டம் வட்டு இன்னும் படிக்கப்படவில்லை",
   "labelSpokenDiskWindows": "சிஸ்டம் வட்டில் காலி இடம்",
-  "aboutPrivacyHomebrew": "Homebrew மட்டுமே இணையத்துடன் இணைகிறது, அதுவும் நீங்கள் “{page}” பக்கத்தில் ஒரு பொத்தானை அழுத்தும்போது மட்டுமே."
+  "aboutPrivacyHomebrew": "Homebrew மட்டுமே இணையத்துடன் இணைகிறது, அதுவும் நீங்கள் “{page}” பக்கத்தில் ஒரு பொத்தானை அழுத்தும்போது மட்டுமே.",
+  "refusalProcessesUnread": "எந்த நிரல்கள் ஓடுகின்றன என்று macOS சொல்லவில்லை — மீண்டும் முயலுங்கள்."
 }

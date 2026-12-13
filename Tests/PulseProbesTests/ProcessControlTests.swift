@@ -23,7 +23,7 @@ import Testing
         }
         var pid: Int32 { process.processIdentifier }
         var key: JobKey { JobKey(pid: pid, started: ProcessProbe.started(pid)) }
-        var row: ProcessRow? { ProcessProbe().read().first { $0.pid == pid } }
+        var row: ProcessRow? { ProcessProbe().read()?.first { $0.pid == pid } }
         deinit { if process.isRunning { kill(pid, SIGKILL) }; Subprocess.waitForExit(process, seconds: 5) }
     }
 
@@ -54,6 +54,18 @@ import Testing
         let stale = JobKey(pid: c.pid, started: Date(timeIntervalSince1970: 1_000))
         #expect(ProcessControl.send(.stop, to: [stale]).isEmpty)
         #expect(c.process.isRunning)
+    }
+
+    /// T123: the one "still there" check (gate, My jobs' Quit, MCP's cancel_job) — a living key, a pid another process
+    /// took, and an ended process.
+    @Test func aliveIsTheSameProcessStillRunning() async throws {
+        let c = try Child()
+        let key = c.key
+        #expect(ProcessProbe.alive(key))
+        #expect(!ProcessProbe.alive(JobKey(pid: c.pid, started: Date(timeIntervalSince1970: 1_000))))
+        kill(c.pid, SIGKILL)
+        Subprocess.waitForExit(c.process, seconds: 5)
+        #expect(!ProcessProbe.alive(key))
     }
 
     /// Background items and Open at login keep their Quit card until the app has really ended (T14).

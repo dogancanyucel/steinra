@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Disiki ya sisitemu: {size} busigaye",
   "spokenDiskUnreadWindows": "Disiki ya sisitemu ntiramenyekana",
   "labelSpokenDiskWindows": "umwanya usigaye kuri disiki ya sisitemu",
-  "aboutPrivacyHomebrew": "Homebrew yonyine ni yo ijya kuri internet, kandi ari uko ukanze buto ku rupapuro “{page}” gusa."
+  "aboutPrivacyHomebrew": "Homebrew yonyine ni yo ijya kuri internet, kandi ari uko ukanze buto ku rupapuro “{page}” gusa.",
+  "refusalProcessesUnread": "macOS ntiyavuze porogaramu zikora — ongera ugerageze."
 }

@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "시스템 디스크: {size} 여유",
   "spokenDiskUnreadWindows": "시스템 디스크를 아직 읽지 않음",
   "labelSpokenDiskWindows": "시스템 디스크의 여유 공간",
-  "aboutPrivacyHomebrew": "Homebrew만 인터넷에 연결하며, ‘{page}’ 페이지에서 버튼을 누를 때만 연결합니다."
+  "aboutPrivacyHomebrew": "Homebrew만 인터넷에 연결하며, ‘{page}’ 페이지에서 버튼을 누를 때만 연결합니다.",
+  "refusalProcessesUnread": "macOS가 실행 중인 프로그램을 알려 주지 않았습니다 — 다시 시도하십시오."
 }

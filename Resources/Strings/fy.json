@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Systeemskiif: {size} frij",
   "spokenDiskUnreadWindows": "Systeemskiif noch net lêzen",
   "labelSpokenDiskWindows": "frije romte op de systeemskiif",
-  "aboutPrivacyHomebrew": "Allinnich Homebrew giet online, en allinnich as jo op in knop op de side “{page}” drukke."
+  "aboutPrivacyHomebrew": "Allinnich Homebrew giet online, en allinnich as jo op in knop op de side “{page}” drukke.",
+  "refusalProcessesUnread": "macOS hat net sein hokker programma’s rinne — besykje it nochris."
 }

@@ -27,7 +27,7 @@ import PulseProbes
             p.arguments = ["-c", script]
             do { try p.run(); return p } catch { print("FAIL  could not start a test job: \(error)"); return nil }
         }
-        func rows() -> [ProcessRow] { ProcessProbe().read(includeUnreadable: true) }
+        func rows() -> [ProcessRow] { ProcessProbe().read(includeUnreadable: true) ?? [] }
         func stopped(_ pid: Int32) -> Bool? { rows().first { $0.pid == pid }?.isStopped }
         func look() async { await control.readAndObserve() }
         func target(_ p: Process, _ name: String) -> WorkControl.Target {
@@ -102,8 +102,15 @@ import PulseProbes
         }
         check("B became #1 and runs", control.order.position(of: target(b, "").key) == 0 && stopped(b.processIdentifier) == false)
 
+        // T123: the owner's Pause on #1 holds; left in the order, its next step woke #1 again.
+        control.pause(target(b, "selftest B"))
+        for _ in 0..<2 { await look(); try? await Task.sleep(for: .seconds(1)) }
+        check("Pausing #1 takes it out of the order and it stays paused",
+              control.order.position(of: target(b, "").key) == nil && stopped(b.processIdentifier) == true)
+
         control.resumeAll()
-        check("Resume all woke C and ended the order", cSleep.flatMap(stopped) == false && !control.order.isOn)
+        check("Resume all woke B and C and ended the order",
+              cSleep.flatMap(stopped) == false && stopped(b.processIdentifier) == false && !control.order.isOn)
         if let s = cSleep { kill(s, SIGKILL) }
 
         // D is paused by Pulse, then woken from outside (a Quit wakes an app first): Pulse must stop calling it paused.

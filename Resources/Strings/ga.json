@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Diosca córais: {size} saor",
   "spokenDiskUnreadWindows": "Níor léadh an diosca córais fós",
   "labelSpokenDiskWindows": "spás saor ar an diosca córais",
-  "aboutPrivacyHomebrew": "Ní théann ach Homebrew ar líne, agus sin amháin nuair a bhrúnn tú cnaipe ar an leathanach “{page}”."
+  "aboutPrivacyHomebrew": "Ní théann ach Homebrew ar líne, agus sin amháin nuair a bhrúnn tú cnaipe ar an leathanach “{page}”.",
+  "refusalProcessesUnread": "Níor dhúirt macOS cé na cláir atá ag rith — bain triail eile as."
 }

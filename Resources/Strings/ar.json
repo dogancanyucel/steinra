@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "قرص النظام: {size} حرة",
   "spokenDiskUnreadWindows": "لم يُقرأ قرص النظام بعد",
   "labelSpokenDiskWindows": "المساحة الحرة على قرص النظام",
-  "aboutPrivacyHomebrew": "لا يتصل بالإنترنت إلا Homebrew، ولا يتصل إلا عندما تضغط زرًا في صفحة «{page}»."
+  "aboutPrivacyHomebrew": "لا يتصل بالإنترنت إلا Homebrew، ولا يتصل إلا عندما تضغط زرًا في صفحة «{page}».",
+  "refusalProcessesUnread": "لم يذكر macOS البرامج قيد التشغيل — حاول مرة أخرى."
 }

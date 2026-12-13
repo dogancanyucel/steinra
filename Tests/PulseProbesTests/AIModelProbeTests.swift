@@ -51,7 +51,7 @@ import Testing
         try write(home + "/.lmstudio/models/pub/Model-GGUF/model.gguf", Data(count: 2_000))
     }
 
-    private func actions(_ log: Log, running: [AIModels.RunningCommand] = []) -> DiskProbe.Actions {
+    private func actions(_ log: Log, running: [AIModels.RunningCommand]? = []) -> DiskProbe.Actions {
         DiskProbe.Actions(moveToTrash: { log.add("trash " + $0) }, erase: { log.add("erase " + $0) },
                           run: { _, _ in (0, nil) }, admin: { log.add("admin " + $0) }, hasFinishedFile: { _ in false },
                           processes: { running })
@@ -70,6 +70,18 @@ import Testing
         #expect(g.items.first { $0.label == "Ollama · llama3.2:3b" }?.use.state == .unknown, "no log line: unknown, never unused")
         #expect(g.items.first { $0.label == "Whisper · base.pt" }?.use.state == .unknown, "a file's dates cannot tell")
         #expect(g.items.allSatisfy { !$0.ticked })
+    }
+
+    /// T123 (the laptop's 490823d9): no process list right before the move is unknown, never "nothing runs" — read as
+    /// empty, a model Ollama had loaded went to the Trash under it.
+    @Test func aModelStaysWhenMacOSGivesNoProcessList() throws {
+        let g = AIModelProbe.scan(home: home, now: Date(), processes: nil)
+        let gemma = try #require(g.items.first { $0.label == "Ollama · gemma4:26b" })
+        let log = Log()
+        let out = DiskProbe.remove([gemma], home: home, actions: actions(log, running: nil))
+        #expect(log.all.isEmpty)
+        #expect(out.failed.first?.problems == [.refused(.processesUnread)])
+        #expect(out.done.isEmpty)
     }
 
     @Test func aLoadedModelIsInUseAndItsRemovalRefused() throws {
@@ -100,5 +112,51 @@ import Testing
         #expect(log.all == smol.paths.map { "trash " + $0 })
         let index = try #require(AIModels.dockerIndex(try Data(contentsOf: URL(fileURLWithPath: docker + "/models.json"))))
         #expect(index.isEmpty)
+    }
+
+    /// T124 (the laptop's b01c15f3 and 2b89a96c): models in a folder Ollama or LM Studio was moved to are listed, each
+    /// row naming the folder; a folder there with no weights is no model; the variable comes from the caller, so a
+    /// scan of a made-up home never reads the real Mac's; and a moved store's model goes only while the store is read
+    /// again right before the move.
+    @Test func aMovedStoresModelsAreListedNamedAndGoOnlyWhileItIsAStore() throws {
+        let ext = FileManager.default.temporaryDirectory.appendingPathComponent("pulse-ai-ext-\(UUID().uuidString)").path
+        defer { try? FileManager.default.removeItem(atPath: ext); try? FileManager.default.removeItem(atPath: home) }
+        let fm = FileManager.default
+        func write(_ p: String, _ data: Data) throws {
+            try fm.createDirectory(atPath: (p as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+            fm.createFile(atPath: p, contents: data)
+        }
+        let byVariable = ext + "/ollama", byLog = ext + "/old-ollama", lm = ext + "/lm"
+        let manifest = Data(#"{"config":{"digest":"sha256:\#(hex.c)"},"layers":[{"digest":"sha256:\#(hex.a)","mediaType":"application/vnd.ollama.image.model"}]}"#.utf8)
+        for store in [byVariable, byLog] {
+            try write(store + "/manifests/registry.ollama.ai/library/qwen3/8b", manifest)
+            try write(store + "/blobs/sha256-" + hex.a, Data(count: 1_000))
+        }
+        try write(home + "/.ollama/logs/server.log", Data("""
+            time=2026-12-01T09:00:00.000+01:00 level=INFO msg="server config" env="map[OLLAMA_MAX_QUEUE:512 OLLAMA_MODELS:\(byLog) OLLAMA_NOHISTORY:false]"
+            """.utf8))
+        try write(home + "/.lmstudio/settings.json", Data(#"{"downloadsFolder":"\#(lm)","hfToken":"never read"}"#.utf8))
+        try write(lm + "/pub2/Real/model.gguf", Data(count: 500))
+        try write(lm + "/pub2/Empty/readme.txt", Data(count: 5))
+
+        func text(_ l: DiskLabel) -> String { if case .plain(let t) = l { t } else { "" } }
+        let g = AIModelProbe.scan(home: home, now: Date(), processes: [], ollamaModels: [byVariable])
+        let labels = Set(g.items.map { text($0.label) })
+        #expect(labels.isSuperset(of: ["Ollama · qwen3:8b (\(byVariable))", "Ollama · qwen3:8b (\(byLog))",
+                                       "LM Studio · pub2/Real (\(lm))"]))
+        #expect(!labels.contains { $0.contains("Empty") }, "no weights, no model")
+        #expect(!AIModelProbe.scan(home: home, now: Date(), processes: []).items.contains { text($0.label).contains(byVariable) },
+                "the variable is the caller's")
+
+        let qwen = try #require(g.items.first { text($0.label) == "Ollama · qwen3:8b (\(byVariable))" })
+        let log = Log()
+        let refused = DiskProbe.remove([qwen], home: home, actions: actions(log))
+        #expect(log.all.isEmpty && refused.failed.first?.problems == [.outsideTheSafeFolders(qwen.target)],
+                "a store not read again as one lets nothing go")
+        var a = actions(log)
+        a.aiStores = { AIModelProbe.stores(home: $0, ollamaModels: [byVariable], ollamaLog: AIModelProbe.ollamaLogs(home: $0)) }
+        let out = DiskProbe.remove([qwen], home: home, actions: a)
+        #expect(out.done == [qwen.id])
+        #expect(log.all == qwen.paths.map { "trash " + $0 })
     }
 }

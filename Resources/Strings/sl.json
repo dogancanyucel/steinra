@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Sistemski disk: prosto {size}",
   "spokenDiskUnreadWindows": "Sistemski disk še ni prebran",
   "labelSpokenDiskWindows": "prosti prostor na sistemskem disku",
-  "aboutPrivacyHomebrew": "Z internetom se poveže samo Homebrew, in to samo, ko pritisnete gumb na strani »{page}«."
+  "aboutPrivacyHomebrew": "Z internetom se poveže samo Homebrew, in to samo, ko pritisnete gumb na strani »{page}«.",
+  "refusalProcessesUnread": "macOS ni sporočil, kateri programi tečejo — poskusite znova."
 }

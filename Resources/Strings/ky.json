@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Системалык диск: {size} бош",
   "spokenDiskUnreadWindows": "Системалык диск азырынча окула элек",
   "labelSpokenDiskWindows": "системалык дисктеги бош орун",
-  "aboutPrivacyHomebrew": "Интернетке Homebrew гана туташат, анда да «{page}» барагындагы баскычты басканыңызда гана."
+  "aboutPrivacyHomebrew": "Интернетке Homebrew гана туташат, анда да «{page}» барагындагы баскычты басканыңызда гана.",
+  "refusalProcessesUnread": "macOS кайсы программалар иштеп жатканын билдирген жок — кайра аракет кылыңыз."
 }

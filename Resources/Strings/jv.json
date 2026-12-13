@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Disk sistem: {size} kosong",
   "spokenDiskUnreadWindows": "Disk sistem durung kawaca",
   "labelSpokenDiskWindows": "papan kosong ing disk sistem",
-  "aboutPrivacyHomebrew": "Mung Homebrew sing nyambung menyang internet, lan mung nalika panjenengan mencet tombol ing kaca “{page}”."
+  "aboutPrivacyHomebrew": "Mung Homebrew sing nyambung menyang internet, lan mung nalika panjenengan mencet tombol ing kaca “{page}”.",
+  "refusalProcessesUnread": "macOS ora ngandhani program endi sing lagi mlaku — coba maneh."
 }

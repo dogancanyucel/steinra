@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "సిస్టమ్ డిస్క్ ఖాళీ: {size}",
   "spokenDiskUnreadWindows": "సిస్టమ్ డిస్క్ ఇంకా చదవలేదు",
   "labelSpokenDiskWindows": "సిస్టమ్ డిస్క్‌లో ఖాళీ స్థలం",
-  "aboutPrivacyHomebrew": "Homebrew మాత్రమే ఇంటర్నెట్‌కు కనెక్ట్ అవుతుంది, అది కూడా మీరు “{page}” పేజీలో బటన్ నొక్కినప్పుడు మాత్రమే."
+  "aboutPrivacyHomebrew": "Homebrew మాత్రమే ఇంటర్నెట్‌కు కనెక్ట్ అవుతుంది, అది కూడా మీరు “{page}” పేజీలో బటన్ నొక్కినప్పుడు మాత్రమే.",
+  "refusalProcessesUnread": "ఏ ప్రోగ్రామ్‌లు నడుస్తున్నాయో macOS చెప్పలేదు — మళ్లీ ప్రయత్నించండి."
 }

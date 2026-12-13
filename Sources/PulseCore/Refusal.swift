@@ -22,6 +22,8 @@ public indirect enum Refusal: Error, Sendable, Equatable {
     /// Part of macOS on the sealed system volume, or the app itself.
     case protectedApp(String)
     case appRunning(String)
+    /// macOS gave no list of running programs right before a removal that needs one: who holds it is unknown (T123).
+    case processesUnread
     /// The owner's files went to the Trash; the parts behind the admin password did not, for this reason.
     case adminPartNotDone(Refusal)
     /// macOS did not let the app control System Events (Automation).

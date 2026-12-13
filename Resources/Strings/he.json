@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "דיסק המערכת: {size} פנויים",
   "spokenDiskUnreadWindows": "דיסק המערכת עדיין לא נקרא",
   "labelSpokenDiskWindows": "מקום פנוי בדיסק המערכת",
-  "aboutPrivacyHomebrew": "רק Homebrew מתחבר לאינטרנט, ורק כשלוחצים על כפתור בעמוד „{page}”."
+  "aboutPrivacyHomebrew": "רק Homebrew מתחבר לאינטרנט, ורק כשלוחצים על כפתור בעמוד „{page}”.",
+  "refusalProcessesUnread": "‏macOS לא דיווחה אילו תוכנות פועלות — יש לנסות שוב."
 }

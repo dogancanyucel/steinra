@@ -63,10 +63,25 @@ import Testing
         try write("Steinra-1.ips", Self.report(incident: "one"))
         let r = await probe.refresh(folders: [reports], now: Date())
         #expect(Crashes.unseen(r.log) == 1)
-        let seen = await probe.markSeen()
-        #expect(Crashes.unseen(seen) == 0)
+        let seen = await probe.refresh(folders: [reports], thenSeen: true, now: Date())
+        #expect(Crashes.unseen(seen.log) == 0)
         let reread = await probe.refresh(folders: [reports], now: Date())
         #expect(Crashes.unseen(reread.log) == 0)
+    }
+
+    /// T124 (the laptop's 8b9140a1): the page shows the crash it just found, seen, even when crashes.json cannot be
+    /// saved; the old two steps (save, then read the file again for the seen list) showed the old, empty list.
+    @Test func aCrashJustFoundIsListedAndSeenWhenTheSaveFails() async throws {
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try write("Steinra-1.ips", Self.report(incident: "one"))
+        // A file where crashes.json's folder should be: nothing saved is read, every save fails.
+        let blocker = dir.appendingPathComponent("blocked")
+        try Data("x".utf8).write(to: blocker)
+        let blocked = CrashProbe(store: StoredJSON(url: blocker.appendingPathComponent("crashes.json"),
+                                                   fresh: Crashes.Log.empty))
+        let r = await blocked.refresh(folders: [reports], thenSeen: true, now: Date())
+        #expect(r.readable && r.log.records.map(\.id) == ["one"])
+        #expect(Crashes.unseen(r.log) == 0)
     }
 
     @Test func theReportIsFoundWhileMacOSKeepsIt() throws {

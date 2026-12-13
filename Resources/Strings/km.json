@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "ថាសប្រព័ន្ធ: ទំនេរ {size}",
   "spokenDiskUnreadWindows": "មិនទាន់អានថាសប្រព័ន្ធ",
   "labelSpokenDiskWindows": "ទំហំទំនេរលើថាសប្រព័ន្ធ",
-  "aboutPrivacyHomebrew": "មានតែ Homebrew ប៉ុណ្ណោះដែលភ្ជាប់អ៊ីនធឺណិត ហើយតែនៅពេលអ្នកចុចប៊ូតុងនៅលើទំព័រ “{page}” ប៉ុណ្ណោះ។"
+  "aboutPrivacyHomebrew": "មានតែ Homebrew ប៉ុណ្ណោះដែលភ្ជាប់អ៊ីនធឺណិត ហើយតែនៅពេលអ្នកចុចប៊ូតុងនៅលើទំព័រ “{page}” ប៉ុណ្ណោះ។",
+  "refusalProcessesUnread": "macOS មិនបានប្រាប់ថាកម្មវិធីណាខ្លះកំពុងដំណើរការទេ — សូមព្យាយាមម្ដងទៀត។"
 }

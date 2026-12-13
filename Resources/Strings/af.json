@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Stelselskyf {size} vry",
   "spokenDiskUnreadWindows": "Stelselskyf nog nie gelees nie",
   "labelSpokenDiskWindows": "vrye spasie op die stelselskyf",
-  "aboutPrivacyHomebrew": "Net Homebrew gaan aanlyn, en net wanneer jy ’n knoppie op die blad “{page}” druk."
+  "aboutPrivacyHomebrew": "Net Homebrew gaan aanlyn, en net wanneer jy ’n knoppie op die blad “{page}” druk.",
+  "refusalProcessesUnread": "macOS het nie gesê watter programme loop nie — probeer weer."
 }

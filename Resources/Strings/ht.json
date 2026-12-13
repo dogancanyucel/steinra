@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Disk sistèm: {size} lib",
   "spokenDiskUnreadWindows": "Disk sistèm lan poko li",
   "labelSpokenDiskWindows": "espas lib sou disk sistèm lan",
-  "aboutPrivacyHomebrew": "Se Homebrew sèlman ki konekte sou entènèt, epi sèlman lè ou peze yon bouton sou paj “{page}” la."
+  "aboutPrivacyHomebrew": "Se Homebrew sèlman ki konekte sou entènèt, epi sèlman lè ou peze yon bouton sou paj “{page}” la.",
+  "refusalProcessesUnread": "macOS pa di ki pwogram k ap mache — eseye ankò."
 }

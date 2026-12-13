@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Systeemschijf: {size} vrij",
   "spokenDiskUnreadWindows": "Systeemschijf nog niet gelezen",
   "labelSpokenDiskWindows": "vrije ruimte op de systeemschijf",
-  "aboutPrivacyHomebrew": "Alleen Homebrew gaat online, en alleen als je op een knop op de pagina ‘{page}’ drukt."
+  "aboutPrivacyHomebrew": "Alleen Homebrew gaat online, en alleen als je op een knop op de pagina ‘{page}’ drukt.",
+  "refusalProcessesUnread": "macOS heeft niet gemeld welke programma’s actief zijn — probeer het opnieuw."
 }

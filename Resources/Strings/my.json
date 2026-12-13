@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "စနစ်ဒစ်ခ် {size} လွတ်",
   "spokenDiskUnreadWindows": "စနစ်ဒစ်ခ်ကို မဖတ်ရသေး",
   "labelSpokenDiskWindows": "စနစ်ဒစ်ခ်ပေါ်ရှိ နေရာလွတ်",
-  "aboutPrivacyHomebrew": "Homebrew တစ်ခုတည်းသာ အင်တာနက်နှင့် ချိတ်ဆက်ပြီး၊ “{page}” စာမျက်နှာရှိ ခလုတ်တစ်ခုကို သင်နှိပ်မှသာ ချိတ်ဆက်သည်။"
+  "aboutPrivacyHomebrew": "Homebrew တစ်ခုတည်းသာ အင်တာနက်နှင့် ချိတ်ဆက်ပြီး၊ “{page}” စာမျက်နှာရှိ ခလုတ်တစ်ခုကို သင်နှိပ်မှသာ ချိတ်ဆက်သည်။",
+  "refusalProcessesUnread": "မည်သည့်ပရိုဂရမ်များ လုပ်ဆောင်နေသည်ကို macOS မပြောခဲ့ပါ — ထပ်စမ်းကြည့်ပါ။"
 }

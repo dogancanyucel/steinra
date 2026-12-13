@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "系統磁碟：可用 {size}",
   "spokenDiskUnreadWindows": "尚未讀取系統磁碟",
   "labelSpokenDiskWindows": "系統磁碟的可用空間",
-  "aboutPrivacyHomebrew": "只有 Homebrew 會連上網際網路，而且只在你按下「{page}」頁面上的按鈕時才會連線。"
+  "aboutPrivacyHomebrew": "只有 Homebrew 會連上網際網路，而且只在你按下「{page}」頁面上的按鈕時才會連線。",
+  "refusalProcessesUnread": "macOS 沒有告知哪些程式正在執行 — 請再試一次。"
 }

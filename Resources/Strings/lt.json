@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Sistemos diskas: {size} laisva",
   "spokenDiskUnreadWindows": "Sistemos diskas dar neperskaitytas",
   "labelSpokenDiskWindows": "laisva vieta sistemos diske",
-  "aboutPrivacyHomebrew": "Prie interneto jungiasi tik Homebrew ir tik tada, kai paspaudžiate mygtuką puslapyje „{page}“."
+  "aboutPrivacyHomebrew": "Prie interneto jungiasi tik Homebrew ir tik tada, kai paspaudžiate mygtuką puslapyje „{page}“.",
+  "refusalProcessesUnread": "macOS nenurodė, kurios programos veikia — bandykite dar kartą."
 }

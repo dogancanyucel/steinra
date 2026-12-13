@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Cakera sistem {size} kosong",
   "spokenDiskUnreadWindows": "Cakera sistem belum dibaca",
   "labelSpokenDiskWindows": "ruang kosong pada cakera sistem",
-  "aboutPrivacyHomebrew": "Hanya Homebrew yang bersambung ke internet, dan hanya apabila anda menekan butang pada halaman “{page}”."
+  "aboutPrivacyHomebrew": "Hanya Homebrew yang bersambung ke internet, dan hanya apabila anda menekan butang pada halaman “{page}”.",
+  "refusalProcessesUnread": "macOS tidak memberitahu program mana yang sedang berjalan — cuba lagi."
 }

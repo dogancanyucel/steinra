@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Disiki ya system: {size} yaulere",
   "spokenDiskUnreadWindows": "Disiki ya system sinawerengedwe",
   "labelSpokenDiskWindows": "malo aulere pa disiki ya system",
-  "aboutPrivacyHomebrew": "Homebrew yokha ndiyo imalumikizana ndi intaneti, ndipo pokhapokha mukadina batani patsamba la “{page}”."
+  "aboutPrivacyHomebrew": "Homebrew yokha ndiyo imalumikizana ndi intaneti, ndipo pokhapokha mukadina batani patsamba la “{page}”.",
+  "refusalProcessesUnread": "macOS sinanene mapulogalamu omwe akuthamanga — yesaninso."
 }

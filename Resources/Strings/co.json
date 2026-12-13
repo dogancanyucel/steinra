@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Discu di u sistema: {size} liberu",
   "spokenDiskUnreadWindows": "Discu di u sistema micca ancu lettu",
   "labelSpokenDiskWindows": "spaziu liberu nant'à u discu di u sistema",
-  "aboutPrivacyHomebrew": "Solu Homebrew si cunnetta à l'internet, è solu quandu vo pressate un buttone in a pagina «{page}»."
+  "aboutPrivacyHomebrew": "Solu Homebrew si cunnetta à l'internet, è solu quandu vo pressate un buttone in a pagina «{page}».",
+  "refusalProcessesUnread": "macOS ùn hà micca dettu chì prugrammi funziunanu — pruvate torna."
 }

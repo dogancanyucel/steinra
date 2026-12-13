@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "सिस्टम डिस्क: {size} ख़ाली",
   "spokenDiskUnreadWindows": "सिस्टम डिस्क अभी पढ़ी नहीं गई",
   "labelSpokenDiskWindows": "सिस्टम डिस्क पर ख़ाली जगह",
-  "aboutPrivacyHomebrew": "सिर्फ़ Homebrew इंटरनेट से जुड़ता है, और वह भी सिर्फ़ तब, जब आप “{page}” पेज पर कोई बटन दबाते हैं।"
+  "aboutPrivacyHomebrew": "सिर्फ़ Homebrew इंटरनेट से जुड़ता है, और वह भी सिर्फ़ तब, जब आप “{page}” पेज पर कोई बटन दबाते हैं।",
+  "refusalProcessesUnread": "macOS ने नहीं बताया कि कौन-से प्रोग्राम चल रहे हैं — फिर से कोशिश करें।"
 }

@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Kerfisdiskur: {size} laust",
   "spokenDiskUnreadWindows": "Kerfisdiskur ekki lesinn enn",
   "labelSpokenDiskWindows": "laust pláss á kerfisdiski",
-  "aboutPrivacyHomebrew": "Aðeins Homebrew tengist netinu, og aðeins þegar þú ýtir á hnapp á síðunni „{page}“."
+  "aboutPrivacyHomebrew": "Aðeins Homebrew tengist netinu, og aðeins þegar þú ýtir á hnapp á síðunni „{page}“.",
+  "refusalProcessesUnread": "macOS sagði ekki hvaða forrit eru í gangi — reyndu aftur."
 }

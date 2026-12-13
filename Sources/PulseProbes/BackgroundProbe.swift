@@ -42,7 +42,7 @@ public enum BackgroundProbe {
         let disabledSystem = run("/bin/launchctl", ["print-disabled", "system"]).flatMap(LaunchctlOutput.parseDisabled)
         let all = items(home: home)
         // Daemons run in the system domain, which `launchctl list` does not show without root: read from the processes.
-        let daemonStates = LaunchState.daemons(all.filter(\.domain.isDaemon), processes: ProcessProbe().read())
+        let daemonStates = LaunchState.daemons(all.filter(\.domain.isDaemon), processes: ProcessProbe().read() ?? [])
         return all.map { item in
             let state = item.domain.isDaemon ? daemonStates[item.plistPath] ?? .unknown : LaunchState.agent(item.label, in: list)
             var fp: UInt64?

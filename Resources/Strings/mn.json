@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Системийн дискэнд {size} сул",
   "spokenDiskUnreadWindows": "Системийн дискийг одоохондоо уншаагүй",
   "labelSpokenDiskWindows": "системийн дискний сул зай",
-  "aboutPrivacyHomebrew": "Зөвхөн Homebrew интернэтэд холбогдох бөгөөд та «{page}» хуудсан дээрх товчийг дарах үед л холбогдоно."
+  "aboutPrivacyHomebrew": "Зөвхөн Homebrew интернэтэд холбогдох бөгөөд та «{page}» хуудсан дээрх товчийг дарах үед л холбогдоно.",
+  "refusalProcessesUnread": "macOS ямар програмууд ажиллаж байгааг хэлсэнгүй — дахин оролдоно уу."
 }

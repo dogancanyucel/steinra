@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Системски диск: {size} слободно",
   "spokenDiskUnreadWindows": "Системски диск још није прочитан",
   "labelSpokenDiskWindows": "слободан простор на системском диску",
-  "aboutPrivacyHomebrew": "Само се Homebrew повезује на интернет, и то само када притиснете дугме на страници „{page}“."
+  "aboutPrivacyHomebrew": "Само се Homebrew повезује на интернет, и то само када притиснете дугме на страници „{page}“.",
+  "refusalProcessesUnread": "macOS није навео који програми раде — покушајте поново."
 }

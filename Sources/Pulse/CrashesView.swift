@@ -24,11 +24,9 @@ final class CrashWatch {
         let mine = generation
         reading = true
         Task {
-            let probe = CrashProbe.shared
-            let r = await probe.refresh()
-            let final = thenSeen ? await probe.markSeen() : r.log
+            let r = await CrashProbe.shared.refresh(thenSeen: thenSeen)
             guard mine == generation else { return }
-            log = final
+            log = r.log
             readable = r.readable
             reading = false
         }

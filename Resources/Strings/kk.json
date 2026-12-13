@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Жүйелік диск: {size} бос",
   "spokenDiskUnreadWindows": "Жүйелік диск әлі оқылмаған",
   "labelSpokenDiskWindows": "жүйелік дискідегі бос орын",
-  "aboutPrivacyHomebrew": "Интернетке тек Homebrew қосылады, ол да тек «{page}» бетіндегі түймені басқанда ғана."
+  "aboutPrivacyHomebrew": "Интернетке тек Homebrew қосылады, ол да тек «{page}» бетіндегі түймені басқанда ғана.",
+  "refusalProcessesUnread": "macOS қандай бағдарламалар жұмыс істеп тұрғанын хабарламады — қайталап көріңіз."
 }

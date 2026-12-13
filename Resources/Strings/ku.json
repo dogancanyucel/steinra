@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Dîska pergalê: {size} vala",
   "spokenDiskUnreadWindows": "Dîska pergalê hê nehatiye xwendin",
   "labelSpokenDiskWindows": "cihê vala li ser dîska pergalê",
-  "aboutPrivacyHomebrew": "Tenê Homebrew bi înternetê ve girê dide, û tenê dema ku tu li ser rûpela “{page}” bişkokekê bitikînî."
+  "aboutPrivacyHomebrew": "Tenê Homebrew bi înternetê ve girê dide, û tenê dema ku tu li ser rûpela “{page}” bişkokekê bitikînî.",
+  "refusalProcessesUnread": "macOS negot ka kîjan bername dixebitin — dîsa biceribîne."
 }

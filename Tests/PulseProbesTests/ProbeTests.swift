@@ -36,7 +36,7 @@ import Testing
     }
 
     @Test func processesAreReadWithFootprints() {
-        let rows = ProcessProbe().read()
+        let rows = ProcessProbe().read() ?? []
         #expect(rows.count > 50)
         #expect(rows.contains { $0.pid == getpid() && $0.footprint > 0 })
     }

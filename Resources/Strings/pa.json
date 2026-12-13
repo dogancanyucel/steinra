@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "ਸਿਸਟਮ ਡਿਸਕ {size} ਖਾਲੀ",
   "spokenDiskUnreadWindows": "ਸਿਸਟਮ ਡਿਸਕ ਅਜੇ ਪੜ੍ਹੀ ਨਹੀਂ ਗਈ",
   "labelSpokenDiskWindows": "ਸਿਸਟਮ ਡਿਸਕ ’ਤੇ ਖਾਲੀ ਥਾਂ",
-  "aboutPrivacyHomebrew": "ਸਿਰਫ਼ Homebrew ਇੰਟਰਨੈੱਟ ਨਾਲ ਜੁੜਦਾ ਹੈ, ਅਤੇ ਉਹ ਵੀ ਸਿਰਫ਼ ਉਦੋਂ ਜਦੋਂ ਤੁਸੀਂ “{page}” ਪੰਨੇ 'ਤੇ ਕੋਈ ਬਟਨ ਦਬਾਉਂਦੇ ਹੋ।"
+  "aboutPrivacyHomebrew": "ਸਿਰਫ਼ Homebrew ਇੰਟਰਨੈੱਟ ਨਾਲ ਜੁੜਦਾ ਹੈ, ਅਤੇ ਉਹ ਵੀ ਸਿਰਫ਼ ਉਦੋਂ ਜਦੋਂ ਤੁਸੀਂ “{page}” ਪੰਨੇ 'ਤੇ ਕੋਈ ਬਟਨ ਦਬਾਉਂਦੇ ਹੋ।",
+  "refusalProcessesUnread": "macOS ਨੇ ਨਹੀਂ ਦੱਸਿਆ ਕਿ ਕਿਹੜੇ ਪ੍ਰੋਗਰਾਮ ਚੱਲ ਰਹੇ ਹਨ — ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।"
 }

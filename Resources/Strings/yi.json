@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "סיסטעם־דיסק: {size} פֿרײַ",
   "spokenDiskUnreadWindows": "סיסטעם־דיסק נאָך ניט געלײענט",
   "labelSpokenDiskWindows": "פֿרײַער אָרט אױפֿן סיסטעם־דיסק",
-  "aboutPrivacyHomebrew": "נאָר Homebrew פֿאַרבינדט זיך מיט דער אינטערנעץ, און נאָר װען איר דריקט אַ קנעפּל אױף דעם בלאַט „{page}“."
+  "aboutPrivacyHomebrew": "נאָר Homebrew פֿאַרבינדט זיך מיט דער אינטערנעץ, און נאָר װען איר דריקט אַ קנעפּל אױף דעם בלאַט „{page}“.",
+  "refusalProcessesUnread": "‏macOS האָט ניט געזאָגט װעלכע פּראָגראַמען לױפֿן — פּרוּװט נאָך אַ מאָל."
 }

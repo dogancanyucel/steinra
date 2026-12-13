@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "سىستېما دىسكىسىدىكى بوش ئورۇن: {size}",
   "spokenDiskUnreadWindows": "سىستېما دىسكىسى تېخى ئوقۇلمىغان",
   "labelSpokenDiskWindows": "سىستېما دىسكىسىدىكى بوش ئورۇن",
-  "aboutPrivacyHomebrew": "پەقەت Homebrew لا ئىنتېرنېتقا ئۇلىنىدۇ، ئۇمۇ پەقەت «{page}» بېتىدىكى كۇنۇپكىنى باسقاندىلا."
+  "aboutPrivacyHomebrew": "پەقەت Homebrew لا ئىنتېرنېتقا ئۇلىنىدۇ، ئۇمۇ پەقەت «{page}» بېتىدىكى كۇنۇپكىنى باسقاندىلا.",
+  "refusalProcessesUnread": "macOS قايسى پروگراممىلارنىڭ ئىجرا بولۇۋاتقانلىقىنى ئېيتمىدى — قايتا سىناڭ."
 }

@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Disg system: {size} yn rhydd",
   "spokenDiskUnreadWindows": "Disg system heb ei ddarllen eto",
   "labelSpokenDiskWindows": "lle rhydd ar y disg system",
-  "aboutPrivacyHomebrew": "Dim ond Homebrew sy'n mynd ar-lein, a dim ond pan fyddwch yn pwyso botwm ar y dudalen “{page}”."
+  "aboutPrivacyHomebrew": "Dim ond Homebrew sy'n mynd ar-lein, a dim ond pan fyddwch yn pwyso botwm ar y dudalen “{page}”.",
+  "refusalProcessesUnread": "Ni ddywedodd macOS pa raglenni sy’n rhedeg — rhowch gynnig arall arni."
 }

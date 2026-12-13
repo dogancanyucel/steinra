@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "System disk: {size} bakante",
   "spokenDiskUnreadWindows": "Hindi pa nababasa ang system disk",
   "labelSpokenDiskWindows": "bakanteng espasyo sa system disk",
-  "aboutPrivacyHomebrew": "Homebrew lang ang nag-o-online, at kapag pumindot ka lang ng button sa page na “{page}”."
+  "aboutPrivacyHomebrew": "Homebrew lang ang nag-o-online, at kapag pumindot ka lang ng button sa page na “{page}”.",
+  "refusalProcessesUnread": "Hindi sinabi ng macOS kung aling mga program ang tumatakbo — subukang muli."
 }

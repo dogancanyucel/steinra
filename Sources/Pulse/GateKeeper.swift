@@ -46,6 +46,8 @@ final class GateKeeper {
     @ObservationIgnored private var gpuSeen: Set<String> = []
     /// The GPU meter jumps between samples; the gate judges the mean of the last few.
     @ObservationIgnored private var gpuSamples: [Double] = []
+    /// T105's idle start judges the CPU over the same samples as the GPU.
+    @ObservationIgnored private var cpuSamples: [Double] = []
     static let gpuWindow = 3
     /// The gate's jobs' own processes, as of the last look: the conductor manages them with the rest.
     @ObservationIgnored private(set) var children: [JobKey] = []
@@ -68,6 +70,7 @@ final class GateKeeper {
 
     func look(_ s: Sample) {
         if let g = s.gpu { gpuSamples = Array((gpuSamples + [g]).suffix(Self.gpuWindow)) } else { gpuSamples = [] }
+        if let c = s.cpu { cpuSamples = Array((cpuSamples + [c]).suffix(Self.gpuWindow)) } else { cpuSamples = [] }
         let pressure = s.memory?.pressure ?? .unknown
         // One look at a time: a slow disk must not stack them up.
         guard !looking else { return }
@@ -84,6 +87,10 @@ final class GateKeeper {
             gpuBusy: gpuSamples.isEmpty ? nil : gpuSamples.reduce(0, +) / Double(gpuSamples.count),
             totalRAM: s.memory?.total,
             renderRunning: control.renderRunning(now: s.time, maxAge: Self.renderReadMaxAge) ?? true,
+            // T105 (owner 2026-12-05: the Mac checks CPU and temperature too): an idle, cool Mac starts a job once its own
+            // need is free. The Mac passed neither, so the rule never held here (the laptop's 87bba116, ported T123).
+            cpuBusy: cpuSamples.count < Self.gpuWindow ? nil : cpuSamples.reduce(0, +) / Double(cpuSamples.count),
+            celsius: s.temperatures.socMax,
             hottestSoC: s.temperatures.socMax, gamerMode: gamerMode)
         self.reading = (reading, s.time)
         let files = self.files, gpuWatch = self.gpuWatch, now = s.time, seenBefore = gpuSeen
@@ -99,9 +106,8 @@ final class GateKeeper {
                 if prune { files.pruneDone(now: now) }
                 return GateDesk.look(files: files, reading: reading, now: now, paused: pausedIDs, cancelled: cancelledIDs,
                                      gpuHolders: { gpuWatch.holders(now: now) }, gpuSeen: seenBefore,
-                                     gpuUse: { GPUUse.seen(jobs: $0, reading: GPUHolderWatch.readNow(now), parent: ProcessProbe.parent) }) {
-                    JobKey(pid: $0.pid, started: ProcessProbe.started($0.pid)) == $0
-                }
+                                     gpuUse: { GPUUse.seen(jobs: $0, reading: GPUHolderWatch.readNow(now), parent: ProcessProbe.parent) },
+                                     alive: ProcessProbe.alive)
             }.value
             await apply(look, reading: reading, at: now)
             looking = false

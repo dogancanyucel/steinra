@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Lub disk system: {size} khoob",
   "spokenDiskUnreadWindows": "Lub disk system tseem tsis tau nyeem",
   "labelSpokenDiskWindows": "chaw khoob ntawm lub disk system",
-  "aboutPrivacyHomebrew": "Tsuas yog Homebrew txuas rau internet, thiab tsuas yog thaum koj nias ib lub khawm ntawm nplooj ntawv “{page}”."
+  "aboutPrivacyHomebrew": "Tsuas yog Homebrew txuas rau internet, thiab tsuas yog thaum koj nias ib lub khawm ntawm nplooj ntawv “{page}”.",
+  "refusalProcessesUnread": "macOS tsis tau qhia tias cov program twg tab tom khiav — sim dua."
 }

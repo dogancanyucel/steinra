@@ -1,16 +1,17 @@
 import Foundation
 import os
 import PulseCore
+import PulseStore
 
 /// Reads T81's crash reports and keeps Steinra's own list of them (`crashes.json`). Run at launch and when the Crashes
 /// page opens, never on a timer: a crash of the app itself can only be seen by the next launch anyway. An actor, so
-/// a launch read and the page's "seen" never write the file over each other.
+/// the folder reads of a launch and of the page never run at once; the file itself is `CrashFile`'s.
 public actor CrashProbe {
     public static let shared = CrashProbe(store: StoredJSON(url: StoredJSON<Crashes.Log>.supportURL("crashes.json"),
                                                             fresh: Crashes.Log.empty))
-    let store: StoredJSON<Crashes.Log>
+    let file: CrashFile
 
-    public init(store: StoredJSON<Crashes.Log>) { self.store = store }
+    public init(store: StoredJSON<Crashes.Log>) { self.file = CrashFile(store: store) }
 
     static var log: Logger { Logger(subsystem: ThisApp.bundleID, category: "crashes") }
 
@@ -38,36 +39,22 @@ public actor CrashProbe {
         return records
     }
 
-    /// Reads the folders, adds what is new to the stored list and saves it. When the folder cannot be read the stored
-    /// list comes back unchanged with `readable` false: the page must say the reports were not readable.
-    public func refresh(folders: [URL] = CrashProbe.folders(), now: Date = Date()) -> (log: Crashes.Log, readable: Bool) {
-        let old = store.current()
-        guard let found = Self.found(in: folders) else {
-            Self.log.error("crash reports folder unreadable")
-            return (old, false)
+    /// Reads the folders, adds what is new to the stored list and, when the page shows it (`thenSeen`), marks the list
+    /// seen; one read of the file and one save (`CrashFile`). The list returned is the one to show even when the save
+    /// fails. When the folder cannot be read the stored list comes back with `readable` false: the page must say the
+    /// reports were not readable.
+    public func refresh(folders: [URL] = CrashProbe.folders(), thenSeen: Bool = false,
+                        now: Date = Date()) -> (log: Crashes.Log, readable: Bool) {
+        let found = Self.found(in: folders)
+        if found == nil { Self.log.error("crash reports folder unreadable") }
+        let r = file.update(found: found, thenSeen: thenSeen, now: now)
+        if r.added > 0 {
+            Self.log.notice("crashes: \(r.added, privacy: .public) new, \(r.log.records.count, privacy: .public) kept")
         }
-        let merged = Crashes.merge(old, found: found, now: now)
-        if merged != old {
-            let known = Set(old.records.map(\.id))
-            let added = Set(found.map(\.id)).subtracting(known).count
-            Self.log.notice("crashes: \(added, privacy: .public) new, \(merged.records.count, privacy: .public) kept")
-            do { try store.save(merged) } catch {
-                Self.log.error("crashes.json not saved: \(error.localizedDescription, privacy: .public)")
-            }
+        if let e = r.saveError {
+            Self.log.error("crashes.json not saved: \(e.localizedDescription, privacy: .public)")
         }
-        return (merged, true)
-    }
-
-    /// The page was opened: what it lists counts as seen, so the sidebar dot goes.
-    public func markSeen() -> Crashes.Log {
-        let old = store.current()
-        let seen = Crashes.markSeen(old)
-        if seen != old {
-            do { try store.save(seen) } catch {
-                Self.log.error("crashes.json not saved: \(error.localizedDescription, privacy: .public)")
-            }
-        }
-        return seen
+        return (r.log, r.readable)
     }
 
     /// The report file, while macOS still keeps it.

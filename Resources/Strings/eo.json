@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Sistema disko: {size} libera",
   "spokenDiskUnreadWindows": "Sistema disko ankoraŭ ne legita",
   "labelSpokenDiskWindows": "libera spaco sur la sistema disko",
-  "aboutPrivacyHomebrew": "Nur Homebrew konektiĝas al la interreto, kaj nur kiam vi premas butonon en la paĝo “{page}”."
+  "aboutPrivacyHomebrew": "Nur Homebrew konektiĝas al la interreto, kaj nur kiam vi premas butonon en la paĝo “{page}”.",
+  "refusalProcessesUnread": "macOS ne diris, kiuj programoj rulas — reprovu."
 }

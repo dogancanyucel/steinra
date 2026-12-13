@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Faifan tsarin: {size} kyauta",
   "spokenDiskUnreadWindows": "Ba a karanta faifan tsarin ba tukuna",
   "labelSpokenDiskWindows": "wuri kyauta a faifan tsarin",
-  "aboutPrivacyHomebrew": "Homebrew kaɗai ke shiga intanet, kuma sai lokacin da kuka danna maɓalli a shafin “{page}”."
+  "aboutPrivacyHomebrew": "Homebrew kaɗai ke shiga intanet, kuma sai lokacin da kuka danna maɓalli a shafin “{page}”.",
+  "refusalProcessesUnread": "macOS bai faɗi waɗanne shirye-shirye ke gudana ba — ku sake gwadawa."
 }

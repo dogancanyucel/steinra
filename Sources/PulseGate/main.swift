@@ -26,6 +26,9 @@ let mcpHost = GateMCPHost(
     detach: { argv, id, folder, files in GateDetach.start(argv, id: id, folder: folder, files: files) },
     // The job's own `steinra run` passes SIGTERM on to the job, or leaves the line if it still waits.
     stop: { !ProcessControl.send(.stop, to: [$0.client]).isEmpty },
+    // cancel_job takes a request whose client is gone out of the line, also while Steinra is closed (the laptop's
+    // 4bcff9ea, ported T123).
+    alive: ProcessProbe.alive,
     physical: ProcessInfo.processInfo.physicalMemory)
 
 switch verb {

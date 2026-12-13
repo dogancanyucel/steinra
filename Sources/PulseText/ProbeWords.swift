@@ -27,6 +27,7 @@ extension Refusal {
         case .fileStillInPlace(let path): tf(.refusalFileStillInPlace, ["path": path])
         case .protectedApp(let name): tf(.refusalProtectedApp, ["name": name, "app": ThisApp.name])
         case .appRunning(let name): tf(.refusalAppRunning, ["name": name])
+        case .processesUnread: t(.refusalProcessesUnread)
         case .adminPartNotDone(let why): tf(.refusalAdminPart, ["reason": why.text])
         case .automationNotAllowed: tf(.refusalAutomation, ["app": ThisApp.name])
         case .systemEventsWaiting(let why): tf(.refusalSystemEventsWaiting, ["reason": why.text, "app": ThisApp.name])

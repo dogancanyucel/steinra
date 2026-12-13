@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Pā ʻōnaehana: {size} kaʻawale",
   "spokenDiskUnreadWindows": "ʻAʻole i heluhelu ʻia ka pā ʻōnaehana",
   "labelSpokenDiskWindows": "ka wahi kaʻawale ma ka pā ʻōnaehana",
-  "aboutPrivacyHomebrew": "ʻO Homebrew wale nō ka mea e komo ana i ka pūnaewele, a i ka manawa wale nō e kaomi ai ʻoe i kekahi pihi ma ka ʻaoʻao “{page}”."
+  "aboutPrivacyHomebrew": "ʻO Homebrew wale nō ka mea e komo ana i ka pūnaewele, a i ka manawa wale nō e kaomi ai ʻoe i kekahi pihi ma ka ʻaoʻao “{page}”.",
+  "refusalProcessesUnread": "ʻAʻole i haʻi ʻo macOS i nā polokalamu e holo nei — e hoʻāʻo hou."
 }

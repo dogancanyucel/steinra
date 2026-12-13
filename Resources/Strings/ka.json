@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "სისტემური დისკი: {size} თავისუფალი",
   "spokenDiskUnreadWindows": "სისტემური დისკი ჯერ არ წაკითხულა",
   "labelSpokenDiskWindows": "თავისუფალი ადგილი სისტემური დისკზე",
-  "aboutPrivacyHomebrew": "ინტერნეტს მხოლოდ Homebrew უკავშირდება და ისიც მხოლოდ მაშინ, როცა „{page}“ გვერდზე ღილაკს დააჭერთ."
+  "aboutPrivacyHomebrew": "ინტერნეტს მხოლოდ Homebrew უკავშირდება და ისიც მხოლოდ მაშინ, როცა „{page}“ გვერდზე ღილაკს დააჭერთ.",
+  "refusalProcessesUnread": "macOS-მა არ თქვა, რომელი პროგრამები მუშაობს — სცადეთ ხელახლა."
 }

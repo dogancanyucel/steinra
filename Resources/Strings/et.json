@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Süsteemiketas: {size} vaba",
   "spokenDiskUnreadWindows": "Süsteemiketast pole veel loetud",
   "labelSpokenDiskWindows": "vaba ruum süsteemikettal",
-  "aboutPrivacyHomebrew": "Ainult Homebrew loob ühenduse internetiga ja ainult siis, kui vajutate lehel „{page}” nuppu."
+  "aboutPrivacyHomebrew": "Ainult Homebrew loob ühenduse internetiga ja ainult siis, kui vajutate lehel „{page}” nuppu.",
+  "refusalProcessesUnread": "macOS ei öelnud, millised programmid töötavad — proovige uuesti."
 }

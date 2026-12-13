@@ -102,25 +102,27 @@ public struct DiskFailure: Sendable, Equatable {
 public enum DiskRules {
     /// Folders whose children may be moved to the Trash by the disk cleanup — never the folder itself, never anything
     /// outside. Project folders appear only through `renders`, and only for a folder holding `FINISHED`.
-    public static func roots(home: String) -> [String] {
+    /// `aiStores`: the AI model stores read this time, moved ones included (T124); nil = the defaults.
+    public static func roots(home: String, aiStores: AIModels.Stores? = nil) -> [String] {
         let dev = home + "/Library/Developer"
         return [dev + "/Xcode/DerivedData", dev + "/Xcode/Archives", dev + "/Xcode/iOS DeviceSupport",
                 dev + "/Xcode/watchOS DeviceSupport", dev + "/Xcode/macOS DeviceSupport", dev + "/Xcode/tvOS DeviceSupport",
                 home + "/.cache/huggingface/hub", home + "/Library/Caches/pip", home + "/.npm/_cacache",
                 home + "/Library/Caches/Homebrew", home + "/Library/Caches/org.blenderfoundation.blender",
                 home + "/Library/Application Support/Epic/UnrealEngine/Common/DerivedDataCache",
-                home + "/Library/Caches/com.epicgames.UnrealEngine"] + AIModels.roots(home: home)
+                home + "/Library/Caches/com.epicgames.UnrealEngine"] + AIModels.roots(home: home, stores: aiStores)
     }
 
     /// The guard every path passes right before it is moved. A render folder is allowed only under ~/Desktop/Projects,
     /// only with its `FINISHED` file, and never the project folder itself (it must sit at least two levels below it).
     public static func isRemovable(_ path: String, home: String, hasFinishedFile: (String) -> Bool,
+                                   aiStores: AIModels.Stores? = nil,
                                    resolve: (String) -> String = { ($0 as NSString).resolvingSymlinksInPath }) -> Bool {
         // Only plain absolute paths: "root//" or "root/" would name the root itself once something normalises them.
         guard path.hasPrefix("/"), !path.contains("//"), !path.hasSuffix("/"),
               !path.split(separator: "/").contains(where: { $0 == ".." || $0 == "." }) else { return false }
         let real = resolve(path)
-        for root in roots(home: home) {
+        for root in roots(home: home, aiStores: aiStores) {
             let r = root + "/"
             if path.hasPrefix(r), path.count > r.count, real.hasPrefix(r) || real.hasPrefix(resolve(root) + "/") { return true }
         }

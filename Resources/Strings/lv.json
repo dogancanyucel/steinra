@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Sistēmas disks: {size} brīvs",
   "spokenDiskUnreadWindows": "Sistēmas disks vēl nav nolasīts",
   "labelSpokenDiskWindows": "brīvā vieta sistēmas diskā",
-  "aboutPrivacyHomebrew": "Internetam pieslēdzas tikai Homebrew, un tikai tad, kad nospiežat pogu lapā “{page}”."
+  "aboutPrivacyHomebrew": "Internetam pieslēdzas tikai Homebrew, un tikai tad, kad nospiežat pogu lapā “{page}”.",
+  "refusalProcessesUnread": "macOS nepateica, kuras programmas darbojas — mēģiniet vēlreiz."
 }

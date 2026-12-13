@@ -118,14 +118,15 @@ public enum DiskProbe {
                                                            paths: paths, bytes: paths.reduce(0) { $0 + Uninstaller.size(of: $1) },
                                                            ticked: DiskUseRules.ticked(category, none), use: none)]
             return DiskGroup(category: category, items: items + leftover)
-        case .aiModels: return AIModelProbe.scan(home: home, now: now, processes: AIModelProbe.running())
+        case .aiModels: return AIModelProbe.scan(home: home, now: now, processes: AIModelProbe.running(),
+                                                 ollamaModels: AIModelProbe.ollamaVariable())
         case .pip: return wholeCache(category, [(home + "/Library/Caches/pip", nil)], now: now)
         case .npm: return wholeCache(category, [(home + "/.npm/_cacache", nil)], now: now)
         case .homebrew: return wholeCache(category, [(home + "/Library/Caches/Homebrew", nil)], now: now)
         case .appCaches:
             let blender = CacheApp(bundleID: "org.blenderfoundation.blender", bundle: "Blender.app")
             let unreal = CacheApp(bundleID: "com.epicgames.UnrealEditor", bundle: "UnrealEditor.app")
-            let running = ProcessProbe().read().map(\.path)
+            let running = ProcessProbe().read().map { $0.map(\.path) }
             return wholeCache(category, [(home + "/Library/Caches/org.blenderfoundation.blender", blender),
                                          (home + "/Library/Application Support/Epic/UnrealEngine/Common/DerivedDataCache", unreal),
                                          (home + "/Library/Caches/com.epicgames.UnrealEngine", unreal)], now: now, running: running)
@@ -299,13 +300,15 @@ public enum DiskProbe {
 
     /// Caches are offered whole: every child goes, the folder itself stays for the tool to refill. A cache is in use
     /// while its app runs, otherwise it is dated by its last write or its app's last open, whichever is newer.
-    private static func wholeCache(_ c: DiskCategory, _ roots: [(String, CacheApp?)], now: Date, running: [String] = []) -> DiskGroup {
+    /// - running: the running processes' paths; nil when macOS gave no list, and then no app's cache is ticked, since
+    ///   its app may run (T123).
+    private static func wholeCache(_ c: DiskCategory, _ roots: [(String, CacheApp?)], now: Date, running: [String]? = []) -> DiskGroup {
         var unread = false
         let items = roots.compactMap { root, app -> DiskItem? in
             guard let kids = children(root) else { unread = true; return nil }
             guard !kids.isEmpty else { return nil }
             var fact: DiskUseFact?
-            if let app, running.contains(where: { $0.contains("/" + app.bundle + "/Contents/") }) { fact = .running(app.name) }
+            if let app, (running ?? []).contains(where: { $0.contains("/" + app.bundle + "/Contents/") }) { fact = .running(app.name) }
             else {
                 let opened = app.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0.bundleID) }
                     .flatMap { MDItemCreate(nil, $0.path as CFString) }.flatMap { MDItemCopyAttribute($0, kMDItemLastUsedDate) as? Date }
@@ -313,7 +316,8 @@ public enum DiskProbe {
             }
             let use = DiskUse(fact, now: now)
             return DiskItem(category: c, target: root, label: .plain((root as NSString).abbreviatingWithTildeInPath), paths: kids,
-                            bytes: kids.reduce(0) { $0 + Uninstaller.size(of: $1) }, ticked: DiskUseRules.ticked(c, use), use: use)
+                            bytes: kids.reduce(0) { $0 + Uninstaller.size(of: $1) },
+                            ticked: (app == nil || running != nil) && DiskUseRules.ticked(c, use), use: use)
         }
         return DiskGroup(category: c, items: items, note: unread ? .folderUnread : items.isEmpty ? .nothingCached : nil)
     }
@@ -409,8 +413,11 @@ public enum DiskProbe {
         /// T45: an old file is still a plain, large file nothing touched since the scan (`isStillOldFile`); nil when it
         /// is no longer there at all — gone is what removing wanted, not "touched".
         public var stillOldFile: @Sendable (String) -> Bool?
-        /// T72: the running processes and their arguments, read again right before a model goes (`AIModels.holder`).
-        public var processes: @Sendable () -> [AIModels.RunningCommand]
+        /// T72: the running processes and their arguments, read again right before a model goes (`AIModels.holder`);
+        /// nil when macOS gave no list (T123).
+        public var processes: @Sendable () -> [AIModels.RunningCommand]?
+        /// T124: the AI model stores of `home`, moved ones included, read again right before a model goes.
+        public var aiStores: @Sendable (String) -> AIModels.Stores
 
         public static let mac = Actions(
             moveToTrash: { try FileManager.default.trashItem(at: URL(fileURLWithPath: $0), resultingItemURL: nil) },
@@ -421,15 +428,18 @@ public enum DiskProbe {
             stillOldFile: { p in
                 (try? FileManager.default.attributesOfItem(atPath: p)) == nil ? nil : DiskProbe.isStillOldFile(p, home: NSHomeDirectory())
             },
-            processes: { AIModelProbe.running() })
+            processes: { AIModelProbe.running() },
+            aiStores: { AIModelProbe.stores(home: $0) })
 
         public init(moveToTrash: @escaping @Sendable (String) throws -> Void, erase: @escaping @Sendable (String) throws -> Void,
                     run: @escaping @Sendable (String, [String]) -> (Int32, Refusal?), admin: @escaping @Sendable (String) throws -> Void,
                     hasFinishedFile: @escaping @Sendable (String) -> Bool,
                     stillOldFile: @escaping @Sendable (String) -> Bool? = { _ in false },
-                    processes: @escaping @Sendable () -> [AIModels.RunningCommand] = { [] }) {
+                    processes: @escaping @Sendable () -> [AIModels.RunningCommand]? = { [] },
+                    aiStores: @escaping @Sendable (String) -> AIModels.Stores = { AIModels.Stores.defaults(home: $0) }) {
             self.moveToTrash = moveToTrash; self.erase = erase; self.run = run; self.admin = admin
             self.hasFinishedFile = hasFinishedFile; self.stillOldFile = stillOldFile; self.processes = processes
+            self.aiStores = aiStores
         }
     }
 
@@ -450,6 +460,8 @@ public enum DiskProbe {
             var problems: [DiskProblem] = []
             /// Paths already gone when their turn came (Homebrew's own cleanup, a parent render folder moved first).
             var gone = 0
+            /// The AI model stores read for this item (`.aiModels` only); nil = the defaults.
+            var aiStores: AIModels.Stores?
             switch item.category {
             case .simulators:
                 if UUID(uuidString: item.target) == nil { problems.append(.notASimulator) }
@@ -481,11 +493,14 @@ public enum DiskProbe {
                     do { try actions.moveToTrash(p) } catch where isGone(error) { gone += 1 } catch { problems.append(.refused(Refusal(error))) }
                 }
             case .aiModels:
-                if let problem = releaseModel(item, home: home, actions: actions) { problems.append(problem); break }
+                // The stores are read again now: a moved store the owner gave back since the scan lets no row go.
+                let stores = actions.aiStores(home)
+                aiStores = stores
+                if let problem = releaseModel(item, home: home, stores: stores, actions: actions) { problems.append(problem); break }
                 fallthrough
             default:
                 for p in item.paths {
-                    guard DiskRules.isRemovable(p, home: home, hasFinishedFile: actions.hasFinishedFile) else {
+                    guard DiskRules.isRemovable(p, home: home, hasFinishedFile: actions.hasFinishedFile, aiStores: aiStores) else {
                         problems.append(.outsideTheSafeFolders(p)); continue
                     }
                     do { try actions.moveToTrash(p) } catch where isGone(error) { gone += 1; continue } catch {
@@ -518,10 +533,13 @@ public enum DiskProbe {
     /// Before a local AI model's files go (T72): refused while its app holds it (loaded now, or Docker Desktop running,
     /// which owns models.json); a Docker model is first taken out of models.json, as Docker's own delete does, so Docker
     /// never lists a model whose files are in the Trash. A model already gone from the index only has its files moved.
-    private static func releaseModel(_ item: DiskItem, home: String, actions: Actions) -> DiskProblem? {
-        guard let app = AIModels.app(of: item.target, home: home) else { return .outsideTheSafeFolders(item.target) }
+    private static func releaseModel(_ item: DiskItem, home: String, stores: AIModels.Stores, actions: Actions) -> DiskProblem? {
+        guard let app = AIModels.app(of: item.target, home: home, stores: stores) else { return .outsideTheSafeFolders(item.target) }
         let model = AIModels.Model(app: app, name: "", target: item.target, files: [], paths: item.paths)
-        if let who = AIModels.holder(model, processes: actions.processes()) { return .refused(.appRunning(who)) }
+        // No list: whether its app holds it is unknown, so it stays — read as empty, a loaded model went to the Trash
+        // under Ollama (the laptop's 490823d9, ported T123).
+        guard let processes = actions.processes() else { return .refused(.processesUnread) }
+        if let who = AIModels.holder(model, processes: processes) { return .refused(.appRunning(who)) }
         guard let id = AIModels.dockerID(manifest: item.target, home: home) else { return nil }
         let index = AIModels.docker(home: home) + "/models.json"
         guard let data = FileManager.default.contents(atPath: index), let kept = AIModels.dockerIndex(data, without: id) else { return nil }

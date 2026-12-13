@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Sistem diski: {size} boş",
   "spokenDiskUnreadWindows": "Sistem diski hələ oxunmayıb",
   "labelSpokenDiskWindows": "sistem diskində boş yer",
-  "aboutPrivacyHomebrew": "Yalnız Homebrew internetə qoşulur, o da yalnız “{page}” səhifəsində düyməyə basdığınız zaman."
+  "aboutPrivacyHomebrew": "Yalnız Homebrew internetə qoşulur, o da yalnız “{page}” səhifəsində düyməyə basdığınız zaman.",
+  "refusalProcessesUnread": "macOS hansı proqramların işlədiyini bildirmədi — yenidən cəhd edin."
 }

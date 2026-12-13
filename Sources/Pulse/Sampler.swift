@@ -69,8 +69,8 @@ actor Sampler {
         var groups: [GroupSummary]?
         var cpuUse: (top: AppCPU?, spotlight: Double)?
         var leaks: [LeakFinding]?
-        if withGroups, let memory {
-            let rows = processes.read()
+        // No process list: groups, CPU use and the leak watch stay unread for this sample, not "nothing runs" (T123).
+        if withGroups, let memory, let rows = processes.read() {
             let since = lastCPURead.map { now.timeIntervalSince($0) } ?? 0
             let isElectron = { self.processes.isElectron(appPath: $0) }
             cpuUse = since <= Self.cpuGap

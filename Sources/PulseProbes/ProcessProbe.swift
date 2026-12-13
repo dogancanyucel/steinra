@@ -20,11 +20,15 @@ public final class ProcessProbe {
     /// - includeUnreadable: also return root-owned processes, with footprint and CPU 0, for their parent links only
     ///   (`ActiveWork` walks a Terminal tab's shell up through the root `login`). Off for RAM per app, whose process
     ///   counts would otherwise grow.
-    public func read(includeUnreadable: Bool = false) -> [ProcessRow] {
+    /// - Returns: nil when macOS gives no list: unknown, never "nothing runs" — read as empty, My jobs dropped its run order
+    ///   and Clean up disk ticked a running app's cache (the laptop's 2c4d06ef, ported T123). A failed second call
+    ///   returned -1, and `prefix(-1)` traps.
+    public func read(includeUnreadable: Bool = false) -> [ProcessRow]? {
         let n = proc_listallpids(nil, 0)
-        guard n > 0 else { return [] }
+        guard n > 0 else { return nil }
         var pids = [pid_t](repeating: 0, count: Int(n) + 32)
         let got = Int(proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size)))
+        guard got > 0 else { return nil }
         var rows: [ProcessRow] = []
         rows.reserveCapacity(got)
         var pathBuf = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
@@ -50,6 +54,10 @@ public final class ProcessProbe {
     static func started(_ bsd: proc_bsdinfo) -> Date {
         Date(timeIntervalSince1970: Double(bsd.pbi_start_tvsec) + Double(bsd.pbi_start_tvusec) / 1e6)
     }
+
+    /// Whether the process a key names still runs: its pid is there with the same start, not a newer process that took
+    /// the pid. The one check for the gate, My jobs' buttons and MCP's cancel_job.
+    public static func alive(_ key: JobKey) -> Bool { started(key.pid).map { JobKey(pid: key.pid, started: $0) == key } ?? false }
 
     /// One process's start, read the same way as `read()` so a `JobKey` made from a row matches; nil when it is gone.
     public static func started(_ pid: Int32) -> Date? {

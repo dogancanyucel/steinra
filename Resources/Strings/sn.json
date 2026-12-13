@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Dhisiki resystem {size} yasara",
   "spokenDiskUnreadWindows": "Dhisiki resystem harisati raverengwa",
   "labelSpokenDiskWindows": "nzvimbo yasara padhisiki resystem",
-  "aboutPrivacyHomebrew": "Homebrew chete ndiyo inobatana neinternet, uye chete kana ukadzvanya bhatani papeji ”{page}”."
+  "aboutPrivacyHomebrew": "Homebrew chete ndiyo inobatana neinternet, uye chete kana ukadzvanya bhatani papeji ”{page}”.",
+  "refusalProcessesUnread": "macOS haina kutaura kuti zvirongwa zvipi zviri kushanda — edza zvakare."
 }

@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "دیسک سیستم {size} آزاد",
   "spokenDiskUnreadWindows": "دیسک سیستم هنوز خوانده نشده",
   "labelSpokenDiskWindows": "فضای آزاد دیسک سیستم",
-  "aboutPrivacyHomebrew": "فقط Homebrew به اینترنت وصل می‌شود، آن هم فقط وقتی دکمه‌ای را در صفحهٔ «{page}» فشار دهید."
+  "aboutPrivacyHomebrew": "فقط Homebrew به اینترنت وصل می‌شود، آن هم فقط وقتی دکمه‌ای را در صفحهٔ «{page}» فشار دهید.",
+  "refusalProcessesUnread": "macOS نگفت کدام برنامه‌ها در حال اجرا هستند — دوباره امتحان کنید."
 }

@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "System disk: {size} libre",
   "spokenDiskUnreadWindows": "Wala pa mabasa ang system disk",
   "labelSpokenDiskWindows": "libre nga lugar sa system disk",
-  "aboutPrivacyHomebrew": "Ang Homebrew lang ang mo-online, ug kung mopindot ka lang og buton sa panid nga “{page}”."
+  "aboutPrivacyHomebrew": "Ang Homebrew lang ang mo-online, ug kung mopindot ka lang og buton sa panid nga “{page}”.",
+  "refusalProcessesUnread": "Wala gisulti sa macOS kung unsang mga programa ang nagdagan — sulayi pag-usab."
 }

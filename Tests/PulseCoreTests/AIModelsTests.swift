@@ -119,6 +119,31 @@ import Testing
         #expect(AIModels.app(of: home + "/.cache/huggingface/hub/x", home: home) == nil)
     }
 
+    /// T124 (the laptop's b01c15f3): a store the owner moved Ollama or LM Studio to is a store, plainly written, never
+    /// "/", a volume's root, the home or a folder above it; its files may go only while it is read as a store.
+    @Test func aMovedStoreIsTakenOnlyAsAPlainFolderAwayFromTheHome() {
+        let s = AIModels.stores(home: home, ollama: ["/Volumes/Big/ollama/", "\"/Volumes/Big/ollama\"", "/", "/Volumes/Big",
+                                                    home, "/Users", "relative/models", "~/models", "/Volumes/Big/../x",
+                                                    "/a//b", ""],
+                                lmStudio: ["/Volumes/Big/lm", home + "/Models"])
+        #expect(s.ollama == [ollama, "/Volumes/Big/ollama"])
+        #expect(s.lmStudio == AIModels.lmStudio(home: home) + ["/Volumes/Big/lm", home + "/Models"])
+        #expect(s.isMoved("/Volumes/Big/ollama", home: home) && !s.isMoved(ollama, home: home))
+        let moved = "/Volumes/Big/ollama/blobs/sha256-" + w1
+        func removable(_ p: String, _ stores: AIModels.Stores?) -> Bool {
+            DiskRules.isRemovable(p, home: home, hasFinishedFile: { _ in false }, aiStores: stores, resolve: { $0 })
+        }
+        #expect(removable(moved, s))
+        #expect(!removable(moved, nil), "a store no longer read as one lets nothing go")
+        #expect(!removable("/Volumes/Big/ollama/blobs", s))
+        #expect(AIModels.app(of: moved, home: home, stores: s) == .ollama)
+        #expect(AIModels.app(of: "/Volumes/Big/lm/pub/m", home: home, stores: s) == .lmStudio)
+        #expect(AIModels.app(of: moved, home: home) == nil)
+        let m = AIModels.Model(app: .ollama, name: "qwen3:8b", target: moved, files: [], paths: [])
+        #expect(AIModels.named(m, store: "/Volumes/Big/ollama", stores: s, home: home).name == "qwen3:8b (/Volumes/Big/ollama)")
+        #expect(AIModels.named(m, store: ollama, stores: s, home: home).name == "qwen3:8b")
+    }
+
     @Test func onlyModelFilesAtTheTopOfGPT4AllAndWhisperAreModels() {
         #expect(AIModels.isModelFile("Meta-Llama-3-8B.Q4_0.gguf", app: .gpt4All))
         #expect(!AIModels.isModelFile("GPT4All.ini", app: .gpt4All))

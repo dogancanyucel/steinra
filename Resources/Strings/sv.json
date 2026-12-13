@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Systemdisken {size} ledigt",
   "spokenDiskUnreadWindows": "Systemdisken inte avläst än",
   "labelSpokenDiskWindows": "ledigt utrymme på systemdisken",
-  "aboutPrivacyHomebrew": "Bara Homebrew går ut på internet, och bara när du trycker på en knapp på sidan ”{page}”."
+  "aboutPrivacyHomebrew": "Bara Homebrew går ut på internet, och bara när du trycker på en knapp på sidan ”{page}”.",
+  "refusalProcessesUnread": "macOS angav inte vilka program som körs — försök igen."
 }

@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Kōpae pūnaha {size} wātea",
   "spokenDiskUnreadWindows": "Kāore anō te kōpae pūnaha kia pānuitia",
   "labelSpokenDiskWindows": "wāhi wātea i te kōpae pūnaha",
-  "aboutPrivacyHomebrew": "Ko Homebrew anake e tūhono ana ki te ipurangi, ā, ina pēhi koe i tētahi pātene i te whārangi “{page}” anake."
+  "aboutPrivacyHomebrew": "Ko Homebrew anake e tūhono ana ki te ipurangi, ā, ina pēhi koe i tētahi pātene i te whārangi “{page}” anake.",
+  "refusalProcessesUnread": "Kāore a macOS i kī mai he aha ngā hōtaka e oma ana — whakamātauria anō."
 }

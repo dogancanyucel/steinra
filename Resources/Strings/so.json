@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Diskka nidaamka: {size} bannaan",
   "spokenDiskUnreadWindows": "Diskka nidaamka weli lama akhrin",
   "labelSpokenDiskWindows": "booska bannaan ee diskka nidaamka",
-  "aboutPrivacyHomebrew": "Homebrew oo keliya ayaa internetka ku xidhma, oo keliya marka aad riixdo badhan ku yaal bogga “{page}”."
+  "aboutPrivacyHomebrew": "Homebrew oo keliya ayaa internetka ku xidhma, oo keliya marka aad riixdo badhan ku yaal bogga “{page}”.",
+  "refusalProcessesUnread": "macOS ma sheegin barnaamijyada socda — isku day mar kale."
 }

@@ -30,11 +30,62 @@ public enum AIModels {
     public static func whisper(home: String) -> String { home + "/.cache/whisper" }
 
     /// The folders whose children the cleanup may move (`DiskRules.roots`): never an index file (Ollama has none;
-    /// Docker's models.json is rewritten, not moved) and never a store folder itself.
-    public static func roots(home: String) -> [String] {
-        let o = ollama(home: home), d = docker(home: home)
-        return [o + "/blobs", o + "/manifests", d + "/blobs", d + "/manifests", d + "/bundles"] + lmStudio(home: home)
-            + [gpt4All(home: home), whisper(home: home)]
+    /// Docker's models.json is rewritten, not moved) and never a store folder itself. `stores`: the ones read this
+    /// time, moved ones included (T124); nil = the defaults.
+    public static func roots(home: String, stores: Stores? = nil) -> [String] {
+        let s = stores ?? .defaults(home: home), d = docker(home: home)
+        return s.ollama.flatMap { [$0 + "/blobs", $0 + "/manifests"] } + [d + "/blobs", d + "/manifests", d + "/bundles"]
+            + s.lmStudio + [gpt4All(home: home), whisper(home: home)]
+    }
+
+    /// Where Ollama and LM Studio keep models on this Mac (T124, the laptop's T109): the defaults first, then each folder
+    /// the owner moved a store to (`OLLAMA_MODELS`, Ollama's logged settings, LM Studio's home pointer and My Models
+    /// folder). Before, a moved store was not listed at all.
+    public struct Stores: Sendable, Equatable {
+        public var ollama: [String]
+        public var lmStudio: [String]
+        public init(ollama: [String], lmStudio: [String]) { self.ollama = ollama; self.lmStudio = lmStudio }
+
+        public static func defaults(home: String) -> Stores {
+            Stores(ollama: [AIModels.ollama(home: home)], lmStudio: AIModels.lmStudio(home: home))
+        }
+
+        /// Whether `store` is one the owner moved, not a default: its rows name the folder.
+        public func isMoved(_ store: String, home: String) -> Bool {
+            let d = Stores.defaults(home: home)
+            return !(d.ollama + d.lmStudio).contains(store)
+        }
+    }
+
+    /// The stores from what the probe read; each moved folder in its plain form, and only one the cleanup may treat as
+    /// a store: a plain absolute path, never "/", a volume's root, the home or a folder holding it - its model rows'
+    /// files would sit beside the owner's own. The rest is dropped, so a typo never widens what may move.
+    public static func stores(home: String, ollama moved: [String], lmStudio movedLM: [String]) -> Stores {
+        var s = Stores.defaults(home: home)
+        func accepted(_ raw: String) -> String? {
+            var p = raw.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+            while p.hasSuffix("/"), p.count > 1 { p.removeLast() }
+            let parts = p.split(separator: "/", omittingEmptySubsequences: false).dropFirst()
+            guard p.hasPrefix("/"), !p.contains("//"), !parts.contains(where: { $0 == "." || $0 == ".." || $0.isEmpty }),
+                  !(parts.count == 2 && parts.first == "Volumes"),
+                  p != home, !home.hasPrefix(p + "/") else { return nil }
+            return p
+        }
+        func add(_ list: inout [String], _ raws: [String]) {
+            for p in raws.compactMap(accepted) where !list.contains(p) { list.append(p) }
+        }
+        add(&s.ollama, moved)
+        add(&s.lmStudio, movedLM)
+        return s
+    }
+
+    /// A row of a moved store names its folder, so a model left in the old store and pulled again in the new one is two
+    /// rows the owner can tell apart.
+    public static func named(_ m: Model, store: String, stores: Stores, home: String) -> Model {
+        guard stores.isMoved(store, home: home) else { return m }
+        var out = m
+        out.name += " (" + store + ")"
+        return out
     }
 
     /// One model as a row will show it.
@@ -273,11 +324,13 @@ public enum AIModels {
     }
 
     /// Which app's store a removable path is in, so a row can be checked again right before it goes.
-    public static func app(of path: String, home: String) -> AIModelApp? {
+    /// `stores`: read again right before the move (T124); nil = the defaults.
+    public static func app(of path: String, home: String, stores: Stores? = nil) -> AIModelApp? {
         func under(_ r: String) -> Bool { path.hasPrefix(r + "/") }
-        if under(ollama(home: home)) { return .ollama }
+        let s = stores ?? .defaults(home: home)
+        if s.ollama.contains(where: under) { return .ollama }
         if under(docker(home: home)) { return .docker }
-        if lmStudio(home: home).contains(where: under) { return .lmStudio }
+        if s.lmStudio.contains(where: under) { return .lmStudio }
         if under(gpt4All(home: home)) { return .gpt4All }
         if under(whisper(home: home)) { return .whisper }
         return nil

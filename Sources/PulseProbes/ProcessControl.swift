@@ -29,7 +29,7 @@ public enum ProcessControl {
     public static func send(_ action: Action, to keys: [JobKey]) -> [JobKey] {
         var reached: [JobKey] = []
         for key in keys where key.pid > 1 && key.pid != getpid() {
-            guard let now = ProcessProbe.started(key.pid), JobKey(pid: key.pid, started: now) == key else { continue }
+            guard ProcessProbe.alive(key) else { continue }
             guard kill(key.pid, action.signal) == 0 else { continue }
             reached.append(key)
             // A paused process gets SIGTERM only once it runs again; SIGKILL needs no wake-up.
@@ -103,8 +103,10 @@ public enum ProcessControl {
 
     /// The Claude app is a Dock app: Stop and Force quit go through AppKit, like the Dock's Quit and Force Quit, so it
     /// can save its windows. Pause and Resume still go to its processes by signal.
-    @MainActor public static func quitApp(pid: Int32, force: Bool) -> Bool {
-        guard let app = NSRunningApplication(processIdentifier: pid) else { return false }
+    /// Only the app the owner confirmed: a process that took its pid while the confirmation was open is not asked (the
+    /// laptop's 6f36a48b, ported T123).
+    @MainActor public static func quitApp(_ key: JobKey, force: Bool) -> Bool {
+        guard ProcessProbe.alive(key), let app = NSRunningApplication(processIdentifier: key.pid) else { return false }
         return force ? app.forceTerminate() : app.terminate()
     }
 }

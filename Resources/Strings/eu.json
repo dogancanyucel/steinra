@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Sistema-diskoa: {size} libre",
   "spokenDiskUnreadWindows": "Sistema-diskoa oraindik irakurri gabe",
   "labelSpokenDiskWindows": "sistema-diskoko leku librea",
-  "aboutPrivacyHomebrew": "Homebrew bakarrik konektatzen da internetera, eta «{page}» orrian botoi bat sakatzen duzunean bakarrik."
+  "aboutPrivacyHomebrew": "Homebrew bakarrik konektatzen da internetera, eta «{page}» orrian botoi bat sakatzen duzunean bakarrik.",
+  "refusalProcessesUnread": "macOS-ek ez du esan zer programa ari diren exekutatzen — saiatu berriro."
 }

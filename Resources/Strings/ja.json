@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "システムディスク: 空き{size}",
   "spokenDiskUnreadWindows": "システムディスクはまだ読み取っていません",
   "labelSpokenDiskWindows": "システムディスクの空き容量",
-  "aboutPrivacyHomebrew": "インターネットに接続するのはHomebrewだけで、それも「{page}」ページでボタンを押したときだけです。"
+  "aboutPrivacyHomebrew": "インターネットに接続するのはHomebrewだけで、それも「{page}」ページでボタンを押したときだけです。",
+  "refusalProcessesUnread": "macOS が実行中のプログラムを返しませんでした — もう一度お試しください。"
 }

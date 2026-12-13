@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Diosg siostaim {size} saor",
   "spokenDiskUnreadWindows": "Cha deach an diosg siostaim a leughadh fhathast",
   "labelSpokenDiskWindows": "àite saor air an diosg siostaim",
-  "aboutPrivacyHomebrew": "Chan eil ach Homebrew a' dol air loidhne, agus sin dìreach nuair a bhrùthas tu putan air an duilleag “{page}”."
+  "aboutPrivacyHomebrew": "Chan eil ach Homebrew a' dol air loidhne, agus sin dìreach nuair a bhrùthas tu putan air an duilleag “{page}”.",
+  "refusalProcessesUnread": "Cha do dh’innis macOS dè na prògraman a tha a’ ruith — feuch ris a-rithist."
 }

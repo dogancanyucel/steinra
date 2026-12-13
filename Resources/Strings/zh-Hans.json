@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "系统磁盘：可用 {size}",
   "spokenDiskUnreadWindows": "尚未读取系统磁盘",
   "labelSpokenDiskWindows": "系统磁盘的可用空间",
-  "aboutPrivacyHomebrew": "只有 Homebrew 会连接互联网，而且只在你按下“{page}”页面上的按钮时才会连接。"
+  "aboutPrivacyHomebrew": "只有 Homebrew 会连接互联网，而且只在你按下“{page}”页面上的按钮时才会连接。",
+  "refusalProcessesUnread": "macOS 没有告知哪些程序正在运行 — 请再试一次。"
 }

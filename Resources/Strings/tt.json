@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Система дискта буш: {size}",
   "spokenDiskUnreadWindows": "Система диск әле укылмаган",
   "labelSpokenDiskWindows": "система дисктагы буш урын",
-  "aboutPrivacyHomebrew": "Интернетка Homebrew гына тоташа, анысы да «{page}» битендәге төймәгә баскач кына."
+  "aboutPrivacyHomebrew": "Интернетка Homebrew гына тоташа, анысы да «{page}» битендәге төймәгә баскач кына.",
+  "refusalProcessesUnread": "macOS нинди программалар эшләгәнен әйтмәде — кабат тырышып карагыз."
 }

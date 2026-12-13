@@ -1,6 +1,16 @@
 # Changelog
 Keep a Changelog format. The top version here is the app's version (`scripts/bundle.sh` reads it).
 
+## 0.1.4 — 2026-12-13
+Mac only; Windows stays on 0.1.3, which these changes do not touch.
+- My jobs on the Mac: pausing a job that is in the run order, or pressing Pause all jobs (also from Gamer mode), now keeps it paused and takes it out of the order. Before, the order woke its first job, and any job it had room for, about five seconds later. Adding a job to an order says it waits as number N only when it really waits.
+- My jobs on the Mac: if macOS ever fails to list the running programs, Steinra keeps its last reading instead of treating every job as ended, which used to clear the run order. Clean up disk then leaves app caches unticked, and a local AI model is not moved to the Trash, since its app may be running; the row says macOS did not say which programs are running.
+- My jobs on the Mac: Quit and Force Quit of an app reach only the app you confirmed, never another one that took its process number while the confirmation was open.
+- Agents' heavy jobs on the Mac: a job asked while a script restarts Steinra waits for the new copy instead of failing or opening the old one; an agent's cancel of a job whose `steinra run` was killed now takes it out of the line even while Steinra is closed; and on an idle, cool Mac (processor under 30 %, graphics under 20 %, chip under 75 °C) a job starts once its own memory is free, without the 4 GB margin, as Windows already did.
+- Steinra on the Mac follows a time zone change at once. Before, after you changed the time zone or travelled into another one, History's days, the minute records and every time Steinra showed stayed in the old zone until Steinra was restarted.
+- Clean up disk on the Mac: Local AI models now also lists models kept in a folder you moved Ollama or LM Studio to, through the OLLAMA_MODELS setting (`launchctl setenv`) or LM Studio's own models folder setting, not only in the folders those apps use at first. Each such row names its folder, so a model you pulled again after moving the store is told apart from the copy left in the old one. A folder in LM Studio's models folder that holds no model file is no longer listed as a model.
+- Crashes on the Mac: a crash just found is shown even when Steinra cannot save its crash list, instead of the list it had before.
+
 ## 0.1.3 — 2026-12-12
 Windows only; the Mac stays on 0.1.0, which these changes do not touch.
 - `steinra run` on Windows runs a program or batch file written with forward slashes, as Git Bash writes paths. `steinra run -- ./gradlew.bat` ran nothing: Windows' command processor read the slash as an option and said "'.' is not recognized", and `sub/tool.exe` was not found. Steinra now hands such a path to Windows with backslashes.

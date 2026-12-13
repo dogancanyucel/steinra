@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Tisiki o le system {size} avanoa",
   "spokenDiskUnreadWindows": "E leʻi faitauina le tisiki o le system",
   "labelSpokenDiskWindows": "avanoa i le tisiki o le system",
-  "aboutPrivacyHomebrew": "Na o Homebrew lava e alu i luga o le initaneti, ma na o le taimi e te oomi ai se faamau i le itulau “{page}”."
+  "aboutPrivacyHomebrew": "Na o Homebrew lava e alu i luga o le initaneti, ma na o le taimi e te oomi ai se faamau i le itulau “{page}”.",
+  "refusalProcessesUnread": "E leʻi taʻua e macOS polokalame o loʻo tamoʻe — toe taumafai."
 }

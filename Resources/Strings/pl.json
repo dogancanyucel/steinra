@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Dysk systemowy: {size} wolne",
   "spokenDiskUnreadWindows": "Dysk systemowy jeszcze nieodczytany",
   "labelSpokenDiskWindows": "wolne miejsce na dysku systemowym",
-  "aboutPrivacyHomebrew": "Z internetem łączy się tylko Homebrew i tylko wtedy, gdy naciśniesz przycisk na stronie „{page}”."
+  "aboutPrivacyHomebrew": "Z internetem łączy się tylko Homebrew i tylko wtedy, gdy naciśniesz przycisk na stronie „{page}”.",
+  "refusalProcessesUnread": "macOS nie podał, które programy działają — spróbuj ponownie."
 }

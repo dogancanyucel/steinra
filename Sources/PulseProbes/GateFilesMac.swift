@@ -17,6 +17,6 @@ extension GateDesk {
     public static func cancel(_ id: String, files: GateFiles, state: GateState, cancelled: Set<String>) -> CancelOutcome {
         cancel(id, files: files, state: state, cancelled: cancelled,
                send: { ProcessControl.send(.stop, to: $0) },
-               alive: { k in ProcessProbe.started(k.pid).map { JobKey(pid: k.pid, started: $0) == k } ?? false })
+               alive: ProcessProbe.alive)
     }
 }

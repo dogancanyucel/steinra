@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Systemdisk: {size} ledig",
   "spokenDiskUnreadWindows": "Systemdisken er endnu ikke læst",
   "labelSpokenDiskWindows": "ledig plads på systemdisken",
-  "aboutPrivacyHomebrew": "Kun Homebrew går på internettet, og kun når du trykker på en knap på siden “{page}”."
+  "aboutPrivacyHomebrew": "Kun Homebrew går på internettet, og kun når du trykker på en knap på siden “{page}”.",
+  "refusalProcessesUnread": "macOS oplyste ikke, hvilke programmer der kører — prøv igen."
 }

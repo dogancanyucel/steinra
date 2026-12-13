@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Disk sistem: {size} kosong",
   "spokenDiskUnreadWindows": "Disk sistem belum terbaca",
   "labelSpokenDiskWindows": "ruang kosong di disk sistem",
-  "aboutPrivacyHomebrew": "Hanya Homebrew yang terhubung ke internet, dan hanya ketika Anda menekan tombol di halaman “{page}”."
+  "aboutPrivacyHomebrew": "Hanya Homebrew yang terhubung ke internet, dan hanya ketika Anda menekan tombol di halaman “{page}”.",
+  "refusalProcessesUnread": "macOS tidak memberi tahu program mana yang sedang berjalan — coba lagi."
 }

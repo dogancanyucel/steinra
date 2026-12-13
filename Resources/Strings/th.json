@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "ดิสก์ระบบว่าง {size}",
   "spokenDiskUnreadWindows": "ยังไม่ได้อ่านดิสก์ระบบ",
   "labelSpokenDiskWindows": "พื้นที่ว่างบนดิสก์ระบบ",
-  "aboutPrivacyHomebrew": "มีเพียง Homebrew ที่เชื่อมต่ออินเทอร์เน็ต และจะเชื่อมต่อเฉพาะเมื่อคุณกดปุ่มในหน้า “{page}” เท่านั้น"
+  "aboutPrivacyHomebrew": "มีเพียง Homebrew ที่เชื่อมต่ออินเทอร์เน็ต และจะเชื่อมต่อเฉพาะเมื่อคุณกดปุ่มในหน้า “{page}” เท่านั้น",
+  "refusalProcessesUnread": "macOS ไม่ได้บอกว่าโปรแกรมใดกำลังทำงานอยู่ — ลองอีกครั้ง"
 }

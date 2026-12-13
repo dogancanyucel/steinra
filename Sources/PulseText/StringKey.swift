@@ -1113,4 +1113,5 @@ public enum StringKey: String, CaseIterable, Sendable {
     case spokenDiskUnreadWindows
     case labelSpokenDiskWindows
     case aboutPrivacyHomebrew
+    case refusalProcessesUnread
 }

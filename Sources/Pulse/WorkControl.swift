@@ -176,8 +176,11 @@ final class WorkControl {
 
     // MARK: - The owner's buttons
 
+    /// The owner's Pause takes the job out of the order, as his Resume does: left in, the order's next step (5 s) let #1
+    /// or a job with room run again, so "Pause all" woke it at once (the laptop's d2728e51, ported T123).
     func pause(_ t: Target) {
         spare(t.key)
+        if order.position(of: t.key) != nil { order.remove(t.key) }
         guard held[t.key] == nil else { return }
         hold(t.key)
         message = tf(.jobPausedNote, ["job": t.name])
@@ -201,7 +204,7 @@ final class WorkControl {
         saveHeld()
         if t.isApp {
             ProcessControl.send(.resume, to: members)  // a paused app cannot answer the quit request
-            _ = ProcessControl.quitApp(pid: t.key.pid, force: false)
+            _ = ProcessControl.quitApp(t.key, force: false)
         } else {
             ProcessControl.send(.stop, to: members)
         }
@@ -213,7 +216,7 @@ final class WorkControl {
 
     func forceQuit(_ t: Target) {
         if t.isApp {
-            _ = ProcessControl.quitApp(pid: t.key.pid, force: true)
+            _ = ProcessControl.quitApp(t.key, force: true)
         } else {
             ProcessControl.send(.forceQuit, to: members(of: t.key))
         }
@@ -226,8 +229,9 @@ final class WorkControl {
         guard t.joinsOrder else { return }
         order.add(t.key, name: t.name, gpu: t.gpu, present: orderable.map(\.key))
         apply(stepOrder(now: Date()))
+        // "Waits as #N" only when it waits: a job the Mac had room for runs at once and its row says "running" (T123).
         message = order.entries.count == 1 ? tf(.orderFirstNote, ["job": t.name])
-            : tf(.orderWaitsAs, ["job": t.name, "place": numberText(order.entries.count)])
+            : order.isRunning(t.key) ? nil : tf(.orderWaitsAs, ["job": t.name, "place": numberText(order.entries.count)])
         schedule()
     }
 
@@ -476,6 +480,8 @@ final class WorkControl {
         let (rows, renders) = await Task.detached(priority: .utility) {
             (ProcessProbe().read(includeUnreadable: true), JobsProbe.renders())
         }.value
+        // No list is no news: the last reading stands, rather than every job read as ended.
+        guard let rows else { return }
         await observe(rows: rows, renders: renders, readAt: readAt)
     }
 }

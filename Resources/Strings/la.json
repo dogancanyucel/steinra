@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Discus systematis: {size} liberum",
   "spokenDiskUnreadWindows": "Discus systematis nondum lectus",
   "labelSpokenDiskWindows": "spatium liberum in disco systematis",
-  "aboutPrivacyHomebrew": "Solum Homebrew cum interreti conectitur, et solum cum pugam in pagina “{page}” premis."
+  "aboutPrivacyHomebrew": "Solum Homebrew cum interreti conectitur, et solum cum pugam in pagina “{page}” premis.",
+  "refusalProcessesUnread": "macOS non dixit quae programmata currant — iterum conare."
 }

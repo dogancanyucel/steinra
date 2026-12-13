@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Dísìkì ètò {size} òfo",
   "spokenDiskUnreadWindows": "A kò tíì ka dísìkì ètò",
   "labelSpokenDiskWindows": "ààyè òfo lórí dísìkì ètò",
-  "aboutPrivacyHomebrew": "Homebrew nìkan ló ń sopọ̀ mọ́ íńtánẹ́ẹ̀tì, ìgbà tí ẹ bá tẹ bọ́tìnnì kan lójú ewé “{page}” nìkan ni."
+  "aboutPrivacyHomebrew": "Homebrew nìkan ló ń sopọ̀ mọ́ íńtánẹ́ẹ̀tì, ìgbà tí ẹ bá tẹ bọ́tìnnì kan lójú ewé “{page}” nìkan ni.",
+  "refusalProcessesUnread": "macOS kò sọ àwọn ètò tí ń ṣiṣẹ́ — ẹ tún gbìyànjú."
 }

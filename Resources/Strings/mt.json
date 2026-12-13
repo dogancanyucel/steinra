@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Id-diska tas-sistema: {size} ħieles",
   "spokenDiskUnreadWindows": "Id-diska tas-sistema għadha ma nqratx",
   "labelSpokenDiskWindows": "spazju ħieles fuq id-diska tas-sistema",
-  "aboutPrivacyHomebrew": "Homebrew biss jidħol fuq l-internet, u biss meta tagħfas buttuna fil-paġna “{page}”."
+  "aboutPrivacyHomebrew": "Homebrew biss jidħol fuq l-internet, u biss meta tagħfas buttuna fil-paġna “{page}”.",
+  "refusalProcessesUnread": "macOS ma qalx liema programmi qed jaħdmu — erġa’ pprova."
 }

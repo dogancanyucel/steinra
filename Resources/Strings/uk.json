@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "На системному диску вільно {size}",
   "spokenDiskUnreadWindows": "Системний диск ще не прочитано",
   "labelSpokenDiskWindows": "вільне місце на системному диску",
-  "aboutPrivacyHomebrew": "До інтернету підключається лише Homebrew, і лише коли ви натискаєте кнопку на сторінці «{page}»."
+  "aboutPrivacyHomebrew": "До інтернету підключається лише Homebrew, і лише коли ви натискаєте кнопку на сторінці «{page}».",
+  "refusalProcessesUnread": "macOS не повідомила, які програми працюють, — спробуйте ще раз."
 }

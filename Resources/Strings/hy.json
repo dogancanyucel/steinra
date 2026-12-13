@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Համակարգային սկավառակ՝ {size} ազատ",
   "spokenDiskUnreadWindows": "Համակարգային սկավառակը դեռ չի կարդացվել",
   "labelSpokenDiskWindows": "ազատ տարածք համակարգային սկավառակում",
-  "aboutPrivacyHomebrew": "Միայն Homebrew-ն է միանում համացանցին, և միայն երբ սեղմում եք կոճակ «{page}» էջում։"
+  "aboutPrivacyHomebrew": "Միայն Homebrew-ն է միանում համացանցին, և միայն երբ սեղմում եք կոճակ «{page}» էջում։",
+  "refusalProcessesUnread": "macOS-ը չհայտնեց, թե որ ծրագրերն են աշխատում — նորից փորձեք։"
 }

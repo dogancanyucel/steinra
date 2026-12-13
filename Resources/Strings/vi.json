@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Ổ đĩa hệ thống còn trống {size}",
   "spokenDiskUnreadWindows": "Chưa đọc được ổ đĩa hệ thống",
   "labelSpokenDiskWindows": "dung lượng trống trên ổ đĩa hệ thống",
-  "aboutPrivacyHomebrew": "Chỉ Homebrew kết nối internet, và chỉ khi bạn nhấn một nút trên trang “{page}”."
+  "aboutPrivacyHomebrew": "Chỉ Homebrew kết nối internet, và chỉ khi bạn nhấn một nút trên trang “{page}”.",
+  "refusalProcessesUnread": "macOS không cho biết chương trình nào đang chạy — hãy thử lại."
 }

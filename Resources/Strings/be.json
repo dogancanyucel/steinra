@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Сістэмны дыск: вольна {size}",
   "spokenDiskUnreadWindows": "Сістэмны дыск яшчэ не прачытаны",
   "labelSpokenDiskWindows": "вольнае месца на сістэмным дыску",
-  "aboutPrivacyHomebrew": "У інтэрнэт выходзіць толькі Homebrew, і толькі калі вы націскаеце кнопку на старонцы «{page}»."
+  "aboutPrivacyHomebrew": "У інтэрнэт выходзіць толькі Homebrew, і толькі калі вы націскаеце кнопку на старонцы «{page}».",
+  "refusalProcessesUnread": "macOS не паведаміла, якія праграмы працуюць — паспрабуйце яшчэ раз."
 }

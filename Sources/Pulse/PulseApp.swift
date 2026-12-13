@@ -1,4 +1,5 @@
 import AppKit
+import notify
 import SwiftUI
 import PulseCore
 import PulseProbes
@@ -18,6 +19,8 @@ final class DockDelegate: NSObject, NSApplicationDelegate {
     @MainActor private static var sessionEnding = false
     /// Kept alive for the process's life: a released source stops delivering.
     @MainActor private static var termSource: DispatchSourceSignal?
+    /// The time zone registration's token, kept for the process's life.
+    @MainActor private static var zoneToken: Int32 = 0
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // `kill -TERM` (killall, a script, launchd) ended Steinra without the quit path: every job it had paused stayed
@@ -35,6 +38,13 @@ final class DockDelegate: NSObject, NSApplicationDelegate {
         term.resume()
         DockDelegate.termSource = term
         KeepUpWatcher.start()
+        // Foundation caches the system time zone until told (probe 2026-12-13: TZ changed in-process, TimeZone.current
+        // kept Europe/Warsaw until the reset), so after a zone change the minute files, History's days and every shown
+        // time stayed in the old zone until a restart (T124, the laptop's 916a4b5). macOS posts this name, as root, on
+        // every zone change.
+        notify_register_dispatch("com.apple.system.timezone", &DockDelegate.zoneToken, .main) { _ in
+            NSTimeZone.resetSystemTimeZone()
+        }
         // Posted for a logout, restart or shutdown, before macOS sends its quit event.
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willPowerOffNotification, object: nil,
                                                           queue: .main) { _ in

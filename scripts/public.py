@@ -48,7 +48,10 @@ PUBLIC_ADDRESSES = {"support@stonefoldstudio.com"}
 
 # The maintainer's records: kept in this repository only.
 PRIVATE_FILES = {"AGENTS.md", "BUG_SCAN_REPORT.md", "CLAUDE.md", "DECISIONS.md", "LESSONS.md", "PLAN.md",
-                 "SCAN_PLAN.md", "TASKS.md", "contextwindows.md", "MARKETING.md", "COMPRESS-LEDGER.md"}
+                 "SCAN_PLAN.md", "TASKS.md", "contextwindows.md", "MARKETING.md", "COMPRESS-LEDGER.md", "PORTS.md"}
+# The top folder's records written for users. A new record at the top is named here or in PRIVATE_FILES before an export
+# takes it: T123's PORTS.md, on neither list, reached the 0.1.4 export (caught before the push, 2026-12-13).
+PUBLIC_RECORDS = {"README.md", "CHANGELOG.md", "CONTRIBUTING.md"}
 # Whole files that are translation data: any letter of any language belongs there.
 # The translation checker (strings.py) and this scan hold language rules as their data, so they are in the list too.
 LANGUAGE_DATA = re.compile(r"^(Resources/Strings/.*\.json|scripts/macos-terms\.json|shared-vectors/app-languages\.json|"
@@ -100,6 +103,9 @@ def scan(root):
             if name in PRIVATE_FILES:
                 found.append(f"{rel}: a private record file")
                 continue
+            if folder == root and name.endswith(".md") and name not in PUBLIC_RECORDS:
+                found.append(f"{rel}: a record at the top named in neither PUBLIC_RECORDS nor PRIVATE_FILES")
+                continue
             try:
                 text = open(path, encoding="utf-8").read()
             except (UnicodeDecodeError, OSError):
@@ -130,7 +136,7 @@ def scan(root):
                     found.append(f"{where}: Turkish typed without its letters — {line.strip()[:90]}")
     readme, changelog = os.path.join(root, "README.md"), os.path.join(root, "CHANGELOG.md")
     if os.path.isfile(readme) and os.path.isfile(changelog):
-        windows = changelog_version(root)
+        windows = windows_version(open(changelog, encoding="utf-8").read())
         cask = os.path.join(root, "packaging", "homebrew", "steinra.rb")
         mac = cask_field(open(cask, encoding="utf-8").read(), "version") if os.path.isfile(cask) else windows
         found += readme_downloads(open(readme, encoding="utf-8").read(), mac or windows, windows, app_name(root))
@@ -240,6 +246,17 @@ def changelog_version(root=REPO):
                  if re.match(r"^## \d+\.\d+\.\d+", l)), None)
 
 
+def windows_version(changelog):
+    """The newest CHANGELOG version that shipped a Windows Setup: the top "## x.y.z" whose section does not open with
+    "Mac only" (owner, 2026-12-13: 0.1.4 for the Mac only, after 0.1.1-0.1.3 for Windows only); the Mac's .dmg version
+    is the cask's."""
+    lines = changelog.split("\n")
+    for i, line in enumerate(lines):
+        if re.match(r"^## \d+\.\d+\.\d+", line) and not (i + 1 < len(lines) and lines[i + 1].startswith("Mac only")):
+            return line.split()[1]
+    return None
+
+
 def cask_with(text, version, sha):
     """The cask's text with this release's version and .dmg checksum; refuses anything but one line of each."""
     if not re.fullmatch(r"\d+\.\d+\.\d+", version) or not re.fullmatch(r"[0-9a-f]{64}", sha) or sha == UNSET_SHA:
@@ -323,6 +340,7 @@ def selftest():
     # Built from pieces, so this file itself never holds a leak the export would refuse.
     plants = {
         "DECISIONS.md": "x",
+        "NOTES.md": "a new record nobody named",
         "Sources/A.swift": 'let p = "/Users/' + 'alice/Desktop"',
         "Sources/B.swift": "// write to someone" + "@example.com or 1+me@users.noreply.github.com",
         "Sources/C.swift": "// (owner, 2026-11-12: \"önce sadece öneri göster\")",
@@ -381,6 +399,10 @@ def selftest():
         failures.append(f"README downloads: a one-system release was flagged: {readme_downloads(split, '9.8.6', '9.8.7', 'App')}")
     if len(readme_downloads(split, "9.8.7", "9.8.7", "App")) != 2:
         failures.append("README downloads: a Mac link behind the cask's version was not named")
+    # A Mac-only release on top: the Windows Setup stays on the newest version that is not Mac only.
+    log = "# C\n## 9.8.8 - d\nMac only; Windows stays on 9.8.7.\n- x\n## 9.8.7 - d\nWindows only.\n- y\n"
+    if windows_version(log) != "9.8.7" or windows_version(log.replace("Mac only;", "Both;")) != "9.8.8":
+        failures.append(f"windows_version: a Mac-only top release was not skipped: {windows_version(log)}")
     # The cask: a release's numbers land on their lines; a bad checksum or a second version line is refused.
     cask = open(CASK, encoding="utf-8").read()
     good = cask_with(cask, "9.8.7", "ab" * 32)

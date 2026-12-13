@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "ସିଷ୍ଟମ୍ ଡିସ୍କରେ {size} ଖାଲି",
   "spokenDiskUnreadWindows": "ସିଷ୍ଟମ୍ ଡିସ୍କ ଏପର୍ଯ୍ୟନ୍ତ ପଢ଼ାଯାଇନାହିଁ",
   "labelSpokenDiskWindows": "ସିଷ୍ଟମ୍ ଡିସ୍କରେ ଖାଲି ସ୍ଥାନ",
-  "aboutPrivacyHomebrew": "କେବଳ Homebrew ଇଣ୍ଟରନେଟ୍‌ରେ ସଂଯୋଗ କରେ, ଏବଂ ତାହା ମଧ୍ୟ କେବଳ ଯେତେବେଳେ ଆପଣ “{page}” ପୃଷ୍ଠାରେ ଏକ ବଟନ୍ ଦବାନ୍ତି।"
+  "aboutPrivacyHomebrew": "କେବଳ Homebrew ଇଣ୍ଟରନେଟ୍‌ରେ ସଂଯୋଗ କରେ, ଏବଂ ତାହା ମଧ୍ୟ କେବଳ ଯେତେବେଳେ ଆପଣ “{page}” ପୃଷ୍ଠାରେ ଏକ ବଟନ୍ ଦବାନ୍ତି।",
+  "refusalProcessesUnread": "କେଉଁ ପ୍ରୋଗ୍ରାମ ଚାଲୁଛି ବୋଲି macOS କହିଲା ନାହିଁ — ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।"
 }

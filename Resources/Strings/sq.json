@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "Disku i sistemit: {size} të lira",
   "spokenDiskUnreadWindows": "Disku i sistemit ende i palexuar",
   "labelSpokenDiskWindows": "hapësira e lirë në diskun e sistemit",
-  "aboutPrivacyHomebrew": "Vetëm Homebrew lidhet me internetin, dhe vetëm kur shtypni një buton në faqen “{page}”."
+  "aboutPrivacyHomebrew": "Vetëm Homebrew lidhet me internetin, dhe vetëm kur shtypni një buton në faqen “{page}”.",
+  "refusalProcessesUnread": "macOS nuk tregoi cilat programe po punojnë — provoni përsëri."
 }

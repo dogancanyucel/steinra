@@ -1108,5 +1108,6 @@
   "spokenDiskWindows": "System disk {size} free",
   "spokenDiskUnreadWindows": "System disk not read yet",
   "labelSpokenDiskWindows": "free space on the system disk",
-  "aboutPrivacyHomebrew": "Only Homebrew goes online, and only when you press a button on the {page} page."
+  "aboutPrivacyHomebrew": "Only Homebrew goes online, and only when you press a button on the {page} page.",
+  "refusalProcessesUnread": "macOS did not say which programs are running — try again."
 }
