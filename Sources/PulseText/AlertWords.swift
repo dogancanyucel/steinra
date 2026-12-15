@@ -23,6 +23,7 @@ extension Alert {
         case .leak(let app, _, _, _): return tf(.alertLeakTitle, ["app": appName(app)])
         case .timedJob: return t(.alertTimedJobTitle)
         case .stuckReporter(let app, _, _): return tf(.alertStuckTitle, ["app": app])
+        case .memoryWait(let job, _, _, let waited): return tf(.alertMemoryWaitTitle, ["job": job, "time": Format.duration(Double(waited))])
         }
     }
 
@@ -53,6 +54,8 @@ extension Alert {
             text = tf(.alertTimedJobBody, ["job": job, "time": Format.moment(at, from: time)])
         case .stuckReporter(_, let percent, let minutes):
             text = StuckWords.body(percent: percent, minutes: minutes)
+        case .memoryWait(_, let startsAt, let free, _):
+            text = tf(.alertMemoryWaitBody, ["need": Format.bytes(startsAt), "free": Format.bytes(free)])
         }
         return kind == .selftest ? tf(.alertTestBody, ["body": text]) : text
     }

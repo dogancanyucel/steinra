@@ -30,6 +30,9 @@ nonisolated(unsafe) var gateGPUSeen: Set<String> = []
 /// T44 on Windows: the timed jobs already told; each new one is told once as a toast, as the Mac's notification. Its
 /// first look only learns the ones already set: the client writes a request only after that look (`ensureRunning`).
 nonisolated(unsafe) var gateTimedNotices = TimedNotices()
+/// T133: the first's approach to its start, handed from look to look, and the long memory waits already told.
+nonisolated(unsafe) var gateNearLine: Gate.NearLine?
+nonisolated(unsafe) var gateMemoryWaitNotices = MemoryWaitNotices()
 
 /// One look, on the strip's timer. Unknown is never room: an unread laptop holds every job.
 func lookAtGate(now: Date = Date()) {
@@ -52,13 +55,15 @@ func lookAtGate(now: Date = Date()) {
     }.map(\.id))
     gateCancels.lookStarted()
     let look = GateDesk.look(files: gateFiles, reading: reading, now: now, paused: paused, cancelled: gateCancels.ids,
-                             gpuHolders: { gateGPUWatch.holders(now: now) }, gpuSeen: gateGPUSeen,
+                             gpuHolders: { gateGPUWatch.holders(now: now) }, gpuSeen: gateGPUSeen, nearLine: gateNearLine,
                              gpuUse: { gateGPUUse($0, now: now) }, alive: WorkProbe.alive)
     gateGPUSeen = look.gpuSeen
+    gateNearLine = look.nearLine
     let changed = gateState.map { !sameRows($0, look.state) } ?? true
     gateState = look.state
     gateCancels.lookApplied(asked: look.asked)
     for job in gateTimedNotices.toTell(look.timed) { raise(TimedNotices.alert(job, now: now)) }
+    for alert in gateMemoryWaitNotices.toTell(look.state.waiting, now: now) { raise(alert) }
     jobControl.gateLoading = look.running.filter { now.timeIntervalSince($0.grantedAt) < Gate.warmup }
         .map { Gate.Loading(need: $0.request.need, gpu: $0.onGPU) }
     sendGateCancels(gateCancels.lookFinished())

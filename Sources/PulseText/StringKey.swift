@@ -1057,8 +1057,8 @@ public enum StringKey: String, CaseIterable, Sendable {
     case lfTaskNoteWindows
     case lfAdminOnceWindows
     case lfResultWindows
-    case diskTitleLargeFilesWindows
-    case diskWhatLargeFilesWindows
+    case diskTitleLargeFiles
+    case diskWhatLargeFiles
     case diskCostLargeFilesWindows
     case diskNoteLargeFilesDeepWindows
     case diskLargeOwnedWindows
@@ -1117,4 +1117,101 @@ public enum StringKey: String, CaseIterable, Sendable {
     case alertKindStuck
     case alertStuckTitle
     case alertStuckBody
+    case diskTitleCrashReports
+    case diskWhatCrashReports
+    case diskCostCrashReports
+    case diskNoteNoCrashReports
+    case gateWaitNearLine
+    case alertKindMemoryWait
+    case alertMemoryWaitTitle
+    case alertMemoryWaitBody
+    case diskLabelSimRuntime
+    case diskTitleAndroidImages
+    case diskWhatAndroidImages
+    case diskCostAndroidImages
+    case diskTitleUnrealEngines
+    case diskWhatUnrealEngines
+    case diskCostUnrealEngines
+    case diskTitleDevCaches
+    case diskWhatDevCaches
+    case diskCostDevCaches
+    case diskTitleLibraryCaches
+    case diskWhatLibraryCaches
+    case diskCostLibraryCaches
+    case diskFactEmulatorsUseIt
+    case diskFactNoEmulatorUsesIt
+    case diskFactProjectsUseIt
+    case diskConfirmSomeInUse
+    case diskInUseTitle
+    case diskInUseBody
+    case diskRemoveAnyway
+    case diskTitleOwnFolders
+    case diskWhatOwnFolders
+    case diskCostOwnFolders
+    case diskAddFolder
+    case diskAdd
+    case diskRemoveFromList
+    case diskFolderNotAdded
+    case diskRefusedNotAFolder
+    case diskRefusedSystemPlace
+    case diskRefusedTooWide
+    case diskRefusedLibrary
+    case diskRefusedPrivateSettings
+    case diskRefusedProject
+    case diskRefusedPersonal
+    case diskRefusedAlreadyOffered
+    case diskRefusedAlreadyAdded
+    case ssdTitle
+    case ssdUsedOf
+    case ssdFree
+    case ssdPurgeable
+    case ssdIntro
+    case ssdMeasure
+    case ssdMeasureAgain
+    case ssdMeasuring
+    case ssdFiles
+    case ssdMeasuredIn
+    case ssdAccessOffTitle
+    case ssdAccessOffBody
+    case ssdAccessOpen
+    case ssdAccessOn
+    case ssdNeedsAccess
+    case ssdPartly
+    case ssdFreeLegend
+    case ssdGroupMacOS
+    case ssdGroupApplications
+    case ssdGroupHome
+    case ssdGroupLibrary
+    case ssdGroupShared
+    case ssdGroupSystemData
+    case ssdNoteMacOS
+    case ssdNoteApplications
+    case ssdNoteHome
+    case ssdNoteLibrary
+    case ssdNoteShared
+    case ssdNoteSystemData
+    case ssdSleepImage
+    case ssdSleepImageNote
+    case ssdSwapNote
+    case ssdTempFiles
+    case ssdTempFilesNote
+    case ssdSimRuntimes
+    case ssdSimRuntimesNote
+    case ssdAppleDownloads
+    case ssdAppleDownloadsNote
+    case ssdSharedLibrary
+    case ssdSharedLibraryNote
+    case ssdSystemRecords
+    case ssdSystemRecordsNote
+    case ssdDevTools
+    case ssdDevToolsNote
+    case ssdOtherSystem
+    case ssdOtherSystemNote
+    case ssdUnattributed
+    case ssdUnattributedNote
+    case ssdOthersUnder
+    case diskTitleAndroidEmulators
+    case diskWhatAndroidEmulators
+    case diskCostAndroidEmulators
+    case diskNoteNoEmulators
 }

@@ -18,8 +18,9 @@ import Testing
         #expect(GateWords.reason(.pressure(.critical)) == "Memory pressure")
         // Unknown is said, never left blank as if nothing held the job.
         #expect(GateWords.reason(.unread) == "Unknown")
-        #expect(GateWords.reason(.heldForFirst) == nil)
         #expect(GateWords.reason(.gamerMode) == "Gamer mode")
+        // T133: a job that fits, held while the first nears its start.
+        #expect(GateWords.reason(.nearLine(first: "nw-p2-export", gap: 3 << 30)) == "held so nw-p2-export can start first; it needs 3.0 GB more")
         // T116: Windows' heat is its hottest sensor, not a SoC: T105's sentence names it.
         #if os(Windows)
         #expect(GateWords.reason(.heat(celsius: 99.4)) == "too hot: 99°C")

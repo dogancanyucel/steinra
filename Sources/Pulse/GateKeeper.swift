@@ -65,6 +65,9 @@ final class GateKeeper {
     @ObservationIgnored private var lastPrune: Date = .distantPast
     /// T44: the timed jobs already told, and where a new one is told (Monitor's alert path).
     @ObservationIgnored private var timedNotices = TimedNotices()
+    /// T133: the first's approach to its start, handed from look to look, and the long memory waits already told.
+    @ObservationIgnored private var nearLine: Gate.NearLine?
+    @ObservationIgnored private var memoryWaitNotices = MemoryWaitNotices()
     @ObservationIgnored var tell: ((Alert) -> Void)?
     private static let log = Logger(subsystem: ThisApp.bundleID, category: "gate")
 
@@ -93,7 +96,7 @@ final class GateKeeper {
             celsius: s.temperatures.socMax,
             hottestSoC: s.temperatures.socMax, gamerMode: gamerMode)
         self.reading = (reading, s.time)
-        let files = self.files, gpuWatch = self.gpuWatch, now = s.time, seenBefore = gpuSeen
+        let files = self.files, gpuWatch = self.gpuWatch, now = s.time, seenBefore = gpuSeen, near = nearLine
         let pausedIDs = Set((state?.running ?? []).filter { j in
             j.pid.map { pid in control.isPaused(pid: pid) } ?? false
         }.map(\.id))
@@ -105,7 +108,7 @@ final class GateKeeper {
             let look = await Task.detached(priority: .utility) {
                 if prune { files.pruneDone(now: now) }
                 return GateDesk.look(files: files, reading: reading, now: now, paused: pausedIDs, cancelled: cancelledIDs,
-                                     gpuHolders: { gpuWatch.holders(now: now) }, gpuSeen: seenBefore,
+                                     gpuHolders: { gpuWatch.holders(now: now) }, gpuSeen: seenBefore, nearLine: near,
                                      gpuUse: { GPUUse.seen(jobs: $0, reading: GPUHolderWatch.readNow(now), parent: ProcessProbe.parent) },
                                      alive: ProcessProbe.alive)
             }.value
@@ -119,15 +122,30 @@ final class GateKeeper {
         state = look.state
         for _ in look.gpuSeen.subtracting(gpuSeen) { Self.log.notice("gate: a job asked without --gpu was seen on the GPU") }
         gpuSeen = look.gpuSeen
+        if look.nearLine != nil, look.nearLine != nearLine { Self.log.notice("gate: the first job is near its start; jobs that fit near it are held for a while") }
+        nearLine = look.nearLine
         let jobs = GateShown(running: look.state.running, waiting: look.state.waiting)
         if jobs != shown { shown = jobs }
-        for _ in look.granted { Self.log.notice("gate: a job started") }
+        // T131: the free memory and the line a job was started on, so a job held after its start can be read back
+        // against what Steinra saw (a bare "a job started" left Noodlewhy's 18 vs 19.2 GB question unanswerable).
+        for id in look.granted {
+            let need = look.running.first { $0.request.id == id }?.request.need ?? 0
+            let line = Gate.startsAt(need: need, reading: reading, running: look.running.filter { $0.request.id != id }, now: now)
+            Self.log.notice("""
+                gate: a job started at \(GateText.gb(reading.availableRAM ?? 0), privacy: .public) free, asked \(GateText.gb(need), privacy: .public), \
+                line \(GateText.gb(line), privacy: .public)
+                """)
+        }
         if !look.dropped.isEmpty { Self.log.notice("gate: \(look.dropped.count, privacy: .public) requests dropped, their agent gone") }
         children = look.running.compactMap(\.request.child)
         cancels.lookApplied(asked: look.asked)
         for job in timedNotices.toTell(look.timed) {
             Self.log.notice("gate: an agent set a timed job")
             tell?(TimedNotices.alert(job, now: now))
+        }
+        for alert in memoryWaitNotices.toTell(look.state.waiting, now: now) {
+            Self.log.notice("gate: a job has waited 30 min for memory")
+            tell?(alert)
         }
         await WorkControl.shared.conduct(reading: reading, now: now)
     }

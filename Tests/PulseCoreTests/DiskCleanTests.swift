@@ -41,6 +41,24 @@ import Testing
         #expect(removable(dd + "/Pulse-a", links: [dd: "/Volumes/Big/DerivedData"]))
     }
 
+    /// T129: a crash folder under an engine version's `Saved/Crashes` may go; the folder itself, the version's other
+    /// folders and Unreal's own data beside them never.
+    @Test func anUnrealCrashReportIsRemovableButNothingElseOfUnrealsData() {
+        let unreal = home + "/Library/Application Support/Epic/UnrealEngine"
+        #expect(removable(unreal + "/5.8/Saved/Crashes/CrashReport-UE-Sinew-pid-1341-E23B"))
+        #expect(removable(unreal + "/5.5/Saved/Crashes/CrashReport-UE-History-pid-1-A"))
+        #expect(!removable(unreal + "/5.8/Saved/Crashes"), "the crash folder itself")
+        #expect(!removable(unreal + "/5.8/Saved/Config/MacEditor"), "the editor's settings")
+        #expect(!removable(unreal + "/5.8/Saved"))
+        #expect(!removable(unreal + "/5.8"))
+        #expect(!removable(unreal + "/Editor/EditorLayout.json"))
+        #expect(!removable(unreal + "/5.8/Saved/CrashesX/a"), "a sibling whose name only starts like the folder")
+        #expect(!removable(unreal + "/5.8/Saved/Crashes/../Config"))
+        #expect(!removable(unreal + "/5.8/Saved/Crashes/evil", links: [unreal + "/5.8/Saved/Crashes/evil": home + "/Documents"]))
+        #expect(DiskRules.unrealCrashes(of: home + "/Library/Application Support/Epic/UnrealEngineX/5.8/Saved/Crashes/a",
+                                        home: home) == nil)
+    }
+
     @Test func aRenderFolderNeedsItsFinishedFileAndTwoLevelsUnderProjects() {
         let projects = home + "/Desktop/Projects"
         let shot = projects + "/Film/renders/shot1"
@@ -172,15 +190,17 @@ import Testing
 
     @Test func theRebuiltCachesAreTheWeeklyIdeasAndOnlyNonTrashOnesArePermanent() {
         #expect(Set(DiskCategory.allCases.filter(\.isRebuiltCache)) == [.derivedData, .pip, .npm, .homebrew, .appCaches])
-        #expect(Set(DiskCategory.allCases.filter(\.permanent)) == [.simulators, .snapshots, .trash])
+        #expect(Set(DiskCategory.allCases.filter(\.permanent)) == [.simulators, .androidEmulators, .snapshots, .trash])
     }
 
     @Test func noCategoryRootSitsInsideProjectsOrTheTrash() {
         for root in DiskRules.roots(home: home) {
             #expect(!root.hasPrefix(home + "/Desktop/Projects"), "\(root)")
             #expect(!root.hasPrefix(home + "/.Trash"), "\(root)")
-            #expect(root.hasPrefix(home + "/"), "\(root)")
+            // The Launcher's vault is the one root outside home: Epic keeps it in /Users/Shared (T134, owner 2026-12-15).
+            #expect(root.hasPrefix(home + "/") || root == DiskRules.epicVaultCache, "\(root)")
         }
+        #expect(DiskRules.epicVaultCache.hasPrefix("/Users/Shared/UnrealEngine/"))
     }
 
     // MARK: the empty archive date folder (T17)
@@ -198,5 +218,39 @@ import Testing
         #expect(DiskRules.emptiedArchiveDay(of: archives + "/2026-10-22/x/A.xcarchive", home: home, left: []) == nil)
         #expect(DiskRules.emptiedArchiveDay(of: dd + "/Pulse-abc/A.xcarchive", home: home, left: []) == nil)
         #expect(DiskRules.emptiedArchiveDay(of: archives + "X/2026-10-22/A.xcarchive", home: home, left: []) == nil)
+    }
+
+    /// T134: from `simctl runtime list -j`, the deletable, ready runtimes older than their own platform's newest; the
+    /// newest (two builds of one version included) and one Xcode will not delete are never offered.
+    @Test func onlyOlderDeletableRuntimesAreOffered() throws {
+        func rt(_ id: String, _ rid: String, _ platform: String, _ version: String, deletable: Bool = true,
+                used: String = "2026-11-21T21:27:34Z") -> String {
+            """
+            "\(id)": {"identifier": "\(id)", "runtimeIdentifier": "com.apple.CoreSimulator.SimRuntime.\(rid)",
+            "platformIdentifier": "com.apple.platform.\(platform)", "version": "\(version)", "state": "Ready",
+            "deletable": \(deletable), "sizeBytes": 8494282293, "lastUsedAt": "\(used)"}
+            """
+        }
+        let ids = (1...6).map { String(format: "00000000-0000-0000-0000-%012d", $0) }
+        let json = "{" + [rt(ids[0], "iOS-26-5", "iphonesimulator", "26.5"), rt(ids[1], "iOS-27-2", "iphonesimulator", "27.2"),
+                          rt(ids[2], "iOS-27-2", "iphonesimulator", "27.2"), rt(ids[3], "iOS-27-0", "iphonesimulator", "27.0", deletable: false),
+                          rt(ids[4], "watchOS-26-5", "watchsimulator", "26.5"), rt(ids[5], "watchOS-27-2", "watchsimulator", "27.2")]
+            .joined(separator: ",") + "}"
+        let old = DiskRules.oldRuntimes(json: Data(json.utf8))
+        #expect(old.map(\.name) == ["iOS 26.5", "watchOS 26.5"])
+        #expect(old.first?.bytes == 8_494_282_293)
+        #expect(old.first?.lastUsed == ISO8601DateFormatter().date(from: "2026-11-21T21:27:34Z"))
+        #expect(DiskRules.oldRuntimes(json: Data("nonsense".utf8)).isEmpty)
+    }
+
+    /// T134: Zen's store and the vault come unticked out of every scan, even when unused for months; other rows keep
+    /// their own tick.
+    @Test func zenAndTheVaultAreNeverTickedByAScan() {
+        let zen = DiskRules.unrealZen(home: home)
+        let group = DiskGroup(category: .appCaches, items: [
+            DiskItem(category: .appCaches, target: zen, label: "zen", paths: [zen + "/cas"], bytes: 1, ticked: true),
+            DiskItem(category: .appCaches, target: DiskRules.epicVaultCache, label: "vault", paths: [], bytes: 1, ticked: true),
+            DiskItem(category: .appCaches, target: home + "/Library/Caches/org.blenderfoundation.blender", label: "b", paths: [], bytes: 1, ticked: true)])
+        #expect(DiskRules.untickAskedFirst(group, home: home).items.map(\.ticked) == [false, false, true])
     }
 }

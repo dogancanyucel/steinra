@@ -4,10 +4,30 @@ import Foundation
 /// without a `FINISHED` file; everything to the Trash where macOS allows it. This file decides WHAT may go; it touches
 /// nothing.
 public enum DiskCategory: String, Sendable, CaseIterable, Identifiable {
+    /// T137: the folders the owner added himself (`OwnFolders`), one row each; first, since he asked for them by name.
+    case ownFolders
     case derivedData, archives, simulators, deviceSupport, huggingFace
     /// The models Ollama, Docker, LM Studio, GPT4All and Whisper downloaded (T72, `AIModels`), beside Hugging Face's.
     case aiModels
-    case pip, npm, homebrew, appCaches, renders, snapshots, trash
+    /// T140: the Android emulators (AVDs) Android Studio made, one row per emulator (44 GB in six here, 2026-12-15),
+    /// each with its installed apps and sign-ins; deleted for good, as a simulator is, and never ticked by a scan.
+    case androidEmulators
+    /// T135: the Android versions Android Studio downloaded for its emulators, one row per image (16 GB on this Mac in
+    /// three, 2026-12-15), in use while an emulator (AVD) names it.
+    case androidImages
+    /// T135: the Unreal Engine versions the Epic Games Launcher installed (45-49 GB each here), one row per version, in
+    /// use while a project names it; removed with the Launcher's own record of it.
+    case unrealEngines
+    case pip, npm, homebrew, appCaches
+    /// T135: the download and build caches of developer tools (Gradle, Cargo, Go, uv, SwiftPM...) and the Launcher's
+    /// vault of Fab packs, one row per tool.
+    case devCaches
+    /// T135: every other app's own folder in ~/Library/Caches, one row per app (10 GB in 176 folders here).
+    case libraryCaches
+    /// Unreal's crash reports (T129): one folder per crash under each engine version's `Saved/Crashes` — a memory dump
+    /// and the log, kept by Unreal until someone deletes them (82 MB in 64 folders on this Mac, 2026-12-13).
+    case crashReports
+    case renders, snapshots, trash
     /// The owner's own large files nothing has opened for months (T45): last, apart from the caches and builds.
     case oldFiles
     public var id: String { rawValue }
@@ -20,7 +40,7 @@ public enum DiskCategory: String, Sendable, CaseIterable, Identifiable {
     public var isRebuiltCache: Bool { [.derivedData, .pip, .npm, .homebrew, .appCaches].contains(self) }
 
     /// Removal that cannot go to the Trash — asks a second time.
-    public var permanent: Bool { self == .simulators || self == .snapshots || self == .trash }
+    public var permanent: Bool { [.simulators, .androidEmulators, .snapshots, .trash].contains(self) }
 }
 
 public struct DiskItem: Sendable, Equatable, Identifiable, Hashable {
@@ -52,6 +72,8 @@ public enum DiskLabel: Sendable, Hashable, ExpressibleByStringLiteral {
     /// An `Archives/<date>` folder holding no archive.
     case emptyArchiveDay(String)
     case simulator(name: String, runtime: String, runtimeMissing: Bool)
+    /// T134: an older simulator runtime Xcode downloaded ("iOS 26.5"), removed with `simctl runtime delete`.
+    case simRuntime(String)
     /// A local Time Machine snapshot, by its date name.
     case snapshot(String)
     /// The Trash as one row: how many entries it holds.
@@ -73,7 +95,7 @@ public enum DiskWarning: Sendable, Hashable {
 /// Why a category is empty, or what to know before ticking in it (`DiskGroup.note`).
 public enum DiskNote: Sendable, Hashable {
     case xcodeOpen, nothingCached, noSimulators, simulatorsUnread, snapshotsUnread, noSnapshots, snapshotSizesUnknown
-    case trashPrivate, trashEmpty, noFinishedRenders
+    case trashPrivate, trashEmpty, noFinishedRenders, noCrashReports, noEmulators
     /// A folder of the category exists but could not be listed (permissions): what it holds is unknown.
     case folderUnread
     /// Which old-files scan the section holds (T45): what it walked and how old a file must be.
@@ -110,7 +132,197 @@ public enum DiskRules {
                 home + "/.cache/huggingface/hub", home + "/Library/Caches/pip", home + "/.npm/_cacache",
                 home + "/Library/Caches/Homebrew", home + "/Library/Caches/org.blenderfoundation.blender",
                 home + "/Library/Application Support/Epic/UnrealEngine/Common/DerivedDataCache",
-                home + "/Library/Caches/com.epicgames.UnrealEngine"] + AIModels.roots(home: home, stores: aiStores)
+                unrealZen(home: home), epicVaultCache,
+                home + "/Library/Caches/com.epicgames.UnrealEngine", androidSystemImages(home: home), libraryCaches(home: home)]
+            + devCacheRoots(home: home).map(\.path) + AIModels.roots(home: home, stores: aiStores)
+    }
+
+    // MARK: T135 - Android system images
+
+    /// Android Studio's default SDK place; a GUI app sees no ANDROID_HOME, and an SDK moved elsewhere is not listed.
+    public static func androidSystemImages(home: String) -> String { home + "/Library/Android/sdk/system-images" }
+    /// The emulators' (AVDs') folder: one `<name>.ini` per emulator, whose `path=` names its `.avd` folder.
+    public static func androidAVDs(home: String) -> String { home + "/.android/avd" }
+
+    /// A `key=value` line of an AVD's `.ini` or `config.ini`, trimmed; nil when absent or empty.
+    public static func iniValue(_ key: String, in text: String) -> String? {
+        for line in text.split(whereSeparator: \.isNewline) {
+            let parts = line.split(separator: "=", maxSplits: 1)
+            guard parts.count == 2, parts[0].trimmingCharacters(in: .whitespaces) == key else { continue }
+            let v = parts[1].trimmingCharacters(in: .whitespaces)
+            return v.isEmpty ? nil : v
+        }
+        return nil
+    }
+
+    /// The image an AVD's `config.ini` runs, as a path under the SDK without the trailing slash:
+    /// `image.sysdir.1=system-images/android-34/android-wear/arm64-v8a/` -> `system-images/android-34/android-wear/arm64-v8a`.
+    public static func avdImage(config: String) -> String? {
+        iniValue("image.sysdir.1", in: config).map { $0.hasSuffix("/") ? String($0.dropLast()) : $0 }
+    }
+
+    /// T140: an emulator's own folder, `<AVDs>/<id>.avd`, and the `<id>.ini` beside it that lists it - the only two
+    /// paths removing one may erase; nil for anything else (a folder elsewhere, a nested path, a bare `.avd`).
+    public static func avdPaths(_ folder: String, home: String) -> (folder: String, ini: String)? {
+        let dir = androidAVDs(home: home), name = (folder as NSString).lastPathComponent
+        guard folder == dir + "/" + name, name.hasSuffix(".avd"), name.count > 4, !name.hasPrefix("."), !name.contains("..") else { return nil }
+        return (folder, dir + "/" + String(name.dropLast(4)) + ".ini")
+    }
+
+    /// Whether a process runs the emulator `id`: Android Studio and the `emulator` command pass `-avd <id>` (or `@<id>`)
+    /// and the emulator hands the same to its qemu child (measured: emu-launch-params.txt, 2026-12-15).
+    public static func runsEmulator(_ id: String, _ p: AIModels.RunningCommand) -> Bool {
+        if p.args.contains("@" + id) { return true }
+        return zip(p.args, p.args.dropFirst()).contains { $0 == "-avd" && $1 == id }
+    }
+
+    /// A process that may be an Android emulator: only these have their arguments read at a scan.
+    public static func mayBeEmulator(_ path: String) -> Bool {
+        path.contains("/emulator/") || (path as NSString).lastPathComponent.hasPrefix("qemu-system")
+    }
+
+    /// An emulator's name as Android Studio shows it when its config names none: its file name, "_" read as a space
+    /// ("Pixel_10_Pro_Fold" -> "Pixel 10 Pro Fold").
+    public static func avdName(_ id: String) -> String { id.replacingOccurrences(of: "_", with: " ") }
+
+    /// A running process by the name a person knows it by: its app bundle's name ("Google Chrome" for
+    /// `/Applications/Google Chrome.app/Contents/Frameworks/...Helper`), else its executable's ("zenserver").
+    public static func processName(_ path: String) -> String {
+        let parts = path.split(separator: "/")
+        if let app = parts.first(where: { $0.hasSuffix(".app") }) { return String(app.dropLast(4)) }
+        return parts.last.map(String.init) ?? path
+    }
+
+    // MARK: T135 - Unreal Engine versions
+
+    /// The Epic Games Launcher's list of what it installed (engine versions and their plugins).
+    public static func launcherInstalled(home: String) -> String {
+        home + "/Library/Application Support/Epic/UnrealEngineLauncher/LauncherInstalled.dat"
+    }
+
+    public struct EngineInstall: Sendable, Equatable {
+        /// The engine's folder ("/Users/Shared/Epic Games/UE_5.9").
+        public var location: String
+        /// The version a project's `EngineAssociation` names ("5.9").
+        public var version: String
+    }
+
+    /// The engine versions in the Launcher's list: its entries named `UE_<version>`; its plugin entries (FabPlugin_5.8)
+    /// share an engine's folder and are not engines. Empty when the file is not the Launcher's JSON.
+    public static func engineInstalls(launcherJSON: Data) -> [EngineInstall] {
+        guard let root = try? JSONSerialization.jsonObject(with: launcherJSON) as? [String: Any],
+              let list = root["InstallationList"] as? [[String: Any]] else { return [] }
+        return list.compactMap { e in
+            guard let name = e["AppName"] as? String, name.hasPrefix("UE_"), let loc = e["InstallLocation"] as? String,
+                  loc.hasPrefix("/"), !loc.hasSuffix("/") else { return nil }
+            return EngineInstall(location: loc, version: String(name.dropFirst(3)))
+        }
+    }
+
+    /// The Launcher's list without every entry installed at `location` (the engine and its plugins), keeping every
+    /// other entry and key as they were; nil when the file is not the Launcher's JSON. Without this the Launcher shows a
+    /// removed engine as installed, and its Launch button fails.
+    public static func launcherInstalled(_ launcherJSON: Data, without location: String) -> Data? {
+        guard var root = try? JSONSerialization.jsonObject(with: launcherJSON) as? [String: Any],
+              let list = root["InstallationList"] as? [[String: Any]] else { return nil }
+        root["InstallationList"] = list.filter { ($0["InstallLocation"] as? String) != location }
+        return try? JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys])
+    }
+
+    /// The engine version a `.uproject` names ("5.9"); nil for a source-built engine's id or an unreadable file.
+    public static func engineAssociation(uproject: Data) -> String? {
+        guard let root = try? JSONSerialization.jsonObject(with: uproject) as? [String: Any],
+              let v = root["EngineAssociation"] as? String, !v.isEmpty else { return nil }
+        return v
+    }
+
+    /// Unreal's own data folder for one engine version (`<unrealData>/5.9`): written each time that version runs, so
+    /// its newest change dates the version's last use.
+    public static func unrealVersionData(_ version: String, home: String) -> String { unrealData(home: home) + "/" + version }
+
+    // MARK: T135 - developer tool caches
+
+    /// One developer tool's cache: offered whole (its children go, the folder stays for the tool to refill).
+    public struct DevCache: Sendable, Equatable {
+        public var path: String
+        /// The tool's name, a product's name and never a word to translate.
+        public var tool: String
+    }
+
+    /// The developer tool caches offered, measured on this Mac 2026-12-15 (Gradle 3.7 GB + 0.4 GB, uv 2.4 GB, SwiftPM
+    /// 0.8 GB, Cargo 0.4 GB, Go 0.1 GB). Left out on purpose: Go's module cache (`~/go/pkg/mod`), whose files Go makes
+    /// read-only so the emptied Trash would refuse them (`go clean -modcache` is the tool's way); Docker's
+    /// `Data/vms`, which is the virtual machine's disk holding every image and container, not a cache; Rust's
+    /// `~/.rustup/toolchains`, the compilers themselves.
+    public static func devCacheRoots(home: String) -> [DevCache] {
+        // not words: tool and product names
+        [DevCache(path: home + "/.gradle/caches", tool: "Gradle"),
+         DevCache(path: home + "/.gradle/wrapper/dists", tool: "Gradle"),
+         DevCache(path: home + "/.cargo/registry", tool: "Cargo"),
+         DevCache(path: home + "/.cargo/git", tool: "Cargo"),
+         DevCache(path: home + "/Library/Caches/go-build", tool: "Go"),
+         DevCache(path: home + "/.cache/uv", tool: "uv"),
+         DevCache(path: home + "/Library/Caches/org.swift.swiftpm", tool: "SwiftPM"),
+         DevCache(path: home + "/Library/Caches/node-gyp", tool: "node-gyp"),
+         DevCache(path: home + "/Library/Caches/Yarn", tool: "Yarn"),
+         DevCache(path: home + "/Library/pnpm/store", tool: "pnpm"),
+         DevCache(path: home + "/Library/Caches/CocoaPods", tool: "CocoaPods")]
+    }
+
+    // MARK: T135 - other apps' caches
+
+    public static func libraryCaches(home: String) -> String { home + "/Library/Caches" }
+
+    /// A folder in ~/Library/Caches smaller than this gets no row: 176 folders here, most of a few KB.
+    public static let libraryCacheMinimumBytes: UInt64 = 10_000_000
+
+    /// Apple's own cache folders without a `com.apple.` name, as found on this Mac (2026-12-15): the system's daemons
+    /// fill them, and Steinra never touches the system's.
+    static let appleCacheNames: Set<String> = ["Animoji", "CloudKit", "FamilyCircle", "familycircled", "GameKit",
+                                               "GameStoreKit", "GeoServices", "PassKit", "askpermissiond", "PHTPhenotype",
+                                               "GIPPseudonymousID", "TemporaryItems"]
+
+    /// Whether a folder of ~/Library/Caches is Apple's (system) - never offered and never removable, whichever row names it.
+    public static func isAppleCache(_ name: String) -> Bool { name.hasPrefix("com.apple.") || appleCacheNames.contains(name) }
+
+    /// Whether the folder `name` of ~/Library/Caches gets a row of its own in `libraryCaches`: not Apple's, not Steinra's
+    /// own, and not one another section already offers (pip, Homebrew, Blender, Unreal, the developer tools).
+    public static func isOtherAppCache(_ name: String, home: String) -> Bool {
+        let caches = libraryCaches(home: home) + "/"
+        let elsewhere = (roots(home: home) + devCacheRoots(home: home).map(\.path)).filter { $0.hasPrefix(caches) }
+            .map { String($0.dropFirst(caches.count).split(separator: "/").first ?? "") }
+        return !name.isEmpty && !name.hasPrefix(".") && !isAppleCache(name) && !elsewhere.contains(name)
+            && !name.hasPrefix(ThisApp.bundleID)
+    }
+
+    /// T134: Unreal's Zen store, the DerivedDataCache's newer home (18 GB on this Mac, 2026-12-15); `Zen/Install`, the
+    /// server itself, stays.
+    public static func unrealZen(home: String) -> String { home + "/Library/Application Support/Epic/UnrealEngine/Common/Zen/Data" }
+    /// T134: the Epic Games Launcher's copies of the Fab and Marketplace packs it downloaded (16 GB here); a project
+    /// keeps what was added to it, and the Launcher downloads a pack again when it is added once more.
+    public static let epicVaultCache = "/Users/Shared/UnrealEngine/Launcher/VaultCache"
+
+    /// T134 (owner 2026-12-15): rows a scan never ticks, whatever their dates say - Zen costs hours of shader rebuild,
+    /// the vault a download.
+    public static func untickAskedFirst(_ group: DiskGroup, home: String) -> DiskGroup {
+        let asked = [unrealZen(home: home), epicVaultCache]
+        var group = group
+        for i in group.items.indices where asked.contains(group.items[i].target) { group.items[i].ticked = false }
+        return group
+    }
+
+    /// T134: a row's target for a simulator runtime: the prefix keeps it apart from a simulator's UDID.
+    public static let runtimePrefix = "runtime:"
+
+    /// The folder holding Unreal's own data, one subfolder per engine version (`5.8`) beside `Common`.
+    public static func unrealData(home: String) -> String { home + "/Library/Application Support/Epic/UnrealEngine" }
+
+    /// The crash report folder of the engine version folder `path` lies under (`<unrealData>/<version>/Saved/Crashes`,
+    /// T129), or nil. Read from the path itself: the version folders are not known without reading the disk.
+    public static func unrealCrashes(of path: String, home: String) -> String? {
+        let base = unrealData(home: home) + "/"
+        guard path.hasPrefix(base), let version = path.dropFirst(base.count).split(separator: "/").first else { return nil }
+        return base + version + "/Saved/Crashes"
     }
 
     /// The guard every path passes right before it is moved. A render folder is allowed only under ~/Desktop/Projects,
@@ -122,7 +334,13 @@ public enum DiskRules {
         guard path.hasPrefix("/"), !path.contains("//"), !path.hasSuffix("/"),
               !path.split(separator: "/").contains(where: { $0 == ".." || $0 == "." }) else { return false }
         let real = resolve(path)
-        for root in roots(home: home, aiStores: aiStores) {
+        // T135: ~/Library/Caches is a root for other apps' caches; Apple's folders in it, written as named or reached
+        // through a link, never pass.
+        let caches = libraryCaches(home: home) + "/"
+        for p in [path, real] where p.hasPrefix(caches) {
+            if isAppleCache(String(p.dropFirst(caches.count).split(separator: "/").first ?? "")) { return false }
+        }
+        for root in roots(home: home, aiStores: aiStores) + [unrealCrashes(of: path, home: home)].compactMap({ $0 }) {
             let r = root + "/"
             if path.hasPrefix(r), path.count > r.count, real.hasPrefix(r) || real.hasPrefix(resolve(root) + "/") { return true }
         }
@@ -250,6 +468,36 @@ public enum DiskRules {
             }
         }
         .sorted { ($0.runtime, $0.name) < ($1.runtime, $1.name) }
+    }
+
+    public struct SimRuntime: Sendable, Equatable {
+        public var id: String
+        /// "iOS 26.5", as `runtimeName` writes it.
+        public var name: String
+        public var bytes: UInt64?
+        public var lastUsed: Date?
+    }
+
+    /// T134: the runtimes `xcrun simctl runtime list -j` calls deletable and ready, older than the newest version of
+    /// their own platform — the newest is what Xcode builds and runs on, so it is never offered.
+    public static func oldRuntimes(json: Data) -> [SimRuntime] {
+        guard let root = try? JSONSerialization.jsonObject(with: json) as? [String: [String: Any]] else { return [] }
+        struct Seen { var runtime: SimRuntime; var platform: String; var version: [Int] }
+        let dates = ISO8601DateFormatter()
+        let seen: [Seen] = root.values.compactMap { r in
+            guard r["deletable"] as? Bool == true, r["state"] as? String == "Ready",
+                  let id = r["identifier"] as? String, UUID(uuidString: id) != nil,
+                  let rid = r["runtimeIdentifier"] as? String, let platform = r["platformIdentifier"] as? String,
+                  let version = r["version"] as? String else { return nil }
+            let numbers = version.split(separator: ".").compactMap { Int($0) }
+            let size = (r["sizeBytes"] as? NSNumber)?.uint64Value
+            return Seen(runtime: SimRuntime(id: id, name: runtimeName(rid), bytes: size,
+                                            lastUsed: (r["lastUsedAt"] as? String).flatMap(dates.date(from:))),
+                        platform: platform, version: numbers)
+        }
+        let newest = Dictionary(seen.map { ($0.platform, $0.version) }, uniquingKeysWith: { $0.lexicographicallyPrecedes($1) ? $1 : $0 })
+        return seen.filter { $0.version.lexicographicallyPrecedes(newest[$0.platform] ?? []) }.map(\.runtime)
+            .sorted { ($0.name, $0.id) < ($1.name, $1.id) }
     }
 
     /// "com.apple.CoreSimulator.SimRuntime.iOS-18-2" → "iOS 18.2".

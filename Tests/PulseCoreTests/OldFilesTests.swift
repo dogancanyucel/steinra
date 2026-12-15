@@ -19,8 +19,19 @@ import Testing
     @Test func theQuickScanWantsThreeMonthsAndTheDeepOneTwelve() {
         #expect(OldFiles.isOld(ago(months: 3, days: 1), depth: .quick, now: now, calendar: cal))
         #expect(!OldFiles.isOld(ago(months: 2, days: 27), depth: .quick, now: now, calendar: cal))
-        #expect(!OldFiles.isOld(ago(months: 6), depth: .deep, now: now, calendar: cal), "the deep scan lists only a year or older")
+        #expect(!OldFiles.isOld(ago(months: 6), depth: .deep, now: now, calendar: cal), "a Windows deep row is Not used only after a year")
         #expect(OldFiles.isOld(ago(months: 12, days: 1), depth: .deep, now: now, calendar: cal))
+    }
+
+    /// T130: right before a listed file goes, nothing may have touched it since the scan, whichever scan listed it.
+    @Test func aListedFileGoesOnlyIfNothingTouchedItSinceTheScan() {
+        let scanned = ago(months: 1)
+        #expect(OldFiles.untouchedSince(scanned, now: scanned))
+        #expect(OldFiles.untouchedSince(scanned, now: ago(months: 2)), "an older date than the scan saw is no new use")
+        #expect(!OldFiles.untouchedSince(scanned, now: ago(months: 0, days: 1)), "opened after the scan")
+        #expect(!OldFiles.untouchedSince(scanned, now: nil), "its dates cannot be read any more")
+        #expect(!OldFiles.untouchedSince(nil, now: scanned), "a date appeared: something touched it")
+        #expect(OldFiles.untouchedSince(nil, now: nil))
     }
 
     @Test func aFileWhoseDatesCannotBeReadIsNeverOld() {

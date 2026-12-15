@@ -50,7 +50,7 @@ import Testing
     @Test func aTimedJobBeforeItsTimeHoldsNobody() {
         let timed = Self.timed("night", asked: 0, at: 7200)
         let later = GateTests.request("build", at: 10, gb: 4)
-        #expect(Gate.next(waiting: [timed, later], running: [], reading: GateTests.reading(), now: Self.t0 + Gate.passingWindow + 60)
+        #expect(Gate.next(waiting: [timed, later], running: [], reading: GateTests.reading(), now: Self.t0 + 660)
                 == .grant("build"))
     }
 

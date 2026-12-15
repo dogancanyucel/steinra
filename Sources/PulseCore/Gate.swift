@@ -108,12 +108,13 @@ public enum GateWait: Sendable, Equatable, Codable {
     /// A GPU job started less than `Gate.warmup` ago and has not reached its load yet.
     case gpuJobStarting
     case unread
-    /// It fits, but the first job has waited `Gate.passingWindow` already, so nothing passes it any more.
-    case heldForFirst
     /// T44: a timed job whose time has not come; at it, the job waits for room like any other.
     case timed(at: Date)
     /// T101: the owner's gamer mode is on; the job starts once he turns it off and the machine has room.
     case gamerMode
+    /// T133: the job fits, but the first in line waits for memory and is `gap` short of its start — no more than this
+    /// job would take — so it is held for at most `Gate.nearLineHold`. `first` is that job's name.
+    case nearLine(first: String, gap: UInt64)
 }
 
 extension PressureLevel: Codable {}
@@ -265,10 +266,43 @@ public enum Gate {
     /// 32 GB Mac rarely passes 60 %, and asking for more made every run wait its full time (heavy-job skill §1). macOS
     /// compresses and pages beyond that; pressure, which the gate also watches, says when it stops coping.
     public static let maxShareWaitedFor: Double = 0.6
-    /// A later job that fits starts while the first cannot, until the first has waited this long; then nothing passes
-    /// it (owner, T36, 2026-11-17: "Pass, with a 10 min cap"). Before, one job that did not fit held a 5 GB render that
-    /// did ("in order", T27, made strict).
-    public static let passingWindow: TimeInterval = 600
+    // Any job that fits starts, whatever waits before it (owner, 2026-12-14: "eger musaitse ram gpu baslasin"; it
+    // replaced T36's 10 min no-pass cap and T132's 8 GB / 30 min window the same day; DECISIONS T36 row) - except
+    // near the first's line (T133, below).
+
+    /// T133 (owner, 2026-12-14): while the first in line waits for memory and is no further from its start than a later
+    /// job that fits would take, that job is held - at most this long per approach, so a first the Mac never makes room
+    /// for stalls nobody for long.
+    public static let nearLineHold: TimeInterval = 600
+
+    /// Since when the first in line has been near its start (T133). The caller keeps it between looks, as it keeps
+    /// `gpuSeen`, and hands it back to `nearLine` and `reasons`.
+    public struct NearLine: Sendable, Equatable {
+        public var first: String
+        public var since: Date
+        public init(first: String, since: Date) { self.first = first; self.since = since }
+    }
+
+    /// The first's approach after this look. It begins when a later job that fits would be held, lasts while the same
+    /// first waits for memory, and ends when it starts, stops waiting for memory, or every job that fits is far from
+    /// it; with no later job that fits, nothing is decided and an approach under way goes on.
+    public static func nearLine(previous: NearLine?, waiting: [GateRequest], running: [Running], reading: GateReading,
+                                now: Date) -> NearLine? {
+        let line = ordered(waiting.filter { $0.dueAt <= now })
+        let why = reasons(waiting: line, running: running, reading: reading, now: now)
+        guard let first = line.first, let gap = gap(of: first, why) else { return nil }
+        let same = previous?.first == first.id ? previous : nil
+        let fitting = line.dropFirst().filter { why[$0.id] == nil }
+        if fitting.isEmpty { return same }
+        guard fitting.contains(where: { gap <= $0.need }) else { return nil }
+        return same ?? NearLine(first: first.id, since: now)
+    }
+
+    /// How much more must be free before the first starts, when it waits for memory.
+    static func gap(of first: GateRequest, _ why: [String: GateWait]) -> UInt64? {
+        guard case .memory(_, let available, let startsAt?) = why[first.id] else { return nil }
+        return startsAt > available ? startsAt - available : 0
+    }
 
     public struct Running: Sendable, Equatable {
         public var request: GateRequest
@@ -289,22 +323,25 @@ public enum Gate {
         case idle
     }
 
-    /// The next step for the waiting line: the first request in the order asked, else — while the first has waited less
-    /// than `passingWindow` — the first later one that fits. At most one per look, so the next reading already holds
+    /// The next step for the waiting line: the first request, in the order asked, that has room now. At most one per look, so the next reading already holds
     /// the job just started.
     /// - waiting: requests without a grant.
     /// - running: granted jobs whose client is still alive.
-    public static func next(waiting: [GateRequest], running: [Running], reading: GateReading, now: Date) -> Decision {
+    /// - nearLine: the first's approach (`nearLine(previous:…)`); nil holds nobody.
+    public static func next(waiting: [GateRequest], running: [Running], reading: GateReading, now: Date,
+                            nearLine: NearLine? = nil) -> Decision {
         let line = ordered(waiting)
         guard let first = line.first else { return .idle }
-        let why = reasons(waiting: line, running: running, reading: reading, now: now)
+        let why = reasons(waiting: line, running: running, reading: reading, now: now, nearLine: nearLine)
         if let starts = line.first(where: { why[$0.id] == nil }) { return .grant(starts.id) }
         return .wait(first.id, why[first.id] ?? .unread)
     }
 
-    /// Why each waiting request does not start now; a request missing from the result may start. The first waits only
-    /// for room; a later one for its own room, or for the first once that has waited `passingWindow`.
-    public static func reasons(waiting: [GateRequest], running: [Running], reading: GateReading, now: Date) -> [String: GateWait] {
+    /// Why each waiting request does not start now; a request missing from the result may start. Each waits only for
+    /// its own room (owner, 2026-12-14), never for a job asked before it - unless the first is near its start for
+    /// under `nearLineHold` of its approach (`nearLine`, T133).
+    public static func reasons(waiting: [GateRequest], running: [Running], reading: GateReading, now: Date,
+                               nearLine: NearLine? = nil) -> [String: GateWait] {
         var why: [String: GateWait] = [:]
         // A timed job before its time is not in the line yet: it neither starts nor holds the line as its first.
         for r in waiting where r.dueAt > now { why[r.id] = .timed(at: r.dueAt) }
@@ -314,8 +351,9 @@ public enum Gate {
         for r in line {
             if let own = room(need: r.need, gpu: r.gpu, reading: reading, loading: loading) { why[r.id] = own }
         }
-        if why[first.id] != nil, now.timeIntervalSince(first.dueAt) >= passingWindow {
-            for r in line.dropFirst() where why[r.id] == nil { why[r.id] = .heldForFirst }
+        if let nearLine, nearLine.first == first.id, now.timeIntervalSince(nearLine.since) < nearLineHold,
+           let gap = gap(of: first, why) {
+            for r in line.dropFirst() where why[r.id] == nil && gap <= r.need { why[r.id] = .nearLine(first: first.name, gap: gap) }
         }
         return why
     }

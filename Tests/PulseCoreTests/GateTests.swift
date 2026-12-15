@@ -182,16 +182,19 @@ import Testing
         #expect(why == ["sinew-tests": .memory(need: 6 * Self.gb, available: free * Self.gb, startsAt: (6 + Self.m) * Self.gb)])
     }
 
-    @Test func nothingPassesTheFirstOnceItHasWaitedTenMinutes() {
-        let tests = Self.request("sinew-tests", at: 0, gb: 6), render = Self.request("ue-render", at: 30, gb: 5, gpu: true)
-        let late = Self.t0 + Gate.passingWindow, free = 5 + Self.m
-        #expect(Gate.next(waiting: [tests, render], running: [], reading: Self.reading(freeGB: free), now: late)
-                == .wait("sinew-tests", .memory(need: 6 * Self.gb, available: free * Self.gb, startsAt: (6 + Self.m) * Self.gb)))
-        #expect(Gate.reasons(waiting: [tests, render], running: [], reading: Self.reading(freeGB: free), now: late)["ue-render"]
-                == .heldForFirst)
-        // A later job that does not fit keeps its own reason, not "held".
-        let big = Self.request("big", at: 40, gb: 20)
-        #expect(Gate.reasons(waiting: [tests, big], running: [], reading: Self.reading(freeGB: free), now: late)["big"]
+    /// Owner, 2026-12-14 ("eger musaitse ram gpu baslasin"): a job that fits starts however long the first has waited,
+    /// whatever it waits for, and whatever its size. T36's 10 min cap and T132's 8 GB / 30 min window held Sinew's 6 GB
+    /// capture behind nw-p2-export's 19.2 GB line for 30 min.
+    @Test func aJobThatFitsStartsHoweverLongTheFirstHasWaited() {
+        let hours = Self.t0 + 3 * 3600
+        let head = Self.request("nw-p2-export", at: 0, gb: 20), bake = Self.request("bake", at: 30, gb: 9)
+        #expect(Gate.next(waiting: [head, bake], running: [], reading: Self.reading(freeGB: 9 + Self.m), now: hours) == .grant("bake"))
+        let render = Self.request("ue-render", at: 0, gb: 6, gpu: true), tests = Self.request("tests", at: 30, gb: 2)
+        #expect(Gate.reasons(waiting: [render, tests], running: [], reading: Self.reading(freeGB: 24, gpu: 99), now: hours)["tests"] == nil,
+                "behind a first waiting for the GPU too")
+        // A later job that does not fit keeps its own reason.
+        let huge = Self.request("huge", at: 40, gb: 20), free = 9 + Self.m
+        #expect(Gate.reasons(waiting: [head, huge], running: [], reading: Self.reading(freeGB: free), now: hours)["huge"]
                 == .memory(need: 20 * Self.gb, available: free * Self.gb, startsAt: (20 + Self.m) * Self.gb))
     }
 
@@ -224,7 +227,7 @@ import Testing
     @Test func waitReasonsSurviveTheFile() throws {
         let s = GateState(time: Self.t0, availableRAM: 3, pressure: .warning, gpuBusy: 40,
                           waiting: [.init(id: "a", name: "a", place: 1, wait: .memory(need: 5, available: 3)),
-                                    .init(id: "b", name: "b", place: 2, wait: .heldForFirst, need: 5, startsAt: 9),
+                                    .init(id: "b", name: "b", place: 2, wait: .gpuJobStarting, need: 5, startsAt: 9),
                                     .init(id: "g", name: "g", place: 3, wait: .gamerMode)],
                           running: [.init(id: "c", name: "c", pid: 9, gpu: true, needRAM: 4, grantedAt: Self.t0, paused: false)])
         let back = try JSONDecoder().decode(GateState.self, from: JSONEncoder().encode(s))

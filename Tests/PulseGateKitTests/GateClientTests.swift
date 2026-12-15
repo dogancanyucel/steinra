@@ -255,6 +255,12 @@ import Testing
         #endif
     }
 
+    /// T133: the waiting agent is told why a job that fits is held, and for how long at most.
+    @Test func aJobHeldNearTheFirstsLineSaysForWhomAndHowLong() {
+        #expect(GateText.describe(.nearLine(first: "nw-p2-export", gap: 3 << 30))
+                == "fits, held so nw-p2-export can start first — it is 3.0 GB short; held at most 10 min")
+    }
+
     // MARK: - Windows' stop request
 
     @Test func aStopRequestIsOnlyForAnAskedJobAndLeavesWithItsEnd() throws {

@@ -6,6 +6,7 @@ import PulseCore
 extension DiskCategory {
     public var title: String {
         switch self {
+        case .ownFolders: t(.diskTitleOwnFolders)
         case .derivedData: t(.diskTitleDerivedData)
         case .archives: t(.diskTitleArchives)
         case .simulators: t(.diskTitleSimulators)
@@ -16,6 +17,12 @@ extension DiskCategory {
         case .npm: t(.diskTitleNpm)
         case .homebrew: t(.diskTitleHomebrew)
         case .appCaches: t(.diskTitleAppCaches)
+        case .androidEmulators: t(.diskTitleAndroidEmulators)
+        case .androidImages: t(.diskTitleAndroidImages)
+        case .unrealEngines: t(.diskTitleUnrealEngines)
+        case .devCaches: t(.diskTitleDevCaches)
+        case .libraryCaches: t(.diskTitleLibraryCaches)
+        case .crashReports: t(.diskTitleCrashReports)
         case .renders: t(.diskTitleRenders)
         case .snapshots: t(.diskTitleSnapshots)
         case .trash: t(.diskTitleTrash)
@@ -26,6 +33,7 @@ extension DiskCategory {
     /// What it is.
     public var what: String {
         switch self {
+        case .ownFolders: t(.diskWhatOwnFolders)
         case .derivedData: t(.diskWhatDerivedData)
         case .archives: t(.diskWhatArchives)
         case .simulators: t(.diskWhatSimulators)
@@ -36,6 +44,12 @@ extension DiskCategory {
         case .npm: t(.diskWhatNpm)
         case .homebrew: t(.diskWhatHomebrew)
         case .appCaches: t(.diskWhatAppCaches)
+        case .androidEmulators: t(.diskWhatAndroidEmulators)
+        case .androidImages: t(.diskWhatAndroidImages)
+        case .unrealEngines: t(.diskWhatUnrealEngines)
+        case .devCaches: t(.diskWhatDevCaches)
+        case .libraryCaches: t(.diskWhatLibraryCaches)
+        case .crashReports: t(.diskWhatCrashReports)
         case .renders: t(.diskWhatRenders)
         case .snapshots: t(.diskWhatSnapshots)
         case .trash: tf(.diskWhatTrash, ["app": ThisApp.name])
@@ -46,6 +60,7 @@ extension DiskCategory {
     /// What happens if it is deleted.
     public var consequence: String {
         switch self {
+        case .ownFolders: tf(.diskCostOwnFolders, ["app": ThisApp.name])
         case .derivedData: t(.diskCostDerivedData)
         case .archives: t(.diskCostArchives)
         case .simulators: t(.diskCostSimulators)
@@ -54,11 +69,27 @@ extension DiskCategory {
         case .huggingFace, .aiModels: t(.diskCostHuggingFace)
         case .pip, .npm, .homebrew: t(.diskCostPackages)
         case .appCaches: t(.diskCostAppCaches)
+        case .androidEmulators: t(.diskCostAndroidEmulators)
+        case .androidImages: t(.diskCostAndroidImages)
+        case .unrealEngines: tf(.diskCostUnrealEngines, ["app": ThisApp.name])
+        case .devCaches: t(.diskCostDevCaches)
+        case .libraryCaches: t(.diskCostLibraryCaches)
+        case .crashReports: t(.diskCostCrashReports)
         case .renders: t(.diskCostRenders)
         case .snapshots: t(.diskCostSnapshots)
         case .trash: t(.diskCostTrash)
         case .oldFiles: tf(.diskCostOldFiles, ["app": ThisApp.name])
         }
+    }
+}
+
+extension DiskCategory {
+    /// The old-files section follows the scan it shows (T130): the deep scan lists every large file, old or not, so it
+    /// is named and described as Windows' deep scan is.
+    public func title(_ depth: OldFiles.Depth) -> String { self == .oldFiles && depth == .deep ? t(.diskTitleLargeFiles) : title }
+
+    public func what(_ depth: OldFiles.Depth) -> String {
+        self == .oldFiles && depth == .deep ? tf(.diskWhatLargeFiles, ["size": Format.diskBytes(OldFiles.minimumBytes)]) : what
     }
 }
 
@@ -73,6 +104,7 @@ extension DiskLabel {
         case .trashEntries(let count): tf(.diskLabelTrashEntries, ["count": numberText(count)])
         case .huggingFaceUnused(let count): tf(.diskLabelHuggingFaceUnused, ["count": numberText(count)])
         case .oldFile(let path): path
+        case .simRuntime(let runtime): tf(.diskLabelSimRuntime, ["runtime": runtime])
         }
     }
 }
@@ -111,6 +143,9 @@ extension DiskUse {
         case .noModelUsesThem: return t(.diskFactNoModelUsesThem)
         case .inTheTrash: return t(.diskFactInTheTrash)
         case .emptyFolder: return t(.diskFactEmptyFolder)
+        case .noEmulatorUsesIt: return t(.diskFactNoEmulatorUsesIt)
+        case .emulatorsUseIt(let names): return tf(.diskFactEmulatorsUseIt, ["emulators": Format.list(names)])
+        case .projectsUseIt(let names): return tf(.diskFactProjectsUseIt, ["projects": Format.list(names)])
         case .running(let app): return tf(.diskFactRunning, ["app": app])
         case .simulatorRunning: return t(.diskFactSimulatorRunning)
         case .deviceRunsIt(let device): return tf(.diskFactDeviceRunsIt, ["device": device])
@@ -140,6 +175,8 @@ extension DiskNote {
         switch self {
         case .xcodeOpen: t(.diskNoteXcodeOpen)
         case .nothingCached: t(.diskNoteNothingCached)
+        case .noCrashReports: t(.diskNoteNoCrashReports)
+        case .noEmulators: t(.diskNoteNoEmulators)
         case .noSimulators: t(.diskNoteNoSimulators)
         case .simulatorsUnread: tf(.diskNoteSimulatorsUnread, ["app": ThisApp.name])
         case .snapshotsUnread: tf(.diskNoteSnapshotsUnread, ["app": ThisApp.name])
@@ -156,7 +193,7 @@ extension DiskNote {
         case .oldFiles(.deep):
             tf(.diskNoteOldFilesDeep, ["library": DiskWords.folderName(NSHomeDirectory() + "/Library"),
                                        "projects": DiskWords.folderName(NSHomeDirectory() + "/Desktop") + "/Projects",
-                                       "months": Format.months(OldFiles.months(.deep))])
+                                       "size": Format.diskBytes(OldFiles.minimumBytes)])
         }
     }
 }
@@ -175,6 +212,12 @@ public enum DiskWords {
         return ([labelledText(t(.diskItems), numberText(labels.count))] + bullets + ["• …"]).joined(separator: "\n")
     }
 
+    /// The second question's list (T136): each ticked row still in use with why ("Google: Google Chrome is running
+    /// now"), so a running app's cache is never removed under a bare name.
+    public static func inUseList(_ items: [DiskItem]) -> String {
+        permanentList(DiskUseRules.inUse(items).map { labelledText($0.label.text, $0.use.text) })
+    }
+
     /// The split under the found total (T73): "Not in use: 92 GB · In use: 41 GB · Use unknown: 3 GB" — a side with no
     /// row is left out.
     public static func split(_ items: [DiskItem]) -> String {
@@ -189,6 +232,30 @@ public enum DiskWords {
         let known = sizes.compactMap { $0 }
         guard known.count < sizes.count else { return Format.diskBytes(known.reduce(0, +)) }
         return known.isEmpty ? t(.diskSizeUnknown) : Format.diskBytes(known.reduce(0, +)) + " + " + t(.diskSizeUnknown)
+    }
+}
+
+/// T137: why a picked folder was not added to Your folders.
+extension OwnFolderRefusal {
+    public var text: String {
+        switch self {
+        case .notAFolder: t(.diskRefusedNotAFolder)
+        case .systemPlace: t(.diskRefusedSystemPlace)
+        case .tooWide: t(.diskRefusedTooWide)
+        case .library: t(.diskRefusedLibrary)
+        case .privateSettings: t(.diskRefusedPrivateSettings)
+        case .project: t(.diskRefusedProject)
+        case .personal: t(.diskRefusedPersonal)
+        case .alreadyOffered: t(.diskRefusedAlreadyOffered)
+        case .alreadyAdded: t(.diskRefusedAlreadyAdded)
+        }
+    }
+}
+
+extension OwnFolders.RefusedFolder {
+    /// "Not added: ~/Documents. It holds your documents..."
+    public var text: String {
+        tf(.diskFolderNotAdded, ["path": (path as NSString).abbreviatingWithTildeInPath, "reason": why.text])
     }
 }
 

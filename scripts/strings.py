@@ -51,11 +51,11 @@
         an older one (Armenian's comma, 2026-11-14)
     python3 -I scripts/strings.py bundle <app>
         puts the offered languages into a built .app (scripts/bundle.sh, before signing): each catalog, minified and
-        packed (raw deflate, `pack`), into Contents/Resources/Strings/<code>.json.deflate; a <code>.lproj with the
+        packed (xz, `pack`), into Contents/Resources/Strings/<code>.json.xz; a <code>.lproj with the
         permission text macOS shows (InfoPlist.strings); and CFBundleLocalizations, which AppKit's own menus and
         macOS's per-app language follow
 """
-import json, os, plistlib, re, shutil, sys, unicodedata, zlib
+import json, lzma, os, plistlib, re, shutil, sys, unicodedata
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STRINGS = os.path.join(ROOT, "Resources", "Strings")
@@ -110,6 +110,18 @@ MACOS_NAMES = {
     "diskMoveToTrash": ["Move to Trash"],
     "diskNoteTrashPrivate": ["Empty Trash"],
     "diskFactInTheTrash": ["Trash"],
+    "diskRefusedLibrary": ["Library"],
+    # T138's whole-SSD view: the privacy setting, the folders it opens, Storage settings' System Data.
+    "ssdAccessOffTitle": ["Full Disk Access"],
+    "ssdAccessOffBody": ["Library", "Desktop", "Documents", "Downloads", "Pictures", "Movies", "Music",
+                         "System Settings", "Privacy & Security", "Full Disk Access"],
+    "ssdAccessOpen": ["Full Disk Access"],
+    "ssdAccessOn": ["Full Disk Access"],
+    "ssdNeedsAccess": ["Full Disk Access"],
+    "ssdGroupApplications": ["Applications"],
+    "ssdGroupLibrary": ["Library"],
+    "ssdGroupSystemData": ["System Data"],
+    "ssdNoteSystemData": ["System Data"],
     "forceQuitButton": ["Force Quit"],
     "forceQuitEllipsis": ["Force Quit"],
     "forceQuitBody": ["Force Quit"],
@@ -496,7 +508,7 @@ def bundle(app):
         if os.path.isdir(plugins) else []
     for code in codes:
         own = load(code)
-        with open(os.path.join(out, code + ".json.deflate"), "wb") as f:
+        with open(os.path.join(out, code + ".json.xz"), "wb") as f:
             f.write(pack(json.dumps(own, ensure_ascii=False, separators=(",", ":")).encode("utf-8")))
         # British English holds only its respelt sentences; the permission text falls back to English's.
         text = own.get("permissionSystemEvents") or english["permissionSystemEvents"]
@@ -561,11 +573,11 @@ def system_tables(lproj, own, english, name, phrases):
 
 
 def pack(data):
-    """A catalog as the app reads it: raw DEFLATE (RFC 1951, no zlib header), which is what Apple's
-    `NSData.decompressed(using: .zlib)` takes (T38). Packed, the 106 catalogs are 1.3 MB instead of 4.4 MB (measured
-    2026-11-18; xz saved 0.08 MB more and decodes slower). Strings.read unpacks one language when it is first shown."""
-    packer = zlib.compressobj(9, zlib.DEFLATED, -15)
-    return packer.compress(data) + packer.flush()
+    """A catalog as the app reads it: xz (LZMA2), which Apple's `NSData.decompressed(using: .lzma)` takes (T141).
+    The 106 catalogs are 2,550 KB as xz against 2,942 KB as raw DEFLATE (T38's format), measured 2026-12-15 when the
+    bundle sat 12 KiB under its 15 MB budget; preset 6 packs as small as 9-extreme. Unpacking Turkish takes 0.82 ms
+    instead of 0.33 ms, once, when Strings.read first shows a language."""
+    return lzma.compress(data, format=lzma.FORMAT_XZ, preset=6)
 
 
 def app_name(app):

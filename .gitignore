@@ -19,3 +19,6 @@ serviceAccount*.json
 # Firebase CLI logs (can hold account details)
 firebase-debug.log
 
+
+# Skill feedback and packages for the claude-kit session: read from disk, never exported or committed.
+skill-paketleri/

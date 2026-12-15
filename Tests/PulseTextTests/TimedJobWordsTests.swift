@@ -32,4 +32,14 @@ import Testing
         #expect(AlertKind.timedJob.title == "Timed job")
         #expect(WarningReason.current(holding: [.timedJob], hot: false).isEmpty)
     }
+
+    /// T133: the long memory wait names the job, how long it waited, its line and the free memory now.
+    @Test func theLongMemoryWaitNoticeSaysTheLineAndTheFreeMemory() {
+        let alert = Alert(kind: .memoryWait, key: "memwait-a",
+                          facts: .memoryWait(job: "nw-p2-export", startsAt: 24 << 30, free: 17 << 30, waitedSeconds: 1800), time: Self.set)
+        #expect(alert.titleText == "nw-p2-export has waited " + Format.duration(1800) + " for memory")
+        #expect(alert.bodyText.hasPrefix("It starts when 24.0 GB is free; 17.0 GB is free now."))
+        #expect(AlertKind.memoryWait.title == "Long wait for memory")
+        #expect(WarningReason.current(holding: [.memoryWait], hot: false).isEmpty)
+    }
 }

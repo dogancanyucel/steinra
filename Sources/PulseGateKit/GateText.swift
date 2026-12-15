@@ -65,8 +65,9 @@ public enum GateText {
         case .gpuJobStarting: return "another GPU job is starting — waiting for it to load"
         case .heat(let c): return "the \(heated) is at \(Int(c.rounded())) °C — starts once it is under \(Int(Heat.hotAt)) °C"
         case .gamerMode: return "the owner's gamer mode is on — starts once he turns it off"
+        case .nearLine(let first, let gap):
+            return "fits, held so \(first) can start first — it is \(gb(gap)) short; held at most \(Int(Gate.nearLineHold / 60)) min"
         case .unread: return "Steinra has not read the \(machine) yet"
-        case .heldForFirst: return "fits, but #1 has waited \(Int(Gate.passingWindow / 60)) min, so nothing passes it — waiting for #1"
         case .timed(let at): return "timed — starts at \(GateClock.local(at)) or later, when the GPU and RAM allow"
         }
     }

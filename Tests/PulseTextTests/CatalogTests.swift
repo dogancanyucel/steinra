@@ -113,7 +113,7 @@ import PulseCore
     // (on Windows the catalogs are the same files, read by the tests above; check-all runs there in CatalogRulesTests).
     #if canImport(PulseProbes)
     /// The app reads what `strings.py bundle` really writes (T38): every catalog packed, none left plain, and each one
-    /// unpacking to exactly the repository's sentences — Python's raw DEFLATE and Apple's `.zlib` must agree, so the
+    /// unpacking to exactly the repository's sentences — Python's xz and Apple's `.lzma` must agree, so the
     /// real writer runs here rather than a Swift copy of it.
     @Test func theBundledCatalogsUnpackToTheRepositorysSentences() throws {
         let app = FileManager.default.temporaryDirectory.appendingPathComponent("catalogs-\(UUID().uuidString).app")
@@ -135,7 +135,7 @@ import PulseCore
 
         let bundled = resources.appendingPathComponent("Strings")
         let names = try FileManager.default.contentsOfDirectory(atPath: bundled.path)
-        #expect(Set(names) == Set(Language.offered.map { $0.rawValue + ".json.deflate" }),
+        #expect(Set(names) == Set(Language.offered.map { $0.rawValue + ".json.xz" }),
                 "a catalog left plain or missing")
         for language in Language.offered {
             // Equal, not merely non-empty: Tagalog's catalog is `{}` on purpose (it reads Filipino's sentences).

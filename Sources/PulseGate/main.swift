@@ -33,7 +33,16 @@ let mcpHost = GateMCPHost(
 
 switch verb {
 case "run":
-    guard let options = RunOptions(arguments) else { FileHandle.standardError.write(Data((usage + "\n").utf8)); exit(64) }
+    guard var options = RunOptions(arguments) else { FileHandle.standardError.write(Data((usage + "\n").utf8)); exit(64) }
+    // T131: a wrapped heavy-run waits for its own learnt figure; the line here is drawn on the same one.
+    if let call = HeavyRunAsk.needCall(options.command, folder: FileManager.default.currentDirectoryPath),
+       let gb = HeavyRunAsk.printedGB(Subprocess.run(call.tool, call.args, timeout: 10).stdout),
+       let raised = HeavyRunAsk.raised(ram: options.ramGB, heavyRun: gb, physical: ProcessInfo.processInfo.physicalMemory),
+       raised != options.ramGB {
+        let was = options.ramGB.map { String(format: "--ram %g", $0) } ?? "no --ram"
+        Steinra.say(String(format: "asks %g GB (%@ given): what heavy-run waits for, from `heavy-run.sh need`", raised, was))
+        options.ramGB = raised
+    }
     exit(GateRun(files: files, options: options).run())
 case "status":
     let reply = GateText.statusReply(files.state(), json: arguments.contains("--json"))

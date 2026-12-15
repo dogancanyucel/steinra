@@ -17,6 +17,8 @@ public enum DiskUseFact: Sendable, Hashable {
     case inTheTrash
     /// An empty folder (an `Archives/<date>` folder whose archives went).
     case emptyFolder
+    /// T135: an Android system image no emulator (AVD) names.
+    case noEmulatorUsesIt
 
     // In use now, whatever the dates say.
     /// The app that fills this cache runs now (its name).
@@ -26,6 +28,10 @@ public enum DiskUseFact: Sendable, Hashable {
     case deviceRunsIt(String)
     /// The newest archive of its app: the one its crash reports are read with.
     case newestArchive(Date)
+    /// T135: the emulators (AVDs) that run this Android system image, by name.
+    case emulatorsUseIt([String])
+    /// T135: the Unreal projects made with this engine version, by name.
+    case projectsUseIt([String])
 
     // Dated: in use while the date is recent, not used after `DiskUseRules.notUsedDays`.
     /// DerivedData: the last build of its project (Xcode's LastAccessedDate).
@@ -75,6 +81,11 @@ public struct DiskUse: Sendable, Hashable {
     public static let unknown = DiskUse(nil, now: .distantPast)
 }
 
+/// A question Clean up disk asks after its first confirmation (`DiskUseRules.asksAfterFirst`).
+public enum DiskAsk: Sendable, Hashable {
+    case inUse, permanent
+}
+
 /// The three parts the page's total is split into.
 public enum DiskUseSide: Sendable, Hashable, CaseIterable {
     case notInUse, inUse, unknown
@@ -89,8 +100,9 @@ public enum DiskUseRules {
     public static func state(_ fact: DiskUseFact?, now: Date) -> DiskUseState {
         guard let fact else { return .unknown }
         switch fact {
-        case .projectGone, .runtimeGone, .noDeviceRunsIt, .noModelUsesThem, .inTheTrash, .emptyFolder: return .leftover
-        case .running, .simulatorRunning, .deviceRunsIt, .newestArchive: return .inUse
+        case .projectGone, .runtimeGone, .noDeviceRunsIt, .noModelUsesThem, .inTheTrash, .emptyFolder, .noEmulatorUsesIt:
+            return .leftover
+        case .running, .simulatorRunning, .deviceRunsIt, .newestArchive, .emulatorsUseIt, .projectsUseIt: return .inUse
         default:
             // A date in the future (a clock set back, a copied file) is not a reason to call it unused.
             guard let d = fact.date else { return .unknown }
@@ -123,12 +135,36 @@ public enum DiskUseRules {
         guard warning == nil else { return false }
         switch c {
         // A local AI model (T72) is a long download to get back (gemma4:26b, 18.6 GB): the owner ticks it himself.
-        case .archives, .oldFiles, .renders, .snapshots, .trash, .aiModels: return false
+        // T137: what lies in a folder the owner added is his; nothing tells whether it is still wanted.
+        // T140: an emulator holds its installed apps and sign-ins, which do not come back (owner 2026-12-15: never ticked).
+        case .archives, .oldFiles, .renders, .snapshots, .trash, .aiModels, .ownFolders, .androidEmulators: return false
         case .simulators: return use.state == .leftover
-        case .derivedData, .deviceSupport, .huggingFace, .pip, .npm, .homebrew, .appCaches:
+        // T135 (owner 2026-12-15: unticked unless the use rules say unused): an engine version is ticked only when no
+        // project names it and its own data folder was not written for weeks; it goes to the Trash, not for good.
+        case .derivedData, .deviceSupport, .huggingFace, .pip, .npm, .homebrew, .appCaches, .crashReports,
+             .androidImages, .unrealEngines, .devCaches, .libraryCaches:
             return side(use.state) == .notInUse
         }
     }
+
+    /// The questions after the first confirmation, in order (T136, owner 2026-12-15: rows in use may go too). The ticked
+    /// rows still in use are asked about again, each named with why it is in use, before the rows that cannot go to
+    /// the Trash; a row both in use and permanent (a booted simulator) is named in both. An unknown use is not asked:
+    /// it is never ticked by itself and its row already says it could not be read.
+    public static func asksAfterFirst(_ chosen: [DiskItem]) -> [DiskAsk] {
+        var asks: [DiskAsk] = []
+        if !inUse(chosen).isEmpty { asks.append(.inUse) }
+        if chosen.contains(where: { $0.category.permanent }) { asks.append(.permanent) }
+        return asks
+    }
+
+    /// The question after `ask`, nil when it was the last (then the rows go).
+    public static func ask(after ask: DiskAsk, _ asks: [DiskAsk]) -> DiskAsk? {
+        guard let i = asks.firstIndex(of: ask), i + 1 < asks.count else { return nil }
+        return asks[i + 1]
+    }
+
+    public static func inUse(_ items: [DiskItem]) -> [DiskItem] { items.filter { side($0.use.state) == .inUse } }
 
     /// Where a state sorts: leftovers, then not used by days (longest first), then unknown, then in use. Windows' rows
     /// sort by it too (T103).

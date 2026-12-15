@@ -220,8 +220,8 @@ public enum WeeklyReportBuilder {
                                          lastScan: sortedScans.last, scanGrowth: scanGrowth, unreadableScans: badScanLines)
 
         var alertCounts: [AlertKind: Int] = [:]
-        // The test alert and the timed-job notice (T44) are not trouble the week had.
-        for a in alerts where a.kind != .selftest && a.kind != .timedJob && a.time >= from && a.time <= now { alertCounts[a.kind, default: 0] += 1 }
+        // The test alert and the timed-job (T44) and long memory wait (T133) notices are not trouble the week had.
+        for a in alerts where a.kind != .selftest && a.kind != .timedJob && a.kind != .memoryWait && a.time >= from && a.time <= now { alertCounts[a.kind, default: 0] += 1 }
 
         var notes: [WeeklyReport.Note] = []
         if badLines > 0 { notes.append(.unreadableLines(badLines)) }

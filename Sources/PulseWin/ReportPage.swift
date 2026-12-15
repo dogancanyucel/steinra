@@ -233,8 +233,8 @@ let reportAutoInbox = ReportAutoInbox()
 // MARK: - The page
 
 extension AlertKind {
-    /// The Mac's colours: a test cyan, the disk and a leak amber, the rest red.
-    var colour: UInt32 { self == .selftest ? Rog.charge : (self == .disk || self == .leak ? Ink.amber : Ink.red) }
+    /// The Mac's colours: a test cyan, the disk, a leak and a long memory wait amber, the rest red.
+    var colour: UInt32 { self == .selftest ? Rog.charge : (self == .disk || self == .leak || self == .memoryWait ? Ink.amber : Ink.red) }
 }
 
 /// A label at the left, a value at the right and a dim note before it: the Mac's report `line`.

@@ -1,8 +1,7 @@
 import Foundation
 import PulseCore
 
-/// Why an agent's job is still waiting at the gate (T27), in the app's language, for My jobs. A job held for the first
-/// says nothing here: its place ("#2 waiting") already tells it.
+/// Why an agent's job is still waiting at the gate (T27), in the app's language, for My jobs.
 public enum GateWords {
     public static func reason(_ wait: GateWait?) -> String? {
         switch wait {
@@ -20,9 +19,9 @@ public enum GateWords {
         case .gpuJobStarting: t(.gateWaitStarting)
         case .unread: t(.pressureUnknown)
         // The place shows on the row; the English reason is in `steinra status` (no new sentence for 97 languages).
-        case .heldForFirst: nil
         case .timed(let at): tf(.gateWaitTimed, ["time": Format.moment(at)])
         case .gamerMode: t(.gamerTitle)
+        case .nearLine(let first, let gap): tf(.gateWaitNearLine, ["job": first, "gap": Format.bytes(gap)])
         }
     }
 }

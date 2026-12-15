@@ -12,6 +12,17 @@ import Testing
         #expect(DiskWords.permanentList((1...8).map(String.init)).components(separatedBy: "\n").count == 8)
     }
 
+    /// T136: the second question names each row in use with why, and leaves the rest out.
+    @Test func theInUseListNamesWhyEachRowIsInUse() {
+        let now = Date()
+        func row(_ t: String, _ f: DiskUseFact?) -> DiskItem {
+            DiskItem(category: .libraryCaches, target: t, label: .plain(t), paths: [t], bytes: 1, ticked: true, use: DiskUse(f, now: now))
+        }
+        let list = DiskWords.inUseList([row("Google", .running("Google Chrome")), row("Old", .used(now.addingTimeInterval(-90 * 86_400))),
+                                         row("Odd", nil), row("Gradle", .used(now.addingTimeInterval(-86_400)))])
+        #expect(list == "• Google: Google Chrome is running now\n• Gradle: " + DiskUse(.used(now.addingTimeInterval(-86_400)), now: now).text)
+    }
+
     /// "Tick all" on 36 simulators: the dialog must say 36, not show 8 and erase 36.
     @Test func aLongPermanentListSaysHowManyInAll() {
         let lines = DiskWords.permanentList((1...36).map { "Sim \($0)" }).components(separatedBy: "\n")
@@ -33,7 +44,12 @@ import Testing
         for f in ["Downloads", "Desktop", "Documents", "Movies"] {
             #expect(quick.contains(FileManager.default.displayName(atPath: NSHomeDirectory() + "/" + f)), "\(f)")
         }
-        #expect(DiskNote.oldFiles(.deep).text.contains("12 months"))
+        // T130 (owner 2026-12-13): the deep scan has no age limit, and its section says so.
+        let deep = DiskNote.oldFiles(.deep).text
+        #expect(deep.hasSuffix("every file of 500 MB or more, old or not.") && !deep.contains("month"))
+        #expect(DiskCategory.oldFiles.title(.deep) == "Large files" && DiskCategory.oldFiles.title(.quick) == DiskCategory.oldFiles.title)
+        #expect(!DiskCategory.oldFiles.what(.deep).contains("month") && DiskCategory.oldFiles.what(.deep).contains("500 MB"))
+        #expect(DiskCategory.pip.title(.deep) == DiskCategory.pip.title, "only the old-files section follows the scan")
         #expect(DiskCategory.oldFiles.what.contains(Format.diskBytes(500_000_000)))
         #expect(!DiskUseRules.ticked(.oldFiles, DiskUse(.opened(.distantPast), now: Date())) && !DiskCategory.oldFiles.permanent)
     }

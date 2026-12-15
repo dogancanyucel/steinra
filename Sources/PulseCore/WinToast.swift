@@ -13,7 +13,7 @@ public enum WinToast {
         switch kind {
         case .pressure, .jobMemory, .leak: .freeUp
         case .disk: .disk
-        case .jobTime, .timedJob: .jobs
+        case .jobTime, .timedJob, .memoryWait: .jobs
         case .selftest: .report
         // Windows has no stuck-reporter watch yet; Overview is where the Mac offers its Quit.
         case .stuckReporter: .overview

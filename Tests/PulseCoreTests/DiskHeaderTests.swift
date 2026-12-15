@@ -5,7 +5,7 @@ import Testing
 /// found no Deep scan on the unscanned page (2026-11-22), where it once appeared only after a scan.
 @Suite struct DiskHeaderTests {
     @Test func deepScanIsAlwaysBesideScan() {
-        #expect(DiskHeader.buttons(scanned: false) == [.deepScan, .scan])
-        #expect(DiskHeader.buttons(scanned: true) == [.deepScan, .scanAgain])
+        #expect(DiskHeader.buttons(scanned: false) == [.addFolder, .deepScan, .scan])
+        #expect(DiskHeader.buttons(scanned: true) == [.addFolder, .deepScan, .scanAgain])
     }
 }

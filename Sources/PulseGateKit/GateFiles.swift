@@ -321,6 +321,8 @@ public enum GateDesk {
         public var timed: [TimedJob] = []
         /// T95: running jobs asked without `--gpu` that were seen on the GPU; the caller hands them to the next look.
         public var gpuSeen: Set<String> = []
+        /// T133: the first's approach to its start after this look; the caller hands it to the next look.
+        public var nearLine: Gate.NearLine?
         public var state: GateState
     }
 
@@ -334,8 +336,9 @@ public enum GateDesk {
     /// - gpuUse: which of these jobs (id → the job's own process) have used the GPU (`GPUUse.seen` over each OS's
     ///   per-process GPU time); called only while a `--gpu` job waits beside a running job asked without it, the one moment
     ///   it changes a decision.
+    /// - nearLine: the first's approach as the last look left it (T133); nil before the first look.
     public static func look(files: GateFiles, reading: GateReading, now: Date, paused: Set<String>, cancelled: Set<String> = [],
-                            gpuHolders: () -> [GPUHolder]? = { nil }, gpuSeen: Set<String> = [],
+                            gpuHolders: () -> [GPUHolder]? = { nil }, gpuSeen: Set<String> = [], nearLine: Gate.NearLine? = nil,
                             gpuUse: ([String: Int32]) -> Set<String> = { _ in [] }, alive: (JobKey) -> Bool) -> Look {
         var requests = files.requests()
         var grants = files.grants()
@@ -363,7 +366,8 @@ public enum GateDesk {
         }
         for i in running.indices where seen.contains(running[i].request.id) { running[i].gpuSeen = true }
         var granted: [String] = []
-        switch Gate.next(waiting: waiting, running: running, reading: reading, now: now) {
+        let near = Gate.nearLine(previous: nearLine, waiting: waiting, running: running, reading: reading, now: now)
+        switch Gate.next(waiting: waiting, running: running, reading: reading, now: now, nearLine: near) {
         case .grant(let id):
             do {
                 try files.write(grant: GateGrant(id: id, grantedAt: now))
@@ -377,7 +381,7 @@ public enum GateDesk {
         let still = waiting.filter { !granted.contains($0.id) }
         let places = Gate.places(waiting: still)
         // Each row's own reason, read with the job just granted counted as loading.
-        let why = Gate.reasons(waiting: still, running: running, reading: reading, now: now)
+        let why = Gate.reasons(waiting: still, running: running, reading: reading, now: now, nearLine: near)
         let state = GateState(
             time: now, availableRAM: reading.availableRAM, pressure: reading.pressure, gpuBusy: reading.gpuBusy,
             waiting: still.compactMap { r in
@@ -399,7 +403,7 @@ public enum GateDesk {
         }
         let timed = requests.compactMap { r in r.startAfter.map { TimedJob(id: r.id, name: r.name, at: $0) } }
         return Look(granted: granted, dropped: dropped, running: running, asked: Set(requests.map(\.id)), timed: timed,
-                    gpuSeen: seen, state: state)
+                    gpuSeen: seen, nearLine: near, state: state)
     }
 
     public enum CancelOutcome: Sendable, Equatable {

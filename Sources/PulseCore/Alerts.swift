@@ -11,6 +11,9 @@ public enum AlertKind: String, Codable, Sendable, CaseIterable {
     case timedJob
     /// A crash reporter left spinning by a program that ended (`StuckWatch`, owner 2026-12-13). Rung once per process.
     case stuckReporter
+    /// T133: an agent's job waited 30 min for memory (`MemoryWaitNotices`). A notice, not a problem: the weekly report
+    /// does not count it.
+    case memoryWait
     /// Delivered by `--alert-selftest` only, so the notification path can be seen without real memory pressure.
     /// Kept in the log so the page shows it, and left out of the weekly report.
     case selftest
@@ -47,6 +50,9 @@ public enum AlertFacts: Codable, Sendable, Equatable {
     case timedJob(job: String, at: Date)
     /// The reporter's executable name, its share of one core in percent, and the minutes it has held it.
     case stuckReporter(app: String, percent: Int, minutes: Int)
+    /// T133: the job's name as its agent gave it, the free memory it starts at, the free memory now, and how long it
+    /// has waited.
+    case memoryWait(job: String, startsAt: UInt64, free: UInt64, waitedSeconds: Int)
 }
 
 /// An app group and what it holds — "Browsers 6.2 GB" in the pressure alert.

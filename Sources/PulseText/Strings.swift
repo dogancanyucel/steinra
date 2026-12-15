@@ -49,15 +49,16 @@ public enum Strings {
     /// The catalog file; empty when it is missing or broken, so `text` falls back to English, never to a raw key on
     /// screen unless English itself is missing (a build without `Strings` — `bundle.sh` refuses to make one).
     ///
-    /// The app holds each catalog packed, `<code>.json.deflate` (`strings.py pack`, raw DEFLATE: 1.3 MB for 106
-    /// languages instead of 4.4 MB of the 10 MB bundle budget, T38); the repository holds plain `<code>.json`, which
-    /// translators edit and diffs show, and tests read it there. A folder has one kind or the other, never both.
+    /// The app holds each catalog packed, `<code>.json.xz` (`strings.py pack`: 2.5 MB for 106 languages, 0.4 MB less
+    /// than T38's raw DEFLATE, which T141 replaced to keep the bundle under its 15 MB budget); the repository holds
+    /// plain `<code>.json`, which translators edit and diffs show, and tests read it there. A folder has one kind or
+    /// the other, never both.
     static func read(_ language: Language, in folder: URL = directory) -> [String: String] {
         let plain = folder.appendingPathComponent(language.rawValue + ".json")
         let data: Data
         #if canImport(Darwin)
-        if let packed = try? Data(contentsOf: plain.appendingPathExtension("deflate")) {
-            guard let unpacked = try? (packed as NSData).decompressed(using: .zlib) as Data else { return [:] }
+        if let packed = try? Data(contentsOf: plain.appendingPathExtension("xz")) {
+            guard let unpacked = try? (packed as NSData).decompressed(using: .lzma) as Data else { return [:] }
             data = unpacked
         } else {
             guard let file = try? Data(contentsOf: plain) else { return [:] }

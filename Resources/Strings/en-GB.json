@@ -46,5 +46,8 @@
   "laptopVisualHDR": "Windows HDR is on, so visual modes cannot change the screen's colours. Turn HDR off in Windows' display settings to use them.",
   "updTermsWindows": "{update} has licence terms to accept first. Read and accept them in Windows Update, then check again here.",
   "updAppConfirmBodyWindows": "winget downloads it from its maker, checks it and runs its installer. Updating accepts the program's licence terms.",
-  "updMakerConfirmBodyWindows": "winget downloads it from its maker or the Microsoft Store, checks it and runs its installer. Installing accepts the program's licence terms."
+  "updMakerConfirmBodyWindows": "winget downloads it from its maker or the Microsoft Store, checks it and runs its installer. Installing accepts the program's licence terms.",
+  "diskCostOwnFolders": "What is inside goes to the Bin. {app} cannot tell whether any of it is still needed, so nothing here is ticked for you.",
+  "diskRefusedPrivateSettings": "It holds keys, settings or the Bin.",
+  "diskCostAndroidEmulators": "The emulator and its installed apps, sign-ins and data are gone; Android Studio can create a new one. Deleted for good, not to the Bin."
 }

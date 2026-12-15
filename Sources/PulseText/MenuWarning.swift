@@ -49,7 +49,7 @@ public enum WarningReason: String, CaseIterable, Sendable, Comparable {
             case .disk: out.insert(.disk)
             case .jobMemory, .jobTime: out.insert(.job)
             // A leak is a one-off notice about one process (DECISIONS T43), not a condition the label keeps showing.
-            case .selftest, .leak, .timedJob, .stuckReporter: break
+            case .selftest, .leak, .timedJob, .stuckReporter, .memoryWait: break
             }
         }
         if hot { out.insert(.heat) }

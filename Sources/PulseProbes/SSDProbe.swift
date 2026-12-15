@@ -1,0 +1,168 @@
+import Foundation
+import os
+import PulseCore
+
+/// T138: the whole-SSD view's reading side. `volume` reads the volumes' own sizes (instant); `measure` walks the data
+/// volume once, on the owner's press, and only reads: it opens no file, only folders, and never one `SSDRules.closed`
+/// or `SSDRules.cloud` names. Swift, not Rust: the walk is system calls (38.7 s of system time against 1.1 s of user
+/// time on one thread, 2026-12-15), which no language makes shorter; eight threads did (110 s -> 50 s for 4.6 million
+/// files), and getattrlistbulk did not (50.3 s).
+public enum SSDProbe {
+    static var log: Logger { Logger(subsystem: ThisApp.bundleID, category: "disk") }
+
+    /// The startup SSD's container, free space and the data and VM volumes' used sizes; nil when a volume cannot be read.
+    public static func volume() -> SSDVolume? {
+        // statfs gives every APFS volume the container's blocks: each read 863 GB used here, the VM volume too, so swap
+        // showed 863 GB and macOS 0 (2026-12-15). A volume's own use is ATTR_VOL_SPACEUSED, what df prints.
+        var s = statfs()
+        guard statfs(SSDRules.dataRoot, &s) == 0, let data = spaceUsed(SSDRules.dataRoot) else { return nil }
+        let b = UInt64(s.f_bsize)
+        let free = UInt64(s.f_bavail) * b
+        // Free for important use counts what macOS would purge; it reads 0 where macOS does not say (a sandboxed shell).
+        let important = (try? URL(fileURLWithPath: "/").resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
+            .volumeAvailableCapacityForImportantUsage.map { UInt64(max(0, $0)) } ?? 0
+        return SSDVolume(capacity: UInt64(s.f_blocks) * b, free: free, dataUsed: data,
+                         swapUsed: spaceUsed("/System/Volumes/VM") ?? 0, purgeable: important > free ? important - free : nil)
+    }
+
+    /// One APFS volume's own used bytes (`ATTR_VOL_SPACEUSED`); nil when it cannot be read.
+    static func spaceUsed(_ path: String) -> UInt64? {
+        var al = attrlist()
+        al.bitmapcount = u_short(ATTR_BIT_MAP_COUNT)
+        al.volattr = attrgroup_t(ATTR_VOL_INFO) | attrgroup_t(ATTR_VOL_SPACEUSED)
+        var buf = [UInt8](repeating: 0, count: 64)
+        let r = buf.withUnsafeMutableBytes { getattrlist(path, &al, $0.baseAddress, $0.count, 0) }
+        guard r == 0 else { return nil }
+        // The reply: its own length (UInt32), then the space used (off_t).
+        return buf.withUnsafeBytes { UInt64(bitPattern: $0.loadUnaligned(fromByteOffset: 4, as: Int64.self)) }
+    }
+
+    /// Whether Steinra has Full Disk Access: macOS's own privacy database opens only with it. Opening it never asks the
+    /// owner anything; nil when the answer is not readable (the file missing).
+    public static func fullDiskAccess() -> Bool? {
+        let fd = open("/Library/Application Support/com.apple.TCC/TCC.db", O_RDONLY)
+        if fd >= 0 { close(fd); return true }
+        return errno == EPERM || errno == EACCES ? false : nil
+    }
+
+    /// The opening of System Settings › Privacy & Security › Full Disk Access.
+    public static let fullDiskAccessSettings = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!
+
+    /// Walks the data volume with `width` threads and counts each file's allocated size toward its row (`SSDRules.row`);
+    /// a hard-linked file counts once. Stays on the data volume (simulator runtimes and other mounted images are their
+    /// own volumes). `progress` gets the files counted so far, from any thread, about once a second.
+    /// `root`: the volume's folder; tests pass a made-up tree, whose paths then read as the data volume's.
+    public static func measure(home: String = NSHomeDirectory(), fullDiskAccess: Bool, width: Int = 8,
+                               root: String = SSDRules.dataRoot,
+                               progress: @escaping @Sendable (Int) -> Void = { _ in }) -> SSDMeasure {
+        let start = Date()
+        var rs = stat()
+        guard lstat(root, &rs) == 0 else { return SSDMeasure(bytes: [:]) }
+        let walk = Walk(root: root, dev: rs.st_dev, home: home, closed: SSDRules.closed(home: home, fullDiskAccess: fullDiskAccess),
+                        cloud: SSDRules.cloud(home: home),
+                        decisions: SSDRules.decisionFolders(home: home), progress: progress)
+        walk.queue = [("/", .system(.otherSystem))]
+        let group = DispatchGroup()
+        for _ in 0..<max(1, width) {
+            group.enter()
+            Thread { walk.work(); group.leave() }.start()
+        }
+        group.wait()
+        let m = SSDMeasure(bytes: walk.bytes, needsAccess: walk.needsAccess, partly: walk.partly.subtracting(walk.needsAccess),
+                           files: walk.files, seconds: Date().timeIntervalSince(start))
+        log.notice("""
+            whole SSD: \(m.files) files, \(m.bytes.values.reduce(0, +)) bytes, \(m.needsAccess.count) closed, \
+            \(m.partly.count) partly unread, access \(fullDiskAccess), \(m.seconds, format: .fixed(precision: 1)) s
+            """)
+        return m
+    }
+
+    /// One walk's shared state: a queue of folders (data-volume paths) with their rows, and the totals.
+    private final class Walk: @unchecked Sendable {
+        let root: String, dev: dev_t, home: String, closed: Set<String>, cloud: Set<String>, decisions: Set<String>
+        let progress: @Sendable (Int) -> Void
+        let lock = NSCondition()
+        var queue: [(String, SSDRow)] = []
+        var busy = 0
+        var bytes: [SSDRow: UInt64] = [:]
+        var needsAccess: Set<SSDRow> = []
+        var partly: Set<SSDRow> = []
+        var files = 0
+        var linked: Set<ino_t> = []
+        var reported = Date()
+
+        init(root: String, dev: dev_t, home: String, closed: Set<String>, cloud: Set<String>, decisions: Set<String>,
+             progress: @escaping @Sendable (Int) -> Void) {
+            self.root = root; self.dev = dev; self.home = home; self.closed = closed; self.cloud = cloud; self.decisions = decisions
+            self.progress = progress
+        }
+
+        func work() {
+            while true {
+                lock.lock()
+                while queue.isEmpty && busy > 0 { lock.wait() }
+                guard let (path, row) = queue.popLast() else { lock.broadcast(); lock.unlock(); return }
+                busy += 1
+                lock.unlock()
+                let found = list(path, row: row)
+                lock.lock()
+                busy -= 1
+                queue.append(contentsOf: found.folders)
+                for (r, b) in found.bytes { bytes[r, default: 0] += b }
+                needsAccess.formUnion(found.closed)
+                if found.unread { partly.insert(row) }
+                files += found.files
+                for (r, ino, b) in found.links where linked.insert(ino).inserted { bytes[r, default: 0] += b }
+                let now = Date()
+                let report = now.timeIntervalSince(reported) >= 1
+                if report { reported = now }
+                let count = files
+                lock.broadcast()
+                lock.unlock()
+                if report { progress(count) }
+            }
+        }
+
+        private struct Found {
+            var folders: [(String, SSDRow)] = []
+            var bytes: [SSDRow: UInt64] = [:]
+            var links: [(SSDRow, ino_t, UInt64)] = []
+            var closed: Set<SSDRow> = []
+            var files = 0
+            var unread = false
+        }
+
+        /// One folder's entries: files counted, folders handed back. Opens the folder, never a file.
+        private func list(_ path: String, row: SSDRow) -> Found {
+            var f = Found()
+            let full = root + (path == "/" ? "" : path)
+            guard let dir = opendir(full) else { f.unread = true; return f }
+            defer { closedir(dir) }
+            let fd = dirfd(dir)
+            let decide = decisions.contains(path)
+            while let e = readdir(dir) {
+                let name = withUnsafeBytes(of: e.pointee.d_name) { raw in
+                    String(decoding: raw.prefix(Int(e.pointee.d_namlen)), as: UTF8.self)
+                }
+                if name == "." || name == ".." { continue }
+                var st = stat()
+                guard fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW) == 0 else { f.unread = true; continue }
+                guard st.st_dev == dev else { continue }
+                let child = path == "/" ? "/" + name : path + "/" + name
+                let r = decide ? SSDRules.row(of: child, parent: row, home: home) : row
+                if (st.st_mode & S_IFMT) == S_IFDIR {
+                    if closed.contains(child) { f.closed.insert(r); continue }
+                    if cloud.contains(child) { continue }
+                    f.bytes[r, default: 0] += UInt64(st.st_blocks) * 512
+                    f.folders.append((child, r))
+                } else {
+                    f.files += 1
+                    let size = UInt64(st.st_blocks) * 512
+                    if st.st_nlink > 1 && (st.st_mode & S_IFMT) == S_IFREG { f.links.append((r, st.st_ino, size)) }
+                    else { f.bytes[r, default: 0] += size }
+                }
+            }
+            return f
+        }
+    }
+}

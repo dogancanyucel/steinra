@@ -16,7 +16,7 @@ extension WinDiskCategory {
         case .steamWebCache: t(.diskTitleSteamWebCache)
         case .nvidiaShaders: t(.diskTitleNvidiaShadersWindows)
         case .unrealDDC: t(.diskTitleUnrealDDC)
-        case .largeFiles: t(.diskTitleLargeFilesWindows)
+        case .largeFiles: t(.diskTitleLargeFiles)
         case .recycleBin: t(.diskTitleRecycleBinWindows)
         }
     }
@@ -34,7 +34,7 @@ extension WinDiskCategory {
         case .steamWebCache: t(.diskWhatSteamWebCache)
         case .nvidiaShaders: t(.diskWhatNvidiaShadersWindows)
         case .unrealDDC: t(.diskWhatUnrealDDC)
-        case .largeFiles: tf(.diskWhatLargeFilesWindows, ["size": Format.diskBytes(OldFiles.minimumBytes)])
+        case .largeFiles: tf(.diskWhatLargeFiles, ["size": Format.diskBytes(OldFiles.minimumBytes)])
         case .recycleBin: tf(.diskWhatRecycleBinWindows, ["app": ThisApp.name])
         }
     }

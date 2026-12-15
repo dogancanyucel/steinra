@@ -33,6 +33,22 @@ import Testing
         DiskItem(category: c, target: t, label: .plain(t), paths: [t], bytes: bytes, ticked: false, use: DiskUse(fact, now: now))
     }
 
+    /// T136: rows in use may go, after a second question; a booted simulator (in use and permanent) gets both.
+    @Test func rowsInUseAreAskedAgainBeforeThePermanentQuestion() {
+        let unused = row("old", .built(ago(40)), 1), running = row("chrome", .running("Google Chrome"), 2, .libraryCaches)
+        let recent = row("app", .built(ago(2)), 3), unknown = row("snap", nil, nil, .snapshots)
+        let booted = row("sim", .simulatorRunning, 4, .simulators)
+        #expect(DiskUseRules.asksAfterFirst([unused]) == [])
+        #expect(DiskUseRules.asksAfterFirst([unused, running]) == [.inUse])
+        #expect(DiskUseRules.asksAfterFirst([recent]) == [.inUse], "a recent date is in use too")
+        #expect(DiskUseRules.asksAfterFirst([unknown]) == [.permanent], "unknown use is not asked as in use")
+        #expect(DiskUseRules.asksAfterFirst([booted]) == [.inUse, .permanent])
+        #expect(DiskUseRules.inUse([unused, running, recent, unknown, booted]).map(\.target) == ["chrome", "app", "sim"])
+        #expect(DiskUseRules.ask(after: .inUse, [.inUse, .permanent]) == .permanent)
+        #expect(DiskUseRules.ask(after: .inUse, [.inUse]) == nil)
+        #expect(DiskUseRules.ask(after: .permanent, [.inUse, .permanent]) == nil)
+    }
+
     @Test func rowsGoLongestUnusedFirst() {
         let rows = [row("inUse", .built(ago(1)), 900), row("unknown", nil, 50), row("d30", .built(ago(30)), 1),
                     row("d200", .built(ago(200)), 1), row("gone small", .projectGone, 10), row("gone big", .projectGone, 20)]
@@ -50,7 +66,7 @@ import Testing
     @Test func ticksFollowNotInUseExceptWhatCannotBeMadeAgainOrIsTheOwnersOwn() {
         let gone = DiskUse(.projectGone, now: now), old = DiskUse(.used(ago(60)), now: now)
         let recent = DiskUse(.used(ago(2)), now: now), unknown = DiskUse.unknown
-        for c in [DiskCategory.derivedData, .deviceSupport, .huggingFace, .pip, .npm, .homebrew, .appCaches] {
+        for c in [DiskCategory.derivedData, .deviceSupport, .huggingFace, .pip, .npm, .homebrew, .appCaches, .crashReports] {
             #expect(DiskUseRules.ticked(c, gone) && DiskUseRules.ticked(c, old), "\(c)")
             #expect(!DiskUseRules.ticked(c, recent) && !DiskUseRules.ticked(c, unknown), "\(c)")
         }

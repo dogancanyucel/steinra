@@ -26,6 +26,7 @@ public enum DiskProbe {
     private static func read(_ category: DiskCategory, home: String, now: Date) -> DiskGroup {
         let dev = home + "/Library/Developer/Xcode"
         switch category {
+        case .ownFolders: return ownFolders(OwnFolderList.load(), now: now)
         case .derivedData:
             let root = dev + "/DerivedData"
             guard let kids = children(root) else { return DiskGroup(category: category, items: [], note: .folderUnread) }
@@ -126,10 +127,29 @@ public enum DiskProbe {
         case .appCaches:
             let blender = CacheApp(bundleID: "org.blenderfoundation.blender", bundle: "Blender.app")
             let unreal = CacheApp(bundleID: "com.epicgames.UnrealEditor", bundle: "UnrealEditor.app")
+            // T134: Zen's server can outlive the editor; while it runs its store is in use.
+            let zen = CacheApp(bundleID: "com.epicgames.UnrealEditor", bundle: "UnrealEditor.app", alsoRunning: "/Zen/Install/")
             let running = ProcessProbe().read().map { $0.map(\.path) }
-            return wholeCache(category, [(home + "/Library/Caches/org.blenderfoundation.blender", blender),
-                                         (home + "/Library/Application Support/Epic/UnrealEngine/Common/DerivedDataCache", unreal),
-                                         (home + "/Library/Caches/com.epicgames.UnrealEngine", unreal)], now: now, running: running)
+            // T135: the Launcher's vault moved to the developer caches, whose sentence says a pack is downloaded again.
+            let group = wholeCache(category, [(home + "/Library/Caches/org.blenderfoundation.blender", blender),
+                                              (home + "/Library/Application Support/Epic/UnrealEngine/Common/DerivedDataCache", unreal),
+                                              (DiskRules.unrealZen(home: home), zen),
+                                              (home + "/Library/Caches/com.epicgames.UnrealEngine", unreal)], now: now, running: running)
+            return DiskRules.untickAskedFirst(group, home: home)
+        case .androidEmulators: return androidEmulators(home: home, now: now, processes: emulatorProcesses())
+        case .androidImages: return androidImages(home: home, now: now)
+        case .unrealEngines: return unrealEngines(home: home, now: now)
+        case .devCaches: return devCaches(home: home, now: now)
+        case .libraryCaches: return libraryCaches(home: home, now: now)
+        case .crashReports:
+            // Each engine version folder's `Saved/Crashes` (T129); under `Common`, `Editor` or a file the path is simply
+            // absent (`children` reads it as empty, measured). No app is named for their use: the newest report's date
+            // says whether a crash is still being looked into.
+            let base = DiskRules.unrealData(home: home)
+            guard let entries = children(base) else { return DiskGroup(category: category, items: [], note: .folderUnread) }
+            let roots = entries.map { ($0 + "/Saved/Crashes", CacheApp?.none) }
+            let group = wholeCache(category, roots, now: now)
+            return group.note == .nothingCached ? DiskGroup(category: category, items: [], note: .noCrashReports) : group
         case .simulators: return simulators(home: home, now: now)
         case .oldFiles: return oldFiles(.quick, home: home)
         case .renders: return renders(home: home, now: now)
@@ -187,7 +207,8 @@ public enum DiskProbe {
 
     // MARK: old files (T45)
 
-    /// The owner's files of `OldFiles.minimumBytes` or more, last touched before the scan's cutoff, largest first. The
+    /// The owner's files of `OldFiles.minimumBytes` or more — the quick scan's only when untouched for its months, the
+    /// deep scan's all, old or not (owner 2026-12-13, T130) — longest untouched first. The
     /// walk leaves out hidden folders, package contents (a Photos library, an app, a virtual machine) and
     /// `OldFiles.skipped`; Spotlight is asked only about files already large enough. `touched` reads a file's dates
     /// (tests pass made-up ones: the date a file arrived in its folder cannot be set). Measured on this Mac
@@ -207,9 +228,10 @@ public enum DiskProbe {
                   let size = v.totalFileAllocatedSize.map(UInt64.init), size >= minimum,
                   OldFiles.isRemovable(path, home: home) else { return }
             let when = touched(url)
-            guard OldFiles.isOld(when, depth: d, now: now), let when else { return }
+            guard d == .deep || OldFiles.isOld(when, depth: d, now: now) else { return }
+            // A file whose dates cannot be read (deep scan only) is listed with its use unknown, never as unused.
             items.append(DiskItem(category: .oldFiles, target: path, label: .oldFile(path: "~/" + path.dropFirst(home.count + 1)),
-                                  paths: [path], bytes: size, ticked: false, use: DiskUse(.opened(when), now: now)))
+                                  paths: [path], bytes: size, ticked: false, use: when.map { DiskUse(.opened($0), now: now) } ?? .unknown))
         }
         let entries = d == .deep ? (try? FileManager.default.contentsOfDirectory(atPath: home)) ?? [] : []
         for root in OldFiles.roots(d, home: home, entries: entries.sorted()) {
@@ -253,11 +275,11 @@ public enum DiskProbe {
         return OldFiles.lastTouched([used, v?.contentAccessDate, v?.contentModificationDate, v?.addedToDirectoryDate])
     }
 
-    /// Right before an old file is moved: still a plain file (not a link, not a folder), still large, not inside a
-    /// package, and still untouched for the quick scan's 3 months — so a file opened between the scan and the click
-    /// stays. Both scans' files are at least that old.
-    public static func isStillOldFile(_ path: String, home: String, now: Date = Date(),
-                                      minimum: UInt64 = OldFiles.minimumBytes) -> Bool {
+    /// Right before a listed file is moved: still a plain file (not a link, not a folder), still large, not inside a
+    /// package, and touched by nothing since the scan read `scanned` (`OldFiles.untouchedSince`) — so a file opened
+    /// between the scan and the click stays, whichever scan listed it.
+    public static func isStillUntouched(_ path: String, home: String, scanned: Date?,
+                                        minimum: UInt64 = OldFiles.minimumBytes) -> Bool {
         let url = URL(fileURLWithPath: path)
         guard let v = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .totalFileAllocatedSizeKey]),
               v.isRegularFile == true, v.isSymbolicLink != true,
@@ -267,7 +289,7 @@ public enum DiskProbe {
             if (try? URL(fileURLWithPath: dir).resourceValues(forKeys: [.isPackageKey]))?.isPackage == true { return false }
             dir = (dir as NSString).deletingLastPathComponent
         }
-        return OldFiles.isOld(lastTouched(url), depth: .quick, now: now)
+        return OldFiles.untouchedSince(scanned, now: lastTouched(url))
     }
 
     /// realpath(3): /var/… → /private/var/…, which `resolvingSymlinksInPath` strips again.
@@ -285,7 +307,7 @@ public enum DiskProbe {
         }
     }
 
-    private static func item(_ c: DiskCategory, _ path: String, _ label: DiskLabel, _ use: DiskUse) -> DiskItem {
+    static func item(_ c: DiskCategory, _ path: String, _ label: DiskLabel, _ use: DiskUse) -> DiskItem {
         DiskItem(category: c, target: path, label: label, paths: [path], bytes: Uninstaller.size(of: path),
                  ticked: DiskUseRules.ticked(c, use), use: use)
     }
@@ -294,6 +316,8 @@ public enum DiskProbe {
     /// UnrealEditor.app, where LaunchServices lists no app), or when Spotlight saw it last opened.
     struct CacheApp {
         var bundleID: String, bundle: String
+        /// A path piece of a helper process that also keeps the cache in use (Unreal's zenserver, T134).
+        var alsoRunning: String? = nil
         /// The name Finder shows for its bundle ("UnrealEditor"), never a name typed here.
         var name: String { (bundle as NSString).deletingPathExtension }
     }
@@ -302,13 +326,16 @@ public enum DiskProbe {
     /// while its app runs, otherwise it is dated by its last write or its app's last open, whichever is newer.
     /// - running: the running processes' paths; nil when macOS gave no list, and then no app's cache is ticked, since
     ///   its app may run (T123).
-    private static func wholeCache(_ c: DiskCategory, _ roots: [(String, CacheApp?)], now: Date, running: [String]? = []) -> DiskGroup {
+    static func wholeCache(_ c: DiskCategory, _ roots: [(String, CacheApp?)], now: Date, running: [String]? = []) -> DiskGroup {
         var unread = false
         let items = roots.compactMap { root, app -> DiskItem? in
             guard let kids = children(root) else { unread = true; return nil }
             guard !kids.isEmpty else { return nil }
             var fact: DiskUseFact?
-            if let app, (running ?? []).contains(where: { $0.contains("/" + app.bundle + "/Contents/") }) { fact = .running(app.name) }
+            if let app, let holder = (running ?? []).first(where: { $0.contains("/" + app.bundle + "/Contents/") || app.alsoRunning.map($0.contains) == true }) {
+                // The process that holds it, by its own name: the "Google" folder is held by Google Chrome (T135).
+                fact = .running(DiskRules.processName(holder))
+            }
             else {
                 let opened = app.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0.bundleID) }
                     .flatMap { MDItemCreate(nil, $0.path as CFString) }.flatMap { MDItemCopyAttribute($0, kMDItemLastUsedDate) as? Date }
@@ -375,7 +402,14 @@ public enum DiskProbe {
                             label: .simulator(name: s.name, runtime: s.runtime, runtimeMissing: !s.available), paths: [],
                             bytes: Uninstaller.size(of: dir), ticked: DiskUseRules.ticked(.simulators, use), use: use)
         }
-        return DiskGroup(category: .simulators, items: items)
+        // T134: older runtimes after the devices, never ticked (a runtime needed again is a 4-9 GB download).
+        let runtimes = BackgroundProbe.run("/usr/bin/xcrun", ["simctl", "runtime", "list", "-j"])
+            .map { DiskRules.oldRuntimes(json: Data($0.utf8)) } ?? []
+        let old = runtimes.map { r in
+            DiskItem(category: .simulators, target: DiskRules.runtimePrefix + r.id, label: .simRuntime(r.name), paths: [],
+                     bytes: r.bytes, ticked: false, use: DiskUse(r.lastUsed.map(DiskUseFact.used), now: now))
+        }
+        return DiskGroup(category: .simulators, items: items + old)
     }
 
     /// Folders under ~/Desktop/Projects holding a `FINISHED` file, at most six levels down (renders sit in
@@ -410,14 +444,18 @@ public enum DiskProbe {
         public var run: @Sendable (String, [String]) -> (Int32, Refusal?)
         public var admin: @Sendable (String) throws -> Void
         public var hasFinishedFile: @Sendable (String) -> Bool
-        /// T45: an old file is still a plain, large file nothing touched since the scan (`isStillOldFile`); nil when it
-        /// is no longer there at all — gone is what removing wanted, not "touched".
-        public var stillOldFile: @Sendable (String) -> Bool?
+        /// T45: a listed file is still a plain, large file nothing touched since the scan's date (`isStillUntouched`);
+        /// nil when it is no longer there at all — gone is what removing wanted, not "touched".
+        public var stillUntouched: @Sendable (String, Date?) -> Bool?
         /// T72: the running processes and their arguments, read again right before a model goes (`AIModels.holder`);
         /// nil when macOS gave no list (T123).
         public var processes: @Sendable () -> [AIModels.RunningCommand]?
         /// T124: the AI model stores of `home`, moved ones included, read again right before a model goes.
         public var aiStores: @Sendable (String) -> AIModels.Stores
+        /// T137: the owner's folder list, read again right before a child of one goes.
+        public var ownFolders: @Sendable () -> [String]
+        /// T137: whether a folder is, holds or lies in a project (`OwnFolderList.holdsProject`).
+        public var holdsProject: @Sendable (String) -> Bool
 
         public static let mac = Actions(
             moveToTrash: { try FileManager.default.trashItem(at: URL(fileURLWithPath: $0), resultingItemURL: nil) },
@@ -425,21 +463,25 @@ public enum DiskProbe {
             run: { LaunchControl.runChecked($0, $1) },
             admin: { try LaunchControl.runAdmin($0) },
             hasFinishedFile: { FileManager.default.fileExists(atPath: $0 + "/FINISHED") },
-            stillOldFile: { p in
-                (try? FileManager.default.attributesOfItem(atPath: p)) == nil ? nil : DiskProbe.isStillOldFile(p, home: NSHomeDirectory())
+            stillUntouched: { p, scanned in
+                (try? FileManager.default.attributesOfItem(atPath: p)) == nil ? nil : DiskProbe.isStillUntouched(p, home: NSHomeDirectory(), scanned: scanned)
             },
             processes: { AIModelProbe.running() },
-            aiStores: { AIModelProbe.stores(home: $0) })
+            aiStores: { AIModelProbe.stores(home: $0) },
+            ownFolders: { OwnFolderList.load() },
+            holdsProject: { OwnFolderList.holdsProject($0) })
 
         public init(moveToTrash: @escaping @Sendable (String) throws -> Void, erase: @escaping @Sendable (String) throws -> Void,
                     run: @escaping @Sendable (String, [String]) -> (Int32, Refusal?), admin: @escaping @Sendable (String) throws -> Void,
                     hasFinishedFile: @escaping @Sendable (String) -> Bool,
-                    stillOldFile: @escaping @Sendable (String) -> Bool? = { _ in false },
+                    stillUntouched: @escaping @Sendable (String, Date?) -> Bool? = { _, _ in false },
                     processes: @escaping @Sendable () -> [AIModels.RunningCommand]? = { [] },
-                    aiStores: @escaping @Sendable (String) -> AIModels.Stores = { AIModels.Stores.defaults(home: $0) }) {
+                    aiStores: @escaping @Sendable (String) -> AIModels.Stores = { AIModels.Stores.defaults(home: $0) },
+                    ownFolders: @escaping @Sendable () -> [String] = { [] },
+                    holdsProject: @escaping @Sendable (String) -> Bool = { OwnFolderList.holdsProject($0) }) {
             self.moveToTrash = moveToTrash; self.erase = erase; self.run = run; self.admin = admin
-            self.hasFinishedFile = hasFinishedFile; self.stillOldFile = stillOldFile; self.processes = processes
-            self.aiStores = aiStores
+            self.hasFinishedFile = hasFinishedFile; self.stillUntouched = stillUntouched; self.processes = processes
+            self.aiStores = aiStores; self.ownFolders = ownFolders; self.holdsProject = holdsProject
         }
     }
 
@@ -463,12 +505,23 @@ public enum DiskProbe {
             /// The AI model stores read for this item (`.aiModels` only); nil = the defaults.
             var aiStores: AIModels.Stores?
             switch item.category {
+            case .simulators where item.target.hasPrefix(DiskRules.runtimePrefix):
+                let id = String(item.target.dropFirst(DiskRules.runtimePrefix.count))
+                if UUID(uuidString: id) == nil { problems.append(.notASimulator) }
+                else {
+                    let (code, err) = actions.run("/usr/bin/xcrun", ["simctl", "runtime", "delete", id])
+                    if code != 0 { problems.append(.refused(err ?? .exitedSilently(tool: "simctl", code: code))) }
+                }
             case .simulators:
                 if UUID(uuidString: item.target) == nil { problems.append(.notASimulator) }
                 else {
                     let (code, err) = actions.run("/usr/bin/xcrun", ["simctl", "delete", item.target])
                     if code != 0 { problems.append(.refused(err ?? .exitedSilently(tool: "simctl", code: code))) }
                 }
+            case .unrealEngines:
+                if let problem = removeEngine(item, home: home, actions: actions) { problems.append(problem) }
+            case .androidEmulators:
+                problems += removeEmulator(item, home: home, actions: actions)
             case .snapshots:
                 if !DiskRules.isSnapshotDate(item.target) { problems.append(.notASnapshot) }
                 else if actions.run("/usr/bin/tmutil", ["deletelocalsnapshots", item.target]).0 != 0 {
@@ -481,11 +534,20 @@ public enum DiskProbe {
                     guard DiskRules.isTrashChild(p, home: home) else { problems.append(.notInTheTrash(p)); continue }
                     do { try actions.erase(p) } catch where isGone(error) { gone += 1 } catch { problems.append(.refused(Refusal(error))) }
                 }
+            case .ownFolders:
+                // The owner's own folders (T137): their own guard against the list as it is now, never the cache roots'.
+                let saved = actions.ownFolders()
+                for p in item.paths {
+                    guard OwnFolders.isRemovable(p, saved: saved, home: home, resolve: realPath, holdsProject: actions.holdsProject) else {
+                        problems.append(.outsideTheSafeFolders(p)); continue
+                    }
+                    do { try actions.moveToTrash(p) } catch where isGone(error) { gone += 1 } catch { problems.append(.refused(Refusal(error))) }
+                }
             case .oldFiles:
                 // The owner's own files: their own guard (never the cache roots'), then the disk asked again.
                 for p in item.paths {
                     guard OldFiles.isRemovable(p, home: home) else { problems.append(.outsideTheSafeFolders(p)); continue }
-                    switch actions.stillOldFile(p) {
+                    switch actions.stillUntouched(p, item.use.fact?.date) {
                     case nil: gone += 1; continue
                     case false?: problems.append(.touchedSinceTheScan(p)); continue
                     case true?: break

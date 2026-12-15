@@ -52,6 +52,34 @@ import Testing
         #expect(!g.items[0].ticked)
     }
 
+    /// T129: each engine version's `Saved/Crashes` is one row of its crash folders; `Common`, `Editor` and a file beside
+    /// them add no row and leave the section readable, and the remover reaches only the crash folders.
+    @Test func unrealCrashReportsAreOneRowPerEngineVersion() throws {
+        let fm = FileManager.default
+        let unreal = home + "/Library/Application Support/Epic/UnrealEngine"
+        #expect(DiskProbe.scan(.crashReports, home: home).note == .noCrashReports, "no Unreal at all")
+        for d in ["/5.8/Saved/Crashes/CrashReport-UE-a", "/5.8/Saved/Crashes/CrashReport-UE-b", "/5.8/Saved/Config/MacEditor",
+                  "/5.5/Saved/Crashes/CrashReport-UE-c", "/5.9/Saved/Logs", "/Common/DerivedDataCache", "/Editor"] {
+            try fm.createDirectory(atPath: unreal + d, withIntermediateDirectories: true)
+        }
+        fm.createFile(atPath: unreal + "/5.8/Saved/Crashes/CrashReport-UE-a/UEMinidump.dmp", contents: Data(count: 50_000))
+        fm.createFile(atPath: unreal + "/XmlConfigCache-UE_5.8.bin", contents: Data())
+        let g = DiskProbe.scan(.crashReports, home: home)
+        #expect(g.note == nil)
+        // Both in use (written a moment ago): the larger first.
+        #expect(g.items.map(\.target) == [unreal + "/5.8/Saved/Crashes", unreal + "/5.5/Saved/Crashes"])
+        #expect(g.items[0].paths == [unreal + "/5.8/Saved/Crashes/CrashReport-UE-a", unreal + "/5.8/Saved/Crashes/CrashReport-UE-b"])
+        #expect((g.items[0].bytes ?? 0) >= 50_000)
+        #expect(g.items[0].use.state == .inUse && !g.items[0].ticked, "a crash written a moment ago is still being looked into")
+
+        let log = Log()
+        var row = g.items[0]
+        row.paths.append(unreal + "/5.8/Saved/Config/MacEditor")
+        let out = DiskProbe.remove([row], home: home, actions: recorder(log))
+        #expect(log.all == ["trash " + unreal + "/5.8/Saved/Crashes/CrashReport-UE-a", "trash " + unreal + "/5.8/Saved/Crashes/CrashReport-UE-b"])
+        #expect(out.failed.first?.problems == [.outsideTheSafeFolders(unreal + "/5.8/Saved/Config/MacEditor")])
+    }
+
     /// The hub's shared layout as huggingface_hub writes it (measured on the owner's Mac 2026-11-21): a model's
     /// `blobs/<sha>` and its snapshot file link to `hub/blobs/<2 hex>/<sha256>`, beside a `.refs` and a `.lock`.
     @Test func aHuggingFaceModelCountsAndTakesItsSharedWeights() throws {
@@ -140,8 +168,15 @@ import Testing
             DiskProbe.oldFiles(d, home: home, now: now, minimum: 10_000, touched: touched).items.map { String($0.target.dropFirst(home.count + 1)) }.sorted()
         }
         #expect(listed(.quick) == ["Documents/half.zip", "Downloads/old.iso"])
-        #expect(listed(.deep) == ["Downloads/old.iso", "Pictures/old.heic", "top.iso"],
-                "a year or older, anywhere but Library, Projects, hidden folders and packages")
+        // T130 (owner 2026-12-13): every large file, old or not, anywhere but Library, Projects, hidden folders and packages.
+        #expect(listed(.deep) == ["Documents/half.zip", "Downloads/new.iso", "Downloads/old.iso", "Pictures/old.heic", "top.iso"])
+        let deep = DiskProbe.oldFiles(.deep, home: home, now: now, minimum: 10_000, touched: touched)
+        #expect(deep.note == .oldFiles(.deep) && deep.items.allSatisfy { !$0.ticked })
+        #expect(deep.items.last?.target == home + "/Downloads/new.iso" && deep.items.last?.use.state == .inUse,
+                "a file opened today is listed last, marked in use")
+        let unread = DiskProbe.oldFiles(.deep, home: home, now: now, minimum: 10_000, touched: { _ in nil })
+        #expect(unread.items.count == 5 && unread.items.allSatisfy { $0.use == .unknown }, "dates unread: listed, use unknown")
+        #expect(DiskProbe.oldFiles(.quick, home: home, now: now, minimum: 10_000, touched: { _ in nil }).items.isEmpty)
         let g = DiskProbe.oldFiles(.quick, home: home, now: now, minimum: 10_000, touched: touched)
         #expect(g.note == .oldFiles(.quick))
         #expect(g.items.allSatisfy { !$0.ticked })
@@ -154,10 +189,15 @@ import Testing
     @Test func anOldFileGoesOnlyThroughItsOwnGuardAndOnlyIfStillUntouched() {
         let log = Log()
         func old(_ rel: String) -> DiskItem {
-            DiskItem(category: .oldFiles, target: home + rel, label: "x", paths: [home + rel], bytes: 600_000_000, ticked: true)
+            DiskItem(category: .oldFiles, target: home + rel, label: "x", paths: [home + rel], bytes: 600_000_000, ticked: true,
+                     use: DiskUse(.opened(Date(timeIntervalSince1970: 1_700_000_000)), now: Date()))
         }
         var actions = recorder(log)
-        actions.stillOldFile = { $0.hasSuffix("moved.iso") ? nil : !$0.hasSuffix("opened.iso") }
+        let seen = Log()
+        actions.stillUntouched = { p, scanned in
+            seen.add("\(scanned.map { $0.timeIntervalSince1970 } ?? -1)")
+            return p.hasSuffix("moved.iso") ? nil : !p.hasSuffix("opened.iso")
+        }
         let items = [old("/Downloads/old.iso"), old("/Downloads/opened.iso"), old("/Library/Mail/x.mbox"),
                      old("/Library/Caches/pip/http/blob"), old("/Downloads/moved.iso")]
         let out = DiskProbe.remove(items, home: home, actions: actions)
@@ -167,6 +207,7 @@ import Testing
                                                 [.outsideTheSafeFolders(home + "/Library/Mail/x.mbox")],
                                                 [.outsideTheSafeFolders(home + "/Library/Caches/pip/http/blob")]])
         #expect(out.movedToTrash == 600_000_000, "and frees nothing here")
+        #expect(seen.all == ["1700000000.0", "1700000000.0", "1700000000.0"], "the recheck gets the date the scan read")
     }
 
     /// The real date reader: a file that arrived today is not old, whatever its last read and change say.
@@ -179,9 +220,12 @@ import Testing
         #expect(utimensat(AT_FDCWD, p, &times, 0) == 0)
         let v = try URL(fileURLWithPath: p).resourceValues(forKeys: [.contentModificationDateKey])
         #expect(v.contentModificationDate == Date(timeIntervalSince1970: 1_600_000_000), "the setup really set the old dates")
-        #expect(!DiskProbe.isStillOldFile(p, home: home, minimum: 1_000))
+        #expect(!DiskProbe.isStillUntouched(p, home: home, scanned: Date(timeIntervalSince1970: 1_600_000_000), minimum: 1_000),
+                "arrived after the date the scan read")
         #expect(!OldFiles.isOld(DiskProbe.lastTouched(URL(fileURLWithPath: p)), depth: .quick, now: Date()))
-        #expect(!DiskProbe.isStillOldFile(home + "/Downloads", home: home, minimum: 0), "a folder is never an old file")
+        let arrived = DiskProbe.lastTouched(URL(fileURLWithPath: p))
+        #expect(DiskProbe.isStillUntouched(p, home: home, scanned: arrived, minimum: 1_000), "untouched since the scan saw it")
+        #expect(!DiskProbe.isStillUntouched(home + "/Downloads", home: home, scanned: nil, minimum: 0), "a folder is never a listed file")
     }
 
     @Test func scanningRendersFindsOnlyFoldersWithAFinishedFile() {
@@ -237,6 +281,40 @@ import Testing
         let item = DiskItem(category: .snapshots, target: "2026-11-12-010203", label: "s", paths: [], bytes: nil, ticked: true)
         _ = DiskProbe.remove([item], home: home, actions: recorder(log, tmutilExit: 1))
         #expect(log.all.last == "admin /usr/bin/tmutil deletelocalsnapshots '2026-11-12-010203'")
+    }
+
+    /// T134: a runtime row runs `simctl runtime delete` with its own id, and a target that is not an id runs nothing.
+    @Test func aRuntimeRowDeletesTheRuntimeByItsIdOnly() {
+        let log = Log()
+        let id = "3E07895D-0CA1-4EC8-812D-35538F281F5F"
+        let items = [DiskItem(category: .simulators, target: DiskRules.runtimePrefix + id, label: .simRuntime("iOS 26.5"),
+                              paths: [], bytes: 8, ticked: true),
+                     DiskItem(category: .simulators, target: DiskRules.runtimePrefix + "x; rm -rf ~", label: "bad", paths: [],
+                              bytes: 1, ticked: true)]
+        let out = DiskProbe.remove(items, home: home, actions: recorder(log))
+        #expect(log.all == ["/usr/bin/xcrun simctl runtime delete " + id])
+        #expect(out.done.count == 1 && out.failed.count == 1)
+        #expect(out.erased == 8)
+    }
+
+    /// T134: Zen's store and the Launcher's vault are offered whole, never ticked by a scan, and the remover reaches
+    /// their children only - never Zen's server under `Install`.
+    @Test func zenAndTheVaultCacheAreListedUntickedAndOnlyTheirChildrenGo() throws {
+        let fm = FileManager.default, log = Log()
+        let zen = DiskRules.unrealZen(home: home)
+        try fm.createDirectory(atPath: zen + "/cas", withIntermediateDirectories: true)
+        try fm.createDirectory(atPath: home + "/Library/Application Support/Epic/UnrealEngine/Common/Zen/Install", withIntermediateDirectories: true)
+        let g = DiskProbe.scan(.appCaches, home: home)
+        let row = try #require(g.items.first { $0.target == zen })
+        #expect(row.paths == [zen + "/cas"])
+        #expect(!row.ticked)
+        let install = home + "/Library/Application Support/Epic/UnrealEngine/Common/Zen/Install"
+        var bad = row
+        bad.paths = [install, zen + "/cas"]
+        _ = DiskProbe.remove([bad], home: home, actions: recorder(log))
+        #expect(log.all == ["trash " + zen + "/cas"])
+        #expect(DiskRules.isRemovable(DiskRules.epicVaultCache + "/Lyra_5.8", home: home, hasFinishedFile: { _ in false }))
+        #expect(!DiskRules.isRemovable(DiskRules.epicVaultCache, home: home, hasFinishedFile: { _ in false }))
     }
 
     @Test func aFailedSimulatorDeleteIsReportedNotCounted() {

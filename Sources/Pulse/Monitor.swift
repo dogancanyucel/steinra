@@ -113,6 +113,21 @@ final class Monitor {
                 print(r.markdown(ticked: await store.ticked(WeeklyReport.weekID(r.to))))
                 exit(0)
             }
+            // `--print-ssd`: the whole-SSD view (T138) measured and printed as text, then quit - read-only, so the agent
+            // can read every row's number before it looks at the page.
+            if CommandLine.arguments.contains("--print-ssd") {
+                // An unread volume prints nothing and exits 1: the exit status is the agent's answer.
+                let text = await Task.detached { () -> String? in
+                    guard let v = SSDProbe.volume() else { return nil }
+                    let access = SSDProbe.fullDiskAccess()
+                    let m = SSDProbe.measure(fullDiskAccess: access == true)
+                    return SSDWords.printout(volume: v, sections: SSDRules.sections(volume: v, measure: m, home: NSHomeDirectory()),
+                                             measure: m, access: access)
+                }.value
+                guard let text else { exit(1) }
+                print(text)
+                exit(0)
+            }
             // `--trash-pip-selftest`: one real removal through the same scan and `DiskProbe.remove` the "Move to Trash"
             // button calls, on the pip cache only (Trash, reversible, re-downloaded when needed), then quit. The agent
             // cannot click inside Pulse; the owner asked it to try the cleanup (2026-11-14, "sen dene"). pip alone, so
@@ -248,7 +263,7 @@ final class Monitor {
         // A leak opens Free up memory: the app is listed there with its size, and quitting it asks first.
         case .pressure, .jobMemory, .leak: .optimize
         case .disk: .disk
-        case .jobTime, .timedJob: .jobs
+        case .jobTime, .timedJob, .memoryWait: .jobs
         case .selftest: .report
         // "Why is it slow?" names it with its Quit, behind a confirmation.
         case .stuckReporter: .overview

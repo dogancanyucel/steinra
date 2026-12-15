@@ -51,11 +51,20 @@ SOURCES = [
     ("Disk Utility", "/System/Applications/Utilities/Disk Utility.app/Contents/Resources/InfoPlist.loctable", "CFBundleDisplayName"),
     ("Time Machine", "/System/Library/ExtensionKit/Extensions/TimeMachineSettings.appex/Contents/Resources/InfoPlist.loctable", "CFBundleDisplayName"),
     ("Software Update", "/System/Library/ExtensionKit/Extensions/SoftwareUpdateSettingsExtension.appex/Contents/Resources/InfoPlist.loctable", "CFBundleDisplayName"),
+    # The whole-SSD view (T138): the privacy setting it asks for and Storage settings' name for what it splits.
+    ("Full Disk Access", "/System/Library/ExtensionKit/Extensions/SecurityPrivacyExtension.appex/Contents/Resources/Localizable.loctable", "ALL_FILES"),
+    ("System Data", "/System/Library/PrivateFrameworks/StorageManagement.framework/Resources/Localizable.loctable", "DISK_OTHER"),
 ]
 # Finder keeps its commands in one compiled .strings per language. The Trash is Finder's own name for the place (N39):
 # AppKit's "Trash" entry is a button and reads "Delete" in British English, where Finder shows "Bin" (2026-11-14).
 FINDER = [("Trash", "N39"), ("Move to Trash", "N153"), ("Empty Trash", "N157")]
 FINDER_TABLE = "/System/Library/CoreServices/Finder.app/Contents/Resources/{}.lproj/LocalizableMerged.strings"
+# The home folder's own folders as Finder names them (T137: "Library" is "Biblioteca" in Spanish, "资源库" in Chinese);
+# the translators of diskRefusedLibrary read these by hand, and one wrote Ukrainian's in another case (2026-12-15).
+# T138's whole-SSD view names the folders Full Disk Access opens and the Applications folder.
+FOLDERS = [("Library", "Library"), ("Applications", "Applications"), ("Desktop", "Desktop"), ("Documents", "Documents"),
+           ("Downloads", "Downloads"), ("Pictures", "Pictures"), ("Movies", "Movies"), ("Music", "Music")]
+FOLDER_TABLE = "/System/Library/CoreServices/SystemFolderLocalizations/{}.lproj/SystemFolderLocalizations.strings"
 # Steinra's code where the system's table key differs.
 TABLE_KEYS = {"pt": ["pt_BR", "pt"], "nb": ["no", "nb"], "zh-Hans": ["zh_CN", "zh-Hans"], "zh-Hant": ["zh_TW", "zh-Hant"],
               "en-GB": ["en_GB"], "es": ["es"], "fil": [], "tl": []}
@@ -76,16 +85,17 @@ def refresh():
         for language, entries in table.items():
             if isinstance(entries, dict) and isinstance(entries.get(key), str):
                 tables.setdefault(language, {}).setdefault(name, normal(entries[key]))
-    for folder in glob.glob(FINDER_TABLE.format("*")):
-        language = pathlib.Path(folder).parent.name.removesuffix(".lproj")
-        try:
-            strings = plistlib.load(open(folder, "rb"))
-        except Exception:  # a table that is not a property list holds none of the names
-            continue
-        for name, key in FINDER:
-            if isinstance(strings.get(key), str):
-                tables.setdefault(language, {})[name] = normal(strings[key])
-    names = list(dict.fromkeys([n for n, _, _ in SOURCES] + [n for n, _ in FINDER]))
+    for table_path, entries in ((FINDER_TABLE, FINDER), (FOLDER_TABLE, FOLDERS)):
+        for folder in glob.glob(table_path.format("*")):
+            language = pathlib.Path(folder).parent.name.removesuffix(".lproj")
+            try:
+                strings = plistlib.load(open(folder, "rb"))
+            except Exception:  # a table that is not a property list holds none of the names
+                continue
+            for name, key in entries:
+                if isinstance(strings.get(key), str):
+                    tables.setdefault(language, {})[name] = normal(strings[key])
+    names = list(dict.fromkeys([n for n, _, _ in SOURCES] + [n for n, _ in FINDER] + [n for n, _ in FOLDERS]))
     terms = {}
     for code in codes:
         # Each name from the first key that has it: tables file one language under different keys (Shortcuts' ActionKit

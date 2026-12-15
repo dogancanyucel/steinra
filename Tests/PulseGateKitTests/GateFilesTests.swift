@@ -125,6 +125,26 @@ import WinSDK
         #expect(look.gpuSeen == ["lora"])
     }
 
+    /// T133: the look begins the first's approach, publishes the held row's reason, and the job starts at the look
+    /// that is handed the approach after `Gate.nearLineHold`.
+    @Test func aJobNearTheFirstsLineIsHeldUntilTheHoldEnds() throws {
+        var head = request("head", client: 101, at: 0)
+        head.needRAM = 20 * Self.gb
+        var small = request("small", client: 102, at: 10)
+        small.needRAM = 4 * Self.gb
+        try files.ask(head)
+        try files.ask(small)
+        let gap: UInt64 = 3, nearReading = GateReading(availableRAM: 20 * Self.gb + Gate.margin - gap * Self.gb,
+                                                       pressure: .normal, gpuBusy: 4)
+        var look = GateDesk.look(files: files, reading: nearReading, now: Self.t0 + 60, paused: []) { _ in true }
+        #expect(look.granted.isEmpty)
+        #expect(look.nearLine == Gate.NearLine(first: "head", since: Self.t0 + 60))
+        #expect(look.state.waiting.first { $0.id == "small" }?.wait == .nearLine(first: "job-head", gap: gap * Self.gb))
+        look = GateDesk.look(files: files, reading: nearReading, now: Self.t0 + 60 + Gate.nearLineHold, paused: [],
+                             nearLine: look.nearLine) { _ in true }
+        #expect(look.granted == ["small"])
+    }
+
     @Test func anIDThatCouldLeaveTheFolderIsRefused() {
         #expect(!GateFiles.isValidID("../held"))
         #expect(!GateFiles.isValidID(""))

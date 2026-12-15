@@ -12,6 +12,9 @@ public enum OldFiles {
     /// 500 MB the way the disk page writes sizes (decimal, as Finder): a "500 MB" row never reads "477 MB".
     public static let minimumBytes: UInt64 = 500_000_000
 
+    /// How long the quick scan wants a file untouched. The Mac's deep scan lists every large file, old or not (owner,
+    /// 2026-12-13, T130: an age limit has nothing to do with a deep scan); its 12 months only marks a Windows deep-scan
+    /// row Not used (`WinLargeFiles.section`).
     public static func months(_ d: Depth) -> Int { d == .quick ? 3 : 12 }
 
     /// The folders a scan walks. The deep scan walks the home folder and leaves out what `skipped` names.
@@ -49,6 +52,16 @@ public enum OldFiles {
     public static func isOld(_ touched: Date?, depth d: Depth, now: Date, calendar: Calendar = .current) -> Bool {
         guard let touched, let cutoff = calendar.date(byAdding: .month, value: -months(d), to: now) else { return false }
         return touched < cutoff
+    }
+
+    /// Right before a listed file is moved (T130): nothing touched it since the scan read `scanned`. Both unknown is
+    /// still unknown, nothing new; a date that appeared, vanished or moved on means it was used or cannot be told.
+    public static func untouchedSince(_ scanned: Date?, now current: Date?) -> Bool {
+        switch (scanned, current) {
+        case (nil, nil): true
+        case let (s?, c?): c <= s
+        default: false
+        }
     }
 
     /// The guard a path passes right before it is moved: a plain absolute path inside the home folder, outside Library,
