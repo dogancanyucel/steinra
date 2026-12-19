@@ -487,7 +487,7 @@
   "optTileCouldFree": "Mund të lirohet",
   "optSuggested": "Të sugjeruara — aplikacionet joaktive më të mëdha së pari",
   "optNeverSuggested": "Nuk sugjerohen kurrë: aplikacioni në pah, Claude, Terminal, Blender dhe Unreal (mund të jenë duke ekzekutuar punët tuaja), aplikacionet e Apple, {app}, dhe shërbimet e sistemit që mbajnë të dhëna ose e mbajnë macOS në punë. Shërbimet e shënuara “riniset vetë” janë të sigurta për t'u mbyllur — macOS i nis sërish kur nevojiten.",
-  "jobsSubtitle": "Punë të rënda, renderime, komanda dhe seanca Claude — nga heavy-run.sh, render-run.sh, contextwindows.md e çdo projekti dhe proceset që po punojnë, kushdo që t'i ketë nisur. Ndalojini, pezullojini ose renditini këtu. {app} vepron vetë vetëm për të lehtësuar punën më pak të nevojshme kur presioni i memories është i kuq ose SoC është i nxehtë, dhe për t'i shtuar pas {time} punë të re një radhe që keni nisur.",
+  "jobsSubtitle": "Punë të rënda, renderime, komanda dhe seanca Claude — nga heavy-run.sh, render-run.sh, contextwindows.md e çdo projekti dhe proceset që po punojnë, kushdo që t'i ketë nisur. Ndalojini, pezullojini ose renditini këtu. {app} vepron vetë vetëm për të lehtësuar një punë — më pak të nevojshmen kur presioni i memories është i kuq, atë që përdor më shumë CPU kur SoC është i nxehtë — dhe për t'i shtuar pas {time} punë të re një radhe që keni nisur.",
   "jobsNone": "asnjë",
   "jobsTileHeavy": "Punë e rëndë",
   "jobsTileRunning": "Punë që po punojnë",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Emulatorët Android",
   "diskWhatAndroidEmulators": "Emulatorët (AVD) që krijoi Android Studio, secili me aplikacionet e veta të instaluara, hyrjet në llogari dhe të dhënat.",
   "diskCostAndroidEmulators": "Emulatori, aplikacionet e instaluara, hyrjet në llogari dhe të dhënat e tij zhduken; Android Studio mund të krijojë një të ri. Fshihet përgjithmonë, jo në Trash.",
-  "diskNoteNoEmulators": "Asnjë emulator Android në këtë Mac."
+  "diskNoteNoEmulators": "Asnjë emulator Android në këtë Mac.",
+  "jobNotReached": "{app} nuk mundi të arrijë {job}: ka përfunduar tashmë, ose Windows refuzoi.",
+  "workBackground": "në sfond",
+  "workCannotPause": "Nuk mund të vihet në pauzë: {app} e rifillon menjëherë"
 }

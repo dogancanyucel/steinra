@@ -487,7 +487,7 @@
   "optTileCouldFree": "Voi vapauttaa",
   "optSuggested": "Ehdotetut — suurimmat joutilaat apit ensin",
   "optNeverSuggested": "Ei koskaan ehdoteta: etualalla olevaa appia, Claudea, Päätettä, Blenderiä ja Unrealia (ne saattavat ajaa töitäsi), Applen appeja, ohjelmaa {app} eikä järjestelmäpalveluja, jotka säilyttävät tietoja tai pitävät macOS:n käynnissä. Palvelut, joissa on merkintä ”käynnistyy itsestään uudelleen”, voi lopettaa turvallisesti — macOS käynnistää ne tarvittaessa uudelleen.",
-  "jobsSubtitle": "Raskaat työt, renderöinnit, komennot ja Claude-istunnot — tiedostoista heavy-run.sh, render-run.sh, kunkin projektin contextwindows.md ja käynnissä olevista prosesseista, käynnistipä ne kuka tahansa. Pysäytä, keskeytä tai järjestä ne tässä. {app} toimii omin päin vain keventääkseen vähiten tarvittua työtä muistipaineen ollessa punainen tai SoC:n ollessa kuuma ja lisätäkseen uuden työn ajan {time} kuluttua aloittamaasi järjestykseen.",
+  "jobsSubtitle": "Raskaat työt, renderöinnit, komennot ja Claude-istunnot — tiedostoista heavy-run.sh, render-run.sh, kunkin projektin contextwindows.md ja käynnissä olevista prosesseista, käynnistipä ne kuka tahansa. Pysäytä, keskeytä tai järjestä ne tässä. {app} toimii omin päin vain keventääkseen yhtä työtä — vähiten tarvittua muistipaineen ollessa punainen, eniten CPU:ta käyttävää SoC:n ollessa kuuma — ja lisätäkseen uuden työn ajan {time} kuluttua aloittamaasi järjestykseen.",
   "jobsNone": "ei yhtään",
   "jobsTileHeavy": "Raskas työ",
   "jobsTileRunning": "Käynnissä olevat työt",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Android-emulaattorit",
   "diskWhatAndroidEmulators": "Emulaattorit (AVD), jotka Android Studio loi, kullakin omat asennetut apit, kirjautumiset ja tiedot.",
   "diskCostAndroidEmulators": "Emulaattori, sen asennetut apit, kirjautumiset ja tiedot katoavat; Android Studio voi luoda uuden. Poistetaan pysyvästi, ei roskakoriin.",
-  "diskNoteNoEmulators": "Tässä Macissa ei ole Android-emulaattoreita."
+  "diskNoteNoEmulators": "Tässä Macissa ei ole Android-emulaattoreita.",
+  "jobNotReached": "Ohjelma {app} ei tavoittanut työtä {job}: se on jo päättynyt, tai Windows kieltäytyi.",
+  "workBackground": "taustalla",
+  "workCannotPause": "Ei voi keskeyttää: {app} jatkaa sitä heti"
 }

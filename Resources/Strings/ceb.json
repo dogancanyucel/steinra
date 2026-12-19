@@ -487,7 +487,7 @@
   "optTileCouldFree": "Mahimong maluwag",
   "optSuggested": "Gisugyot — labing dagko nga walay gibuhat nga app una",
   "optNeverSuggested": "Dili gyud isugyot: ang app sa atubangan, Claude, Terminal, Blender ug Unreal (basin nagdagan sa imong mga trabaho), mga app sa Apple, {app}, ug mga serbisyo sa sistema nga nagtipig og datos o nagpadagan sa macOS. Ang mga serbisyo nga gimarkahan og “mag-restart sa iyang kaugalingon” luwas nga tapuson — sugdan kini pag-usab sa macOS kung kinahanglan.",
-  "jobsSubtitle": "Bug-at nga mga trabaho, render, command ug sesyon sa Claude — gikan sa heavy-run.sh, render-run.sh, contextwindows.md sa matag proyekto ug sa nagdagan nga mga proseso, bisan kinsa ang nagsugod niini. Hunonga, i-pause o ihan-ay sila dinhi. Molihok lang ang {app} sa kaugalingon aron pagaanan ang trabaho nga labing gamay ang kinahanglan samtang pula ang presyon sa memorya o init ang SoC, ug aron idugang ang bag-ong trabaho human sa {time} sa laray nga imong gisugdan.",
+  "jobsSubtitle": "Bug-at nga mga trabaho, render, command ug sesyon sa Claude — gikan sa heavy-run.sh, render-run.sh, contextwindows.md sa matag proyekto ug sa nagdagan nga mga proseso, bisan kinsa ang nagsugod niini. Hunonga, i-pause o ihan-ay sila dinhi. Molihok lang ang {app} sa kaugalingon aron pagaanan ang usa ka trabaho — ang labing gamay ang kinahanglan samtang pula ang presyon sa memorya, ang labing daghan mogamit og CPU samtang init ang SoC — ug aron idugang ang bag-ong trabaho human sa {time} sa laray nga imong gisugdan.",
   "jobsNone": "wala",
   "jobsTileHeavy": "Bug-at nga trabaho",
   "jobsTileRunning": "Nagdagan nga mga trabaho",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Mga Android emulator",
   "diskWhatAndroidEmulators": "Ang mga emulator (AVD) nga gihimo sa Android Studio, matag usa adunay kaugalingong mga app nga na-install, mga sign-in ug datos.",
   "diskCostAndroidEmulators": "Mawala ang emulator, ang mga app nga na-install niini, ang mga sign-in ug ang datos; makahimo og bag-o ang Android Studio. Mapapas sa hingpit, dili sa Trash.",
-  "diskNoteNoEmulators": "Walay mga Android emulator niining Mac."
+  "diskNoteNoEmulators": "Walay mga Android emulator niining Mac.",
+  "jobNotReached": "Wala maabot sa {app} ang {job}: nahuman na kini, o midumili ang Windows.",
+  "workBackground": "sa luyo",
+  "workCannotPause": "Dili mapahunong kadiyot: ang {app} mopadagan dayon niini pag-usab"
 }

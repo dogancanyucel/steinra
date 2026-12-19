@@ -487,7 +487,7 @@
   "optTileCouldFree": "Hiki ke hoʻokuʻu",
   "optSuggested": "Nā manaʻo — nā polokalamu palaualelo nui loa ma mua",
   "optNeverSuggested": "ʻAʻole loa i paipai ʻia: ka polokalamu ma mua, Claude, Terminal, Blender a me Unreal (e holo ana paha i kāu mau hana), nā polokalamu a Apple, {app}, a me nā lawelawe ʻōnaehana e paʻa ana i ka ʻikepili a mālama paha i ka holo ʻana o macOS. Hiki ke hoʻopau palekana ʻia nā lawelawe i kaha ʻia “hoʻomaka hou iā ia iho” — hoʻomaka hou ʻo macOS iā lākou ke pono.",
-  "jobsSubtitle": "Nā hana kaumaha, nā render, nā kauoha a me nā kau Claude — mai heavy-run.sh, render-run.sh, ka contextwindows.md o kēlā me kēia papahana a me nā kaʻina e holo ana, ʻo wai lā ka mea nāna i hoʻomaka. E hoʻōki, hoʻomaha a hoʻonohonoho paha iā lākou ma ʻaneʻi. Hana ʻo {app} iā ia iho wale nō no ka hoʻomāmā ʻana i ka hana i emi loa ka pono ʻoiai ʻulaʻula ke kaomi hoʻomanaʻo a i ʻole wela ka SoC, a no ka hoʻohui ʻana i nā hana hou i ka laina āu i hoʻomaka ai ma hope o {time}.",
+  "jobsSubtitle": "Nā hana kaumaha, nā render, nā kauoha a me nā kau Claude — mai heavy-run.sh, render-run.sh, ka contextwindows.md o kēlā me kēia papahana a me nā kaʻina e holo ana, ʻo wai lā ka mea nāna i hoʻomaka. E hoʻōki, hoʻomaha a hoʻonohonoho paha iā lākou ma ʻaneʻi. Hana ʻo {app} iā ia iho wale nō no ka hoʻomāmā ʻana i kekahi hana — ka hana i emi loa ka pono ʻoiai ʻulaʻula ke kaomi hoʻomanaʻo, ka hana e hoʻohana nui loa ana i ka CPU ʻoiai wela ka SoC — a no ka hoʻohui ʻana i nā hana hou i ka laina āu i hoʻomaka ai ma hope o {time}.",
   "jobsNone": "ʻaʻohe",
   "jobsTileHeavy": "Hana kaumaha",
   "jobsTileRunning": "Nā hana e holo ana",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Nā mea hoʻohālike Android",
   "diskWhatAndroidEmulators": "Nā mea hoʻohālike (AVD) a Android Studio i hana ai, ʻo kēlā me kēia me kona mau polokalamu i hoʻokomo ʻia, kona mau komo ʻana a me kāna ʻikepili.",
   "diskCostAndroidEmulators": "E nalowale ana ka mea hoʻohālike, nā polokalamu i hoʻokomo ʻia, nā komo ʻana a me kāna ʻikepili; hiki iā Android Studio ke hana i mea hou. Holoi mau ʻia, ʻaʻole i Trash.",
-  "diskNoteNoEmulators": "ʻAʻohe mea hoʻohālike Android ma kēia Mac."
+  "diskNoteNoEmulators": "ʻAʻohe mea hoʻohālike Android ma kēia Mac.",
+  "jobNotReached": "ʻAʻole hiki iā {app} ke hōʻea i ka hana {job}: ua pau mua ia, a i ʻole ua hōʻole ʻo Windows.",
+  "workBackground": "ma hope",
+  "workCannotPause": "ʻAʻole hiki ke hoʻomaha: hoʻomaka koke hou ka polokalamu {app} iā ia"
 }

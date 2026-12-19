@@ -238,12 +238,21 @@ extension AlertKind {
 }
 
 /// A label at the left, a value at the right and a dim note before it: the Mac's report `line`.
-private func reportLine(_ p: Painter, _ a: String, _ b: String, _ c: String, x: Double, y: Double, w: Double) {
+/// A card's line: its label wrapped on the left, its value and note on its first line at the right; returns its height
+/// (22 pt for one line). Georgian's NVIDIA shader caches label is 189 pt in 121 at 820 (T185).
+@discardableResult
+private func reportLine(_ p: Painter, _ a: String, _ b: String, _ c: String, x: Double, y: Double, w: Double,
+                        draw: Bool = true) -> Double {
     let valueW = p.width(b, 13, FW_SEMIBOLD) + 2
     let noteW = c.isEmpty ? 0 : p.width(c, 11, FW_NORMAL) + 8
-    p.text(b, p.box(x + w - valueW, y, valueW, 20), 13, FW_SEMIBOLD, Ink.white, DT_RIGHT | DT_VCENTER)
-    if !c.isEmpty { p.text(c, p.box(x + w - valueW - noteW, y, noteW - 6, 20), 11, FW_NORMAL, Ink.dim, DT_RIGHT | DT_VCENTER) }
-    p.text(a, p.box(x, y, w - valueW - noteW - 8, 20), 13, FW_NORMAL, Ink.white)
+    let labelW = w - valueW - noteW - 8
+    let labelH = max(20, wrappedHeight(p.context, a, p.f(13, FW_NORMAL), width: labelW * p.k) / p.k)
+    if draw {
+        p.text(b, p.box(x + w - valueW, y, valueW, 20), 13, FW_SEMIBOLD, Ink.white, DT_RIGHT | DT_VCENTER)
+        if !c.isEmpty { p.text(c, p.box(x + w - valueW - noteW, y, noteW - 6, 20), 11, FW_NORMAL, Ink.dim, DT_RIGHT | DT_VCENTER) }
+        drawWrapped(p.context, a, p.f(13, FW_NORMAL), p.box(x, y, labelW, labelH), Ink.white)
+    }
+    return labelH + 2
 }
 
 private func gbText(_ v: Double?) -> String { v.map { Format.gigabytes($0) } ?? "\u{2014}" }
@@ -345,12 +354,13 @@ func drawReport(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         alertRows.append((a.titleText(.windows), body, time, a.kind.colour, h))
     }
     let noneH = alerts.isEmpty ? wrappedHeight(p.context, none, p.f(12, FW_NORMAL), width: cardInner * p.k) / p.k + 4 : 0
-    let alertsH = 16 + 14 + 10 + noneH + alertRows.reduce(0) { $0 + $1.h } + 16
+    let alertsTitleH = p.eyebrowHeight(t(.reportAlertsWeek), room: inner - 32)
+    let alertsH = 16 + alertsTitleH + 10 + noneH + alertRows.reduce(0) { $0 + $1.h } + 16
     let alertsBox = p.box(pad, y, inner, alertsH)
     if p.isVisible(alertsBox) {
         p.card(alertsBox)
-        p.eyebrow(t(.reportAlertsWeek), x: pad + 16, y: y + 16)
-        var ay = y + 16 + 14 + 10
+        p.eyebrow(t(.reportAlertsWeek), x: pad + 16, y: y + 16, room: inner - 32)
+        var ay = y + 16 + alertsTitleH + 10
         if alerts.isEmpty { p.wrapped(none, x: pad + 16, y: ay, w: cardInner, 12, FW_NORMAL, Ink.dim) }
         for row in alertRows {
             p.canvas.fillRounded(p.box(pad + 16 + 6, ay + 5, 8, 8), radius: 4 * p.k, row.colour, alpha: 1)
@@ -389,7 +399,7 @@ func drawReport(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         let b = p.box(pad + Double(index) * (tileW + gap), y, tileW, tileH)
         if p.isVisible(b) {
             p.card(b)
-            p.text(tile.0, p.box(pad + Double(index) * (tileW + gap) + 16, y + 12, tileW - 32, 30), 22, FW_BOLD, tile.2)
+            p.fitted(tile.0, p.box(pad + Double(index) * (tileW + gap) + 16, y + 12, tileW - 32, 30), 22, FW_BOLD, tile.2)
             p.text(tile.1, p.box(pad + Double(index) * (tileW + gap) + 16, y + 44, tileW - 32, 18), 11, FW_NORMAL, Ink.dim)
         }
         parts.append(Drawn(box: b, target: .card(index)) { labelledText(tile.1, tile.0) })
@@ -406,8 +416,8 @@ func drawReport(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     func cardHeight(_ c: ReportCard) -> Double {
         let size: Int32 = c.prose ? 13 : 12
         let note: Double = c.note.map { wrappedHeight(p.context, $0, p.f(size, FW_NORMAL), width: (cardW - 32) * p.k) / p.k + 6 } ?? 0
-        let lines = Double(c.lines.count) * 22
-        return 16 + 14 + 8 + note + lines + 12
+        let lines = c.lines.reduce(0) { $0 + reportLine(p, $1.0, $1.1, $1.2, x: 0, y: 0, w: cardW - 32, draw: false) }
+        return 16 + p.eyebrowHeight(c.title, room: cardW - 32) + 8 + note + lines + 12
     }
     var rowTop = y
     for start in stride(from: 0, to: cards.count, by: columns) {
@@ -418,15 +428,13 @@ func drawReport(_ p: Painter, width: Double) -> (Double, [Drawn]) {
             let b = p.box(x, rowTop, cardW, h)
             if p.isVisible(b) {
                 p.card(b)
-                p.eyebrow(c.title, x: x + 16, y: rowTop + 16)
-                var ly = rowTop + 16 + 14 + 8
+                var ly = rowTop + 16 + p.eyebrow(c.title, x: x + 16, y: rowTop + 16, room: cardW - 32) + 8
                 if let note = c.note {
                     ly += p.wrapped(note, x: x + 16, y: ly, w: cardW - 32, c.prose ? 13 : 12, FW_NORMAL,
                                     c.prose ? Ink.white : Ink.dim) + 6
                 }
                 for line in c.lines {
-                    reportLine(p, line.0, line.1, line.2, x: x + 16, y: ly, w: cardW - 32)
-                    ly += 22
+                    ly += reportLine(p, line.0, line.1, line.2, x: x + 16, y: ly, w: cardW - 32)
                 }
             }
             parts.append(Drawn(box: b, target: .card(tiles.count + start + offset)) { c.spoken })
@@ -456,16 +464,17 @@ func drawReport(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     }
     let empty = r.ideas.isEmpty ? r.noIdeaText : nil
     let emptyH = empty.map { wrappedHeight(p.context, $0, p.f(12, FW_NORMAL), width: (inner - 32) * p.k) / p.k + 4 } ?? 0
-    let ideasH = 16 + 14 + 10 + emptyH + ideaRows.reduce(0) { $0 + $1.h } + 12
+    let ideasTitleH = p.eyebrowHeight(t(.reportIdeasCard), room: inner - 32)
+    let ideasH = 16 + ideasTitleH + 10 + emptyH + ideaRows.reduce(0) { $0 + $1.h } + 12
     let ideasBox = p.box(pad, y, inner, ideasH)
     let ideasShow = p.isVisible(ideasBox)
     if ideasShow {
         p.card(ideasBox)
-        p.eyebrow(t(.reportIdeasCard), x: pad + 16, y: y + 16)
-        if let empty { p.wrapped(empty, x: pad + 16, y: y + 40, w: inner - 32, 12, FW_NORMAL, Ink.dim) }
+        p.eyebrow(t(.reportIdeasCard), x: pad + 16, y: y + 16, room: inner - 32)
+        if let empty { p.wrapped(empty, x: pad + 16, y: y + 16 + ideasTitleH + 10, w: inner - 32, 12, FW_NORMAL, Ink.dim) }
     }
-    parts.append(Drawn(box: p.box(pad, y, inner, 40), target: .message) { t(.reportIdeasCard) + (empty.map { ", " + $0 } ?? "") })
-    var iy = y + 16 + 14 + 10
+    parts.append(Drawn(box: p.box(pad, y, inner, 16 + ideasTitleH + 10), target: .message) { t(.reportIdeasCard) + (empty.map { ", " + $0 } ?? "") })
+    var iy = y + 16 + ideasTitleH + 10
     for (index, row) in ideaRows.enumerated() {
         drawn.append(row.idea.id)
         let on = reportTicked.contains(row.idea.id)

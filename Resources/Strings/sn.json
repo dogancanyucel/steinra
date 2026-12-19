@@ -487,7 +487,7 @@
   "optTileCouldFree": "Ingasunungura",
   "optSuggested": "Zvinokurudzirwa — maapu makuru asiri kushanda kutanga",
   "optNeverSuggested": "Hazvimbokurudzirwi: app iri pamberi, Claude, Terminal, Blender neUnreal (zvingave zviri kushanda mabasa ako), maapu eApple, {app}, nemasevhisi esisitimu anobata data kana anochengeta macOS ichishanda. Masevhisi akanyorwa kuti ”inotanga zvakare yega” akachengeteka kupedzwa — macOS inoatangisa zvakare paanodiwa.",
-  "jobsSubtitle": "Mabasa anorema, marenda, mirairo nemasesheni eClaude — kubva muheavy-run.sh, render-run.sh, contextwindows.md yepurojekiti yega yega nemaprocess ari kushanda, kunyangwe ndiani akaatanga. Amise, amise kwechinguva kana kuaronga pano. {app} inoita yega chete kudzora basa risingadiwi zvakanyanya kumanikidzwa kwememori kwakatsvuka kana SoC ichipisa, uye kuwedzera basa idzva muhurongwa hwawakatanga mushure me {time}.",
+  "jobsSubtitle": "Mabasa anorema, marenda, mirairo nemasesheni eClaude — kubva muheavy-run.sh, render-run.sh, contextwindows.md yepurojekiti yega yega nemaprocess ari kushanda, kunyangwe ndiani akaatanga. Amise, amise kwechinguva kana kuaronga pano. {app} inoita yega chete kudzora basa — risingadiwi zvakanyanya kumanikidzwa kwememori kwakatsvuka, rinoshandisa CPU zvakanyanya SoC ichipisa — uye kuwedzera basa idzva muhurongwa hwawakatanga mushure me {time}.",
   "jobsNone": "hapana",
   "jobsTileHeavy": "Basa rinorema",
   "jobsTileRunning": "Mabasa ari kushanda",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Maemulator eAndroid",
   "diskWhatAndroidEmulators": "Maemulator (AVDs) akagadzirwa neAndroid Studio, imwe neimwe iine maapu ayo akaiswamo, maakaunti akapindwa nedata zvayo.",
   "diskCostAndroidEmulators": "Emulator nemaapu ayo akaiswamo, maakaunti akapindwa nedata zvinoenda; Android Studio inogona kugadzira imwe itsva. Zvinodzimwa zvachose, hazviende kuTrash.",
-  "diskNoteNoEmulators": "Hapana maemulator eAndroid paMac iyi."
+  "diskNoteNoEmulators": "Hapana maemulator eAndroid paMac iyi.",
+  "jobNotReached": "{app} haina kukwanisa kusvika pabasa {job}: rakatopera, kana kuti Windows yaramba.",
+  "workBackground": "kumashure",
+  "workCannotPause": "Hazvigoneki kumbomisa: {app} inobva yazvitangisa pakarepo"
 }

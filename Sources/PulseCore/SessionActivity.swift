@@ -23,10 +23,10 @@ public enum SessionActivity {
     /// Gradle daemon a session started sat at 0 % for 24 minutes and kept its session "working" (2026-11-16).
     public static let busyCommandPercent = 1.0
 
-    /// The sessions with work running under them now: a render, or a command using the CPU. A command whose CPU is not
+    /// The sessions with work running under them now: a render, or a command (or a render row between its renders) using the CPU. A command whose CPU is not
     /// read yet does not count; the transcript decides.
     public static func busySessions(_ work: [WorkItem]) -> Set<Int32> {
-        Set(work.filter { $0.kind == .render || ($0.kind == .command && ($0.cpuPercent ?? 0) >= busyCommandPercent) }
+        Set(work.filter { ($0.kind == .render && !$0.isBetweenRenders) || ($0.kind.joinsOrder && ($0.cpuPercent ?? 0) >= busyCommandPercent) }
             .compactMap(\.session))
     }
 
@@ -62,7 +62,7 @@ public enum SessionActivity {
             // One transcript per live session at most: the newest ones are theirs (a /clear starts a new file, and the
             // new one is the newest).
             let theirs = Array(times.prefix(rows.count))
-            let active = theirs.filter { now.timeIntervalSince($0) < activeWindow }.count
+            let active = theirs.filter { $0.isWithin(activeWindow, of: now) }.count
             let idleSince: (WorkItem) -> Date? = { r in
                 // Nothing written since the process started: quiet since its start.
                 switch (theirs.first, r.started) {
@@ -109,18 +109,23 @@ public struct JobTileCounts: Equatable, Sendable {
     /// - work: the process list's rows (commands, renders, sessions, the Claude app).
     public init(reservations: [Int32], gateRunning: [GateState.Job] = [], wrapperRenders: [Int32], pausedWrapperRenders: [Int32],
                 guardPaused: Int, work: [WorkItem]) {
-        // A pid inside a gate row's tree is that row's job.
+        // A pid inside a row's tree or pipeline is that row's job.
         var rowOf: [Int32: Int32] = [:]
-        for w in work { for pid in w.treePIDs { rowOf[pid] = w.pid } }
+        for w in work { for pid in w.treePIDs + w.pipeline + (w.wrapper.map { [$0] } ?? []) { rowOf[pid] = w.pid } }
         func job(_ pid: Int32) -> Int32 { rowOf[pid] ?? pid }
         let renderPIDs = Set(work.filter { $0.kind == .render }.map(\.pid)).union(wrapperRenders.map(job))
         var pausedPIDs = Set(work.filter(\.isPaused).map(\.pid)).union(pausedWrapperRenders.map(job))
         var runningPIDs = Set(work.filter { $0.kind == .command }.map(\.pid)).union(reservations.map(job))
-        var gateUnwritten = 0
+        var gateUnwritten = 0, written: Set<Int32> = []
         for g in gateRunning {
             guard let pid = g.pid else { gateUnwritten += 1; continue }
+            written.insert(job(pid))
             if g.paused { pausedPIDs.insert(job(pid)) } else { runningPIDs.insert(job(pid)) }
         }
+        // The process list shows a gate job from the first read, up to a look before the gate's state has its pid: that
+        // row and the pidless entry are one job.
+        let ahead = work.filter { $0.viaGate && !written.contains($0.pid) }.count
+        gateUnwritten = max(0, gateUnwritten - ahead)
         running = runningPIDs.subtracting(pausedPIDs).subtracting(renderPIDs).count + gateUnwritten
         renders = renderPIDs.count
         paused = guardPaused + pausedPIDs.count

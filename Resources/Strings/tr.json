@@ -487,7 +487,7 @@
   "optTileCouldFree": "Boşaltılabilir",
   "optSuggested": "Önerilen — en büyük boştaki uygulamalar önce",
   "optNeverSuggested": "Hiç önerilmeyenler: öndeki uygulama, Claude, Terminal, Blender ve Unreal (işlerinizi çalıştırıyor olabilirler), Apple’ın uygulamaları, {app} ve veri tutan ya da macOS’i çalışır tutan sistem servisleri. “Kendiliğinden yeniden başlar” diye işaretli servisleri bitirmek güvenlidir — macOS gerektiğinde onları yeniden başlatır.",
-  "jobsSubtitle": "Ağır işler, render’lar, komutlar ve Claude oturumları — heavy-run.sh, render-run.sh, her projenin contextwindows.md dosyası ve çalışan işlemlerden, kim başlatmış olursa olsun. Burada durdurun, duraklatın ya da sıraya koyun. {app} kendiliğinden yalnızca iki şey yapar: bellek baskısı kırmızıyken ya da SoC sıcakken en az gereken işi hafifletir ve başlattığınız bir sıraya yeni işi {time} sonra ekler.",
+  "jobsSubtitle": "Ağır işler, render’lar, komutlar ve Claude oturumları — heavy-run.sh, render-run.sh, her projenin contextwindows.md dosyası ve çalışan işlemlerden, kim başlatmış olursa olsun. Burada durdurun, duraklatın ya da sıraya koyun. {app} kendiliğinden yalnızca iki şey yapar: bir işi hafifletir — bellek baskısı kırmızıyken en az gerekeni, SoC sıcakken CPU’yu en çok kullananı — ve başlattığınız bir sıraya yeni işi {time} sonra ekler.",
   "jobsNone": "yok",
   "jobsTileHeavy": "Ağır iş",
   "jobsTileRunning": "Çalışan işler",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Android emülatörleri",
   "diskWhatAndroidEmulators": "Android Studio’nun oluşturduğu emülatörler (AVD), her biri kendi yüklü uygulamaları, hesap girişleri ve verileriyle.",
   "diskCostAndroidEmulators": "Emülatör, içindeki uygulamalar, hesap girişleri ve verileriyle birlikte gider; Android Studio yenisini oluşturabilir. Çöp Sepeti’ne değil, kalıcı olarak silinir.",
-  "diskNoteNoEmulators": "Bu Mac’te Android emülatörü yok."
+  "diskNoteNoEmulators": "Bu Mac’te Android emülatörü yok.",
+  "jobNotReached": "{app} uygulaması {job} işine ulaşamadı: iş zaten bitmiş ya da Windows reddetti.",
+  "workBackground": "arka planda",
+  "workCannotPause": "Duraklatılamaz: {app} onu hemen yeniden çalıştırır"
 }

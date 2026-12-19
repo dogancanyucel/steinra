@@ -1,5 +1,5 @@
 // T115 (owner, 2026-12-06: Windows' Game mode takes the Mac's gamer mode, DECISIONS "T115"): the preview's frame above
-// the Optimize / Game mode row while game mode is on, as the Mac's GamerSection. It lists the heavy jobs with Pause /
+// the Optimize / Game mode row while game mode is on, as the Mac's GamerSection. It lists every heavy job with Pause /
 // Resume and Stop..., the apps and the background programs (`WinGamerPick`, biggest 8 each, none ticked), with Tick
 // all and Quit ticked behind one confirmation (a background program has no window to close: a second, Force Quit's).
 // The lines scroll inside the frame, a whole line per step, so the panel fits the screen; the note and the buttons
@@ -48,9 +48,10 @@ nonisolated(unsafe) var previewAsking = false
 /// The saved choice (`GamerPick.Saved`), beside Steinra's other files.
 let gamerFile = JobsFile.gamer
 
-/// The jobs a press can pause or stop, at most the lines a list shows.
+/// The jobs a press can pause or stop: every heavy job, as the Mac's GamerSection lists them; the lines scroll. Cut at
+/// eight before T173, a ninth job was neither shown nor counted.
 func gamerJobItems() -> [WorkItem] {
-    Array((jobItems ?? []).filter { $0.kind.joinsOrder }.prefix(GamerPick.shown))
+    (jobItems ?? []).filter { $0.kind.joinsOrder }
 }
 
 /// Reads the programs and the jobs again; the preview's 2 s refresh calls it at most every 5 s while the frame shows,
@@ -101,7 +102,7 @@ func offerGamerChoice(_ saved: GamerPick.Saved) {
     guard !saved.isEmpty else { return }
     let offer = WinGamerPick.offer(saved, rows: gamerRows)
     let programs = offer.apps + offer.background
-    // Every heavy job, not only the frame's eight (the Mac's `WorkControl.pauseAll`).
+    // Every heavy job (the Mac's `WorkControl.pauseAll`).
     let pauses = saved.pauseJobs && (jobItems ?? []).contains { $0.kind.joinsOrder && !jobControl.isPaused($0.key) }
     guard !programs.isEmpty || pauses else { return }
     var lines: [String] = []
@@ -180,7 +181,11 @@ func saveGamerChoice() {
 func toggleGamerJob(_ index: Int) {
     guard index < gamerShownJobs.count else { return }
     let item = gamerShownJobs[index]
-    if jobControl.isPaused(item.key) { jobControl.resume(item.key) } else { jobControl.pause(item.key, now: Date()) }
+    if jobControl.isPaused(item.key) {
+        jobControl.resume(item.key)
+    } else if !jobControl.pause(item.key, now: Date()) {
+        gamerNews = notReached(item.name)  // as My jobs' Pause (T167): a job that runs on never looks paused unsaid
+    }
 }
 
 /// Stop... as My jobs' row does it, the confirmations over the preview.
@@ -270,7 +275,8 @@ func paintGamerFrame(_ context: HDC?, _ canvas: GlassPixels, k: Double, top: Dou
         case .heading(let title):
             drawTracked(context, capitals(title), f(9, FW_SEMIBOLD), x: x * k, y: (rowY + 8) * k, h: 14 * k, tracking: 1.5 * k, Ink.dim)
         case .noJobs:
-            drawText(context, t(.gamerNoJobs), f(11, FW_NORMAL), box(x, rowY, rowW, gamerLineHeight), DT_LEFT | DT_VCENTER, Ink.dim)
+            // Unread is not "no heavy jobs" (T170): a dash until Windows gave a process list.
+            drawText(context, jobItems == nil ? "\u{2014}" : t(.gamerNoJobs), f(11, FW_NORMAL), box(x, rowY, rowW, gamerLineHeight), DT_LEFT | DT_VCENTER, Ink.dim)
         case .job(let index):
             let item = gamerJobs[index]
             let paused = jobControl.isPaused(item.key)

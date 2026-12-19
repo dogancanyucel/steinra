@@ -487,7 +487,7 @@
   "optTileCouldFree": "Ka libere",
   "optSuggested": "Sijere — pi gwo aplikasyon ki pa fè anyen an premye",
   "optNeverSuggested": "Yo pa janm sijere: aplikasyon ki devan an, Claude, Terminal, Blender ak Unreal (yo ka ap fè travay ou yo), aplikasyon Apple yo, {app}, ak sèvis sistèm ki kenbe done oswa ki kenbe macOS ap mache. Sèvis ki make “li relanse poukont li” san danje pou fini — macOS relanse yo lè yo nesesè.",
-  "jobsSubtitle": "Travay lou, rann, kòmand ak sesyon Claude — soti nan heavy-run.sh, render-run.sh, contextwindows.md chak pwojè ak pwosesis k ap mache yo, kèlkeswa moun ki te lanse yo. Kanpe yo, mete yo sou poz oswa mete yo nan lòd isit la. {app} aji pou kont li sèlman pou soulaje travay ki pi piti bezwen an pandan presyon memwa a wouj oswa SoC la cho, ak pou ajoute nouvo travay apre {time} nan yon lòd ou te kòmanse.",
+  "jobsSubtitle": "Travay lou, rann, kòmand ak sesyon Claude — soti nan heavy-run.sh, render-run.sh, contextwindows.md chak pwojè ak pwosesis k ap mache yo, kèlkeswa moun ki te lanse yo. Kanpe yo, mete yo sou poz oswa mete yo nan lòd isit la. {app} aji pou kont li sèlman pou soulaje yon travay — sa ki pi piti bezwen an pandan presyon memwa a wouj, sa ki itilize CPU a plis la pandan SoC la cho — ak pou ajoute nouvo travay apre {time} nan yon lòd ou te kòmanse.",
   "jobsNone": "okenn",
   "jobsTileHeavy": "Travay lou",
   "jobsTileRunning": "Travay k ap mache",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Similatè Android",
   "diskWhatAndroidEmulators": "Similatè (AVD) Android Studio kreye yo, chak ak pwòp aplikasyon ki enstale sou li, koneksyon kont ak done li.",
   "diskCostAndroidEmulators": "Similatè a ak aplikasyon ki enstale sou li, koneksyon kont ak done li yo disparèt; Android Studio ka kreye yon lòt nouvo. Efase nèt, pa nan Trash la.",
-  "diskNoteNoEmulators": "Pa gen similatè Android sou Mac sa a."
+  "diskNoteNoEmulators": "Pa gen similatè Android sou Mac sa a.",
+  "jobNotReached": "{app} pa t ka rive jwenn travay {job}: li deja fini, oswa Windows refize.",
+  "workBackground": "nan background",
+  "workCannotPause": "Ou pa ka mete l sou poz: {app} relanse l touswit"
 }

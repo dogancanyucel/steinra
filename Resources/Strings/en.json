@@ -487,7 +487,7 @@
   "optTileCouldFree": "Could free",
   "optSuggested": "Suggested — biggest idle apps first",
   "optNeverSuggested": "Never suggested: the app in front, Claude, Terminal, Blender and Unreal (they may be running your jobs), Apple's apps, {app}, and system services that hold data or keep macOS running. Services marked “restarts by itself” are safe to end — macOS starts them again when needed.",
-  "jobsSubtitle": "Heavy jobs, renders, commands and Claude sessions — from heavy-run.sh, render-run.sh, each project's contextwindows.md and the running processes, whoever started them. Stop, pause or put them in order here. {app} acts on its own only to ease off the least needed job while memory pressure is red or the SoC is hot, and to add new work to an order you started after {time}.",
+  "jobsSubtitle": "Heavy jobs, renders, commands and Claude sessions — from heavy-run.sh, render-run.sh, each project's contextwindows.md and the running processes, whoever started them. Stop, pause or put them in order here. {app} acts on its own only to ease off a job — the least needed one while memory pressure is red, the one using the most CPU while the SoC is hot — and to add new work to an order you started after {time}.",
   "jobsNone": "none",
   "jobsTileHeavy": "Heavy job",
   "jobsTileRunning": "Jobs running",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Android emulators",
   "diskWhatAndroidEmulators": "The emulators (AVDs) Android Studio made, each with its own installed apps, sign-ins and data.",
   "diskCostAndroidEmulators": "The emulator and its installed apps, sign-ins and data are gone; Android Studio can create a new one. Deleted for good, not to the Trash.",
-  "diskNoteNoEmulators": "No Android emulators on this Mac."
+  "diskNoteNoEmulators": "No Android emulators on this Mac.",
+  "jobNotReached": "{app} could not reach {job}: it has ended, or Windows refused.",
+  "workBackground": "in the background",
+  "workCannotPause": "Cannot be paused: {app} wakes it at once"
 }

@@ -168,16 +168,7 @@ func drawFreeUp(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         (r.pageFileUsed.map { Format.bytes($0) } ?? dash, t(.panelPageFile), Ink.amber),
         (Format.bytes(WinFreeUp.freedBytes(rows)), t(.optTileCouldFree), Rog.warm),
     ]
-    let tileGap = 12.0, tileWidth = (inner - 3 * tileGap) / 4, tileHeight = 74.0
-    for (index, tile) in tiles.enumerated() {
-        let x = pad + Double(index) * (tileWidth + tileGap)
-        let b = p.box(x, y, tileWidth, tileHeight)
-        p.card(b)
-        p.text(tile.0, p.box(x + 14, y + 12, tileWidth - 28, 28), 22, FW_BOLD, tile.2)
-        p.eyebrow(tile.1, x: x + 14, y: y + 46)
-        parts.append(Drawn(box: b, target: .card(index)) { labelledText(tile.1, tile.0) })
-    }
-    y += tileHeight + 18
+    y += p.tiles(tiles, x: pad, y: y, w: inner, parts: &parts) + 18
 
     // Suggestions and the running rows on screen; the last Quit's answer sits beside its program's rows there.
     let suggestions = rows.filter { $0.note == .suggested }
@@ -213,12 +204,10 @@ func drawFreeUp(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     }
 
     // Suggested: the biggest idle programs, each with its Quit.
-    p.eyebrow(t(.optSuggested), x: pad, y: y)
-    y += 14 + 10
+    y += p.eyebrow(t(.optSuggested), x: pad, y: y, room: inner) + 10
     drawnSuggestions = suggestions
     if suggestions.isEmpty {
-        p.text(tf(.jobsNothingToClose, ["size": Format.bytes(300 << 20)]), p.box(pad, y, inner, 20), 12, FW_NORMAL, Ink.dim)
-        y += 20 + 10
+        y += p.state(tf(.jobsNothingToClose, ["size": Format.bytes(300 << 20)]), x: pad, y: y, w: inner) + 10
     }
     for (index, row) in suggestions.enumerated() {
         let carriesForce = forceAt == index
@@ -232,8 +221,8 @@ func drawFreeUp(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         let button = p.pill(buttonTitle, x: pad + inner - 12, y: y + 10, fromRight: true, kind: .destructive)
         let size = Format.bytes(row.program.bytes)
         let sizeX = button.x / p.k - p.originX - 12 - 90
-        p.text(size, p.box(sizeX, y, 90, said == 0 ? h : 48), 12, FW_SEMIBOLD, Rog.warm, DT_RIGHT | DT_VCENTER)
-        p.text(row.program.name, p.box(textX, y, sizeX - textX - 8, said == 0 ? h : 48), 13, FW_SEMIBOLD, Ink.white)
+        p.fitted(size, p.box(sizeX, y, 90, said == 0 ? h : 48), 12, FW_SEMIBOLD, Rog.warm, DT_RIGHT | DT_VCENTER)
+        p.text(row.program.name, p.box(textX, y, sizeX - textX - 8, said == 0 ? h : 48), 13, FW_SEMIBOLD, Ink.white, mayCut: true)
         if said > 0, let answer {
             drawWrapped(p.context, answer, p.f(11, FW_SEMIBOLD), p.box(textX, y + 30, textW, said + 2), quitAnswerInk(), centred: false)
             parts.append(Drawn(box: p.box(pad, y, button.x / p.k - p.originX - pad, h), target: .group(10 + index)) {
@@ -252,8 +241,7 @@ func drawFreeUp(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     y += p.wrapped(tf(.optNeverSuggestedWindows, ["app": ThisApp.name]), x: pad, y: y, w: inner, 11, FW_NORMAL, Ink.dim) + 22
 
     // Everything running, biggest first; the small ones fold away.
-    p.eyebrow(rows.isEmpty ? t(.runningReading) : tf(.runningHeading, ["count": numberText(rows.count)]), x: pad, y: y)
-    y += 14 + 10
+    y += p.eyebrow(rows.isEmpty ? t(.runningReading) : tf(.runningHeading, ["count": numberText(rows.count)]), x: pad, y: y, room: inner) + 10
     drawnRows = shown
     for (index, row) in shown.enumerated() {
         let place = suggestions.count + index
@@ -269,7 +257,9 @@ func drawFreeUp(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         if !processes.isEmpty { right -= 110 + 8 }
         let nameW = right - pad - 14
         let said = carries ? answerHeight(place, width: nameW) : 0
-        let h = note == nil ? 44.0 : carries ? 30 + said + 10 : 54.0
+        // A note under the name wraps and grows its row: Malayalam's Claude note is 507 pt in 472 at 820 (T185).
+        let noteH = note.map { wrappedHeight(p.context, $0, p.f(11, FW_NORMAL), width: nameW * p.k) / p.k } ?? 0
+        let h = note == nil ? 44.0 : carries ? 30 + said + 10 : max(54, 28 + noteH + 10)
         let shows = p.isVisible(p.box(pad, y, inner, h))
         if shows { p.card(p.box(pad, y, inner, h)) }
         // A row that carries the answer keeps its button and size on its first line; the answer wraps below.
@@ -282,19 +272,19 @@ func drawFreeUp(_ p: Painter, width: Double) -> (Double, [Drawn]) {
             edge = b.x / p.k - p.originX - 12
         }
         let size = Format.bytes(row.program.bytes)
-        if shows { p.text(size, p.box(edge - 80, y, 80, line), 12, FW_SEMIBOLD, Rog.warm, DT_RIGHT | DT_VCENTER) }
+        if shows { p.fitted(size, p.box(edge - 80, y, 80, line), 12, FW_SEMIBOLD, Rog.warm, DT_RIGHT | DT_VCENTER) }
         edge -= 80 + 12
         if !processes.isEmpty, shows {
-            p.text(processes, p.box(edge - 110, y, 110, line), 11, FW_NORMAL, Ink.dim, DT_RIGHT | DT_VCENTER)
+            p.fitted(processes, p.box(edge - 110, y, 110, line), 11, FW_NORMAL, Ink.dim, DT_RIGHT | DT_VCENTER)
         }
         if shows, carries, let note {
-            p.text(row.program.name, p.box(pad + 14, y + 8, nameW, 20), 13, FW_SEMIBOLD, Ink.white)
+            p.text(row.program.name, p.box(pad + 14, y + 8, nameW, 20), 13, FW_SEMIBOLD, Ink.white, mayCut: true)
             drawWrapped(p.context, note, p.f(11, FW_SEMIBOLD), p.box(pad + 14, y + 30, nameW, said + 2), quitAnswerInk(), centred: false)
         } else if shows, let note {
-            p.text(row.program.name, p.box(pad + 14, y + 8, nameW, 20), 13, FW_SEMIBOLD, Ink.white)
-            p.text(note, p.box(pad + 14, y + 28, nameW, 16), 11, FW_NORMAL, row.note == .suggested ? Rog.warm : Ink.dim)
+            p.text(row.program.name, p.box(pad + 14, y + 8, nameW, 20), 13, FW_SEMIBOLD, Ink.white, mayCut: true)
+            p.wrapped(note, x: pad + 14, y: y + 28, w: nameW, 11, FW_NORMAL, row.note == .suggested ? Rog.warm : Ink.dim)
         } else if shows {
-            p.text(row.program.name, p.box(pad + 14, y, nameW, h), 13, FW_SEMIBOLD, Ink.white)
+            p.text(row.program.name, p.box(pad + 14, y, nameW, h), 13, FW_SEMIBOLD, Ink.white, mayCut: true)
         }
         let spoken = [row.program.name, processes, size, note ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
         let rowBox = p.box(pad, y, (buttonBox.map { $0.x / p.k - p.originX } ?? pad + inner) - pad, h)

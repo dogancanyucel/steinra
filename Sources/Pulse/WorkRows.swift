@@ -23,7 +23,9 @@ struct WorkSection: View {
             let rows = listed.filter { $0.kind == kind }
             if !rows.isEmpty {
                 Eyebrow(text: Self.title(kind, count: rows.count))
-                ForEach(rows) { WorkRow(item: $0, session: states[$0.pid], control: control) }
+                ForEach(rows) { w in
+                    WorkRow(item: w, session: states[w.pid], control: control, times: WorkClock(started: w.started, session: states[w.pid], now: now))
+                }
             }
         }
     }
@@ -61,8 +63,8 @@ private struct OrderCard: View {
                         Text(e.name).font(.system(size: 13, weight: i == 0 ? .semibold : .regular)).foregroundStyle(theme.text)
                             .lineLimit(1)
                         StateChip(text: t(runs ? .orderRunning : .orderWaiting), color: runs ? Neon.cyan : Neon.amber)
-                        if !runs, e.key == firstWaiting, let why = control.order.waitReason.flatMap(GateWords.reason) {
-                            Text(why).font(.system(size: 12)).monospacedDigit().foregroundStyle(theme.dim).lineLimit(1)
+                        if !runs, e.key == firstWaiting, let why = control.orderWait.flatMap(GateWords.reason) {
+                            Text(why).font(.system(size: 12)).monospacedDigit().foregroundStyle(theme.dim)
                         }
                         Spacer()
                         SymbolButton(symbol: "chevron.up", label: tf(.orderMoveUp, ["job": e.name]), disabled: i == 0) { control.move(e.key, by: -1) }
@@ -86,29 +88,33 @@ private struct WorkRow: View {
     /// A Claude Code session's state; nil for other rows and before its transcript is read.
     let session: SessionActivity.State?
     let control: WorkControl
+    /// Made by the section at each read (`WorkClock`): read here, an idle row's age stuck.
+    let times: WorkClock
 
     var body: some View {
         let cpu = item.isPaused ? t(.workPaused)
             : item.cpuPercent.map { tf(.workCPU, ["percent": Format.percent($0)]) } ?? t(.workCPUWaiting)
-        let age = item.started.map { " · " + Format.shortDuration(Date().timeIntervalSince($0)) } ?? ""
+        let age = times.age
         RowCard {
-            HStack(spacing: 10) {
-                Image(systemName: symbol).foregroundStyle(item.kind == .render ? Neon.cyan : theme.dim).frame(width: 28)
-                    .accessibilityHidden(true)
-                Text(item.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(theme.text)
-                let detail = item.kind == .claudeApp ? t(.workClaudeAppDetail) : item.detail
-                if !detail.isEmpty { StateChip(text: detail, color: theme.dim) }
-                if item.kind == .claudeSession, let state = session {
-                    switch state {
-                    case .working: StateChip(text: t(.sessionWorking), color: Neon.cyan).layoutPriority(1)
-                    case .idle(let since):
-                        StateChip(text: tf(.sessionIdle, ["time": Format.shortDuration(max(0, Date().timeIntervalSince(since)))]),
-                                  color: theme.dim).layoutPriority(1)
+            RowWithControls {
+                HStack(spacing: 10) {
+                    Image(systemName: symbol).foregroundStyle(item.kind == .render ? Neon.cyan : theme.dim).frame(width: 28)
+                        .accessibilityHidden(true)
+                    Text(item.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(theme.text)
+                    let detail = item.tag
+                    // Gives way first: the name and "CPU 101% · 4.4 GB · 43s" are read whole, the project may end in "…".
+                    if !detail.isEmpty { StateChip(text: detail, color: theme.dim).layoutPriority(-1) }
+                    if item.kind == .claudeSession, let state = session {
+                        switch state {
+                        case .working: StateChip(text: t(.sessionWorking), color: Neon.cyan).layoutPriority(1)
+                        case .idle:
+                            StateChip(text: tf(.sessionIdle, ["time": times.idle ?? ""]), color: theme.dim).layoutPriority(1)
+                        }
                     }
+                    Spacer()
+                    Text(factLine([cpu, Format.bytes(item.bytes), age])).font(.system(size: 12)).monospacedDigit().foregroundStyle(theme.dim)
+                        .lineLimit(1)
                 }
-                Spacer()
-                Text(cpu + " · " + Format.bytes(item.bytes) + age).font(.system(size: 12)).monospacedDigit().foregroundStyle(theme.dim)
-                    .lineLimit(1)
                 JobControls(target: control.target(item), control: control)
             }
         }
@@ -171,11 +177,7 @@ struct JobControls: View {
                 PillButton(title: t(.orderAddNow)) { control.addToOrder(target) }
                 PillButton(title: t(.orderLeaveRunning)) { control.leaveRunning(target.key) }
             } else {
-                if control.isPaused(target.key) {
-                    PillButton(title: t(.commonResume), kind: .prominent) { control.resume(target) }
-                } else {
-                    PillButton(title: t(.commonPause)) { control.pause(target) }
-                }
+                PauseButton(target: target, control: control)
                 if target.joinsOrder {
                     PillButton(title: t(control.order.isOn ? .orderAdd : .orderStart)) { control.addToOrder(target) }
                         .help(t(control.order.isOn ? .orderAddHelp : .orderStartHelp))
@@ -190,6 +192,23 @@ struct JobControls: View {
         // Buttons keep their width; the row's chips and numbers give way first ("Start an order" wrapped in two
         // lines beside an "idle for 2h 24m" tag, 2026-11-16).
         .fixedSize(horizontal: true, vertical: false)
+    }
+}
+
+/// Pause or Resume; dimmed, with the reason, for a job its terminal program wakes at once (`WorkItem.wokenBy`).
+struct PauseButton: View {
+    let target: WorkControl.Target
+    let control: WorkControl
+
+    var body: some View {
+        if control.isPaused(target.key) {
+            PillButton(title: t(.commonResume), kind: .prominent) { control.resume(target) }
+        } else if let app = target.wokenBy {
+            let why = tf(.workCannotPause, ["app": app])
+            PillButton(title: t(.commonPause)) {}.disabled(true).help(why).accessibilityHint(why)
+        } else {
+            PillButton(title: t(.commonPause)) { control.pause(target) }
+        }
     }
 }
 

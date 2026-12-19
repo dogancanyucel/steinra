@@ -39,7 +39,9 @@ public struct GateFiles: Sendable {
     /// stale state (`steinra status` says Steinra is not answering), which is how the agent learns of it.
     static func logError(_ text: String) {
         #if canImport(os)
-        Logger(subsystem: ThisApp.bundleID, category: "gate").error("\(text)")
+        // Public: a string put in is written as "<private>" unless told, and every gate error read so (T150). These
+        // sentences name a file of the gate's at most.
+        Logger(subsystem: ThisApp.bundleID, category: "gate").error("\(text, privacy: .public)")
         #endif
     }
 
@@ -139,7 +141,7 @@ public struct GateFiles: Sendable {
         }
         let log = logsDir.appendingPathComponent(id + ".log").path
         guard let made = (try? FileManager.default.attributesOfItem(atPath: log))?[.creationDate] as? Date else { return .unknown }
-        return now.timeIntervalSince(made) < Self.startGrace ? .starting : .endedWithoutRecord
+        return made.isWithin(Self.startGrace, of: now) ? .starting : .endedWithoutRecord
     }
 
     /// nil when Steinra never wrote one or it does not decode.

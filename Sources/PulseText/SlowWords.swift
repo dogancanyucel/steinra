@@ -60,3 +60,17 @@ public enum StuckWords {
         body(percent: percent, minutes: Int(now.timeIntervalSince(since) / 60))
     }
 }
+
+/// What Windows' "Why is it slow?" card on Overview names (T145): the Mac's `WhySlow.diagnose` order on Windows' facts -
+/// red memory first, then a stuck crash reporter (it is often what keeps the processor busy, and quitting it is the cure),
+/// then the strip's other reasons. nil: the card is not drawn.
+public enum WinSlowCause: Sendable, Equatable {
+    case warning(WarningReason)
+    case stuck(StuckFinding)
+
+    public static func pick(warnings: [WarningReason], stuck: StuckFinding?) -> WinSlowCause? {
+        if warnings.contains(.pressure) { return .warning(.pressure) }
+        if let stuck { return .stuck(stuck) }
+        return warnings.first.map { .warning($0) }
+    }
+}

@@ -11,11 +11,17 @@ import PulseProbes
 /// the test (`readingOverride`), so the run does not depend on what else the Mac is doing. Then the conductor (T30) on
 /// two more commands: red slows the newer, then pauses it; the older is never touched; calm undoes both, step by step;
 /// then the same with a hot chip (T94), which holds between the heat lines. Prints one line per check, then quits:
-/// exit 0 when every check held. Run it from a terminal or a Claude Code shell: C's `sleep` is listed as a command only
+/// exit 0 when every check held, 3 when none failed but the Mac was too busy to judge the last heat checks. Run it from a terminal or a Claude Code shell: C's `tail` is listed as a command only
 /// when a shell of yours is above Pulse.
 @MainActor enum OrderSelftest {
     static func run() async -> Int32 {
         let control = WorkControl.shared
+        // Its "Resume all" would wake what the owner paused before the last Steinra closed.
+        guard control.held.isEmpty else {
+            print("busy  the owner's own paused jobs are held: not run")
+            control.wakeEverythingBeforeQuit(keepingOwnerPauses: true)
+            return 3
+        }
         var failed = 0
         func check(_ what: String, _ ok: Bool) {
             print((ok ? "ok    " : "FAIL  ") + what)
@@ -65,32 +71,32 @@ import PulseProbes
         check("A is #1 and runs", control.order.position(of: target(a, "").key) == 0 && stopped(a.processIdentifier) == false)
         check("B is #2 and waits paused", control.order.position(of: target(b, "").key) == 1 && stopped(b.processIdentifier) == true)
 
-        // C starts while the order is on: its `sleep` is listed after 10 s, then joins 10 s later.
-        guard let c = spawn("sleep 120; true") else { return 1 }
+        // C starts while the order is on: its `tail` is listed after 10 s, then joins 10 s later.
+        guard let c = spawn("tail -f /dev/null; true") else { return 1 }
         defer { if c.isRunning { kill(c.processIdentifier, SIGKILL) } }
-        var cSleep: Int32?
+        var cJob: Int32?
         for _ in 0..<40 {
             try? await Task.sleep(for: .seconds(1))
-            cSleep = rows().first { $0.ppid == c.processIdentifier }?.pid
-            if let s = cSleep, control.order.entries.contains(where: { $0.key.pid == s }) { break }
+            cJob = rows().first { $0.ppid == c.processIdentifier }?.pid
+            if let s = cJob, control.order.entries.contains(where: { $0.key.pid == s }) { break }
         }
-        let joined = cSleep.map { s in control.order.entries.contains { $0.key.pid == s } } ?? false
-        check("C started later and joined the end by itself", joined && control.order.entries.last?.key.pid == cSleep)
-        check("C waits paused", cSleep.flatMap(stopped) == true)
+        let joined = cJob.map { s in control.order.entries.contains { $0.key.pid == s } } ?? false
+        check("C started later and joined the end by itself", joined && control.order.entries.last?.key.pid == cJob)
+        check("C waits paused", cJob.flatMap(stopped) == true)
 
         control.readingOverride = room
         await look()
         try? await Task.sleep(for: .milliseconds(300))
         check("With room, B and C run too and keep their places",
-              stopped(b.processIdentifier) == false && cSleep.flatMap(stopped) == false
-                && control.order.position(of: target(b, "").key) == 1 && control.order.entries.last?.key.pid == cSleep)
+              stopped(b.processIdentifier) == false && cJob.flatMap(stopped) == false
+                && control.order.position(of: target(b, "").key) == 1 && control.order.entries.last?.key.pid == cJob)
 
         // Red is the conductor's alone (checked below): the order does not pause again what it let run.
         control.readingOverride = red
         await look()
         try? await Task.sleep(for: .milliseconds(300))
         check("Red does not make the order pause B or C again",
-              cSleep.flatMap(stopped) == false && stopped(b.processIdentifier) == false)
+              cJob.flatMap(stopped) == false && stopped(b.processIdentifier) == false)
         control.readingOverride = noRoom
 
         control.stop(target(a, "selftest A"))
@@ -110,8 +116,8 @@ import PulseProbes
 
         control.resumeAll()
         check("Resume all woke B and C and ended the order",
-              cSleep.flatMap(stopped) == false && stopped(b.processIdentifier) == false && !control.order.isOn)
-        if let s = cSleep { kill(s, SIGKILL) }
+              cJob.flatMap(stopped) == false && stopped(b.processIdentifier) == false && !control.order.isOn)
+        if let s = cJob { kill(s, SIGKILL) }
 
         // D is paused by Pulse, then woken from outside (a Quit wakes an app first): Pulse must stop calling it paused.
         guard let d = spawn(loop) else { return 1 }
@@ -127,21 +133,23 @@ import PulseProbes
         try? await Task.sleep(for: .milliseconds(300))
         check("D's other processes run again too", !rows().contains { $0.ppid == d.processIdentifier && $0.isStopped })
         // T30, the conductor on two of the test's own commands: E (older, the most needed) and F (newer, the least).
-        guard let e = spawn("sleep 300; true") else { return 1 }
+        guard let e = spawn("tail -f /dev/null; true") else { return 1 }
         defer { if e.isRunning { kill(e.processIdentifier, SIGKILL) } }
         try? await Task.sleep(for: .seconds(1.2))
-        guard let f = spawn("sleep 300; true") else { return 1 }
+        // F keeps a few cores busy: under heat alone only a job that makes it is eased off (T147). Its copies end with it.
+        let busy = "my $p = $$; fork for 1..2; while (1) { exit if $$ != $p && getppid() == 1; $i++ for 1..100000 }"
+        guard let f = spawn("/usr/bin/perl -e '\(busy)'; true") else { return 1 }
         defer { if f.isRunning { kill(f.processIdentifier, SIGKILL) } }
-        var eSleep: Int32?, fSleep: Int32?
+        var eJob: Int32?, fJob: Int32?
         for _ in 0..<20 {
             try? await Task.sleep(for: .seconds(1))
             await look()
-            eSleep = rows().first { $0.ppid == e.processIdentifier }?.pid
-            fSleep = rows().first { $0.ppid == f.processIdentifier }?.pid
-            if let es = eSleep, let fs = fSleep, control.work.contains(where: { $0.pid == es }),
+            eJob = rows().first { $0.ppid == e.processIdentifier }?.pid
+            fJob = rows().first { $0.ppid == f.processIdentifier }?.pid
+            if let es = eJob, let fs = fJob, control.work.contains(where: { $0.pid == es }),
                control.work.contains(where: { $0.pid == fs }) { break }
         }
-        guard let es = eSleep, let fs = fSleep else {
+        guard let es = eJob, let fs = fJob else {
             check("the conductor's test jobs are listed", false)
             return 1
         }
@@ -170,9 +178,24 @@ import PulseProbes
         // A full step after the last undo (t + 4 step + 1): the conductor takes one step per 30 s, undo or not.
         let h = t + 6 * step
         // Read off `Heat`, so moving a line moves these checks with it.
+        // Its CPU over a second, as it stands at each look.
+        func settle() async { await look(); try? await Task.sleep(for: .seconds(1)) }
+        await settle()
         let hot = Heat.hotAt, between = Heat.coolBelow + 2, cool = Int(Heat.coolBelow)
         await control.conduct(reading: heat(hot), now: h, byTest: true)
         check("\(Int(hot)) °C slows F; E runs at full speed", background(fs) && !background(es) && stopped(fs) == false)
+        // Slowed, F shares the efficiency cores: on a Mac other agents keep full it may get under half a core, and a job
+        // under the floor is rightly not paused for heat. Three runs at load 100 failed here for that alone (T149).
+        func cpuOfF() -> Double { control.work.first { $0.pid == fs }?.cpuPercent ?? 0 }
+        for _ in 0..<20 {
+            await settle()
+            if cpuOfF() >= Conductor.heatFloor { break }
+        }
+        guard cpuOfF() >= Conductor.heatFloor else {
+            print("order selftest: \(failed) failed, 4 heat checks NOT judged: the Mac is too busy, slowed F gets \(Int(cpuOfF())) % CPU; run it again later")
+            kill(es, SIGKILL); kill(fs, SIGKILL)
+            return failed == 0 ? 3 : 1
+        }
         await control.conduct(reading: heat(hot), now: h + step, byTest: true)
         check("\(Int(hot)) °C 30 s on pauses F", stopped(fs) == true)
         await control.conduct(reading: heat(between), now: h + 2 * step + 1, byTest: true)

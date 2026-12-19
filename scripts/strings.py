@@ -50,7 +50,8 @@
         checks every offered catalog — run before each commit, since a rule tightened for one language can fault
         an older one (Armenian's comma, 2026-11-14)
     python3 -I scripts/strings.py bundle <app>
-        puts the offered languages into a built .app (scripts/bundle.sh, before signing): each catalog, minified and
+        puts the offered languages into a built Mac .app (scripts/bundle.sh, before signing): each catalog, without the
+        sentences only Windows' sources name (`windows_only`), minified and
         packed (xz, `pack`), into Contents/Resources/Strings/<code>.json.xz; a <code>.lproj with the
         permission text macOS shows (InfoPlist.strings); and CFBundleLocalizations, which AppKit's own menus and
         macOS's per-app language follow
@@ -494,6 +495,20 @@ def offered():
     return ["en"] + [c for c in codes if c != "en"]
 
 
+def windows_only():
+    """The keys named in Windows' own sources (folders *Win, *WinProbes) and nowhere else in Sources: the Mac app never
+    asks for them, and they were 0.5 MB of its 15 MB (T149, 2026-12-19). A word anywhere else, a comment too, keeps its key; so
+    does a key no source names, since the widget's and Siri's sentences are written into the app by this script."""
+    windows, rest = set(), set()
+    for folder, _, files in os.walk(os.path.join(ROOT, "Sources")):
+        target = os.path.relpath(folder, os.path.join(ROOT, "Sources")).split(os.sep)[0]
+        for name in files:
+            if name.endswith(".swift") and name != "StringKey.swift":
+                with open(os.path.join(folder, name), encoding="utf-8") as f:
+                    (windows if "Win" in target else rest).update(re.findall(r"\w+", f.read()))
+    return {k for k in load("en") if k in windows and k not in rest}
+
+
 def bundle(app):
     resources = os.path.join(app, "Contents", "Resources")
     if not os.path.isdir(resources):
@@ -503,13 +518,15 @@ def bundle(app):
     os.makedirs(out)
     english = load("en")
     codes = offered()
+    unused = windows_only()
     plugins = os.path.join(app, "Contents", "PlugIns")
     extensions = [os.path.join(plugins, n) for n in sorted(os.listdir(plugins)) if n.endswith(".appex")] \
         if os.path.isdir(plugins) else []
     for code in codes:
         own = load(code)
         with open(os.path.join(out, code + ".json.xz"), "wb") as f:
-            f.write(pack(json.dumps(own, ensure_ascii=False, separators=(",", ":")).encode("utf-8")))
+            f.write(pack(json.dumps({k: v for k, v in own.items() if k not in unused}, ensure_ascii=False,
+                                    separators=(",", ":")).encode("utf-8")))
         # British English holds only its respelt sentences; the permission text falls back to English's.
         text = own.get("permissionSystemEvents") or english["permissionSystemEvents"]
         text = text.replace("{app}", app_name(app)).replace("\\", "\\\\").replace('"', '\\"')

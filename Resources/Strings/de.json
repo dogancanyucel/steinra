@@ -487,7 +487,7 @@
   "optTileCouldFree": "Könnte frei werden",
   "optSuggested": "Vorgeschlagen — größte inaktive Apps zuerst",
   "optNeverSuggested": "Nie vorgeschlagen: die App im Vordergrund, Claude, Terminal, Blender und Unreal (sie führen vielleicht deine Aufgaben aus), Apps von Apple, {app} und Systemdienste, die Daten halten oder macOS am Laufen halten. Mit „startet von selbst neu“ markierte Dienste kannst du gefahrlos beenden — macOS startet sie bei Bedarf neu.",
-  "jobsSubtitle": "Schwere Aufgaben, Renderings, Befehle und Claude-Sitzungen — aus heavy-run.sh, render-run.sh, der contextwindows.md jedes Projekts und den laufenden Prozessen, egal wer sie gestartet hat. Stoppe, pausiere oder ordne sie hier. {app} handelt von sich aus nur, um die am wenigsten benötigte Aufgabe zu drosseln, solange der Speicherdruck rot oder der SoC heiß ist, und um neue Arbeit nach {time} in eine von dir gestartete Reihenfolge einzureihen.",
+  "jobsSubtitle": "Schwere Aufgaben, Renderings, Befehle und Claude-Sitzungen — aus heavy-run.sh, render-run.sh, der contextwindows.md jedes Projekts und den laufenden Prozessen, egal wer sie gestartet hat. Stoppe, pausiere oder ordne sie hier. {app} handelt von sich aus nur, um eine Aufgabe zu drosseln — die am wenigsten benötigte, solange der Speicherdruck rot ist, die mit der höchsten CPU-Last, solange der SoC heiß ist — und um neue Arbeit nach {time} in eine von dir gestartete Reihenfolge einzureihen.",
   "jobsNone": "keine",
   "jobsTileHeavy": "Schwere Aufgabe",
   "jobsTileRunning": "Laufende Aufgaben",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Android-Emulatoren",
   "diskWhatAndroidEmulators": "Die Emulatoren (AVDs), die Android Studio angelegt hat, jeder mit eigenen installierten Apps, Anmeldungen und Daten.",
   "diskCostAndroidEmulators": "Der Emulator mit seinen installierten Apps, Anmeldungen und Daten ist weg; Android Studio kann einen neuen anlegen. Endgültig gelöscht, nicht in den Papierkorb.",
-  "diskNoteNoEmulators": "Keine Android-Emulatoren auf diesem Mac."
+  "diskNoteNoEmulators": "Keine Android-Emulatoren auf diesem Mac.",
+  "jobNotReached": "Die App {app} konnte die Aufgabe {job} nicht erreichen: Sie ist bereits beendet, oder Windows hat es verweigert.",
+  "workBackground": "im Hintergrund",
+  "workCannotPause": "Pausieren nicht möglich: {app} setzt den Job sofort fort"
 }

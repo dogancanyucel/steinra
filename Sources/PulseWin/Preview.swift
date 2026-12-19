@@ -257,7 +257,7 @@ func paintPreview(_ window: HWND) {
             }
             drawText(context, gauge.2, f(15, FW_BOLD), box(cx, cy + 8 + 26, cellW, 22), DT_CENTER | DT_VCENTER, Ink.white)
             drawTracked(context, capitals(gauge.0), f(9, FW_SEMIBOLD), x: 0, centreX: ringX, y: (cy + 8 + 47) * k, h: 13 * k,
-                        tracking: 1.5 * k, Ink.dim)
+                        tracking: 1.5 * k, room: cellW * k, Ink.dim)
             // The Mac draws at most 60 points for 10 minutes: every fifth 2-second reading.
             let points = stride(from: gauge.4.count % 5, to: gauge.4.count, by: 5).map { gauge.4[$0] }
             canvas.sparkline(points, in: box(cx + 8, cy + 8 + 84 + 6, cellW - 16, 18), maxValue: gauge.5, gauge.3, lineWidth: 1.5 * k)
@@ -285,21 +285,58 @@ func paintPreview(_ window: HWND) {
         ]
         for (index, row) in rows.enumerated() {
             let rowY = y + 8 + Double(index) * 19
-            drawTracked(context, capitals(row.0), f(10, FW_BOLD), x: (pad + 10) * k, y: rowY * k, h: 19 * k, tracking: 1.5 * k, Ink.white)
-            drawText(context, row.1, f(12, FW_BOLD, "Consolas"), box(pad + 10, rowY, inner - 20, 19), DT_RIGHT | DT_VCENTER, row.2)
+            // Label and value share the line: the label keeps its words (its tracking goes first), the value shrinks to
+            // 0.7 of its size before its end is cut. Lithuanian's battery state left the label 31 pt of 109 (T185).
+            let caps = capitals(row.0), labelFont = f(10, FW_BOLD), line = (inner - 20) * k, gap = 8 * k
+            let tracked = trackedTextWidth(context, caps, labelFont, tracking: 1.5 * k), plain = textWidth(context, caps, labelFont)
+            func valueFits(_ labelW: Double) -> Bool {
+                textWidth(context, row.1, f(FontFit.smallest(of: 12), FW_BOLD, "Consolas")) <= line - labelW - gap
+            }
+            let keepsTracking = Language.current.writesRightToLeft || valueFits(tracked)
+            let labelW = keepsTracking ? tracked : plain
+            let valueRoom = line - labelW - gap
+            let valueSize = FontFit.size(12, smallest: FontFit.smallest(of: 12)) {
+                textWidth(context, row.1, f($0, FW_BOLD, "Consolas")) <= valueRoom
+            }
+            if keepsTracking {
+                drawTracked(context, caps, labelFont, x: (pad + 10) * k, y: rowY * k, h: 19 * k, tracking: 1.5 * k,
+                            room: line - gap - min(valueRoom, textWidth(context, row.1, f(valueSize, FW_BOLD, "Consolas"))), Ink.white)
+            } else {
+                drawText(context, caps, labelFont, Box(x: (pad + 10) * k, y: rowY * k, w: plain + 1, h: 19 * k), DT_LEFT | DT_VCENTER, Ink.white)
+            }
+            let valueBox = box(pad + 10, rowY, inner - 20, 19)
+            drawText(context, row.1, f(valueSize, FW_BOLD, "Consolas"), Box(x: valueBox.right - valueRoom, y: valueBox.y, w: valueRoom, h: valueBox.h),
+                     DT_RIGHT | DT_VCENTER | DT_END_ELLIPSIS, row.2)
         }
         y += 92 + 10
 
         // "In the top bar" (the Mac's "In the menu bar", T26): which values the label shows; at least one stays on.
-        drawTracked(context, capitals(t(.panelInTopBarWindows)), f(9, FW_SEMIBOLD), x: pad * k, y: y * k, h: 12 * k, tracking: 1.5 * k, Ink.dim)
+        drawTracked(context, capitals(t(.panelInTopBarWindows)), f(9, FW_SEMIBOLD), x: pad * k, y: y * k, h: 12 * k, tracking: 1.5 * k,
+                    room: inner * k, Ink.dim)
         y += 12 + 5
-        let chipWidth = (inner - 4 * 6) / 5
+        // A row of pills: equal, or sized by their words at the largest size from 12 pt down to 0.7 of it that lets every
+        // pill's words fit (`PillRow`) with 8 pt each side, then 5 at the smallest size (Georgian's four keyboard pills);
+        // past that, equal and cut.
+        func pillRow(_ names: [String]) -> (size: Int32, lefts: [Double], widths: [Double]) {
+            var chosen: (Int32, [Double])?
+            let smallest = FontFit.smallest(of: 12)
+            let tries = stride(from: Int32(12), through: smallest, by: -1).map { ($0, 16.0) } + [(smallest, 10.0)]
+            for (size, sides) in tries {
+                let natural = names.map { textWidth(context, $0, f(size, FW_SEMIBOLD)) / k + sides }
+                if let widths = PillRow.widths(natural: natural, total: inner, gap: 6) { chosen = (size, widths); break }
+            }
+            let (size, widths) = chosen ?? (FontFit.smallest(of: 12), names.map { _ in (inner - Double(names.count - 1) * 6) / Double(names.count) })
+            var left = pad, lefts: [Double] = []
+            for w in widths { lefts.append(left); left += w + 6 }
+            return (size, lefts, widths)
+        }
+        let chips = pillRow(LabelItem.allCases.map(\.title))
         for (index, item) in LabelItem.allCases.enumerated() {
             let on = labelItems.contains(item)
-            let b = box(pad + Double(index) * (chipWidth + 6), y, chipWidth, 26)
+            let b = box(chips.lefts[index], y, chips.widths[index], 26)
             canvas.fillRounded(b, radius: 13 * k, on ? Ink.cyan : Ink.white, alpha: on ? 0.14 : 0.04)
             canvas.strokeRounded(b, radius: 13 * k, on ? Ink.cyan : Ink.white, alpha: on ? 0.45 : 0.15, lineWidth: 1 * k)
-            drawText(context, item.title, f(12, FW_SEMIBOLD), b, DT_CENTER | DT_VCENTER, on ? Ink.cyan : Ink.dim)
+            drawText(context, item.title, f(chips.size, FW_SEMIBOLD), b, DT_CENTER | DT_VCENTER | DT_END_ELLIPSIS, on ? Ink.cyan : Ink.dim)
             targets.append((b, .chip(item)))
         }
         y += 26 + 10
@@ -320,14 +357,15 @@ func paintPreview(_ window: HWND) {
             laptopRows.append((t(.laptopKeyboard), LaptopKeyboard.allCases.map { ($0.title, $0 == shownKeyboard, .laptopKeyboard($0)) }))
         }
         for (title, pills) in laptopRows {
-            drawTracked(context, capitals(title), f(9, FW_SEMIBOLD), x: pad * k, y: y * k, h: 12 * k, tracking: 1.5 * k, Ink.dim)
+            drawTracked(context, capitals(title), f(9, FW_SEMIBOLD), x: pad * k, y: y * k, h: 12 * k, tracking: 1.5 * k,
+                        room: inner * k, Ink.dim)
             y += 12 + 5
-            let pillWidth = (inner - Double(pills.count - 1) * 6) / Double(pills.count)
+            let row = pillRow(pills.map(\.0))
             for (index, (name, on, target)) in pills.enumerated() {
-                let b = box(pad + Double(index) * (pillWidth + 6), y, pillWidth, 26)
+                let b = box(row.lefts[index], y, row.widths[index], 26)
                 canvas.fillRounded(b, radius: 13 * k, on ? Ink.cyan : Ink.white, alpha: on ? 0.14 : 0.04)
                 canvas.strokeRounded(b, radius: 13 * k, on ? Ink.cyan : Ink.white, alpha: on ? 0.45 : 0.15, lineWidth: 1 * k)
-                drawText(context, name, f(12, FW_SEMIBOLD), b, DT_CENTER | DT_VCENTER | DT_END_ELLIPSIS, on ? Ink.cyan : Ink.dim)
+                drawText(context, name, f(row.size, FW_SEMIBOLD), b, DT_CENTER | DT_VCENTER | DT_END_ELLIPSIS, on ? Ink.cyan : Ink.dim)
                 targets.append((b, target))
             }
             y += 26 + 10
@@ -426,7 +464,7 @@ func activate(_ target: PreviewTarget) {
         toggleGameMode()
         keepPreviewFitted()
     case .gamerJobPause(let i): toggleGamerJob(i)
-    case .gamerJobStop(let i): stopGamerJob(i)
+    case .gamerJobStop(let i): stopGamerJob(i); keepPreviewFitted()  // the frame's lines changed, as after Quit
     case .gamerTick(let i): toggleGamerTick(i)
     case .gamerPauseAll: gamerPauseTicked.toggle()
     case .gamerSave: saveGamerChoice(); keepPreviewFitted()

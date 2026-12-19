@@ -15,10 +15,13 @@ public struct ProcessRow: Sendable, Equatable {
     /// Paused by a SIGSTOP — Pulse's Pause or run order, or anyone's (Ctrl-Z in a shell). A paused render uses no CPU,
     /// so My jobs keeps it listed by this, not by its CPU.
     public var isStopped: Bool
+    /// Process group; 0 when unread. A pipeline's commands share one (T144); a shell with job control (a Terminal tab)
+    /// gives each job its own, one without it (`zsh -c`) puts everything it starts in its own.
+    public var pgid: Int32
     public init(pid: Int32, path: String, uid: UInt32, footprint: UInt64, ppid: Int32 = 0, cpuNanos: UInt64 = 0, started: Date? = nil,
-                isStopped: Bool = false) {
+                isStopped: Bool = false, pgid: Int32 = 0) {
         self.pid = pid; self.path = path; self.uid = uid; self.footprint = footprint
-        self.ppid = ppid; self.cpuNanos = cpuNanos; self.started = started; self.isStopped = isStopped
+        self.ppid = ppid; self.cpuNanos = cpuNanos; self.started = started; self.isStopped = isStopped; self.pgid = pgid
     }
 }
 

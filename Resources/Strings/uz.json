@@ -487,7 +487,7 @@
   "optTileCouldFree": "Boʻshatish mumkin",
   "optSuggested": "Taklif qilinadi — eng katta nofaol ilovalar birinchi",
   "optNeverSuggested": "Hech qachon taklif qilinmaydi: oldingi ilova, Claude, Terminal, Blender va Unreal (ular vazifalaringizni bajarayotgan boʻlishi mumkin), Apple ilovalari, {app} hamda maʼlumot saqlaydigan yoki macOS ishini taʼminlaydigan tizim xizmatlari. “oʻzi qayta ishga tushadi” deb belgilangan xizmatlarni tugatish xavfsiz — macOS kerak boʻlganda ularni qayta ishga tushiradi.",
-  "jobsSubtitle": "Ogʻir vazifalar, renderlar, buyruqlar va Claude seanslari — heavy-run.sh, render-run.sh, har bir loyihaning contextwindows.md fayli va ishlayotgan jarayonlardan, kim boshlaganidan qatʼi nazar. Ularni shu yerda toʻxtating, pauza qiling yoki navbatga qoʻying. {app} oʻzicha faqat ikki ishni qiladi: xotira bosimi qizil yoki SoC issiq boʻlganda eng kam kerakli vazifani yengillashtiradi va siz boshlagan navbatga yangi ishni {time} oʻtgach qoʻshadi.",
+  "jobsSubtitle": "Ogʻir vazifalar, renderlar, buyruqlar va Claude seanslari — heavy-run.sh, render-run.sh, har bir loyihaning contextwindows.md fayli va ishlayotgan jarayonlardan, kim boshlaganidan qatʼi nazar. Ularni shu yerda toʻxtating, pauza qiling yoki navbatga qoʻying. {app} oʻzicha faqat ikki ishni qiladi: bitta vazifani yengillashtiradi — xotira bosimi qizil boʻlganda eng kam keraklisini, SoC issiq boʻlganda CPUni eng koʻp ishlatayotganini — va siz boshlagan navbatga yangi ishni {time} oʻtgach qoʻshadi.",
   "jobsNone": "yoʻq",
   "jobsTileHeavy": "Ogʻir vazifa",
   "jobsTileRunning": "Ishlayotgan vazifalar",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Android emulyatorlari",
   "diskWhatAndroidEmulators": "Android Studio yaratgan emulyatorlar (AVD), har biri oʻzining oʻrnatilgan ilovalari, akkauntga kirishlari va maʼlumotlari bilan.",
   "diskCostAndroidEmulators": "Emulyator va unga oʻrnatilgan ilovalar, akkauntga kirishlar hamda maʼlumotlar yoʻqoladi; Android Studio yangisini yarata oladi. Trash jildiga emas, butunlay oʻchiriladi.",
-  "diskNoteNoEmulators": "Bu Mac kompyuterida Android emulyatori yoʻq."
+  "diskNoteNoEmulators": "Bu Mac kompyuterida Android emulyatori yoʻq.",
+  "jobNotReached": "{app} ilovasi {job} vazifasiga yeta olmadi: u allaqachon tugagan yoki Windows rad etdi.",
+  "workBackground": "fonda",
+  "workCannotPause": "Pauza qilib boʻlmaydi: {app} uni darhol davom ettiradi"
 }

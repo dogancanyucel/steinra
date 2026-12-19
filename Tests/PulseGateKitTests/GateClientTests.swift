@@ -35,6 +35,17 @@ import Testing
         #expect(RunOptions(["--", "/usr/bin/python3", "a.py"])?.jobName == "python3")
     }
 
+    /// T143 (2026-12-18): noodlewhy's `steinra run --ram 6 -- heavy-run.sh run --name nw-a3_lumi-export ...` read
+    /// "heavy-run.sh" in My jobs' Heavy job tile and its row.
+    @Test func aWrappedHeavyRunIsNamedByItsOwnNameUnlessTheAgentGaveOne() {
+        let run = ["/Users/x/.claude/hooks/heavy-run.sh", "run", "--name", "nw-a3_lumi-export", "--need-default", "6", "--",
+                   "/Applications/Blender.app/Contents/MacOS/Blender", "-b", "--name", "not-this"]
+        #expect(RunOptions(["--ram", "6", "--"] + run)?.jobName == "nw-a3_lumi-export")
+        #expect(RunOptions(["--name", "agents", "--"] + run)?.jobName == "agents", "the agent's own --name wins")
+        #expect(RunOptions(["--name", "a\nrunning: 0", "--", "sleep"])?.jobName == "a running: 0", "one line (T150)")
+        #expect(RunOptions(["--", "heavy-run.sh", "run", "--need", "4", "--", "c"])?.jobName == "heavy-run.sh", "no --name: the program")
+    }
+
     @Test func anAskThatCanNeverFitOrATimeThatIsNotOneIsRefusedWithAUsageCode() throws {
         var said: [String] = []
         let big = try #require(RunOptions(["--ram", "40", "--", "a"]))

@@ -23,13 +23,13 @@ final class GateKeeper {
 
     /// The reading if it is fresh (the gate looks every 5 s), else nil — an old reading is not room.
     func freshReading(now: Date) -> GateReading? {
-        guard let reading, now.timeIntervalSince(reading.at) < GateState.staleAfter else { return nil }
+        guard let reading, reading.at.isWithin(GateState.staleAfter, of: now) else { return nil }
         return reading.value
     }
 
     /// The gate's jobs still loading: their declared need is not in the memory reading yet.
     func loading(now: Date) -> [Gate.Loading] {
-        (state?.running ?? []).filter { now.timeIntervalSince($0.grantedAt) < Gate.warmup }
+        (state?.running ?? []).filter { $0.grantedAt.isWithin(Gate.warmup, of: now) }
             .map { Gate.Loading(need: $0.needRAM, gpu: $0.gpu) }
     }
 
@@ -46,7 +46,8 @@ final class GateKeeper {
     @ObservationIgnored private var gpuSeen: Set<String> = []
     /// The GPU meter jumps between samples; the gate judges the mean of the last few.
     @ObservationIgnored private var gpuSamples: [Double] = []
-    /// T105's idle start judges the CPU over the same samples as the GPU.
+    /// T105's idle start judges the CPU over the same samples as the GPU. Neither is known before the window is full: one
+    /// low sample after an unread one let a GPU job start on a busy GPU (T148).
     @ObservationIgnored private var cpuSamples: [Double] = []
     static let gpuWindow = 3
     /// The gate's jobs' own processes, as of the last look: the conductor manages them with the rest.
@@ -81,15 +82,15 @@ final class GateKeeper {
         let control = WorkControl.shared
         // T37: a GPU job's limit depends on whether a render runs, which only the process list tells. While a job
         // waits the list is read every look (2.3 ms a read); until two fresh reads exist the strict limit holds.
-        if state?.waitsForRoom == true, control.readOlder(than: Self.renderReadAge, now: s.time), !kicking {
+        if state?.waitsForRoom == true, control.readOlder(than: Self.renderReadAge), !kicking {
             kicking = true
             Task { await control.readAndObserve(); kicking = false }
         }
         let reading = GateReading(
             availableRAM: s.memory?.forJobs, pressure: pressure,
-            gpuBusy: gpuSamples.isEmpty ? nil : gpuSamples.reduce(0, +) / Double(gpuSamples.count),
+            gpuBusy: gpuSamples.count < Self.gpuWindow ? nil : gpuSamples.reduce(0, +) / Double(gpuSamples.count),
             totalRAM: s.memory?.total,
-            renderRunning: control.renderRunning(now: s.time, maxAge: Self.renderReadMaxAge) ?? true,
+            renderRunning: control.renderRunning(maxAge: Self.renderReadMaxAge) ?? true,
             // T105 (owner 2026-12-05: the Mac checks CPU and temperature too): an idle, cool Mac starts a job once its own
             // need is free. The Mac passed neither, so the rule never held here (the laptop's 87bba116, ported T123).
             cpuBusy: cpuSamples.count < Self.gpuWindow ? nil : cpuSamples.reduce(0, +) / Double(cpuSamples.count),
@@ -132,7 +133,7 @@ final class GateKeeper {
             let need = look.running.first { $0.request.id == id }?.request.need ?? 0
             let line = Gate.startsAt(need: need, reading: reading, running: look.running.filter { $0.request.id != id }, now: now)
             Self.log.notice("""
-                gate: a job started at \(GateText.gb(reading.availableRAM ?? 0), privacy: .public) free, asked \(GateText.gb(need), privacy: .public), \
+                gate: a job started at \(reading.availableRAM.map(GateText.gb) ?? "unknown", privacy: .public) free, asked \(GateText.gb(need), privacy: .public), \
                 line \(GateText.gb(line), privacy: .public)
                 """)
         }

@@ -93,14 +93,18 @@ func drawLaptop(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     // Each text and icon is drawn only when its own box shows (`isVisible`): text draws are most of a paint.
     let power = laptopPluggedIn == false ? t(.laptopModeOnBattery) : t(.laptopModeOnPower)
     let title = laptopWord("caps", RailPage.laptop.title) { capitals(RailPage.laptop.title) }
-    if p.isVisible(p.box(pad, y, w * 0.6, 34)) { p.text(title, p.box(pad, y, w * 0.6, 34), 26, FW_HEAVY, Ink.white) }
     let modeWords = laptopShownMode?.title ?? ""
     let modeWidth = modeWords.isEmpty ? 0 : p.width(modeWords, 12, FW_SEMIBOLD) + 10
+    // The power words take what they need, leaving the title at least 200 pt, which shrinks to fit the rest: the
+    // title's 60 % and the power's half overlapped, and Somali's power words were cut at 820 pt (T185).
+    let powerW = min(p.width(power, 12, FW_NORMAL) + 4, w - modeWidth - 200)
+    let titleW = w - modeWidth - powerW - 12
+    if p.isVisible(p.box(pad, y, titleW, 34)) { p.fitted(title, p.box(pad, y, titleW, 34), 26, FW_HEAVY, Ink.white, smallest: 14) }
     if p.isVisible(p.box(pad, y, w, 34)) {
         p.text(modeWords, p.box(pad + w - modeWidth, y + 10, modeWidth, 20), 12, FW_SEMIBOLD, Rog.warm, DT_RIGHT | DT_VCENTER)
-        p.text(power, p.box(pad + w / 2, y + 10, w / 2 - modeWidth, 20), 12, FW_NORMAL, Rog.dim, DT_RIGHT | DT_VCENTER)
+        p.fitted(power, p.box(pad + w - modeWidth - powerW, y + 10, powerW, 20), 12, FW_NORMAL, Rog.dim, DT_RIGHT | DT_VCENTER)
     }
-    parts.append(Drawn(box: p.box(pad + w / 2, y + 10, w / 2, 20), target: .message) { [power, modeWords].filter { !$0.isEmpty }.joined(separator: ", ") })
+    parts.append(Drawn(box: p.box(pad + w - modeWidth - powerW, y + 10, modeWidth + powerW, 20), target: .message) { [power, modeWords].filter { !$0.isEmpty }.joined(separator: ", ") })
     y += 38
     p.canvas.slash(p.box(pad, y, 110, 3), slant: 3 * k, Rog.accent)
     y += 3 + 18
@@ -121,36 +125,48 @@ func drawLaptop(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     }
 
     // Live readings: the two fans with the temperature and the separate GPU's state beside them.
-    let gaugeW = (w - 10) / 2, gaugeH = 76.0
+    let gaugeW = (w - 10) / 2
     let ecoOff = laptopModel?.hasGPUEco == true ? gpuEcoNow : nil
     let gauges: [(String, Int?, String, String, UInt32)] = [
         (t(.laptopFanCPU), laptopGauges.cpuRPM, t(.cardTemperature), laptopGauges.celsius.map(celsiusWords) ?? "\u{2014}", Rog.warm),
         (t(.laptopFanGPU), laptopGauges.gpuRPM, t(.cardGPU),
          ecoOff.map { off in laptopWord("caps", t(off ? .commonOff : .commonOn)) { capitals(t(off ? .commonOff : .commonOn)) } } ?? "\u{2014}", ecoOff == false ? Rog.warm : Rog.dim),
     ]
+    // The side takes what its words need, from 84 pt up to half of what the fan leaves; the fan's name wraps and both
+    // cards grow alike. At 820 pt Shona's ON was 159 pt in 84 and French's CPU fan 203 in 141 (T185).
+    let wordsLeft = 16 + 44 + 14.0, wordsAndSide = gaugeW - wordsLeft - 16
+    let sides = gauges.map { gauge in
+        min(max(84, max(p.width(gauge.3, 20, FW_BOLD), p.width(capitals(gauge.2), 10, FW_SEMIBOLD)) + 2), wordsAndSide / 2)
+    }
+    let nameH = zip(gauges, sides).map { gauge, sideW in p.eyebrowHeight(gauge.0, room: wordsAndSide - sideW) }.max() ?? 14
+    // A fan's speed too wide at 0.7 of its size wraps there, the unit under the number (Chichewa's rpm words), laid out
+    // by the widest speed so the cards keep their height while the fans change pace.
+    let speedSample = FontFit.widestDigits(rpmWords(5000))
+    let valueH = sides.map { p.fittedHeight(speedSample, w: wordsAndSide - $0, h: 26, 18, FW_BOLD) }.max() ?? 26
+    let nameGrow = nameH - 14, grow = nameGrow + valueH - 26, gaugeH = 76 + grow
     for (index, (name, rpm, sideName, sideValue, sideInk)) in gauges.enumerated() {
         let x = pad + Double(index) * (gaugeW + 10)
         let card = p.box(x, y, gaugeW, gaugeH)
-        let fan = p.box(x + 16, y + 16, 44, 44)
-        let wordsX = x + 16 + 44 + 14, sideW = 84.0, wordsW = gaugeW - (wordsX - x) - sideW - 16
-        let words = p.box(wordsX, y + 30, wordsW, 38), side = p.box(x + gaugeW - 16 - sideW, y + 30, sideW, 26)
+        let fan = p.box(x + 16, y + 16 + grow / 2, 44, 44)
+        let wordsX = x + wordsLeft, sideW = sides[index], wordsW = wordsAndSide - sideW
+        let words = p.box(wordsX, y + 30 + nameGrow, wordsW, valueH + 12), side = p.box(x + gaugeW - 16 - sideW, y + 30 + nameGrow, sideW, 26)
         let value = rpm.map(rpmWords) ?? "\u{2014}"
         if p.isVisible(card) {
             p.canvas.fillCut(card, cut: Rog.cut * k, Rog.panel) { _ in 1 }
             p.canvas.fillRounded(p.box(x, y + Rog.cut, 3, gaugeH - Rog.cut), radius: 0, Rog.accent, alpha: 1)
             if p.isVisible(fan) { drawFan(p.canvas, fan, rpm: rpm) }
-            if p.isVisible(p.box(wordsX, y + 14, wordsW, 14)) { p.eyebrow(name, x: wordsX, y: y + 14) }
+            if p.isVisible(p.box(wordsX, y + 14, wordsW, nameH)) { p.eyebrow(name, x: wordsX, y: y + 14, room: wordsW) }
             if p.isVisible(words) {
-                p.text(value, p.box(wordsX, y + 30, wordsW, 26), 18, FW_BOLD, Ink.white)
+                p.fittedOrWrapped(value, x: wordsX, y: y + 30 + nameGrow, w: wordsW, h: 26, 18, FW_BOLD, Ink.white, sample: speedSample)
                 let fraction = min(Double(rpm ?? 0) / 6000, 1)
                 let barInk = fraction > 0.75 ? Rog.accent : fraction > 0.5 ? Rog.warm : Rog.charge
-                p.canvas.fillRounded(p.box(wordsX, y + 60, wordsW, 4), radius: 0, Rog.line, alpha: 1)
-                if fraction > 0 { p.canvas.fillRounded(p.box(wordsX, y + 60, wordsW * fraction, 4), radius: 0, barInk, alpha: 1) }
+                p.canvas.fillRounded(p.box(wordsX, y + 60 + grow, wordsW, 4), radius: 0, Rog.line, alpha: 1)
+                if fraction > 0 { p.canvas.fillRounded(p.box(wordsX, y + 60 + grow, wordsW * fraction, 4), radius: 0, barInk, alpha: 1) }
             }
             if p.isVisible(p.box(x + gaugeW - 16 - sideW, y + 14, sideW, 14)) {
-                p.text(laptopWord("caps", sideName) { capitals(sideName) }, p.box(x + gaugeW - 16 - sideW, y + 12, sideW, 16), 10, FW_SEMIBOLD, Rog.dim, DT_RIGHT | DT_VCENTER)
+                p.fitted(laptopWord("caps", sideName) { capitals(sideName) }, p.box(x + gaugeW - 16 - sideW, y + 12, sideW, 16), 10, FW_SEMIBOLD, Rog.dim, DT_RIGHT | DT_VCENTER)
             }
-            if p.isVisible(side) { p.text(sideValue, side, 20, FW_BOLD, sideInk, DT_RIGHT | DT_VCENTER) }
+            if p.isVisible(side) { p.fitted(sideValue, side, 20, FW_BOLD, sideInk, DT_RIGHT | DT_VCENTER) }
         }
         parts.append(Drawn(box: card, target: .message) { [name, value, sideName, sideValue].joined(separator: ", ") })
     }
@@ -244,13 +260,18 @@ private func drawCardRow(_ p: Painter, x: Double, y: Double, w: Double, label: S
                          dimmed: Bool, parts: inout [Drawn], aside: String? = nil, keepsCase: Set<Int> = []) -> Double {
     let k = p.k
     var y = y
-    if p.isVisible(p.box(x, y, w, 14)) {
-        p.eyebrow(label, x: x, y: y)
+    let labelRoom = aside.map { w - p.width($0, 11, FW_NORMAL) - 12 } ?? w
+    let labelH = p.eyebrowHeight(label, room: labelRoom)
+    if p.isVisible(p.box(x, y, w, labelH)) {
+        p.eyebrow(label, x: x, y: y, room: labelRoom)
         if let aside { p.text(aside, p.box(x + w / 2, y - 2, w / 2, 18), 11, FW_NORMAL, Rog.dim, DT_RIGHT | DT_VCENTER) }
     }
     if let aside { parts.append(Drawn(box: p.box(x + w / 2, y - 2, w / 2, 18), target: .message) { aside }) }
-    y += 14 + 10
-    let count = Double(cards.count), cardW = (w - 10 * (count - 1)) / count, cardH = 112.0
+    y += labelH + 10
+    // Each card's line wraps and the row grows to the longest: Malayalam's Turbo line is 242 pt in 185 at 820 (T185).
+    let count = Double(cards.count), cardW = (w - 10 * (count - 1)) / count
+    let lineH = cards.map { heightOf(p, $0.1, 11, width: cardW - 28) }.max() ?? 16
+    let cardH = 112 + max(0, lineH - 16)
     // The picked card last, so its glow lies over its neighbours' gap and not under them.
     let order = cards.indices.sorted { (cards[$0].3 ? 1 : 0) < (cards[$1].3 ? 1 : 0) }
     var cardParts: [Drawn] = []
@@ -277,10 +298,11 @@ private func drawCardRow(_ p: Painter, x: Double, y: Double, w: Double, label: S
             }
             let textX = card.x / k - p.originX + 14
             let textW = card.w / k - 28
-            let titleBox = p.box(textX, card.y / k - p.originY + 56, textW, 22), lineBox = p.box(textX, card.y / k - p.originY + 80, textW, 18)
+            let titleBox = p.box(textX, card.y / k - p.originY + 56, textW, 22)
+            let lineBox = p.box(textX, card.y / k - p.originY + 80, textW, max(lineH, 16) + 2)
             let shownTitle = keepsCase.contains(index) ? title : laptopWord("caps", title) { capitals(title) }
-            if p.isVisible(titleBox) { p.text(shownTitle, titleBox, 15, FW_BOLD, dimmed ? Rog.dim : Ink.white) }
-            if p.isVisible(lineBox) { p.text(line, lineBox, 11, FW_NORMAL, Rog.dim) }
+            if p.isVisible(titleBox) { p.fitted(shownTitle, titleBox, 15, FW_BOLD, dimmed ? Rog.dim : Ink.white) }
+            if p.isVisible(lineBox) { drawWrapped(p.context, line, p.f(11, FW_NORMAL), lineBox, Rog.dim, centred: false) }
         }
         cardParts.append(Drawn(box: base, target: target) {
             [title, line, t(picked ? .commonSelected : .commonNotSelected), spokenAfter].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
@@ -361,12 +383,14 @@ private func drawLevelCard(_ p: Painter, x: Double, y: Double, w: Double, title:
                            parts: inout [Drawn], gauge: (Box) -> Void) -> Double {
     let k = p.k
     var y = y
-    if p.isVisible(p.box(x, y, w, 14)) {
-        p.eyebrow(title, x: x, y: y)
+    let titleRoom = aside.map { w - p.width($0, 11, FW_NORMAL) - 12 } ?? w
+    let titleH = p.eyebrowHeight(title, room: titleRoom)
+    if p.isVisible(p.box(x, y, w, titleH)) {
+        p.eyebrow(title, x: x, y: y, room: titleRoom)
         if let aside { p.text(aside, p.box(x + w / 2, y - 2, w / 2, 18), 11, FW_NORMAL, Rog.dim, DT_RIGHT | DT_VCENTER) }
     }
     if let aside { parts.append(Drawn(box: p.box(x + w / 2, y - 2, w / 2, 18), target: .message) { aside }) }
-    y += 14 + 10
+    y += titleH + 10
     let cardH = 74.0
     let card = p.box(x, y, w, cardH)
     let button = 44.0, buttonY = y + (cardH - button) / 2

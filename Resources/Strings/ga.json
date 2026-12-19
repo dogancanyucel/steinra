@@ -487,7 +487,7 @@
   "optTileCouldFree": "D'fhéadfaí a shaoradh",
   "optSuggested": "Moltaí — na haipeanna díomhaoine is mó ar dtús",
   "optNeverSuggested": "Ní mholtar riamh: an aip chun tosaigh, Claude, Terminal, Blender agus Unreal (d'fhéadfaidís a bheith ag rith do jabanna), aipeanna Apple, {app}, agus seirbhísí córais a choinníonn sonraí nó a choinníonn macOS ag rith. Is féidir seirbhísí atá marcáilte “atosaíonn sé leis féin” a chríochnú go sábháilte — atosaíonn macOS iad de réir mar is gá.",
-  "jobsSubtitle": "Jabanna troma, rindreálacha, orduithe agus seisiúin Claude — ó heavy-run.sh, render-run.sh, contextwindows.md gach tionscadail agus próisis atá ag rith, cibé duine a thosaigh iad. Stop, cuir ar sos nó ordaigh anseo iad. Ní ghníomhaíonn an aip {app} uaithi féin ach chun an jab is lú a bhfuil gá leis a éascú fad is atá an brú cuimhne dearg nó an SoC te, agus chun obair nua a chur tar éis {time} sa scuaine a thosaigh tú.",
+  "jobsSubtitle": "Jabanna troma, rindreálacha, orduithe agus seisiúin Claude — ó heavy-run.sh, render-run.sh, contextwindows.md gach tionscadail agus próisis atá ag rith, cibé duine a thosaigh iad. Stop, cuir ar sos nó ordaigh anseo iad. Ní ghníomhaíonn an aip {app} uaithi féin ach chun jab a éascú — an jab is lú a bhfuil gá leis fad is atá an brú cuimhne dearg, an jab is mó a úsáideann an LAP fad is atá an SoC te — agus chun obair nua a chur tar éis {time} sa scuaine a thosaigh tú.",
   "jobsNone": "dada",
   "jobsTileHeavy": "Jab trom",
   "jobsTileRunning": "Jabanna ag rith",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Aithriseoirí Android",
   "diskWhatAndroidEmulators": "Na haithriseoirí (AVD) a chruthaigh Android Studio, gach ceann acu lena aipeanna suiteáilte, a shínithe isteach agus a shonraí féin.",
   "diskCostAndroidEmulators": "Imeoidh an t-aithriseoir, na haipeanna atá suiteáilte air, a shínithe isteach agus a shonraí; is féidir le Android Studio ceann nua a chruthú. Scriostar go buan é, ní théann sé sa Trash.",
-  "diskNoteNoEmulators": "Níl aon aithriseoirí Android ar an Mac seo."
+  "diskNoteNoEmulators": "Níl aon aithriseoirí Android ar an Mac seo.",
+  "jobNotReached": "Níorbh fhéidir leis an aip {app} an jab {job} a shroicheadh: tá sé críochnaithe, nó dhiúltaigh Windows.",
+  "workBackground": "sa chúlra",
+  "workCannotPause": "Ní féidir é a chur ar sos: atosaíonn {app} láithreach é"
 }

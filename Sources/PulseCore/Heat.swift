@@ -2,7 +2,7 @@ import Foundation
 
 /// T94 (owner 2026-12-05, after 102 °C under full load): the heat lines My jobs acts on, read on the Mac's hottest SoC die
 /// (`TemperatureSummary.socMax`) and on Windows' hottest sensor (`WinMeter.hottest`; T116, owner 2026-12-06: one rule on
-/// both). At `hotAt` or above the conductor eases off the least needed job and the gate starts
+/// both). At `hotAt` or above the conductor eases off the job using the most CPU (T147) and the gate starts
 /// nothing new; a step is undone only below `coolBelow`. 99 is the owner's line, the last whole degree under 100: the
 /// chip passes 90 within a minute of ordinary heavy work (measured: 78 → 89 °C in 15 s under load), so a lower line
 /// acts on normal work. The line reacts, it does not cap: a read every 15 s and one step per 30 s let a GPU-heated chip

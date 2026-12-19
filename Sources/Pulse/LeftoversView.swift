@@ -65,7 +65,7 @@ struct LeftoversView: View {
             HStack(spacing: 8) {
                 Image(systemName: s.symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(s.color)
                 Text(s.title).font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(s.color)
-                Text(numberText(rows.count) + " · " + Format.diskBytes(bytes))
+                Text(factLine([numberText(rows.count), Format.diskBytes(bytes)]))
                     .font(.system(size: 12, weight: .medium)).monospacedDigit().foregroundStyle(theme.dim)
             }
             .accessibilityElement(children: .combine)
@@ -98,7 +98,7 @@ struct LeftoversView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(f.orphan.bundleID).font(.system(size: 12, weight: .medium)).foregroundStyle(theme.text)
                         .lineLimit(1).truncationMode(.middle)
-                    Text(kinds.joined(separator: " · ") + " · " + tf(.lfLastWritten, ["date": Format.day(f.orphan.lastWritten)]))
+                    Text(factLine(kinds + [tf(.lfLastWritten, ["date": Format.day(f.orphan.lastWritten)])]))
                         .font(.system(size: 10)).foregroundStyle(theme.dim).lineLimit(2)
                     if case .vendorInstalled(let app) = f.orphan.reason {
                         Text(tf(.lfVendor, ["app": app])).font(.system(size: 10, weight: .medium)).foregroundStyle(section.color)

@@ -9,14 +9,17 @@ import Synchronization
 public enum JobsProbe {
     public struct Render: Sendable, Identifiable, Equatable {
         public var state: RenderState
-        public var framesDone: Int
+        /// nil when render-run was given no output folder (HyperFrames): not counted, never 0.
+        public var framesDone: Int?
         public var id: Int32 { state.pid }
     }
 
     public struct Note: Sendable, Identifiable, Hashable {
         public var project: String
         public var text: String
-        public var id: String { project + text }
+        /// Its line among the project's notes: two equal lines are two rows.
+        public var line = 0
+        public var id: String { "\(project)\n\(line)\n\(text)" }
     }
 
     /// Equatable so a page sets it only when a read changed something (T92).
@@ -35,35 +38,67 @@ public enum JobsProbe {
     static var heavyDir: String { NSHomeDirectory() + "/.claude/heavy" }
 
     public static func read() -> Snapshot {
-        let fm = FileManager.default
-        func json(_ path: String) -> [String: Any]? {
-            (try? Data(contentsOf: URL(fileURLWithPath: path))).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
-        }
-        func files(_ dir: String, _ ext: String) -> [String] {
-            ((try? fm.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.hasSuffix(ext) }.map { dir + "/" + $0 }
-        }
-        let lock = json(heavyDir + "/lock.json").flatMap(HeavyLock.init(json:)).flatMap { isAlive($0.pid) ? $0 : nil }
-        let reservations = files(heavyDir + "/reserved", ".json").compactMap { json($0).flatMap(Reservation.init(json:)) }
-            .filter { isAlive($0.pid) }
-        let paused = files(heavyDir + "/paused", ".json").compactMap { json($0).map(PausedSession.init(json:)) }
-        let ledger = Ledger.parse((try? String(contentsOfFile: heavyDir + "/ledger.csv", encoding: .utf8)) ?? "")
-        return Snapshot(lock: lock, reservations: reservations, paused: paused, renders: renders(), notes: notes(),
+        let lock = heavyLock(heavyDir + "/lock.json")
+        let paused = pausedSessions(in: heavyDir + "/paused", lock: lock)
+        // The ledger serves only the heavy card's ETA, drawn while a lock is held.
+        let ledger = lock == nil ? [] : ledgerFile.rows(heavyDir + "/ledger.csv")
+        return Snapshot(lock: lock, reservations: reservations(), paused: paused, renders: renders(), notes: notes(),
                         ledger: ledger)
+    }
+
+    /// A JSON file and its date; nil when there is none or it is half written.
+    private static func json(_ path: String) -> (json: [String: Any], modified: Date)? {
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let date = try? FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date else { return nil }
+        return (json, date)
+    }
+
+    /// heavy-run's lock, while the heavy-run that wrote it lives.
+    static func heavyLock(_ path: String) -> HeavyLock? {
+        guard let f = json(path), let lock = HeavyLock(json: f.json, modified: f.modified), wrote(lock.pid, by: f.modified) else { return nil }
+        return lock
+    }
+
+    /// Sessions pause only for a running job: killed outright, heavy-run leaves their files behind, and the page said
+    /// "Paused sessions" over sessions that worked (T148).
+    static func pausedSessions(in dir: String, lock: HeavyLock?) -> [PausedSession] {
+        guard lock?.running == true else { return [] }
+        return ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.hasSuffix(".json") }
+            .compactMap { json(dir + "/" + $0).map { PausedSession(json: $0.json) } }
+    }
+
+    /// Whether the process with this pid can have written a file last changed then. One started after it took the pid of a
+    /// heavy-run that was killed: kill(pid, 0) alone drew a heavy job nobody ran and gave its name to another's row (T148).
+    static func wrote(_ pid: Int32, by modified: Date, slack: TimeInterval = 2) -> Bool {
+        guard isAlive(pid) else { return false }
+        return ProcessProbe.started(pid).map { $0 <= modified.addingTimeInterval(slack) } ?? true
+    }
+
+    /// heavy-run's live reservations: also read by the run order's own tick, which names rows by them (T143).
+    public static func reservations() -> [Reservation] { reservations(in: heavyDir + "/reserved") }
+
+    static func reservations(in dir: String) -> [Reservation] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.hasSuffix(".json") }
+            .compactMap { name in
+                json(dir + "/" + name).flatMap { f in
+                    Reservation(json: f.json).flatMap { wrote($0.pid, by: f.modified) ? $0 : nil }
+                }
+            }
     }
 
     /// Only what the alert rules need, without the renders, notes and skill table `read()` also parses: the lock, its
     /// reservation and — only while a job runs — the ledger for its typical duration. nil when no job holds the lock
     /// or it waits for memory (a waiting job takes nothing yet).
     public static func runningJob() -> RunningJob? {
-        func json(_ path: String) -> [String: Any]? {
-            (try? Data(contentsOf: URL(fileURLWithPath: path))).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
-        }
-        guard let lock = json(heavyDir + "/lock.json").flatMap(HeavyLock.init(json:)), lock.running, isAlive(lock.pid) else { return nil }
-        let reservation = json(heavyDir + "/reserved/\(lock.pid).json").flatMap(Reservation.init(json:))
-        let ledger = Ledger.parse((try? String(contentsOfFile: heavyDir + "/ledger.csv", encoding: .utf8)) ?? "")
+        guard let lock = heavyLock(heavyDir + "/lock.json"), lock.running else { return nil }
+        let reservation = json(heavyDir + "/reserved/\(lock.pid).json").flatMap { Reservation(json: $0.json) }
+        let ledger = ledgerFile.rows(heavyDir + "/ledger.csv")
         return RunningJob(name: lock.name, needGB: lock.needGB, usedGB: reservation?.usedGB, started: lock.started,
                           typicalSeconds: Ledger.typicalSeconds(lock.name, rows: ledger))
     }
+
+    static let ledgerFile = LedgerFile()
 
     /// render-run registers running renders in `/tmp/claude-<uid>/claude-renders`, a folder shells inside and outside the
     /// Claude Code sandbox both write (since 2026-11-14, SCAN_PLAN 7). Pulse's own TMPDIR (/var/folders/…/T) is read too:
@@ -82,7 +117,7 @@ public enum JobsProbe {
             ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.hasSuffix(".state") }.compactMap { f -> Render? in
                 guard let text = try? String(contentsOfFile: dir + "/" + f, encoding: .utf8), let s = RenderState(text: text),
                       isRun(s) else { return nil }
-                return Render(state: s, framesDone: countFrames(s.out, newerThan: s.stamp))
+                return Render(state: s, framesDone: s.out.isEmpty ? nil : countFrames(outFolder(s), newerThan: s.stamp, started: s.start))
             }
         }
     }
@@ -90,18 +125,38 @@ public enum JobsProbe {
     /// render-run writes `start` (whole seconds) just after its own process starts. A process that started later holds
     /// the pid of a render-run that was killed and left its `.state` behind: not this render, and its row's Stop and
     /// Pause must not reach it (T39). `slack` covers the whole-second rounding.
+    /// The process must be render-run itself: a shell inside Claude Code's sandbox writes this folder too, and a `.state`
+    /// naming any other program of the owner's had Steinra pause it on a hot chip, outside the sandbox (T150).
     static func isRun(_ s: RenderState, slack: TimeInterval = 5) -> Bool {
         guard let started = ProcessProbe.started(s.pid) else { return false }
-        return started <= s.start.addingTimeInterval(slack)
+        return started <= s.start.addingTimeInterval(slack) && isRenderRun(ProcessProbe.arguments(s.pid))
     }
 
-    /// Image files in the output folder (two levels deep) written after the run's stamp file — render-run's own count.
-    static func countFrames(_ out: String, newerThan stamp: String) -> Int {
+    /// `bash [-x] …/render-run.sh run …`: the script stands right after its shell.
+    static func isRenderRun(_ arguments: [String]?) -> Bool {
+        arguments?.dropFirst().first { !$0.hasPrefix("-") }.map { ($0 as NSString).lastPathComponent == "render-run.sh" } ?? false
+    }
+
+    /// `--out` as render-run was given it: a relative one counts from render-run's own folder, not from Steinra's ("/"),
+    /// where no frame was ever found and the render had no time left (T148).
+    static func outFolder(_ s: RenderState) -> String {
+        guard !s.out.isEmpty, !s.out.hasPrefix("/"), let cwd = ProcessProbe.cwd(s.pid) else { return s.out }
+        return (cwd as NSString).appendingPathComponent(s.out)
+    }
+
+    /// Image files in the output folder (two levels deep) written after the run's stamp file — render-run's own count,
+    /// which is 1 for an output that is one file written since.
+    /// - started: what counts as new when the stamp is gone (render-run removes it as it ends); never "every file".
+    static func countFrames(_ out: String, newerThan stamp: String, started: Date = .distantPast) -> Int {
         guard !out.isEmpty else { return 0 }
         let fm = FileManager.default
-        let since = (try? fm.attributesOfItem(atPath: stamp)[.modificationDate] as? Date) ?? .distantPast
+        let since = (try? fm.attributesOfItem(atPath: stamp)[.modificationDate] as? Date) ?? started
         let exts: Set<String> = ["png", "exr", "jpg", "jpeg", "tif", "tiff"]
         let root = URL(fileURLWithPath: out)
+        guard let attributes = try? fm.attributesOfItem(atPath: root.resolvingSymlinksInPath().path) else { return 0 }
+        if attributes[.type] as? FileAttributeType == .typeRegular {
+            return (attributes[.modificationDate] as? Date).map { $0 > since } == true ? 1 : 0
+        }
         guard let e = fm.enumerator(at: root, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles]) else { return 0 }
         var n = 0
         while let u = e.nextObject() as? URL {
@@ -129,7 +184,7 @@ public enum JobsProbe {
                 lines = RunningNow.lines(md)
             }
             next[path] = NotesEntry(date: date, size: size, lines: lines)
-            return lines.map { Note(project: p, text: $0) }
+            return lines.enumerated().map { Note(project: p, text: $1, line: $0) }
         }
         // A project gone from the folder leaves the memory too.
         notesSeen.withLock { $0 = next }
@@ -210,5 +265,24 @@ public enum JobsProbe {
     /// path (T39: such an app was suggested, and its Quit matched nothing while the page said it had asked).
     static func isCopy(bundleID: String?, path: String?, of c: Candidate) -> Bool {
         c.bundleID.isEmpty ? path == c.appPath : bundleID == c.bundleID
+    }
+}
+
+/// heavy-run's ledger, parsed again only when the file's date or size changes (T145, 2026-12-18: 1,940 rows, 138 KB,
+/// parsed on every My jobs read took 130 of the page's 1,236 busy ms a minute).
+final class LedgerFile: @unchecked Sendable {
+    private let lock = NSLock()
+    private var key: (path: String, date: Date, size: UInt64)?
+    private var parsed: [LedgerRow] = []
+
+    func rows(_ path: String) -> [LedgerRow] {
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: path),
+              let date = attrs[.modificationDate] as? Date, let size = (attrs[.size] as? NSNumber)?.uint64Value else { return [] }
+        if let rows = lock.withLock({ key.map { $0.path == path && $0.date == date && $0.size == size } == true ? parsed : nil }) {
+            return rows
+        }
+        let rows = Ledger.parse((try? String(contentsOfFile: path, encoding: .utf8)) ?? "")
+        lock.withLock { key = (path, date, size); parsed = rows }
+        return rows
     }
 }

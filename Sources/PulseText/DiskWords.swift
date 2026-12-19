@@ -255,7 +255,7 @@ extension OwnFolderRefusal {
 extension OwnFolders.RefusedFolder {
     /// "Not added: ~/Documents. It holds your documents..."
     public var text: String {
-        tf(.diskFolderNotAdded, ["path": (path as NSString).abbreviatingWithTildeInPath, "reason": why.text])
+        tf(.diskFolderNotAdded, ["path": HomePath.tilde(path), "reason": why.text])
     }
 }
 

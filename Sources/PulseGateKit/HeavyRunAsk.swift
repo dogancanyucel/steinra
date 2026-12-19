@@ -11,6 +11,26 @@ public enum HeavyRunAsk {
     /// Three shapes reach `steinra run`: the script itself, a shell given the script (`bash heavy-run.sh run ...`), and
     /// MCP's run_job, which hands its command line to `zsh -lc` as one string (`GateMCP`'s shell).
     public static func needCall(_ command: [String], folder: String, home: String = NSHomeDirectory()) -> (tool: String, args: [String])? {
+        guard let words = runWords(command) else { return nil }
+        // A bare name would need PATH's lookup, which the job itself does in its own shell: not guessed here.
+        guard words[0].contains("/") else { return nil }
+        let asked = ownFlags(words).filter { ["--name", "--need", "--need-default"].contains($0.flag) }
+        guard asked.contains(where: { $0.flag == "--name" }) else { return nil }
+        let script = words[0].hasPrefix("~/") ? home + words[0].dropFirst() : words[0]
+        return (absolute(script, folder: folder), ["need"] + asked.flatMap { [$0.flag, $0.value] })
+    }
+
+    /// The `--name` a wrapped `heavy-run.sh run` was given, in any shape `needCall` reads (a bare script name too: no
+    /// lookup is needed to read a name); nil when there is none. T143 (2026-12-18): `steinra run --ram 6 -- heavy-run.sh
+    /// run --name nw-a3_lumi-export ...` was listed in My jobs as "heavy-run.sh" while heavy-run's own row named it.
+    public static func runName(_ command: [String]) -> String? {
+        guard let words = runWords(command) else { return nil }
+        return ownFlags(words).first { $0.flag == "--name" }?.value
+    }
+
+    /// The command's words from heavy-run.sh on, when it is `heavy-run.sh run`: given directly, to a shell
+    /// (`bash heavy-run.sh run ...`) or as MCP's one `zsh -lc` line.
+    static func runWords(_ command: [String]) -> [String]? {
         var words = command
         if let first = words.first, shells.contains(name(first)) {
             if words.count == 3, ["-c", "-lc"].contains(words[1]) {
@@ -21,22 +41,22 @@ public enum HeavyRunAsk {
             }
         }
         guard words.count > 1, name(words[0]) == "heavy-run.sh", words[1] == "run" else { return nil }
-        // A bare name would need PATH's lookup, which the job itself does in its own shell: not guessed here.
-        guard words[0].contains("/") else { return nil }
-        var asked: [String] = [], hasName = false
+        return words
+    }
+
+    /// heavy-run's own valued flags, before `--` (after it they are the job's: Blender has a `--name` too).
+    static func ownFlags(_ words: [String]) -> [(flag: String, value: String)] {
+        var out: [(flag: String, value: String)] = []
         var i = 2
         while i + 1 < words.count, words[i] != "--" {
             if ["--name", "--need", "--need-default"].contains(words[i]) {
-                asked += [words[i], words[i + 1]]
-                if words[i] == "--name" { hasName = true }
+                out.append((words[i], words[i + 1]))
                 i += 2
             } else {
                 i += 1
             }
         }
-        guard hasName else { return nil }
-        let script = words[0].hasPrefix("~/") ? home + words[0].dropFirst() : words[0]
-        return (absolute(script, folder: folder), ["need"] + asked)
+        return out
     }
 
     /// The GB `heavy-run.sh need` printed: its last line, a plain number; nil for anything else (no measurement yet,

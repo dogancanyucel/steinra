@@ -487,7 +487,7 @@
   "optTileCouldFree": "Bisa diluwari",
   "optSuggested": "Saran — aplikasi nganggur paling gedhé dhisik",
   "optNeverSuggested": "Ora tau disaranaké: aplikasi ing ngarep, Claude, Terminal, Blender lan Unreal (mbokmenawa lagi nglakokaké tugas panjenengan), aplikasi Apple, {app}, lan layanan sistem sing nyimpen data utawa njaga macOS tetep mlaku. Layanan sing ditandhani “miwiti ulang dhéwé” aman dipungkasi — macOS miwiti manèh yèn dibutuhaké.",
-  "jobsSubtitle": "Tugas abot, render, prentah lan sesi Claude — saka heavy-run.sh, render-run.sh, contextwindows.md saben proyèk lan proses sing mlaku, sapa waé sing miwiti. Mandhegaké, leremaké utawa urutaké ing kéné. Aplikasi {app} mung tumindak dhéwé kanggo ngènthèngaké tugas sing paling ora dibutuhaké salawasé tekanan memori abang utawa SoC panas, lan kanggo nambahaké gawéyan anyar sawisé {time} menyang antrian sing panjenengan wiwiti.",
+  "jobsSubtitle": "Tugas abot, render, prentah lan sesi Claude — saka heavy-run.sh, render-run.sh, contextwindows.md saben proyèk lan proses sing mlaku, sapa waé sing miwiti. Mandhegaké, leremaké utawa urutaké ing kéné. Aplikasi {app} mung tumindak dhéwé kanggo ngènthèngaké sawijining tugas — sing paling ora dibutuhaké salawasé tekanan memori abang, sing paling akèh nganggo CPU salawasé SoC panas — lan kanggo nambahaké gawéyan anyar sawisé {time} menyang antrian sing panjenengan wiwiti.",
   "jobsNone": "ora ana",
   "jobsTileHeavy": "Tugas abot",
   "jobsTileRunning": "Tugas sing mlaku",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Emulator Android",
   "diskWhatAndroidEmulators": "Emulator (AVD) sing digawé Android Studio, saben emulator duwé aplikasi sing dipasang, akun sing mlebu lan datané dhéwé.",
   "diskCostAndroidEmulators": "Emulator, aplikasi sing dipasang ing jeroné, akun sing mlebu lan datané bakal ilang; Android Studio bisa nggawé sing anyar. Dibusak permanèn, ora mlebu Trash.",
-  "diskNoteNoEmulators": "Ora ana emulator Android ing Mac iki."
+  "diskNoteNoEmulators": "Ora ana emulator Android ing Mac iki.",
+  "jobNotReached": "Aplikasi {app} ora bisa nggayuh tugas {job}: tugasé wis rampung, utawa Windows nolak.",
+  "workBackground": "ing latar mburi",
+  "workCannotPause": "Ora bisa diselani: {app} langsung nglakokake maneh"
 }

@@ -126,7 +126,7 @@ private func drawLabelCard(_ p: Painter, x: Double, y: Double, w: Double, parts:
         if p.isVisible(b) {
             p.canvas.fillCut(b, cut: Rog.smallCut * p.k, on ? Rog.accent : Ink.white) { _ in on ? 0.14 : 0.04 }
             p.canvas.strokeCut(b, cut: Rog.smallCut * p.k, on ? Rog.accent : Ink.white, alpha: on ? 0.45 : 0.15, lineWidth: 1 * p.k)
-            drawText(p.context, item.title, p.f(12, FW_SEMIBOLD), b, DT_CENTER | DT_VCENTER, on ? Rog.warm : Ink.dim)
+            p.fitted(item.title, b, 12, FW_SEMIBOLD, on ? Rog.warm : Ink.dim, DT_CENTER | DT_VCENTER)
         }
         parts.append(Drawn(box: b, target: .labelChip(index)) {
             item.title + ", " + t(on ? .commonSelected : .commonNotSelected)

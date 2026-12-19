@@ -16,6 +16,10 @@ import WinSDK
 
 /// The rows as last drawn: a button acts on the row it was drawn on.
 nonisolated(unsafe) var drawnJobs: [WorkItem] = []
+/// The order card's entries and the gate's waiting rows as last drawn: the gate's look and a process read change both
+/// between a paint and a click, and an index read against the new list moved or cancelled the next one (T166).
+nonisolated(unsafe) var drawnOrderKeys: [JobKey] = []
+nonisolated(unsafe) var drawnGateWaiting: [GateState.Waiting] = []
 
 /// T102, the Mac's 62b8eae: this launch draws My jobs from `DemoJobs`' made-up rows (`--demo-jobs`, for the launch
 /// pictures); the gate, the order and the conductor keep working on the real PC, and their messages are not drawn.
@@ -62,25 +66,18 @@ func drawJobs(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     let work = items.filter { $0.kind == .render || $0.kind == .command }
     let counts = read.map { _ in
         (work.filter { !control.isPaused($0.key) }.count, items.filter { $0.kind == .render }.count,
-         items.filter { control.isPaused($0.key) }.count)
+         // The jobs the Running tile counts, paused: a paused Claude Code session raised Paused and lowered nothing.
+         work.filter { control.isPaused($0.key) }.count)
     }
     let heavy = demo ? DemoJobs.gateRunning(now: now).first?.name : gateState?.running.first?.name
     let tiles: [(String, String, UInt32)] = [
-        (heavy ?? t(.jobsNone), t(.jobsTileHeavy), heavy == nil ? Ink.dim : Ink.amber),
+        // Before the gate's first look nothing is known: a dash, as the other tiles, never "None" (T170).
+        (heavy ?? (demo || gateState != nil ? t(.jobsNone) : dash), t(.jobsTileHeavy), heavy == nil ? Ink.dim : Ink.amber),
         (counts.map { numberText($0.0) } ?? dash, t(.jobsTileRunning), (counts?.0 ?? 0) == 0 ? Ink.dim : Rog.charge),
         (counts.map { numberText($0.1) } ?? dash, t(.jobsTileRenders), (counts?.1 ?? 0) == 0 ? Ink.dim : Ink.violet),
         (counts.map { numberText($0.2) } ?? dash, t(.workPaused), (counts?.2 ?? 0) == 0 ? Ink.dim : Ink.red),
     ]
-    let tileGap = 12.0, tileWidth = (inner - Double(tiles.count - 1) * tileGap) / Double(tiles.count), tileHeight = 74.0
-    for (index, tile) in tiles.enumerated() {
-        let x = pad + Double(index) * (tileWidth + tileGap)
-        let b = p.box(x, y, tileWidth, tileHeight)
-        p.card(b)
-        p.text(tile.0, p.box(x + 14, y + 12, tileWidth - 28, 28), 22, FW_BOLD, tile.2)
-        p.eyebrow(tile.1, x: x + 14, y: y + 46)
-        parts.append(Drawn(box: b, target: .card(index)) { labelledText(tile.1, tile.0) })
-    }
-    y += tileHeight + 18
+    y += p.tiles(tiles, x: pad, y: y, w: inner, parts: &parts) + 18
 
     if !demo, let news = jobNews {
         let h = max(48, wrappedHeight(p.context, news, p.f(12, FW_NORMAL), width: (inner - 28) * p.k) / p.k + 24)
@@ -95,19 +92,16 @@ func drawJobs(_ p: Painter, width: Double) -> (Double, [Drawn]) {
 
     drawnJobs = items
     if read == nil {
-        p.text(t(.runningReading), p.box(pad, y, inner, 20), 12, FW_NORMAL, Ink.dim)
-        y += 30
+        y += p.state(t(.runningReading), x: pad, y: y, w: inner) + 10
     } else if items.isEmpty {
-        p.text(t(.jobsNothingRunning), p.box(pad, y, inner, 20), 12, FW_NORMAL, Ink.dim)
-        y += 30
+        y += p.state(t(.jobsNothingRunning), x: pad, y: y, w: inner) + 10
     }
     var lastKind: WorkItem.Kind?
     for (index, item) in items.enumerated() {
         if item.kind != lastKind {
             if lastKind != nil { y += 10 }
             lastKind = item.kind
-            p.eyebrow(jobSectionTitle(item.kind, count: items.filter { $0.kind == item.kind }.count), x: pad, y: y)
-            y += 14 + 10
+            y += p.eyebrow(jobSectionTitle(item.kind, count: items.filter { $0.kind == item.kind }.count), x: pad, y: y, room: inner) + 10
         }
         y = drawJobRow(p, item, index: index, x: pad, y: y, w: inner, now: now, parts: &parts) + 8
     }
@@ -120,10 +114,10 @@ func drawJobs(_ p: Painter, width: Double) -> (Double, [Drawn]) {
 /// told the owner cancelled it (DECISIONS 2026-11-17).
 func drawGateWaiting(_ p: Painter, x: Double, y: Double, w: Double, parts: inout [Drawn]) -> Double {
     let waiting = demoJobsShown ? DemoJobs.waiting() : shownGateWaiting
+    drawnGateWaiting = demoJobsShown ? [] : waiting
     guard !waiting.isEmpty else { return y }
     var y = y
-    p.eyebrow(tf(.gateWaiting, ["count": numberText(waiting.count)]), x: x, y: y)
-    y += 24
+    y += p.eyebrow(tf(.gateWaiting, ["count": numberText(waiting.count)]), x: x, y: y, room: w) + 10
     let h = 46.0
     for (place, job) in waiting.enumerated() {
         let shows = p.isVisible(p.box(x, y, w, h))
@@ -154,89 +148,102 @@ func drawGateWaiting(_ p: Painter, x: Double, y: Double, w: Double, parts: inout
 
 /// One job: name and facts on the left; from the right Stop… (or Force Quit…), then the order's buttons or Pause /
 /// Resume and Start an order / Add to order, then its chips (paused, place in the order, slowed) - the Mac's
-/// `JobControls` in its order.
+/// `JobControls` in its order. When they would leave the name under `jobRowTextMinimum`, they go under it instead, on as
+/// many lines as they need, and the row grows (`RowControls`, T173).
 func drawJobRow(_ p: Painter, _ item: WorkItem, index: Int, x: Double, y: Double, w: Double, now: Date,
                 parts: inout [Drawn]) -> Double {
-    let control = jobControl, key = item.key, h = 54.0
-    let shows = p.isVisible(p.box(x, y, w, h))
-    if shows { p.card(p.box(x, y, w, h)) }
-    var right = x + w - 12
-    let buttonY = y + 13, chipY = y + 16
-    func next(_ b: Box) { right = b.x / p.k - p.originX - 8 }
-    var chips: [String] = []
-
-    let offersForce = jobAsked.map { $0.key == key && now.timeIntervalSince($0.at) >= jobForceAfter } ?? false
-    let stopTitle = offersForce ? t(.forceQuitEllipsis) : t(.stopEllipsis)
-    let stop = p.pill(stopTitle, x: right, y: buttonY, fromRight: true, kind: .destructive, draw: shows)
-    parts.append(Drawn(box: stop, target: offersForce ? .jobForce(index) : .jobStop(index)) { stopTitle + ", " + item.name })
-    next(stop)
-
+    let control = jobControl, key = item.key
+    enum Piece {
+        case pill(String, Painter.PillKind, MainTarget)
+        case chip(String, UInt32)
+    }
+    var pieces: [Piece] = []
+    let offersForce = jobAsked.map { $0.key == key && !$0.at.isWithin(jobForceAfter, of: now) } ?? false
+    pieces.append(.pill(offersForce ? t(.forceQuitEllipsis) : t(.stopEllipsis), .destructive,
+                        offersForce ? .jobForce(index) : .jobStop(index)))
     let paused = control.isPaused(key)
     if let joins = control.order.joinsAt(key) {
         // Arrived while the order is on: it joins the end by itself unless the owner adds it or leaves it running.
-        let leave = p.pill(t(.orderLeaveRunning), x: right, y: buttonY, fromRight: true, kind: .plain, draw: shows)
-        parts.append(Drawn(box: leave, target: .jobLeave(index)) { t(.orderLeaveRunning) + ", " + item.name })
-        next(leave)
-        let add = p.pill(t(.orderAddNow), x: right, y: buttonY, fromRight: true, kind: .prominent, draw: shows)
-        parts.append(Drawn(box: add, target: .jobAdd(index)) { t(.orderAddNow) + ", " + item.name })
-        next(add)
-        let inTime = tf(.orderJoinsIn, ["time": Format.shortDuration(max(0, joins.timeIntervalSince(now).rounded(.up)))])
-        right = chip(p, inTime, right: right, y: chipY, Ink.amber, draw: shows) - 8
-        chips.append(inTime)
+        pieces.append(.pill(t(.orderLeaveRunning), .plain, .jobLeave(index)))
+        pieces.append(.pill(t(.orderAddNow), .prominent, .jobAdd(index)))
+        pieces.append(.chip(tf(.orderJoinsIn, ["time": Format.shortDuration(max(0, joins.timeIntervalSince(now).rounded(.up)))]),
+                            Ink.amber))
     } else {
         if item.joinsOrder, control.order.position(of: key) == nil {
-            let title = t(control.order.isOn ? .orderAdd : .orderStart)
-            let add = p.pill(title, x: right, y: buttonY, fromRight: true, kind: .plain, draw: shows)
-            parts.append(Drawn(box: add, target: .jobAdd(index)) { title + ", " + item.name })
-            next(add)
+            pieces.append(.pill(t(control.order.isOn ? .orderAdd : .orderStart), .plain, .jobAdd(index)))
         }
-        let pauseTitle = paused ? t(.commonResume) : t(.commonPause)
-        let pause = p.pill(pauseTitle, x: right, y: buttonY, fromRight: true, kind: paused ? .prominent : .plain, draw: shows)
-        parts.append(Drawn(box: pause, target: .jobPause(index)) { pauseTitle + ", " + item.name })
-        next(pause)
+        pieces.append(.pill(paused ? t(.commonResume) : t(.commonPause), paused ? .prominent : .plain, .jobPause(index)))
     }
     if let place = control.order.position(of: key) {
         let (words, colour) = place > 0 && control.order.isRunning(key) ? (t(.orderRunning), Rog.charge)
             : place == 0 ? (t(.orderFirst), Rog.charge) : (tf(.orderPlace, ["place": numberText(place + 1)]), Ink.amber)
-        right = chip(p, words, right: right, y: chipY, colour, draw: shows) - 8
-        chips.append(words)
+        pieces.append(.chip(words, colour))
     }
-    if control.isSlowed(key) {
-        right = chip(p, t(.workSlowed), right: right, y: chipY, Ink.amber, draw: shows) - 8
-        chips.append(t(.workSlowed))
+    if control.isSlowed(key) { pieces.append(.chip(t(.workSlowed), Ink.amber)) }
+    if paused { pieces.append(.chip(t(.workPaused), Ink.red)) }
+
+    // Widths as `Painter.pill` and `chip` draw them.
+    func width(_ piece: Piece) -> Double {
+        switch piece {
+        case .pill(let title, _, _): p.width(title, 12, FW_SEMIBOLD) + 28
+        case .chip(let words, _): p.width(words, 11, FW_SEMIBOLD) + 18
+        }
     }
-    if paused {
-        right = chip(p, t(.workPaused), right: right, y: chipY, Ink.red, draw: shows) - 8
-        chips.append(t(.workPaused))
+    let left = x + 14, line = 34.0
+    let layout = RowControls(widths: pieces.map(width), left: left, end: x + w - 12, minimum: jobRowTextMinimum)
+    let inline = layout.inline
+    // Beside the name a pill sits 13 pt down in a 54 pt row; under it each line of controls is 34 pt, the first 46 pt
+    // down, and the row ends 12 pt under the last pill.
+    func pillY(_ n: Int) -> Double { inline ? y + 13 : y + 46 + Double(n) * line }
+    let h = inline ? 54 : 46 + Double(layout.lines - 1) * line + 28 + 12
+    let shows = p.isVisible(p.box(x, y, w, h))
+    if shows { p.card(p.box(x, y, w, h)) }
+    var chips: [String] = []
+    for (piece, place) in zip(pieces, layout.places) {
+        switch piece {
+        case .pill(let title, let kind, let target):
+            let b = p.pill(title, x: place.right, y: pillY(place.line), fromRight: true, kind: kind, draw: shows)
+            parts.append(Drawn(box: b, target: target) { title + ", " + item.name })
+        case .chip(let words, let colour):
+            _ = chip(p, words, right: place.right, y: pillY(place.line) + 3, colour, draw: shows)
+            chips.append(words)
+        }
     }
 
-    let detail = item.kind == .claudeApp ? t(.workClaudeAppDetail) : item.detail
+    let detail = item.tag
     let cpu = item.cpuPercent.map { tf(.workCPU, ["percent": Format.percent($0)]) } ?? t(.workCPUWaiting)
     let facts = [detail, cpu, Format.bytes(item.bytes)].filter { !$0.isEmpty }.joined(separator: " · ")
-    let textW = right - x - 14
+    let textW = layout.textRight - left
     if shows {
-        p.text(item.name, p.box(x + 14, y + 8, textW, 20), 13, FW_SEMIBOLD, paused ? Ink.dim : Ink.white)
-        p.text(facts, p.box(x + 14, y + 28, textW, 16), 11, FW_NORMAL, Ink.dim)
+        p.text(item.name, p.box(left, y + 8, textW, 20), 13, FW_SEMIBOLD, paused ? Ink.dim : Ink.white, mayCut: true)
+        p.text(facts, p.box(left, y + 28, textW, 16), 11, FW_NORMAL, Ink.dim, mayCut: true)
     }
     let said = ([item.name, facts] + chips).joined(separator: ", ")
-    parts.append(Drawn(box: p.box(x, y, right - x, h), target: .jobRow(index)) { said })
+    parts.append(Drawn(box: p.box(x, y, layout.textRight - x, inline ? h : 44), target: .jobRow(index)) { said })
     return y + h
 }
+
+/// The least a job's name and facts keep beside its controls; below it the controls go under them (`RowControls`).
+let jobRowTextMinimum = 160.0
 
 /// The Mac's `OrderCard`: the order's title and Resume all and clear, each entry with its place, running or waiting
 /// (the first waiting one says why), ↑ ↓ ✕, and the join note.
 func drawOrderCard(_ p: Painter, x: Double, y: Double, w: Double, parts: inout [Drawn]) -> Double {
     let order = jobControl.order, entries = order.entries, rowH = 34.0
+    drawnOrderKeys = entries.map(\.key)
     let note = tf(.orderJoinNote, ["time": Format.duration(RunOrder.joinDelay), "app": ThisApp.name])
     let noteH = wrappedHeight(p.context, note, p.f(11, FW_NORMAL), width: (w - 28) * p.k) / p.k
-    let h = 44 + Double(entries.count) * rowH + 6 + noteH + 14
+    // The title beside Resume all, 17 pt from the top and 13 above the first entry; wrapped, it pushes them down.
+    let titleRoom = w - 28 - (p.width(t(.orderResumeAll), 12, FW_SEMIBOLD) + 28) - 12
+    let head = 17 + p.eyebrowHeight(t(.orderTitleWindows), room: titleRoom) + 13
+    let h = head + Double(entries.count) * rowH + 6 + noteH + 14
     let shows = p.isVisible(p.box(x, y, w, h))
     if shows { p.card(p.box(x, y, w, h)) }
     let resume = p.pill(t(.orderResumeAll), x: x + w - 14, y: y + 10, fromRight: true, kind: .plain, draw: shows)
     parts.append(Drawn(box: resume, target: .orderResumeAll) { t(.orderResumeAll) + ". " + tf(.orderResumeAllHelp, ["app": ThisApp.name]) })
-    if shows { p.eyebrow(t(.orderTitleWindows), x: x + 14, y: y + 17) }
+    if shows { p.eyebrow(t(.orderTitleWindows), x: x + 14, y: y + 17, room: titleRoom) }
     let firstWaiting = entries.first { !order.isRunning($0.key) }?.key
-    var rowY = y + 44
+    var rowY = y + head
     for (i, e) in entries.enumerated() {
         let runs = order.isRunning(e.key)
         let visible = p.isVisible(p.box(x, rowY, w, rowH))
@@ -281,7 +288,9 @@ func drawConductorSwitch(_ p: Painter, x: Double, y: Double, w: Double, parts: i
                               tf(.settingsConductorHeatNoteWindows, ["hot": Format.celsius(Heat.hotAt),
                                                                      "cool": Format.celsius(Heat.coolBelow)])])
     let noteH = wrappedHeight(p.context, note, p.f(11, FW_NORMAL), width: (w - 60) * p.k) / p.k
-    let h = 14 + 20 + 4 + noteH + 14
+    // The sentence wraps too: Tamil's is 759 pt in 580 at 820 (T185).
+    let titleH = max(20, wrappedHeight(p.context, title, p.f(13, FW_SEMIBOLD), width: (w - 60) * p.k) / p.k)
+    let h = 14 + titleH + 4 + noteH + 14
     let b = p.box(x, y, w, h)
     if p.isVisible(b) {
         p.card(b)
@@ -292,8 +301,8 @@ func drawConductorSwitch(_ p: Painter, x: Double, y: Double, w: Double, parts: i
         } else {
             p.canvas.strokeCut(tick, cut: 4 * p.k, Ink.white, alpha: 0.45, lineWidth: 1.5 * p.k)
         }
-        p.text(title, p.box(x + 46, y + 14, w - 60, 20), 13, FW_SEMIBOLD, Ink.white)
-        p.wrapped(note, x: x + 46, y: y + 38, w: w - 60, 11, FW_NORMAL, Ink.dim)
+        drawWrapped(p.context, title, p.f(13, FW_SEMIBOLD), p.box(x + 46, y + 14, w - 60, titleH), Ink.white)
+        p.wrapped(note, x: x + 46, y: y + 14 + titleH + 4, w: w - 60, 11, FW_NORMAL, Ink.dim)
     }
     parts.append(Drawn(box: b, target: .conductorSwitch) {
         [title, t(on ? .commonSelected : .commonNotSelected), note].joined(separator: ", ")

@@ -95,8 +95,7 @@ func drawCrashes(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     // The Mac's small progress mark beside Refresh, as a still line (no animation, owner 2026-11-29): a Refresh, or the
     // start's read before its list lands, is not an empty page.
     if crashReading {
-        p.text(t(.runningReading), p.box(pad, y, inner, 20), 12, FW_NORMAL, Ink.dim)
-        y += 20 + 10
+        y += p.state(t(.runningReading), x: pad, y: y, w: inner) + 10
     }
     if !crashReadable { note("\u{E9CE}", Ink.dim, tf(.crashesUnreadableWindows, ["app": ThisApp.name])) }
     drawnCrashes = crashLog?.records ?? []
@@ -115,7 +114,9 @@ func drawCrashes(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         let textX = pad + 14 + 22 + 12, textW = inner - (textX - pad) - 14 - bugW - showW - 16
         let lines = [facts, gone].compactMap { $0 }.filter { !$0.isEmpty }
         let detailH = lines.reduce(0.0) { $0 + wrappedHeight(p.context, $1, p.f(12, FW_NORMAL), width: textW * p.k) / p.k + 3 }
-        let h = max(60, 12 + 20 + 3 + detailH + 11)
+        // The time and part wrap beside the two buttons, which leave Malayalam 130 pt at 820 (T185).
+        let titleH = max(20, wrappedHeight(p.context, title, p.f(13, FW_SEMIBOLD), width: textW * p.k) / p.k)
+        let h = max(60, 12 + titleH + 3 + detailH + 11)
         let shows = p.isVisible(p.box(pad, y, inner, h))
         // The card first: it is opaque, and the buttons sit on it.
         if shows { p.card(p.box(pad, y, inner, h)) }
@@ -124,8 +125,8 @@ func drawCrashes(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         if shows {
             let icon = p.box(pad + 14, y + 13, 20, 20)
             p.canvas.icon(.exclamationOctagon, x: icon.x, y: icon.y, size: icon.w, Ink.red)
-            p.text(title, p.box(textX, y + 12, textW, 20), 13, FW_SEMIBOLD, Ink.white)
-            var lineY = y + 35
+            drawWrapped(p.context, title, p.f(13, FW_SEMIBOLD), p.box(textX, y + 12, textW, titleH), Ink.white, centred: true)
+            var lineY = y + 12 + titleH + 3
             for line in lines {
                 let lh = wrappedHeight(p.context, line, p.f(12, FW_NORMAL), width: textW * p.k) / p.k
                 drawWrapped(p.context, line, p.f(12, FW_NORMAL), p.box(textX, lineY, textW, lh + 2), Ink.dim, centred: false)

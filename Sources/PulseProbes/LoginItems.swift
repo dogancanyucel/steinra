@@ -26,12 +26,13 @@ public enum LoginItems {
         return parse(try osascript(script))
     }
 
-    /// One login item per line: name, tab, path.
+    /// One login item per line: name, tab, path. System Events writes "missing value" for an entry whose app it cannot
+    /// find (GeminiAppLauncher, 2026-12-19): no path, or the page showed AppleScript's own words under the name.
     public static func parse(_ text: String) -> [Item] {
         text.split(separator: "\n").compactMap { line in
             let f = line.split(separator: "\t", maxSplits: 1, omittingEmptySubsequences: false)
             guard let name = f.first, !name.isEmpty else { return nil }
-            return Item(name: String(name), path: f.count > 1 ? String(f[1]) : "")
+            return Item(name: String(name), path: f.count > 1 && f[1] != "missing value" ? String(f[1]) : "")  // not words: AppleScript's own value
         }
     }
 
@@ -49,6 +50,20 @@ public enum LoginItems {
         if shared && !item.path.isEmpty {
             return "tell application \"System Events\" to delete (every login item whose path is "
                 + AppleScript.quote(item.path) + ")"
+        }
+        if shared {
+            // The entry with no path, beside one with the same name: by its place, since System Events cannot filter on a
+            // missing path ("Can't make missing value into type text", 2026-12-19).
+            return """
+            tell application "System Events"
+                repeat with i from (count of login items) to 1 by -1
+                    if name of login item i is \(AppleScript.quote(item.name)) and path of login item i is missing value then
+                        delete login item i
+                        return
+                    end if
+                end repeat
+            end tell
+            """
         }
         return "tell application \"System Events\" to delete login item " + AppleScript.quote(item.name)
     }
@@ -141,7 +156,7 @@ public enum LoginItems {
 
     /// The running copies of a login item's app — matched by its path, as the login list names it.
     public static func apps(for item: Item, among running: [RunningApp]) -> [RunningApp] {
-        running.filter { $0.path == item.path }
+        item.path.isEmpty ? [] : running.filter { $0.path == item.path }
     }
 
     @MainActor public static func openSystemSettings() {

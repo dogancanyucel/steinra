@@ -113,7 +113,7 @@ struct HistoryView: View {
 
     private func stat(_ label: String, _ value: String) -> some View {
         VStack(alignment: .trailing, spacing: 2) {
-            Text(label).font(.system(size: 9, weight: .semibold, design: .rounded)).tracking(1.2).foregroundStyle(theme.dim)
+            Text(label).font(.system(size: 9, weight: .semibold, design: .rounded)).tracking(captionTracking(label, 1.2)).foregroundStyle(theme.dim)
             Text(value).font(.system(size: 12, weight: .semibold)).monospacedDigit().foregroundStyle(theme.text)
         }
     }

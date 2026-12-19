@@ -266,8 +266,7 @@ func drawGone(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         let rows = groups.filter { $0.section == section }
         guard !rows.isEmpty else { continue }
         // Each section has its heading and its words, never colour alone (DECISIONS 2026-11-20, T49).
-        p.eyebrow(WinGoneWords.sectionTitle(section), x: pad, y: y)
-        y += 14 + 6
+        y += p.eyebrow(WinGoneWords.sectionTitle(section), x: pad, y: y, room: inner) + 6
         let body = WinGoneWords.sectionBody(section)
         let bodyTop = y
         y += p.wrapped(body, x: pad, y: y, w: inner, 11, FW_NORMAL, Ink.dim) + 10
@@ -302,11 +301,11 @@ func drawGone(_ p: Painter, width: Double) -> (Double, [Drawn]) {
                     p.text(sizeText, p.box(right - 110, y + 10, 110, 22), 12, FW_SEMIBOLD, Rog.warm, DT_RIGHT | DT_VCENTER)
                     nameRight -= 118
                 }
-                p.text(g.name, p.box(textX, y + 10, nameRight - textX, 22), 13, FW_SEMIBOLD, g.canTick ? Ink.white : Ink.dim)
+                p.text(g.name, p.box(textX, y + 10, nameRight - textX, 22), 13, FW_SEMIBOLD, g.canTick ? Ink.white : Ink.dim, mayCut: true)
                 p.text(reason, p.box(textX, y + 30, right - textX, 16), 11, FW_SEMIBOLD, section == .unused ? Ink.dim : Ink.amber)
                 for (index, line) in lines.enumerated() {
                     p.text(line, p.box(textX, y + 48 + 15 * Double(index), pad + inner - 14 - textX, 15), 11, FW_NORMAL, Ink.dim,
-                           DT_LEFT | DT_VCENTER | DT_PATH_ELLIPSIS)
+                           DT_LEFT | DT_VCENTER | DT_PATH_ELLIPSIS, mayCut: true)
                 }
             }
             let spoken = ([g.name, sizeText, reason].compactMap { $0 } + lines).joined(separator: ", ")

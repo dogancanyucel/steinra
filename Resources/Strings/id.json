@@ -487,7 +487,7 @@
   "optTileCouldFree": "Bisa dilegakan",
   "optSuggested": "Saran — app menganggur terbesar dulu",
   "optNeverSuggested": "Tidak pernah disarankan: app di depan, Claude, Terminal, Blender dan Unreal (mungkin sedang menjalankan pekerjaan Anda), app Apple, {app}, dan layanan sistem yang menyimpan data atau menjaga macOS tetap berjalan. Layanan bertanda “memulai ulang sendiri” aman diakhiri — macOS memulainya lagi bila diperlukan.",
-  "jobsSubtitle": "Pekerjaan berat, render, perintah, dan sesi Claude — dari heavy-run.sh, render-run.sh, contextwindows.md setiap proyek, dan proses yang sedang berjalan, siapa pun yang memulainya. Hentikan, jeda, atau urutkan di sini. App {app} hanya bertindak sendiri untuk meringankan pekerjaan yang paling tidak diperlukan selama tekanan memori merah atau SoC panas, dan untuk menambahkan pekerjaan baru setelah {time} ke antrean yang Anda mulai.",
+  "jobsSubtitle": "Pekerjaan berat, render, perintah, dan sesi Claude — dari heavy-run.sh, render-run.sh, contextwindows.md setiap proyek, dan proses yang sedang berjalan, siapa pun yang memulainya. Hentikan, jeda, atau urutkan di sini. App {app} hanya bertindak sendiri untuk meringankan satu pekerjaan — yang paling tidak diperlukan selama tekanan memori merah, yang paling banyak memakai CPU selama SoC panas — dan untuk menambahkan pekerjaan baru setelah {time} ke antrean yang Anda mulai.",
   "jobsNone": "tidak ada",
   "jobsTileHeavy": "Pekerjaan berat",
   "jobsTileRunning": "Pekerjaan berjalan",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Emulator Android",
   "diskWhatAndroidEmulators": "Emulator (AVD) yang dibuat Android Studio, masing-masing dengan app terpasang, akun yang masuk, dan datanya sendiri.",
   "diskCostAndroidEmulators": "Emulator itu, app yang terpasang di dalamnya, akun yang masuk, dan datanya akan hilang; Android Studio dapat membuat yang baru. Dihapus permanen, tidak masuk Tong Sampah.",
-  "diskNoteNoEmulators": "Tidak ada emulator Android di Mac ini."
+  "diskNoteNoEmulators": "Tidak ada emulator Android di Mac ini.",
+  "jobNotReached": "App {app} tidak dapat menjangkau pekerjaan {job}: pekerjaan itu sudah berakhir, atau Windows menolak.",
+  "workBackground": "di latar belakang",
+  "workCannotPause": "Tidak dapat dijeda: {app} langsung melanjutkannya"
 }

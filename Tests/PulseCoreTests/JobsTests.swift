@@ -8,15 +8,48 @@ import Testing
                                                  "t": 1_794_400_000, "phase": "waiting"]))
         #expect(lock.name == "trellis-1024" && lock.needGB == 24 && !lock.running)
         #expect(HeavyLock(json: ["name": "x"]) == nil)
+        // T148: waiting, it times the wait; running, the run: from the lock's last write, not from when it asked.
+        let written = Date(timeIntervalSince1970: 1_794_403_600)
+        #expect(HeavyLock(json: ["pid": 1, "name": "x", "t": 1_794_400_000, "phase": "waiting"], modified: written)?.started
+            == Date(timeIntervalSince1970: 1_794_400_000))
+        let ran = try #require(HeavyLock(json: ["pid": 1, "name": "x", "t": 1_794_400_000, "since": "23:10", "started": "00:10",
+                                                "phase": "running"], modified: written))
+        #expect(ran.started == written && ran.since == "00:10")
         let r = try #require(Reservation(json: ["pid": 7, "name": "blender-final-clip", "need_gb": 11.2, "used_gb": 13.0]))
         #expect(r.pendingGB == 0)
         #expect(PausedSession(json: ["session": "abc", "cwd": "/Users/x/Desktop/Projects/Cairn", "since": "01:02"]).project == "Cairn")
+    }
+
+    /// T150: render-run writes digits; a `.state` is written from inside Claude Code's sandbox too, and "-inf" as the
+    /// gate's time ended Steinra when its row was drawn.
+    @Test func aRenderStateThatHoldsNoTimeIsNotRead() throws {
+        for bad in ["inf", "-inf", "nan", "1e300", "-5"] {
+            #expect(RenderState(text: "name=x\npid=9\nstart=\(bad)\n") == nil, "start=\(bad)")
+            let s = try #require(RenderState(text: "name=x\npid=9\nstart=1000\ngate=\(bad)\n"))
+            #expect(s.renders == s.start, "gate=\(bad)")
+        }
+        #expect(RenderState(text: "pid=9\nstart=1000\nframes=-4\n")?.frames == nil)
+    }
+
+    /// T150: one line, bounded: the row, the Stop question and other agents' `steinra status` show it.
+    @Test func aJobNameIsOneShortLine() {
+        #expect(JobName.tidy("nw-a3 lumi\u{e7}") == "nw-a3 lumi\u{e7}")
+        #expect(JobName.tidy("a\nrunning: 0\r\n\u{1B}[2Jb\t c") == "a running: 0 [2Jb c")
+        #expect(JobName.tidy("safe\u{202E}gnp.exe") == "safe gnp.exe")
+        #expect(JobName.tidy(String(repeating: "x", count: 5_000))?.count == JobName.limit)
+        #expect(JobName.tidy(" \n ") == nil && JobName.tidy("") == nil)
+        #expect(RenderState(text: "name=\u{1B}[2J\u{7}a\npid=9\nstart=1000\n")?.name == "[2J a")
     }
 
     @Test func renderStateAndETA() throws {
         let s = try #require(RenderState(text: "name=shot-a\npreset=final\nengine=blender\nframes=240\nout=/r/out\nstamp=/t/s\nstart=1794400000\nlog=/t/l\npid=991\n"))
         #expect(s.name == "shot-a" && s.frames == 240 && s.pid == 991 && s.engine == "blender")
         #expect(RenderState(text: "name=x\npid=abc\nstart=1") == nil)
+        #expect(!s.atGate && s.renders == s.start)
+        let gated = "name=a\nstart=1000\npid=9\ngated=1\n"
+        #expect(RenderState(text: gated)?.atGate == true)
+        let granted = try #require(RenderState(text: gated + "gate=5000\n"))
+        #expect(!granted.atGate && granted.renders == Date(timeIntervalSince1970: 5000) && granted.start == Date(timeIntervalSince1970: 1000))
         #expect(Progress.eta(elapsed: 600, done: 60, total: 240) == 1800)
         #expect(Progress.eta(elapsed: 600, done: 0, total: 240) == nil)
         #expect(Progress.eta(elapsed: 600, done: 10, total: nil) == nil)
@@ -29,10 +62,17 @@ import Testing
     }
 
     @Test func runningNowSkipsNoneTheWayAgentsWriteIt() {
-        for empty in ["(none)", "None.", "none — checked 12:50", "—"] {
+        for empty in ["No heavy job is running.", "No render runs here.", "(none)", "None.", "none — checked 12:50", "—"] {
             #expect(RunningNow.lines("## Running now\n- \(empty)\n").isEmpty, "\(empty)")
         }
         #expect(RunningNow.lines("## Running now\n- nothingburger render · pid 4\n") == ["nothingburger render · pid 4"])
+        #expect(RunningNow.lines("## Running now\n- no-lumen render, running since 12:50\n- No. 3 clip · pid 4\n- No frames yet - render s12 running, pid 4\n").count == 3)
+    }
+
+    /// T148: a job named "wan 2.2, 14B" moved every column after it, and its estimate read another field.
+    @Test func aLedgerNameMayHoldCommasAndQuotes() {
+        let rows = Ledger.parse("date,name,need_gb,peak_gb,seconds,exit,host\nd,\"wan 2.2, \"\"14B\"\"\",8,7.5,600,0,mac\nd,plain,8,7,60,0,mac\n")
+        #expect(rows.map(\.name) == ["wan 2.2, \"14B\"", "plain"] && rows.map(\.seconds) == [600, 60])
     }
 
     // The Mac's notes view only (Windows has none yet): Windows' Foundation (swift-corelibs) parses no inline Markdown

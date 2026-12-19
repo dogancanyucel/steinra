@@ -74,7 +74,7 @@ struct LoginItemsView: View {
                     if loading { ProgressView().controlSize(.small) }
                     PillButton(title: t(.commonRefresh)) { store.refresh() }
                 }
-                HStack(spacing: 12) {
+                TileRow {
                     StatTile(value: page.items.map { numberText($0.count) } ?? "—", label: t(.loginTileApps), color: Neon.cyan)
                     // "—" while launchd's disabled list is unreadable: an unknown is not a count.
                     StatTile(value: page.helpersStarting.map { numberText($0) } ?? "—", label: t(.loginTileHelpers), color: Neon.amber)
@@ -102,7 +102,9 @@ struct LoginItemsView: View {
                             Image(nsImage: FileIcons.icon(item.path)).resizable().frame(width: 28, height: 28)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(item.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(theme.text)
-                                Text(item.path).font(.system(size: 11)).foregroundStyle(theme.dim).lineLimit(1).truncationMode(.middle)
+                                if !item.path.isEmpty {
+                                    Text(item.path).font(.system(size: 11)).foregroundStyle(theme.dim).lineLimit(1).truncationMode(.middle)
+                                }
                             }
                             Spacer()
                             if let app = LoginItems.apps(for: item, among: running).first {

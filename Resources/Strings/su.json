@@ -487,7 +487,7 @@
   "optTileCouldFree": "Tiasa dibébaskeun",
   "optSuggested": "Disarankeun — aplikasi nganggur panggedéna heula",
   "optNeverSuggested": "Henteu pernah disarankeun: aplikasi anu aya di hareup, Claude, Terminal, Blender sareng Unreal (aranjeunna meureun keur ngajalankeun pagawéan anjeun), aplikasi Apple, {app}, sareng layanan sistem anu nyepeng data atanapi ngajaga macOS tetep jalan. Layanan anu ditandaan “ngamimitian deui nyalira” aman dieureunkeun — macOS ngamimitianana deui upami diperyogikeun.",
-  "jobsSubtitle": "Pagawéan beurat, render, paréntah sareng sési Claude — tina heavy-run.sh, render-run.sh, contextwindows.md unggal proyék sareng prosés anu keur jalan, saha waé anu ngamimitianana. Eureunkeun, randegkeun atanapi susun aranjeunna di dieu. {app} ngalakukeun nyalira ngan pikeun ngalambatkeun pagawéan anu pangkirangna diperyogikeun salami tekanan mémori beureum atanapi SoC panas, sareng pikeun nambihan pagawéan anyar kana urutan anu ku anjeun dimimitian saatos {time}.",
+  "jobsSubtitle": "Pagawéan beurat, render, paréntah sareng sési Claude — tina heavy-run.sh, render-run.sh, contextwindows.md unggal proyék sareng prosés anu keur jalan, saha waé anu ngamimitianana. Eureunkeun, randegkeun atanapi susun aranjeunna di dieu. {app} ngalakukeun nyalira ngan pikeun ngalambatkeun hiji pagawéan — anu pangkirangna diperyogikeun salami tekanan mémori beureum, anu pangseueurna nganggo CPU salami SoC panas — sareng pikeun nambihan pagawéan anyar kana urutan anu ku anjeun dimimitian saatos {time}.",
   "jobsNone": "euweuh",
   "jobsTileHeavy": "Pagawéan beurat",
   "jobsTileRunning": "Pagawéan anu jalan",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Émulator Android",
   "diskWhatAndroidEmulators": "Émulator (AVD) anu didamel ku Android Studio, masing-masing sareng aplikasi anu dipasang, login akun sareng data nyalira.",
   "diskCostAndroidEmulators": "Émulator sareng aplikasi anu dipasang, login akun sareng datana leungit; Android Studio tiasa ngadamel anu énggal. Dihapus salamina, henteu ka Trash.",
-  "diskNoteNoEmulators": "Teu aya émulator Android di Mac ieu."
+  "diskNoteNoEmulators": "Teu aya émulator Android di Mac ieu.",
+  "jobNotReached": "Aplikasi {app} teu tiasa ngahontal pagawéan {job}: pagawéan parantos réngsé, atanapi Windows nolak.",
+  "workBackground": "di latar tukang",
+  "workCannotPause": "Teu tiasa direureunkeun heula: {app} langsung neraskeunana"
 }

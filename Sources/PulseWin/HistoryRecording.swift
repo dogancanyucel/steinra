@@ -23,6 +23,9 @@ struct MinuteReads: Sendable {
     /// nil when Windows gave no process list (T108): the minute is stored without groups, never with none running.
     var groups: [String: Double]?
     var battery: (health: Double?, cycles: Int?)?
+    /// This session's processes for `StuckWatch` (T145), and when they were read; nil when Windows gave no list.
+    var processes: [WinProcess]?
+    var readAt: Date
 }
 
 /// The minute walk's answer, handed from its thread to the next strip tick; `begin` refuses a second walk while one runs.
@@ -57,6 +60,7 @@ nonisolated(unsafe) var biggestGroup: GroupMemory?
 func recordHistory(now: Date = Date()) {
     let reads = groupInbox.take()
     if let groups = reads?.groups { biggestGroup = WinHistoryRecorder.biggest(groups) }
+    if let reads, let processes = reads.processes { observeStuck(processes, at: reads.readAt) }
     if let minute = historyRecorder.add(readings, groups: reads?.groups ?? nil, battery: reads?.battery, at: now), let store = activityStore {
         Task { await store.append(minute) }
     }
@@ -72,7 +76,10 @@ func recordHistory(now: Date = Date()) {
             case .read(let percent, let cycles): (percent, cycles)
             case .absent, nil: nil
             }
-            groupInbox.finish(MinuteReads(groups: groups, battery: battery))
+            // The Mac's sampler feeds its stuck watch from the minute's process list; Windows' group walk keeps no CPU
+            // time, so the same walk My jobs makes is read here too (cost: PLAN.md "T145").
+            let processes = WorkProbe.read()
+            groupInbox.finish(MinuteReads(groups: groups, battery: battery, processes: processes, readAt: Date()))
         }.start()
     }
     saveSundayReportIfDue(now)

@@ -63,6 +63,9 @@ func overviewCards() -> [GaugeCard] {
     ]
 }
 
+/// What the "Why is it slow?" card names now (`WinSlowCause`): red memory, a stuck crash reporter, the strip's reasons.
+var overviewSlowCause: WinSlowCause? { WinSlowCause.pick(warnings: warnings, stuck: stuckReporters.first) }
+
 /// Draws the page from `p`'s origin; returns its height in points and its drawn parts.
 func drawOverview(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     var parts: [Drawn] = []
@@ -81,41 +84,69 @@ func drawOverview(_ p: Painter, width: Double) -> (Double, [Drawn]) {
 
     if gameModeOn { y += drawGameCard(p, pad: pad, inner: inner, y: y, parts: &parts) + 20 }
 
-    // Why is it slow: the reason the strip turned red and the one action that helps.
-    if let reason = warnings.first {
+    // Why is it slow: the reason the strip turned red, or a stuck crash reporter (T145), and the one action that helps.
+    if let cause = overviewSlowCause {
+        let text: String, action: String, ink: UInt32
+        switch cause {
+        case .warning(let reason):
+            (text, action, ink) = (reason.text, reason == .disk ? t(.sectionDisk) : t(.sectionOptimize), Ink.red)
+        case .stuck(let s):
+            (text, action, ink) = (SlowCause.stuckReporter(s).text, SlowAction.quitStuck(s).title, Ink.amber)
+        }
         let h = 70.0
         p.card(p.box(pad, y, inner, h))
-        drawText(p.context, "\u{E9CE}", p.f(22, FW_NORMAL, Face.icons), p.box(pad + 16, y, 26, h), DT_CENTER | DT_VCENTER, Ink.red)
-        let action = reason == .disk ? t(.sectionDisk) : t(.sectionOptimize)
+        drawText(p.context, "\u{E9CE}", p.f(22, FW_NORMAL, Face.icons), p.box(pad + 16, y, 26, h), DT_CENTER | DT_VCENTER, ink)
         let button = p.pill(action, x: pad + inner - 16, y: y + (h - 28) / 2, fromRight: true, kind: .plain)
-        p.eyebrow(t(.whySlowTitle), x: pad + 56, y: y + 15)
-        p.text(reason.text, p.box(pad + 56, y + 33, (button.x / p.k - p.originX) - pad - 56 - 12, 22), 14, FW_SEMIBOLD, Ink.white)
+        p.eyebrow(t(.whySlowTitle), x: pad + 56, y: y + 15, room: (button.x / p.k - p.originX) - pad - 56 - 12)
+        p.text(text, p.box(pad + 56, y + 33, (button.x / p.k - p.originX) - pad - 56 - 12, 22), 14, FW_SEMIBOLD, Ink.white)
         parts.append(Drawn(box: button, target: .whySlowAction) { action })
         y += h + 20
     }
+    // The answer to the card's Quit (T145), under the card or where it stood.
+    if pageMessagePage == .overview, let message = pageMessage {
+        p.text(message, p.box(pad, y - 8, inner, 18), 12, FW_NORMAL, Ink.dim)
+        y += 20
+    }
 
     // The six cards, as the Mac's grid: as many 220-point columns as fit, 12 apart.
-    let gap = 12.0, cardHeight = 172.0
+    let gap = 12.0
     let columns = max(1, Int((inner + gap) / (220 + gap)))
     let cardWidth = (inner - gap * Double(columns - 1)) / Double(columns)
     let cards = overviewCards()
+    // A title beside its link, wrapped there when its words fit beside it, else the link goes under the title; every
+    // card as tall as the tallest title needs, so the rings stay on one line (T185: Russian's battery title ran into
+    // Open settings, and Malayalam's link left its one word 26 pt).
+    func linkWidth(_ card: GaugeCard) -> Double { card.action.map { p.width($0.title, 11, FW_NORMAL) + 4 } ?? 0 }
+    func linkBeside(_ card: GaugeCard) -> Bool {
+        card.action == nil || p.eyebrowWordsFit(card.title, room: cardWidth - 28 - linkWidth(card) - 8)
+    }
+    func titleRoom(_ card: GaugeCard) -> Double { cardWidth - 28 - (linkBeside(card) ? (card.action == nil ? 0 : linkWidth(card) + 8) : 0) }
+    func titleBlock(_ card: GaugeCard) -> Double { p.eyebrowHeight(card.title, room: titleRoom(card)) + (linkBeside(card) ? 0 : 4 + 18) }
+    let titleHeight = cards.map(titleBlock).max() ?? 14
+    // A value too wide at 0.7 of its size wraps there (Georgian's "11,6 გიგაბაიტი" in 128 pt), and the cards grow.
+    let textW = cardWidth - (14 + 58 + 14) - 14
+    let valueHeights = cards.map { p.fittedHeight(FontFit.widestDigits($0.value), w: textW, h: 28, 22, FW_BOLD) }
+    let cardHeight = 172.0 + titleHeight - 14 + (valueHeights.max() ?? 28) - 28
     for (index, card) in cards.enumerated() {
         let x = pad + Double(index % columns) * (cardWidth + gap), top = y + Double(index / columns) * (cardHeight + gap)
         let b = p.box(x, top, cardWidth, cardHeight)
         p.card(b)
-        p.eyebrow(card.title, x: x + 14, y: top + 14)
+        let titleH = p.eyebrow(card.title, x: x + 14, y: top + 14, room: titleRoom(card))
         var actionPart: Drawn?
         if let action = card.action {
-            let w = p.width(action.title, 11, FW_NORMAL) + 4
-            let link = p.box(x + cardWidth - 14 - w, top + 12, w, 18)
-            drawText(p.context, action.title, p.f(11, FW_NORMAL), link, DT_RIGHT | DT_VCENTER, Rog.warm)
+            let w = min(linkWidth(card), cardWidth - 28)
+            let link = linkBeside(card) ? p.box(x + cardWidth - 14 - w, top + 12, w, 18) : p.box(x + 14, top + 14 + titleH + 4, w, 18)
+            drawText(p.context, action.title, p.f(11, FW_NORMAL), link, (linkBeside(card) ? DT_RIGHT : DT_LEFT) | DT_VCENTER, Rog.warm)
             actionPart = Drawn(box: link, target: action.target) { action.title }
         }
-        let ringTop = top + 14 + 14 + 10
+        let ringTop = top + 14 + titleHeight + 10
         p.ring(cx: x + 14 + 29, cy: ringTop + 29, diameter: 58, lineWidth: 6, fraction: card.fraction, card.colour)
-        let textX = x + 14 + 58 + 14, textW = cardWidth - (textX - x) - 14
-        p.text(card.value, p.box(textX, ringTop + 2, textW, 28), 22, FW_BOLD, Ink.white)
-        if !card.detail.isEmpty { p.wrapped(card.detail, x: textX, y: ringTop + 32, w: textW, 11, FW_NORMAL, Ink.dim) }
+        let textX = x + 14 + 58 + 14
+        p.fittedOrWrapped(card.value, x: textX, y: ringTop + 2, w: textW, h: 28, 22, FW_BOLD, Ink.white,
+                          sample: FontFit.widestDigits(card.value))
+        if !card.detail.isEmpty {
+            p.wrapped(card.detail, x: textX, y: ringTop + 4 + valueHeights[index], w: textW, 11, FW_NORMAL, Ink.dim, shrinks: true)
+        }
         let strip = p.box(x + 14, top + cardHeight - 14 - 22, cardWidth - 28, 22)
         if let history = card.history {
             // The Mac draws at most 60 points for 10 minutes: every fifth 2-second reading.
@@ -136,12 +167,13 @@ func drawOverview(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     // Memory by kind, biggest first, each with its share of the whole.
     let rowHeight = 34.0
     let groups = overviewGroups
-    let h = 14 + 14 + 10 + Double(max(groups.count, 1)) * rowHeight + 6
+    let kindTitleHeight = p.eyebrowHeight(t(.dashByKind), room: inner - 28)
+    let h = 14 + kindTitleHeight + 10 + Double(max(groups.count, 1)) * rowHeight + 6
     p.card(p.box(pad, y, inner, h))
-    p.eyebrow(t(.dashByKind), x: pad + 14, y: y + 14)
-    var rowY = y + 14 + 14 + 10
+    p.eyebrow(t(.dashByKind), x: pad + 14, y: y + 14, room: inner - 28)
+    var rowY = y + 14 + kindTitleHeight + 10
     if groups.isEmpty {
-        p.text(t(.dashReading), p.box(pad + 14, rowY, inner - 28, 20), 12, FW_NORMAL, Ink.dim)
+        p.fitted(t(.dashReading), p.box(pad + 14, rowY, inner - 28, 20), 12, FW_NORMAL, Ink.dim)
     }
     let total = Double(max(groups.reduce(UInt64(0)) { $0 + $1.bytes }, 1))
     for (index, group) in groups.enumerated() {

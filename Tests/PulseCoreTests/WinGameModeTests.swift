@@ -11,6 +11,17 @@ import Testing
         WinProcess(pid: pid, ppid: parent, path: path, started: t0.addingTimeInterval(at), isSuspended: suspended)
     }
 
+    /// T171: game mode keeps a Claude Code session's processes at their priority, as it keeps renders' and commands':
+    /// a lowered session handed below normal to every render it started mid-game. The Claude app's row is not kept.
+    @Test func gameModeKeepsSessionsJobsAndTheirProcesses() {
+        func row(_ kind: WorkItem.Kind, _ pid: Int32) -> WorkItem {
+            WorkItem(kind: kind, name: "x", detail: "", cpuPercent: nil, bytes: 0, started: t0, pid: pid)
+        }
+        let items = [row(.claudeSession, 10), row(.render, 20), row(.command, 30), row(.claudeApp, 40)]
+        let kept = WinGameMode.kept(items) { key in [key, JobKey(pid: key.pid + 1, started: t0)] }
+        #expect(kept.map(\.pid).sorted() == [10, 11, 20, 21, 30, 31])
+    }
+
     /// Only windowless processes of the owner's own programs: Windows', Steinra, a taskbar program, a launcher, a voice
     /// program, a paused process, an unreadable path and a job game mode pauses are each left alone.
     @Test func lowersOnlyTheOwnersWindowlessBackgroundProcesses() {
@@ -120,6 +131,19 @@ import Testing
                                   pausedJobs: [JobKey(pid: 4, started: t0)])
         let back = try JSONDecoder().decode(GameModeState.self, from: JSONEncoder().encode(state))
         #expect(back == state)
+    }
+
+    /// T173: when game.json cannot be removed at the end, a state with nothing to undo replaces it, so the next start
+    /// does not set the overlay, the rate and the priorities back over the owner's later picks; the quit's GPU-only
+    /// state and a crash's full one still undo.
+    @Test func onlyAStateWithSomethingToUndoIsUndoneAtTheNextStart() {
+        let key = JobKey(pid: 9, started: t0)
+        #expect(!GameModeState.ended(at: t0).undoesSomething)
+        #expect(GameModeState(since: t0, gpuEcoBefore: false).undoesSomething, "the quit's GPU-only state")
+        #expect(GameModeState(since: t0, overlayBefore: "x").undoesSomething)
+        #expect(GameModeState(since: t0, screenRateBefore: 60).undoesSomething)
+        #expect(GameModeState(since: t0, lowered: [SlowedProcess(key: key, priority: 0x20)]).undoesSomething)
+        #expect(GameModeState(since: t0, pausedJobs: [key]).undoesSomething)
     }
 
     // MARK: - The games on the power-saving GPU

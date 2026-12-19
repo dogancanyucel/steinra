@@ -16,6 +16,8 @@ final class DockDelegate: NSObject, NSApplicationDelegate {
     /// and the session's end are back soon, which the waits hold for (`Gate.whileStale`). The ⏻ asks first while a job
     /// waits (owner 2026-12-05, DECISIONS: one behaviour with Windows).
     @MainActor static var closedBy: GateState.ClosedBy = .backSoon
+    /// SIGTERM closes it: an install or a script, with another Steinra a moment later.
+    @MainActor private static var closedByScript = false
     @MainActor private static var sessionEnding = false
     /// Kept alive for the process's life: a released source stops delivering.
     @MainActor private static var termSource: DispatchSourceSignal?
@@ -32,7 +34,8 @@ final class DockDelegate: NSObject, NSApplicationDelegate {
         term.setEventHandler {
             MainActor.assumeIsolated {
                 DockDelegate.quitForReal = true
-                NSApp.terminate(nil)
+                DockDelegate.closedByScript = true
+                DockDelegate.terminate()
             }
         }
         term.resume()
@@ -48,8 +51,24 @@ final class DockDelegate: NSObject, NSApplicationDelegate {
         // Posted for a logout, restart or shutdown, before macOS sends its quit event.
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willPowerOffNotification, object: nil,
                                                           queue: .main) { _ in
-            MainActor.assumeIsolated { DockDelegate.sessionEnding = true }
+            MainActor.assumeIsolated {
+                DockDelegate.sessionEnding = true
+                DockDelegate.letConfirmationsClose()
+            }
         }
+    }
+
+    /// Quits even with a confirmation open.
+    @MainActor static func terminate() {
+        letConfirmationsClose()
+        NSApp.terminate(nil)
+    }
+
+    /// AppKit refuses to quit while a window shows a sheet ("User canceled"), so an open "Stop x?" kept Steinra running
+    /// through `kill -TERM`, the preview's ⏻ and a logout (seen 2026-12-19: an install replaced the app under a running
+    /// Steinra). Nothing is answered: the question goes with the window.
+    @MainActor private static func letConfirmationsClose() {
+        for window in NSApp.windows { window.preventsApplicationTerminationWhenModal = false }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -79,10 +98,11 @@ final class DockDelegate: NSObject, NSApplicationDelegate {
         return (event.attributeDescriptor(forKeyword: keyword) ?? event.paramDescriptor(forKeyword: keyword))?.enumCodeValue
     }
 
-    /// A job Pulse paused would stay frozen with nobody left to resume it.
+    /// A job Pulse paused would stay frozen with nobody left to resume it. The owner's own pauses outlast a script's
+    /// close; at the session's end they wake too, or a stopped program could not close itself before macOS kills it.
     /// The gate's last state says who closed Steinra, so a waiting job knows whether to open it again (T90).
     func applicationWillTerminate(_ notification: Notification) {
-        WorkControl.shared.wakeEverythingBeforeQuit()
+        WorkControl.shared.wakeEverythingBeforeQuit(keepingOwnerPauses: Self.closedByScript && !Self.sessionEnding)
         GateFiles().markClosed(Self.closedBy)
     }
 }

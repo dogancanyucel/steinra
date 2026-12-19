@@ -487,7 +487,7 @@
   "optTileCouldFree": "Ka taea te wewete",
   "optSuggested": "Kua marohitia — ngā taupānga mangere nui rawa i te tuatahi",
   "optNeverSuggested": "Kāore rawa e marohitia: te taupānga kei mua, Claude, Terminal, Blender me Unreal (tērā pea kei te oma i āu mahi), ngā taupānga a Apple, {app}, me ngā ratonga pūnaha e pupuri ana i ngā raraunga, e pupuri ana rānei i a macOS kia oma. Ko ngā ratonga kua tohua “ka tīmata anō i a ia anō” he haumaru ki te whakamutu — ka tīmata anō a macOS i a rātou ina hiahiatia.",
-  "jobsSubtitle": "Ngā mahi taumaha, ngā render, ngā tono me ngā wāhanga Claude — mai i heavy-run.sh, render-run.sh, te contextwindows.md o ia kaupapa me ngā tukanga e oma ana, ahakoa nā wai i tīmata. Whakamutua, whakatārewatia, whakaraupapatia rānei i konei. Ka mahi noa a {app} i a ia anō hei whakamāmā i te mahi e iti rawa ana te hiahiatia i te wā e whero ana te pēhanga pūmahara, e wera ana rānei te SoC, me te tāpiri i ngā mahi hou ki tētahi raupapa i tīmatahia e koe i muri i te {time}.",
+  "jobsSubtitle": "Ngā mahi taumaha, ngā render, ngā tono me ngā wāhanga Claude — mai i heavy-run.sh, render-run.sh, te contextwindows.md o ia kaupapa me ngā tukanga e oma ana, ahakoa nā wai i tīmata. Whakamutua, whakatārewatia, whakaraupapatia rānei i konei. Ka mahi noa a {app} i a ia anō hei whakamāmā i tētahi mahi — ko te mahi e iti rawa ana te hiahiatia i te wā e whero ana te pēhanga pūmahara, ko te mahi e nui rawa ana tōna whakamahi CPU i te wā e wera ana te SoC — me te tāpiri i ngā mahi hou ki tētahi raupapa i tīmatahia e koe i muri i te {time}.",
   "jobsNone": "kāore",
   "jobsTileHeavy": "Mahi taumaha",
   "jobsTileRunning": "Ngā mahi e oma ana",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Ngā kaiwhaihanga Android",
   "diskWhatAndroidEmulators": "Ngā kaiwhaihanga (AVD) i hangaia e Android Studio, he taupānga kua tāutahia, he takiuru, he raraunga anō tō ia mea.",
   "diskCostAndroidEmulators": "Ka ngaro te kaiwhaihanga, ōna taupānga kua tāutahia, ōna takiuru me ōna raraunga; ka taea e Android Studio te hanga he mea hōu. Ka mukua mō ake tonu, kāore ki te Trash.",
-  "diskNoteNoEmulators": "Kāore he kaiwhaihanga Android i tēnei Mac."
+  "diskNoteNoEmulators": "Kāore he kaiwhaihanga Android i tēnei Mac.",
+  "jobNotReached": "Kāore i taea e {app} te tae atu ki a {job}: kua mutu kē, kua whakakāhore rānei a Windows.",
+  "workBackground": "i muri",
+  "workCannotPause": "Kāore e taea te okioki: ka whakaoho anō a {app} i taua wā tonu"
 }

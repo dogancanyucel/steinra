@@ -21,7 +21,13 @@ nonisolated(unsafe) var gamePowerSaving: [String] = []
 nonisolated(unsafe) var gameNews: String?
 
 func saveGameMode() {
-    if let gameMode { JobsFile.game.save(gameMode) } else if let url = JobsFile.game.url { try? FileManager.default.removeItem(at: url) }
+    if let gameMode { JobsFile.game.save(gameMode); return }
+    guard let url = JobsFile.game.url, FileManager.default.fileExists(atPath: url.path) else { return }
+    do { try FileManager.default.removeItem(at: url) } catch {
+        // Left as it was, the next start would end game mode again over the owner's later picks (T173): a state with
+        // nothing to undo takes its place, and that start removes it (`recoverGameMode`).
+        JobsFile.game.save(GameModeState.ended(at: Date()))
+    }
 }
 
 /// The preview's and Overview's button.
@@ -44,10 +50,9 @@ func startGameMode() {
     let power = AsusLaptop.power()
     // My jobs' renders and commands keep running: the owner pauses the ones he picks in the preview's frame (T115, the
     // Mac's rule), and new ones wait at the gate (`laptopRoom`'s gamerMode). Their processes keep their priority, which
-    // is My jobs' to set (the conductor's efficiency mode).
+    // is My jobs' to set (the conductor's efficiency mode); so do Claude Code sessions', whose new jobs inherit it.
     readJobs()
-    var skip = Set<JobKey>()
-    for item in jobItems ?? [] where item.kind.joinsOrder { skip.formUnion(jobControl.members(of: item.key)) }
+    let skip = WinGameMode.kept(jobItems ?? [], members: { jobControl.members(of: $0) })
     let keys = WorkProbe.read().map {
         WinGameMode.lowerable($0, windowed: GameModeProbe.windowedPIDs(), windowsFolder: windowsFolder,
                               ownPID: Int32(bitPattern: GetCurrentProcessId()), skip: skip)
@@ -108,6 +113,7 @@ func keepGameHeirsNormal(now: Date = Date()) {
 /// At start, after the laptop's own write: a game.json left by a Steinra that died with game mode on is undone.
 func recoverGameMode() {
     guard let state = JobsFile.game.load(GameModeState.self) else { return }
+    guard state.undoesSomething else { saveGameMode(); return }
     gameMode = state
     endGameMode()
 }
@@ -138,16 +144,18 @@ func drawGameCard(_ p: Painter, pad: Double, inner: Double, y top: Double, parts
     guard let state = gameMode else { return 0 }
     let helpFont = p.f(12, FW_NORMAL)
     let helpHeight = wrappedHeight(p.context, t(.gameModeHelp), helpFont, width: (inner - 28) * p.k) / p.k
-    var h = 14 + 14 + 8 + helpHeight + 10 + 22
+    let titleRoom = inner - 28 - (p.width(t(.gameModeOff), 12, FW_SEMIBOLD) + 28) - 12
+    let titleHeight = p.eyebrowHeight(t(.gamerTitle), room: titleRoom)
+    var h = 14 + titleHeight + 8 + helpHeight + 10 + 22
     if !gamePowerSaving.isEmpty { h += 10 + 22 + 34 }
     if gameNews != nil { h += 8 + 20 }
     h += 14
     p.card(p.box(pad, top, inner, h))
     var y = top + 14
-    p.eyebrow(t(.gamerTitle), x: pad + 14, y: y)
     let off = p.pill(t(.gameModeOff), x: pad + inner - 14, y: y - 4, fromRight: true, kind: .prominent)
+    p.eyebrow(t(.gamerTitle), x: pad + 14, y: y, room: titleRoom)
     parts.append(Drawn(box: off, target: .gameModeOff) { t(.gameModeOff) + ", " + t(.gamerTitle) })
-    y += 14 + 8
+    y += titleHeight + 8
     p.wrapped(t(.gameModeHelp), x: pad + 14, y: y, w: inner - 28, 12, FW_NORMAL, Ink.dim)
     y += helpHeight + 10
     let lowered = tf(.gameLowered, ["count": numberText(state.lowered.count)])

@@ -123,8 +123,7 @@ public enum GateText {
     /// and so which agent, runs it; the home folder reads as ~. Empty for a state written before the field.
     static func from(_ folder: String?, home: String = NSHomeDirectory()) -> String {
         guard let folder, !folder.isEmpty else { return "" }
-        let shown = folder == home ? "~" : folder.hasPrefix(home + "/") ? "~" + folder.dropFirst(home.count) : folder
-        return " · from \(shown)"
+        return " · from \(HomePath.tilde(folder, home: home))"
     }
 
     public static let neverRan = "Steinra has never run the gate on this \(machine)."

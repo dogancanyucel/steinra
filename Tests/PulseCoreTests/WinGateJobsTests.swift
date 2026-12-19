@@ -36,6 +36,28 @@ import Testing
                             gateNames: [701: "ue-render-shot-12", 802: "trellis"])
     }
 
+    /// T189, seen live 2026-12-19 21:26: cairn's `steinra run --name cairn-app-some -- .../gradlew.bat` job stood as a
+    /// "cmd" row (Windows starts a batch file as cmd.exe) between its client starting it and the gate's state naming its
+    /// pid. The client's own `--name` names it meanwhile; the gate's name wins once it is there.
+    @Test func aGateJobIsNamedByItsClientBeforeTheGateNamesItsPid() throws {
+        let tree = [Self.p(2964, 11564, WinWorkTests.code, 3000, 100, 3000, false),
+                    Self.p(13584, 2964, WinWorkTests.bash, 0, 100, 700, false),
+                    Self.p(900, 13584, Self.steinra, 0, 100, 60, false),
+                    Self.p(901, 900, "C:\\WINDOWS\\system32\\cmd.exe", 0, 100, 59, false)]
+        let client = [Self.steinra, "run", "--name", "cairn-app-some", "--ram", "1", "--",
+                      "C:/Users/me/Desktop/cairn-w11/Cairn/W11Os/gradlew.bat", "test", "--name", "inner"]
+        func name(_ gateNames: [Int32: String], _ args: [String]?) -> String? {
+            WinWork.find(tree, previous: [:], interval: 0, now: Self.t0, cwd: { _ in nil }, arguments: { $0 == 900 ? args : nil },
+                         gateNames: gateNames).first { $0.pid == 901 && $0.viaGate }?.name
+        }
+        #expect(name([:], client) == "cairn-app-some")
+        #expect(name([901: "from-the-gate"], client) == "from-the-gate")
+        #expect(name([:], nil) == "cmd", "arguments unread: the program's name, as before")
+        #expect(ActiveWork.gateJobName([Self.steinra, "run", "--ram", "1", "--", "tool", "--name", "x"]) == nil, "the command's own --name")
+        #expect(ActiveWork.gateJobName([Self.steinra, "mcp"]) == nil)
+        #expect(ActiveWork.gateJobName([Self.steinra, "run", "--name"]) == nil)
+    }
+
     @Test func aGateJobIsOneRowNamedByItsAgentAndItsClientsAreNone() throws {
         let items = Self.rows()
         let gate = items.filter(\.viaGate)
@@ -144,6 +166,25 @@ import Testing
         jobs.observe(processes: world.processes, work: rows, readAt: Self.t0, reading: nil)
         let outer = JobKey(pid: 701, started: Self.t0 - 299)
         #expect(Set(jobs.members(of: outer).map(\.pid)) == [701, 905], "no client, no inner job")
+    }
+
+    /// T173: a nested `steinra run` puts its job's processes in both job objects; each belongs to the innermost job,
+    /// whatever order the dictionary walks them in (before, a coin toss per pid: the GPU use of an inner render could
+    /// count for the outer job). Many pid sets, so the old hash-order pick cannot pass by luck.
+    @Test func aProcessInNestedGateJobsBelongsToTheInnermost() {
+        for base in stride(from: Int32(100), to: 2100, by: 100) {
+            let outer = base, middle = base + 10, inner = base + 20
+            let members: [Int32: Set<Int32>] = [
+                outer: [outer, base + 1, middle, base + 11, inner, base + 21, base + 22],
+                middle: [middle, base + 11, inner, base + 21, base + 22],
+                inner: [inner, base + 21, base + 22],
+            ]
+            let roots = GateJobObject.roots(members)
+            #expect(roots[base + 1] == outer && roots[middle] == outer)
+            #expect(roots[base + 11] == middle && roots[inner] == middle)
+            #expect(roots[base + 21] == inner && roots[base + 22] == inner)
+            #expect(roots[outer] == nil, "a root has no root of its own")
+        }
     }
 
     @Test func aGPUUserWhoseChainBrokeCountsForItsJob() {

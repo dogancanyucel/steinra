@@ -487,7 +487,7 @@
   "optTileCouldFree": "E mafai ona faʻasaʻoloto",
   "optSuggested": "Fautuaina — polokalame paie sili ona tele muamua",
   "optNeverSuggested": "E le fautuaina lava: le polokalame i luma, Claude, Terminal, Blender ma Unreal (atonu o loʻo tamoʻe ai au galuega), polokalame a Apple, {app}, ma auaunaga a le faiga e taofi faʻamatalaga pe faʻatumau macOS. O auaunaga ua faʻailogaina “toe amata na o ia” e saogalemu ona faʻamuta — e toe amata e macOS pe a manaʻomia.",
-  "jobsSubtitle": "Galuega mamafa, render, poloaiga ma sauniga Claude — mai heavy-run.sh, render-run.sh, le contextwindows.md o poloketi taʻitasi ma faʻagasologa o loʻo tamoʻe, po o ai lava na amataina. Faʻamuta, taofi pe tuʻu i se faʻasologa iinei. E gaoioi na o {app} e faʻamāmā ai le galuega e sili ona itiiti lona manaʻomia aʻo mumu le mamafa o le manatua pe vevela le SoC, ma faʻaopoopo galuega fou i se faʻasologa na e amataina pe a mavae le {time}.",
+  "jobsSubtitle": "Galuega mamafa, render, poloaiga ma sauniga Claude — mai heavy-run.sh, render-run.sh, le contextwindows.md o poloketi taʻitasi ma faʻagasologa o loʻo tamoʻe, po o ai lava na amataina. Faʻamuta, taofi pe tuʻu i se faʻasologa iinei. E gaoioi na o {app} e faʻamāmā ai se galuega — le galuega e sili ona itiiti lona manaʻomia aʻo mumu le mamafa o le manatua, le galuega e sili ona tele lona faʻaaogaina o le CPU aʻo vevela le SoC — ma faʻaopoopo galuega fou i se faʻasologa na e amataina pe a mavae le {time}.",
   "jobsNone": "leai",
   "jobsTileHeavy": "Galuega mamafa",
   "jobsTileRunning": "Galuega o loʻo tamoʻe",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Emulator a Android",
   "diskWhatAndroidEmulators": "O emulator (AVDs) na faia e Android Studio, e taʻitasi ma ona lava polokalame ua faʻapipiʻi, ulufalega ma faʻamatalaga.",
   "diskCostAndroidEmulators": "Ua leiloa le emulator ma ona polokalame ua faʻapipiʻi, ulufalega ma faʻamatalaga; e mafai e Android Studio ona faia se mea fou. Soloia e faʻavavau, e le alu i le Trash.",
-  "diskNoteNoEmulators": "E leai ni emulator a Android i lenei Mac."
+  "diskNoteNoEmulators": "E leai ni emulator a Android i lenei Mac.",
+  "jobNotReached": "Na le mafai e {app} ona aapa atu i le galuega {job}: ua leva ona uma, pe na teʻena e Windows.",
+  "workBackground": "i tua",
+  "workCannotPause": "E lē mafai ona taofi mo sina taimi: e toe amata loa e le {app}"
 }

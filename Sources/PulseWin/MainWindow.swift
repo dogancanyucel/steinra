@@ -328,28 +328,135 @@ struct Painter {
     /// A page's title in the ROG look (the Laptop page's, T87): capitals, heavy, the accent's slash 4 pt under the
     /// 34 pt title box `b`; a page leaves `titleSlash` more points under its title for the slash.
     func pageTitle(_ words: String, _ b: Box) {
-        text(capitals(words), b, 26, FW_HEAVY, Ink.white)
+        // Smaller, down to 14 pt, before its end is cut: a long language's title beside its buttons.
+        fitted(capitals(words), b, 26, FW_HEAVY, Ink.white, smallest: 14)
         canvas.slash(Box(x: b.x, y: b.bottom + 4 * k, w: 110 * k, h: 3 * k), slant: 3 * k, Rog.accent)
     }
     static let titleSlash = 13.0
 
-    /// The Mac's `Eyebrow`: capitals, 10 pt semibold, tracked 1.6, dim.
-    func eyebrow(_ text: String, x: Double, y: Double) {
-        drawTracked(context, capitals(text), f(10, FW_SEMIBOLD), x: (originX + x) * k, y: (originY + y) * k, h: 14 * k,
-                    tracking: 1.6 * k, Rog.dim)
-    }
-
-    func text(_ words: String, _ b: Box, _ size: Int32, _ weight: Int32, _ colour: UInt32,
-              _ flags: Int32 = DT_LEFT | DT_VCENTER) {
-        drawText(context, words, f(size, weight), b, flags | DT_END_ELLIPSIS, colour)
-    }
-
-    /// Wrapped text from the top of `b`; returns its height in points.
+    /// The Mac's `Eyebrow`: capitals, 10 pt semibold, tracked 1.6, dim, in `room` points: untracked when the tracking
+    /// alone does not fit, wrapped when the words do not (`CaptionFit`). Returns its height in points, 14 a line.
     @discardableResult
-    func wrapped(_ words: String, x: Double, y: Double, w: Double, _ size: Int32, _ weight: Int32, _ colour: UInt32) -> Double {
-        let height = wrappedHeight(context, words, f(size, weight), width: w * k) / k
-        drawWrapped(context, words, f(size, weight), box(x, y, w, height + 2), colour, centred: false)
+    func eyebrow(_ text: String, x: Double, y: Double, room: Double) -> Double {
+        let caps = capitals(text), chosen = f(10, FW_SEMIBOLD)
+        let at = box(x, y, room, 14)
+        switch eyebrowFit(caps, room: room) {
+        case .tracked:
+            drawTracked(context, caps, chosen, x: at.x, y: at.y, h: at.h, tracking: 1.6 * k, room: at.w, Rog.dim)
+            return 14
+        case .plain:
+            drawText(context, caps, chosen, at, DT_LEFT | DT_VCENTER, Rog.dim)
+            return 14
+        case .wrapped:
+            let height = wrappedHeight(context, caps, chosen, width: at.w) / k
+            drawWrapped(context, caps, chosen, box(x, y, room, height), Rog.dim, centred: false)
+            return height
+        }
+    }
+
+    /// The height `eyebrow` takes for `text` in `room` points, for a card laid out before it is drawn.
+    func eyebrowHeight(_ text: String, room: Double) -> Double {
+        let caps = capitals(text)
+        guard eyebrowFit(caps, room: room) == .wrapped else { return 14 }
+        return wrappedHeight(context, caps, f(10, FW_SEMIBOLD), width: room * k) / k
+    }
+
+    /// Whether `eyebrow` can set `text` in `room` points without a word running past it.
+    func eyebrowWordsFit(_ text: String, room: Double) -> Bool {
+        let caps = capitals(text)
+        guard eyebrowFit(caps, room: room) == .wrapped else { return true }
+        return wrappedSize(context, caps, f(10, FW_SEMIBOLD), width: room * k).w <= room * k
+    }
+
+    private func eyebrowFit(_ caps: String, room: Double) -> CaptionFit {
+        let chosen = f(10, FW_SEMIBOLD)
+        let plain = textWidth(context, caps, chosen)
+        // Right-to-left captions are drawn whole and untracked (`drawTracked`).
+        let tracked = Language.current.writesRightToLeft ? plain : trackedTextWidth(context, caps, chosen, tracking: 1.6 * k)
+        return CaptionFit.choose(tracked: tracked, plain: plain, room: room * k)
+    }
+
+    /// The Mac's count tiles in a row `w` points wide from `x` (`TileRow`): value, caption and colour each; returns the
+    /// row's height, which grows when a caption wraps.
+    func tiles(_ tiles: [(String, String, UInt32)], x: Double, y: Double, w: Double, parts: inout [Drawn]) -> Double {
+        let row = TileRow(count: tiles.count, width: w)
+        let height = row.height(captions: tiles.map { eyebrowHeight($0.1, room: row.captionRoom) })
+        for (index, tile) in tiles.enumerated() {
+            let left = x + Double(index) * (row.tileWidth + TileRow.gap)
+            let b = box(left, y, row.tileWidth, height)
+            card(b)
+            fitted(tile.0, box(left + 14, y + 12, row.tileWidth - 28, 28), 22, FW_BOLD, tile.2)
+            eyebrow(tile.1, x: left + 14, y: y + TileRow.captionTop, room: row.captionRoom)
+            parts.append(Drawn(box: b, target: .card(index)) { labelledText(tile.1, tile.0) })
+        }
         return height
+    }
+
+    /// One line at `size`, or smaller down to `smallest` (the Mac's `minimumScaleFactor(0.7)` by default) until it fits
+    /// `b`; past that its end is cut (`FontFit`).
+    func fitted(_ words: String, _ b: Box, _ size: Int32, _ weight: Int32, _ colour: UInt32,
+                _ flags: Int32 = DT_LEFT | DT_VCENTER, smallest: Int32? = nil) {
+        let chosen = FontFit.size(size, smallest: smallest ?? FontFit.smallest(of: size)) {
+            textWidth(context, words, f($0, weight)) <= b.w
+        }
+        text(words, b, chosen, weight, colour, flags)
+    }
+
+    /// How `fittedOrWrapped` sets words as wide as `sample` in `w` points: on one line while they fit at 0.7 of `size`;
+    /// else wrapped at the largest size from there down to 9 pt whose longest word fits, since GDI breaks only at
+    /// spaces and "kuzungulira/mphindi" is one word to it. Returns the wrap's size, or nil for one line.
+    private func wrapSize(_ sample: String, w: Double, _ size: Int32, _ weight: Int32) -> Int32? {
+        let smallest = FontFit.smallest(of: size)
+        guard textWidth(context, sample, f(smallest, weight)) > w * k else { return nil }
+        return FontFit.size(smallest, smallest: 9) { wrappedSize(context, sample, f($0, weight), width: w * k).w <= w * k }
+    }
+
+    /// The height `fittedOrWrapped` takes for words as wide as `sample`: `h` on one line, else the wrap's.
+    func fittedHeight(_ sample: String, w: Double, h: Double, _ size: Int32, _ weight: Int32) -> Double {
+        guard let wrap = wrapSize(sample, w: w, size, weight) else { return h }
+        return max(h, wrappedSize(context, sample, f(wrap, weight), width: w * k).h / k)
+    }
+
+    /// `fitted`, except that words too wide even at 0.7 of their size wrap instead of losing their end: a value with a
+    /// long unit (Chichewa's "kuzungulira/mphindi" for rpm, T185). `sample` is the widest the value can be
+    /// (`FontFit.widestDigits`), so a reading that changes never moves its card. Returns the height taken.
+    @discardableResult
+    func fittedOrWrapped(_ words: String, x: Double, y: Double, w: Double, h: Double, _ size: Int32, _ weight: Int32,
+                         _ colour: UInt32, sample: String? = nil) -> Double {
+        let height = fittedHeight(sample ?? words, w: w, h: h, size, weight)
+        if let wrap = wrapSize(sample ?? words, w: w, size, weight) ?? wrapSize(words, w: w, size, weight) {
+            drawWrapped(context, words, f(wrap, weight), box(x, y, w, height), colour, centred: false)
+        } else {
+            fitted(words, box(x, y, w, h), size, weight, colour)
+        }
+        return height
+    }
+
+    /// One line, its end cut with an ellipsis when it does not fit; `mayCut` as `drawText`'s.
+    func text(_ words: String, _ b: Box, _ size: Int32, _ weight: Int32, _ colour: UInt32,
+              _ flags: Int32 = DT_LEFT | DT_VCENTER, mayCut: Bool = false) {
+        drawText(context, words, f(size, weight), b, flags | DT_END_ELLIPSIS, colour, mayCut: mayCut)
+    }
+
+    /// Wrapped text from the top of `b`; returns its height in points. `shrinks`: a word longer than `w` (GDI never
+    /// breaks one) takes the largest size down to 0.7 of `size` at which it fits, as Tamil's one-word "connected" did
+    /// in Overview's battery card (136 pt in 128, T185).
+    @discardableResult
+    func wrapped(_ words: String, x: Double, y: Double, w: Double, _ size: Int32, _ weight: Int32, _ colour: UInt32,
+                 shrinks: Bool = false) -> Double {
+        let chosen = shrinks ? FontFit.size(size, smallest: FontFit.smallest(of: size)) {
+            wrappedSize(context, words, f($0, weight), width: w * k).w <= w * k
+        } : size
+        let height = wrappedHeight(context, words, f(chosen, weight), width: w * k) / k
+        drawWrapped(context, words, f(chosen, weight), box(x, y, w, height + 2), colour, centred: false)
+        return height
+    }
+
+    /// A list's state in one dim sentence ("Reading…", "Nothing to close…"), wrapped and never cut: it shows only in one
+    /// state, which the fit check meets only when the machine is in it (Tamil's nothing-to-close ran 42 pt past its room
+    /// at 820 pt, T186). Returns its height, at least the one line the rows below it were laid out for.
+    func state(_ words: String, x: Double, y: Double, w: Double) -> Double {
+        max(20, wrapped(words, x: x, y: y, w: w, 12, FW_NORMAL, Ink.dim))
     }
 
     /// `filledDestructive`: solid red with white words, for the one step a page is for (Uninstall…, owner 2026-11-29:
@@ -618,7 +725,11 @@ func activateMain(_ target: MainTarget) {
     case .gameModeOff: if gameModeOn { toggleGameMode() }
     case .gameGPUFix: fixGameGPUs()
     case .whySlowAction:
-        showPage(warnings.first?.page ?? .freeUp)
+        switch overviewSlowCause {
+        case .stuck(let s): quitStuck(s)
+        case .warning(let reason): showPage(reason.page)
+        case nil: showPage(.freeUp)
+        }
     case .batterySettings:
         ShellExecuteW(nil, wideForever("open"), wideForever("ms-settings:batterysaver"), nil, nil, SW_SHOWNORMAL)
     case .force: forceQuitOffered()

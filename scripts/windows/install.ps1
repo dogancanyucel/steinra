@@ -113,7 +113,7 @@ Remove-Item (Join-Path $target 'Strings\*.json') -ErrorAction SilentlyContinue
 Copy-Item (Join-Path $repo 'Resources\Strings\*.json') (Join-Path $target 'Strings') -Exclude 'notes.json'
 # The rail's version line (AppVersion(lines:)): the Mac's two Info.plist keys from bundle.sh's own sources, the
 # CHANGELOG's top version and the commit count.
-$version = (Select-String -Path (Join-Path $repo 'CHANGELOG.md') -Pattern '^## (\d+\.\d+\.\d+)' | Select-Object -First 1).Matches[0].Groups[1].Value
+$version = Get-WindowsVersion (Join-Path $repo 'CHANGELOG.md')
 $build = (git -C $repo rev-list --count HEAD)
 if (-not $version -or -not $build) { throw "no version in CHANGELOG.md or no commit count: '$version' '$build'" }
 Set-Content -Path (Join-Path $target 'version.txt') -Encoding ascii -Value "CFBundleShortVersionString=$version", "CFBundleVersion=$build"

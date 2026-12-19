@@ -487,7 +487,7 @@
   "optTileCouldFree": "확보 가능",
   "optSuggested": "제안 — 큰 유휴 앱부터",
   "optNeverSuggested": "제안하지 않는 항목: 앞에 있는 앱, Claude, Terminal, Blender와 Unreal(작업을 실행 중일 수 있음), Apple 앱, {app}, 그리고 데이터를 보관하거나 macOS를 작동시키는 시스템 서비스. ‘자동으로 다시 시작됨’ 표시가 있는 서비스는 안전하게 끝낼 수 있습니다 — 필요할 때 macOS가 다시 시작합니다.",
-  "jobsSubtitle": "무거운 작업, 렌더, 명령, Claude 세션 — heavy-run.sh, render-run.sh, 각 프로젝트의 contextwindows.md, 실행 중인 프로세스에서 누가 시작했든 모읍니다. 여기에서 중지, 일시 정지, 순서 조정을 할 수 있습니다. {app} 앱이 스스로 동작하는 경우는 메모리 압력이 빨간색이거나 SoC가 뜨거운 동안 가장 덜 필요한 작업을 늦추는 것과, 시작한 대기열에 {time} 후 새 작업을 추가하는 것뿐입니다.",
+  "jobsSubtitle": "무거운 작업, 렌더, 명령, Claude 세션 — heavy-run.sh, render-run.sh, 각 프로젝트의 contextwindows.md, 실행 중인 프로세스에서 누가 시작했든 모읍니다. 여기에서 중지, 일시 정지, 순서 조정을 할 수 있습니다. {app} 앱이 스스로 동작하는 경우는 작업 하나를 늦추는 것(메모리 압력이 빨간색인 동안에는 가장 덜 필요한 작업, SoC가 뜨거운 동안에는 CPU를 가장 많이 쓰는 작업)과, 시작한 대기열에 {time} 후 새 작업을 추가하는 것뿐입니다.",
   "jobsNone": "없음",
   "jobsTileHeavy": "무거운 작업",
   "jobsTileRunning": "실행 중인 작업",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Android 에뮬레이터",
   "diskWhatAndroidEmulators": "Android Studio가 만든 에뮬레이터(AVD). 각각 설치된 앱, 로그인 정보, 데이터를 따로 가지고 있습니다.",
   "diskCostAndroidEmulators": "에뮬레이터와 그 안에 설치된 앱, 로그인 정보, 데이터가 사라집니다. Android Studio로 새로 만들 수 있습니다. 휴지통으로 가지 않고 영구 삭제됩니다.",
-  "diskNoteNoEmulators": "이 Mac에는 Android 에뮬레이터가 없습니다."
+  "diskNoteNoEmulators": "이 Mac에는 Android 에뮬레이터가 없습니다.",
+  "jobNotReached": "{app} 앱이 {job} 작업에 닿지 못했습니다. 이미 끝났거나 Windows가 거부했습니다.",
+  "workBackground": "백그라운드",
+  "workCannotPause": "일시 정지할 수 없음: {app} 앱이 즉시 다시 시작함"
 }

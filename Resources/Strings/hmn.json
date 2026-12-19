@@ -487,7 +487,7 @@
   "optTileCouldFree": "Tso tau",
   "optSuggested": "Cov lus qhia — cov app tsis siv loj tshaj ua ntej",
   "optNeverSuggested": "Yeej tsis qhia: lub app nyob ntej, Claude, Terminal, Blender thiab Unreal (tej zaum tab tom khiav koj cov haujlwm), cov app Apple, {app}, thiab cov kev pab system uas tuav ntaub ntawv lossis ua kom macOS khiav. Cov kev pab kos “rov pib nws tus kheej” xaus tau nyab xeeb — macOS rov pib lawv thaum xav tau.",
-  "jobsSubtitle": "Cov haujlwm hnyav, render, lus txib thiab session Claude — los ntawm heavy-run.sh, render-run.sh, txhua qhov project contextwindows.md thiab cov process tab tom khiav, txawm leej twg pib. Nres, ncua lossis teem lawm ntawm no. App {app} tsuas ua nws tus kheej los txo txoj haujlwm uas tsis tshua xav tau tshaj thaum kev nias lub cim xeeb liab lossis SoC kub, thiab los ntxiv txoj haujlwm tshiab rau hauv kab uas koj pib tom qab {time}.",
+  "jobsSubtitle": "Cov haujlwm hnyav, render, lus txib thiab session Claude — los ntawm heavy-run.sh, render-run.sh, txhua qhov project contextwindows.md thiab cov process tab tom khiav, txawm leej twg pib. Nres, ncua lossis teem lawm ntawm no. App {app} tsuas ua nws tus kheej los txo ib txoj haujlwm — txoj uas tsis tshua xav tau tshaj thaum kev nias lub cim xeeb liab, txoj uas siv CPU ntau tshaj thaum SoC kub — thiab los ntxiv txoj haujlwm tshiab rau hauv kab uas koj pib tom qab {time}.",
   "jobsNone": "tsis muaj",
   "jobsTileHeavy": "Haujlwm hnyav",
   "jobsTileRunning": "Cov haujlwm tab tom khiav",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Cov Android emulator",
   "diskWhatAndroidEmulators": "Cov emulator (AVD) uas Android Studio tsim, txhua lub muaj nws cov app uas teeb tsa, cov kev nkag account thiab nws cov ntaub ntawv.",
   "diskCostAndroidEmulators": "Lub emulator, cov app hauv nws, cov kev nkag account thiab nws cov ntaub ntawv yuav ploj; Android Studio tsim tau ib lub tshiab. Rho tawm mus tas li, tsis mus rau Trash.",
-  "diskNoteNoEmulators": "Tsis muaj Android emulator hauv lub Mac no."
+  "diskNoteNoEmulators": "Tsis muaj Android emulator hauv lub Mac no.",
+  "jobNotReached": "App {app} ncav tsis tau txoj haujlwm {job}: nws twb xaus lawm, los yog Windows tsis kam.",
+  "workBackground": "tom qab",
+  "workCannotPause": "Nres tsis tau: {app} cia nws khiav dua tam sim"
 }

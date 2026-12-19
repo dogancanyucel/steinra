@@ -487,7 +487,7 @@
   "optTileCouldFree": "Dh'fhaodadh saoradh",
   "optSuggested": "Air am moladh — na h-aplacaidean dìomhain as motha an toiseach",
   "optNeverSuggested": "Cha mholar gu bràth: an aplacaid air beulaibh, Claude, Terminal, Blender agus Unreal (dh'fhaodadh iad a bhith a' ruith nan obraichean agad), aplacaidean Apple, {app}, agus seirbheisean siostaim aig a bheil dàta no a chumas macOS a' ruith. Tha e sàbhailte crìoch a chur air seirbheisean le comharra “tòisichidh e a-rithist leis fhèin” — tòisichidh macOS a-rithist iad nuair a bhios feum orra.",
-  "jobsSubtitle": "Obraichean troma, reandaraidhean, àitheantan agus seiseanan Claude — à heavy-run.sh, render-run.sh, contextwindows.md gach pròiseict agus na pròiseasan a tha a' ruith, ge b' e cò a thòisich iad. Cuir stad orra, cuir nan stad iad no cuir an òrdugh iad an seo. Cha dèan {app} dad leis fhèin ach an obair as lugha feum a lasachadh fhad 's a tha cuideam na cuimhne dearg no an SoC teth, agus obair ùr a chur ri òrdugh a thòisich thu an ceann {time}.",
+  "jobsSubtitle": "Obraichean troma, reandaraidhean, àitheantan agus seiseanan Claude — à heavy-run.sh, render-run.sh, contextwindows.md gach pròiseict agus na pròiseasan a tha a' ruith, ge b' e cò a thòisich iad. Cuir stad orra, cuir nan stad iad no cuir an òrdugh iad an seo. Cha dèan {app} dad leis fhèin ach obair a lasachadh — an obair as lugha feum fhad 's a tha cuideam na cuimhne dearg, an obair a chleachdas a' chuid as motha den CPU fhad 's a tha an SoC teth — agus obair ùr a chur ri òrdugh a thòisich thu an ceann {time}.",
   "jobsNone": "chan eil gin",
   "jobsTileHeavy": "Obair throm",
   "jobsTileRunning": "Obraichean a' ruith",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Aithrisichean Android",
   "diskWhatAndroidEmulators": "Na h-aithrisichean (AVD) a chruthaich Android Studio, gach fear le na h-aplacaidean, na clàraidhean a-steach agus an dàta aige fhèin.",
   "diskCostAndroidEmulators": "Bidh an t-aithrisiche, na h-aplacaidean air, na clàraidhean a-steach agus an dàta aige air falbh; is urrainn do Android Studio fear ùr a chruthachadh. Sguabar às e gu buan, chan ann dhan Trash.",
-  "diskNoteNoEmulators": "Chan eil aithrisiche Android air a' Mhac seo."
+  "diskNoteNoEmulators": "Chan eil aithrisiche Android air a' Mhac seo.",
+  "jobNotReached": "Cha b' urrainn do {app} an obair {job} a ruigsinn: tha i air crìochnachadh, no dhiùlt Windows.",
+  "workBackground": "sa chùlaibh",
+  "workCannotPause": "Cha ghabh a chur na stad: tha {app} ga thòiseachadh a-rithist sa bhad"
 }

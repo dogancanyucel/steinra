@@ -487,7 +487,7 @@
   "optTileCouldFree": "Lze uvolnit",
   "optSuggested": "Navrženo — největší nečinné aplikace první",
   "optNeverSuggested": "Nikdy se nenavrhují: aplikace v popředí, Claude, Terminál, Blender a Unreal (mohou spouštět vaše úlohy), aplikace Applu, {app} a systémové služby, které uchovávají data nebo udržují macOS v chodu. Služby označené „spustí se samo znovu“ lze bezpečně ukončit — macOS je v případě potřeby spustí znovu.",
-  "jobsSubtitle": "Těžké úlohy, rendery, příkazy a relace Claude — z heavy-run.sh, render-run.sh, souboru contextwindows.md každého projektu a běžících procesů, ať je spustil kdokoli. Zde je zastavíte, pozastavíte nebo seřadíte. {app} jedná samostatně jen ve dvou případech: uleví nejméně potřebné úloze, dokud je tlak na paměť červený nebo je SoC horký, a po {time} přidá novou práci do vámi založeného pořadí.",
+  "jobsSubtitle": "Těžké úlohy, rendery, příkazy a relace Claude — z heavy-run.sh, render-run.sh, souboru contextwindows.md každého projektu a běžících procesů, ať je spustil kdokoli. Zde je zastavíte, pozastavíte nebo seřadíte. {app} jedná samostatně jen ve dvou případech: uleví jedné úloze — nejméně potřebné, dokud je tlak na paměť červený, a té, která nejvíc vytěžuje CPU, dokud je SoC horký — a po {time} přidá novou práci do vámi založeného pořadí.",
   "jobsNone": "žádná",
   "jobsTileHeavy": "Těžká úloha",
   "jobsTileRunning": "Běžící úlohy",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Emulátory Androidu",
   "diskWhatAndroidEmulators": "Emulátory (AVD), které vytvořilo Android Studio, každý s vlastními nainstalovanými aplikacemi, přihlášeními a daty.",
   "diskCostAndroidEmulators": "Emulátor, jeho nainstalované aplikace, přihlášení i data zmizí; Android Studio může vytvořit nový. Smaže se natrvalo, ne do koše.",
-  "diskNoteNoEmulators": "Na tomto Macu nejsou žádné emulátory Androidu."
+  "diskNoteNoEmulators": "Na tomto Macu nejsou žádné emulátory Androidu.",
+  "jobNotReached": "Aplikace {app} se nedostala k úloze {job}: už skončila, nebo to Windows odmítl.",
+  "workBackground": "na pozadí",
+  "workCannotPause": "Nelze pozastavit: {app} ji hned znovu spustí"
 }

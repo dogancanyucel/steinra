@@ -30,6 +30,19 @@ import WinSDK
         #expect(!row.isSuspended)
     }
 
+    /// T184: a read keeps each settled process's path (`PathMemo`), and the path a later read gives from it is the one
+    /// Windows gives when asked again.
+    @Test func aReadRemembersPathsWindowsStillGives() throws {
+        _ = try #require(WorkProbe.read())
+        let rows = try #require(WorkProbe.read())
+        let settled = rows.filter { ($0.started.map { Date().timeIntervalSince($0) } ?? 0) >= PathMemo.settles + 1 }
+        #expect(settled.count > 20)
+        #expect(WorkProbe.rememberedPaths >= settled.count)
+        let asked = settled.filter { !WorkProbe.imagePath($0.pid).isEmpty }
+        #expect(asked.count > 20)
+        #expect(asked.allSatisfy { WorkProbe.imagePath($0.pid) == $0.path })
+    }
+
     /// T117: the path-free list gives this process the same parent and start time as the full read, with no path.
     @Test func linksGiveTheParentAndStartOfTheFullRead() throws {
         let me = Int32(GetCurrentProcessId())
@@ -93,6 +106,136 @@ import WinSDK
         #expect(!WorkProbe.isRunning(read0))
     }
 
+    /// T173: a pause runs on the UI thread, so Git Bash processes - whose waiting threads never all read suspended -
+    /// cost one bounded wait together, not 50 looks each (three took ~2.4 s before), and each is held when it returns.
+    @Test func pausingGitBashJobsWaitsOnceAndHoldsThem() throws {
+        let bash = "C:\\Program Files\\Git\\usr\\bin\\bash.exe"
+        try #require(FileManager.default.fileExists(atPath: bash), "Git for Windows is on this machine")
+        let job = try #require(CreateJobObjectW(nil, nil))
+        var limit = JOBOBJECT_EXTENDED_LIMIT_INFORMATION()
+        limit.BasicLimitInformation.LimitFlags = DWORD(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE)
+        try #require(SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limit,
+                                             DWORD(MemoryLayout<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>.size)))
+        defer { CloseHandle(job) }  // ends the sleepers too: they are forked after joining
+        let shells = try (0..<3).map { _ -> Process in
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: bash)
+            p.arguments = ["-c", "/usr/bin/sleep 1; /usr/bin/sleep 30; echo done"]
+            // An inherited output pipe kept the test runner waiting for the sleeper (measured: 10 min).
+            p.standardOutput = FileHandle.nullDevice
+            p.standardError = FileHandle.nullDevice
+            try p.run()
+            let h = try #require(OpenProcess(DWORD(PROCESS_SET_QUOTA | PROCESS_TERMINATE), false, DWORD(p.processIdentifier)))
+            defer { CloseHandle(h) }
+            try #require(AssignProcessToJobObject(job, h))
+            return p
+        }
+        Sleep(2500)
+        let rows = try #require(WorkProbe.read())
+        let keys = shells.map { p in JobKey(pid: p.processIdentifier, started: rows.first { $0.pid == p.processIdentifier }?.started) }
+        try #require(keys.allSatisfy { $0.started > 0 }, "each shell is still waiting on its sleeper")
+        let start = Date()
+        #expect(WorkProbe.pause(keys) == keys)
+        let took = Date().timeIntervalSince(start)
+        #expect(took < 0.5, "one bounded wait, took \(took) s")
+        let after = try #require(WorkProbe.read())
+        #expect(keys.map { k in after.first { $0.pid == k.pid }?.isHeld } == [true, true, true])
+        WorkProbe.resume(keys)
+    }
+
+    /// T183: a filter in a Git Bash pipeline and one in a cmd pipeline read a pipe; the commands writing to them and the
+    /// shells, whose input is NUL, do not. Each answer is a handle copy and one file-type query, never a wait on the
+    /// reader (a pipe's server-process query hung on a reading `findstr`, 2026-12-19).
+    @Test func aPipelinesReaderReadsAPipeAndItsWriterDoesNot() throws {
+        let bash = "C:\\Program Files\\Git\\usr\\bin\\bash.exe"
+        try #require(FileManager.default.fileExists(atPath: bash), "Git for Windows is on this machine")
+        let job = try #require(CreateJobObjectW(nil, nil))
+        var limit = JOBOBJECT_EXTENDED_LIMIT_INFORMATION()
+        limit.BasicLimitInformation.LimitFlags = DWORD(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE)
+        try #require(SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limit,
+                                             DWORD(MemoryLayout<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>.size)))
+        defer { CloseHandle(job) }  // ends the pipelines too: they start after joining
+        // cmd started on its own: from this bash its `//c` reached cmd unconverted and cmd ended at once.
+        let shells = [(bash, ["-c", "/usr/bin/sleep 1; /usr/bin/sleep 30 | /usr/bin/tail -1"]),
+                      ("C:\\Windows\\System32\\cmd.exe", ["/c", "ping -n 2 127.0.0.1 >nul & ping -n 30 127.0.0.1 | findstr zz"])]
+        let started = try shells.map { path, arguments -> Process in
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: path)
+            p.arguments = arguments
+            p.standardInput = FileHandle.nullDevice
+            p.standardOutput = FileHandle.nullDevice
+            p.standardError = FileHandle.nullDevice
+            try p.run()
+            let h = try #require(OpenProcess(DWORD(PROCESS_SET_QUOTA | PROCESS_TERMINATE), false, DWORD(p.processIdentifier)))
+            defer { CloseHandle(h) }
+            try #require(AssignProcessToJobObject(job, h))
+            return p
+        }
+        // By the job, not the parent chain: a Git Bash program a pipeline forks has a parent that already exited. Looked
+        // for until all four run (Git Bash's forks took over 3 s while the rest of the suite ran beside them).
+        let names = ["tail.exe", "findstr.exe", "sleep.exe", "ping.exe"]
+        var found: [String: Int32] = [:]
+        let deadline = Date().addingTimeInterval(15)
+        while found.count < names.count, Date() < deadline {
+            Sleep(250)
+            let members = Set(WorkProbe.jobMembers(job) ?? [])
+            for row in WorkProbe.read() ?? [] where members.contains(row.pid) && names.contains(WinWork.exe(row.path)) {
+                found[WinWork.exe(row.path)] = row.pid
+            }
+        }
+        let seen = (WorkProbe.read() ?? []).filter { Set(WorkProbe.jobMembers(job) ?? []).contains($0.pid) }.map { WinWork.exe($0.path) }
+        func pid(_ name: String) throws -> Int32 { try #require(found[name], "\(name) runs; the job holds \(seen)") }
+        let (tail, findstr, sleep, ping) = (try pid("tail.exe"), try pid("findstr.exe"), try pid("sleep.exe"), try pid("ping.exe"))
+        let start = Date()
+        #expect(WorkProbe.readsPipe(tail) && WorkProbe.readsPipe(findstr))
+        #expect(!WorkProbe.readsPipe(sleep) && !WorkProbe.readsPipe(ping) && !started.contains { WorkProbe.readsPipe($0.processIdentifier) })
+        let took = Date().timeIntervalSince(start)
+        #expect(took < 0.25, "six looks, took \(took) s")
+        #expect(!WorkProbe.readsPipe(99_999_999), "gone: no pipe")
+    }
+
+    /// T189: what `WinWork.find` needs to place a Git Bash program whose forked parent exited - its parent really gone,
+    /// its folder the one its shell was in (Cygwin keeps Windows' current folder in step), and its runtime told apart
+    /// from a Windows program by its folder's DLL.
+    @Test func aGitBashBackgroundJobHasAGoneParentAndItsShellsFolder() throws {
+        let bash = "C:\\Program Files\\Git\\usr\\bin\\bash.exe"
+        try #require(FileManager.default.fileExists(atPath: bash), "Git for Windows is on this machine")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("t189-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let job = try #require(CreateJobObjectW(nil, nil))
+        var limit = JOBOBJECT_EXTENDED_LIMIT_INFORMATION()
+        limit.BasicLimitInformation.LimitFlags = DWORD(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE)
+        try #require(SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limit,
+                                             DWORD(MemoryLayout<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>.size)))
+        defer { CloseHandle(job) }  // ends the tail too: it starts after the shell joined
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: bash)
+        p.currentDirectoryURL = folder
+        p.arguments = ["-c", "/usr/bin/sleep 1; : > log; /usr/bin/tail -f log > /dev/null & wait"]
+        p.standardInput = FileHandle.nullDevice
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        try p.run()
+        let h = try #require(OpenProcess(DWORD(PROCESS_SET_QUOTA | PROCESS_TERMINATE), false, DWORD(p.processIdentifier)))
+        try #require(AssignProcessToJobObject(job, h))
+        CloseHandle(h)
+        var tail: WinProcess?
+        let deadline = Date().addingTimeInterval(15)
+        while tail == nil, Date() < deadline {
+            Sleep(250)
+            let members = Set(WorkProbe.jobMembers(job) ?? [])
+            tail = (WorkProbe.read() ?? []).first { members.contains($0.pid) && WinWork.exe($0.path) == "tail.exe" }
+        }
+        let found = try #require(tail, "tail -f runs")
+        let all = WorkProbe.read() ?? []
+        #expect(WinWork.parent(of: found, in: Dictionary(all.map { ($0.pid, $0) }, uniquingKeysWith: { a, _ in a })) == nil,
+                "the bash forked for it has exited")
+        #expect(WinWork.normalisedFolder(try #require(WorkProbe.folder(found.pid))) == WinWork.normalisedFolder(folder.path))
+        #expect(WorkProbe.isCygwin(found.path) && WorkProbe.isCygwin(bash))
+        #expect(!WorkProbe.isCygwin("C:\\Windows\\System32\\cmd.exe") && !WorkProbe.isCygwin("cmd.exe"))
+    }
+
     /// The Mac's T93 on Windows: `steinra run` stopped from its console wakes every process of its job, paused as the
     /// conductor pauses a tree, so each can answer the stop; without a job object only the job's own process.
     @Test func wakeResumesEveryProcessOfAPausedJob() throws {
@@ -117,6 +260,8 @@ import WinSDK
         let keys = [a, b, alone].map { p in JobKey(pid: p.processIdentifier, started: rows.first { $0.pid == p.processIdentifier }?.started) }
         #expect(WorkProbe.pause(keys) == keys)
         func suspended(_ p: Process) -> Bool? { WorkProbe.read()?.first { $0.pid == p.processIdentifier }?.isSuspended }
+        // The pause holds before any wake: otherwise the wake below proves nothing.
+        #expect([a, b, alone].map(suspended) == [true, true, true])
         #expect(WorkProbe.jobMembers(job).map(Set.init) == [a.processIdentifier, b.processIdentifier])
         #expect(WorkProbe.wake(job: job, pid: a.processIdentifier) == 2)
         #expect(suspended(a) == false)

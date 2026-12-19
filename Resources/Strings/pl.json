@@ -487,7 +487,7 @@
   "optTileCouldFree": "Można zwolnić",
   "optSuggested": "Sugerowane — najpierw największe bezczynne aplikacje",
   "optNeverSuggested": "Nigdy nie sugerowane: aplikacja na pierwszym planie, Claude, Terminal, Blender i Unreal (mogą wykonywać Twoje zadania), aplikacje Apple, {app} oraz usługi systemowe, które przechowują dane lub utrzymują macOS w działaniu. Usługi oznaczone „uruchamia się ponownie samoczynnie” można bezpiecznie zakończyć — macOS uruchomi je ponownie, gdy będą potrzebne.",
-  "jobsSubtitle": "Ciężkie zadania, rendery, polecenia i sesje Claude — z heavy-run.sh, render-run.sh, pliku contextwindows.md każdego projektu i działających procesów, niezależnie od tego, kto je uruchomił. Tutaj możesz je zatrzymać, wstrzymać lub ustawić w kolejce. Aplikacja {app} działa samodzielnie tylko po to, by odciążyć najmniej potrzebne zadanie, gdy obciążenie pamięci jest czerwone lub SoC jest gorący, oraz by po {time} dodać nową pracę do rozpoczętej przez Ciebie kolejki.",
+  "jobsSubtitle": "Ciężkie zadania, rendery, polecenia i sesje Claude — z heavy-run.sh, render-run.sh, pliku contextwindows.md każdego projektu i działających procesów, niezależnie od tego, kto je uruchomił. Tutaj możesz je zatrzymać, wstrzymać lub ustawić w kolejce. Aplikacja {app} działa samodzielnie tylko po to, by odciążyć zadanie — najmniej potrzebne, gdy obciążenie pamięci jest czerwone, a to, które zużywa najwięcej CPU, gdy SoC jest gorący — oraz by po {time} dodać nową pracę do rozpoczętej przez Ciebie kolejki.",
   "jobsNone": "brak",
   "jobsTileHeavy": "Ciężkie zadanie",
   "jobsTileRunning": "Działające zadania",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Emulatory Androida",
   "diskWhatAndroidEmulators": "Emulatory (AVD) utworzone przez Android Studio, każdy z własnymi zainstalowanymi aplikacjami, logowaniami i danymi.",
   "diskCostAndroidEmulators": "Emulator wraz z zainstalowanymi aplikacjami, logowaniami i danymi zniknie; Android Studio może utworzyć nowy. Usuwany na zawsze, nie do Kosza.",
-  "diskNoteNoEmulators": "Na tym Macu nie ma emulatorów Androida."
+  "diskNoteNoEmulators": "Na tym Macu nie ma emulatorów Androida.",
+  "jobNotReached": "Aplikacja {app} nie mogła dotrzeć do zadania {job}: już się zakończyło albo Windows odmówił.",
+  "workBackground": "w tle",
+  "workCannotPause": "Nie można wstrzymać: {app} od razu wznawia to zadanie"
 }

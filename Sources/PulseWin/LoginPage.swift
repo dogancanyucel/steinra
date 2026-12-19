@@ -125,16 +125,7 @@ func drawLogin(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         (starting.map { numberText($0) } ?? dash, t(.loginTileApps), Rog.warm),
         (keptOff.map { numberText($0) } ?? dash, t(.loginTileKeptOff), Ink.dim),
     ]
-    let tileGap = 12.0, tileWidth = (inner - tileGap) / 2, tileHeight = 74.0
-    for (index, tile) in tiles.enumerated() {
-        let x = pad + Double(index) * (tileWidth + tileGap)
-        let b = p.box(x, y, tileWidth, tileHeight)
-        p.card(b)
-        p.text(tile.0, p.box(x + 14, y + 12, tileWidth - 28, 28), 22, FW_BOLD, tile.2)
-        p.eyebrow(tile.1, x: x + 14, y: y + 46)
-        parts.append(Drawn(box: b, target: .card(index)) { labelledText(tile.1, tile.0) })
-    }
-    y += tileHeight + 18
+    y += p.tiles(tiles, x: pad, y: y, w: inner, parts: &parts) + 18
 
     // What the last Quit asked from here came to, with Force Quit… while the program stays open; then the last switch.
     // A Quit's answer sits beside the row of the program it was asked of while that row shows it running; at the top
@@ -168,15 +159,12 @@ func drawLogin(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         parts.append(Drawn(box: p.box(pad, top, inner, y - top), target: .group(0)) { text })
     }
 
-    p.eyebrow(t(.loginAppsHeading), x: pad, y: y)
-    y += 14 + 10
+    y += p.eyebrow(t(.loginAppsHeading), x: pad, y: y, room: inner) + 10
     drawnLoginItems = items
     if let loginItems, loginItems.isEmpty, loginUnread.isEmpty {
-        p.text(t(.loginNoAppsWindows), p.box(pad, y, inner, 20), 12, FW_NORMAL, Ink.dim)
-        y += 20 + 10
+        y += p.state(t(.loginNoAppsWindows), x: pad, y: y, w: inner) + 10
     } else if loginItems == nil {
-        p.text(t(.runningReading), p.box(pad, y, inner, 20), 12, FW_NORMAL, Ink.dim)
-        y += 20 + 10
+        y += p.state(t(.runningReading), x: pad, y: y, w: inner) + 10
     }
     for (index, item) in items.enumerated() {
         let missing = item.fileFound == false ? t(.loginMissingWindows) : nil
@@ -225,8 +213,8 @@ func drawLogin(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         }
         let textW = right - pad - 14
         if shows {
-            p.text(item.name, p.box(pad + 14, y + 8, textW, 20), 13, FW_SEMIBOLD, item.state == .on ? Ink.white : Ink.dim)
-            p.text(item.command, p.box(pad + 14, y + 28, textW, 16), 11, FW_NORMAL, Ink.dim)
+            p.text(item.name, p.box(pad + 14, y + 8, textW, 20), 13, FW_SEMIBOLD, item.state == .on ? Ink.white : Ink.dim, mayCut: true)
+            p.text(item.command, p.box(pad + 14, y + 28, textW, 16), 11, FW_NORMAL, Ink.dim, mayCut: true)
             if let missing { p.text(missing, p.box(pad + 14, y + 46, inner - 28, 16), 11, FW_SEMIBOLD, Ink.amber) }
             if carries, let answer {
                 let top = y + (missing == nil ? 48 : 66)

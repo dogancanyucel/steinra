@@ -487,7 +487,7 @@
   "optTileCouldFree": "Kan vrijkomen",
   "optSuggested": "Voorgesteld — grootste inactieve apps eerst",
   "optNeverSuggested": "Nooit voorgesteld: de app op de voorgrond, Claude, Terminal, Blender en Unreal (ze voeren misschien je taken uit), apps van Apple, {app}, en systeemdiensten die gegevens bewaren of macOS draaiende houden. Diensten met “start vanzelf opnieuw” kun je veilig beëindigen — macOS start ze weer als dat nodig is.",
-  "jobsSubtitle": "Zware taken, renders, opdrachten en Claude-sessies — uit heavy-run.sh, render-run.sh, de contextwindows.md van elk project en de actieve processen, wie ze ook heeft gestart. Beëindig, pauzeer of orden ze hier. {app} doet uit zichzelf alleen iets om de minst nodige taak te ontlasten zolang de geheugendruk rood of de SoC heet is, en om nieuw werk na {time} toe te voegen aan een volgorde die je hebt gestart.",
+  "jobsSubtitle": "Zware taken, renders, opdrachten en Claude-sessies — uit heavy-run.sh, render-run.sh, de contextwindows.md van elk project en de actieve processen, wie ze ook heeft gestart. Beëindig, pauzeer of orden ze hier. {app} doet uit zichzelf alleen iets om een taak te ontlasten — de minst nodige zolang de geheugendruk rood is, de taak die de meeste CPU gebruikt zolang de SoC heet is — en om nieuw werk na {time} toe te voegen aan een volgorde die je hebt gestart.",
   "jobsNone": "geen",
   "jobsTileHeavy": "Zware taak",
   "jobsTileRunning": "Actieve taken",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Android-emulators",
   "diskWhatAndroidEmulators": "De emulators (AVDs) die Android Studio heeft gemaakt, elk met eigen geïnstalleerde apps, aanmeldingen en gegevens.",
   "diskCostAndroidEmulators": "De emulator en de geïnstalleerde apps, aanmeldingen en gegevens ervan verdwijnen; Android Studio kan een nieuwe aanmaken. Definitief verwijderd, niet naar de prullenmand.",
-  "diskNoteNoEmulators": "Geen Android-emulators op deze Mac."
+  "diskNoteNoEmulators": "Geen Android-emulators op deze Mac.",
+  "jobNotReached": "{app} kon taak {job} niet bereiken: ze is al beëindigd, of Windows weigerde.",
+  "workBackground": "op de achtergrond",
+  "workCannotPause": "Kan niet worden gepauzeerd: {app} hervat de taak meteen"
 }

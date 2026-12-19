@@ -254,9 +254,9 @@ func drawUpdates(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     y = drawAppQuitCards(p, y: y, pad: pad, inner: inner, parts: &parts)
 
     let driversHeading = t(.updDriversHeadingWindows)
-    p.eyebrow(driversHeading, x: pad, y: y)
-    parts.append(Drawn(box: p.box(pad, y, inner, 14), target: .message) { driversHeading })
-    y += 14 + 10
+    let headingHeight = p.eyebrow(driversHeading, x: pad, y: y, room: inner)
+    parts.append(Drawn(box: p.box(pad, y, inner, headingHeight), target: .message) { driversHeading })
+    y += headingHeight + 10
 
     var rows: [WinDriverUpdate] = []
     let state: (String, UInt32)? = switch updSearch {

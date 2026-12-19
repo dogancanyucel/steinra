@@ -44,25 +44,47 @@ public struct StuckWatch: Sendable {
     /// Takes one read of every process and returns the reporters stuck now. Only the owner's own processes whose
     /// parent is gone (launchd adopted them) are watched: a reporter whose program still runs is showing its window.
     public mutating func observe(_ rows: [ProcessRow], myUID: UInt32, at now: Date) -> [StuckFinding] {
-        var seen: [String: Track] = [:]
-        for r in rows where r.uid == myUID && r.ppid == 1 {
+        step(rows.compactMap { r in
             let name = String(r.path.split(separator: "/").last ?? "")
-            guard Self.reporters.contains(name) else { continue }
-            let process = JobKey(pid: r.pid, started: r.started)
-            let key = "stuck:\(r.pid):\(Int(process.started))"
-            var t = tracks[key] ?? Track(name: name, process: process, lastNanos: r.cpuNanos, lastTime: now)
+            guard r.uid == myUID, r.ppid == 1, Self.reporters.contains(name) else { return nil }
+            return (name, JobKey(pid: r.pid, started: r.started), r.cpuNanos)
+        }, at: now)
+    }
+
+    /// Windows (T145): the same rule on this sign-in session's processes (`WorkProbe.read` keeps to them, as the Mac
+    /// keeps to the owner's uid). Windows never re-parents an orphan, so a reporter is orphaned when no process in the
+    /// list has its parent pid with a start no later than its own (a parent pid taken by a newer process is not its
+    /// program). Executable names ignore case on Windows; the name shown keeps the reporter's own spelling.
+    public mutating func observe(_ rows: [WinProcess], at now: Date) -> [StuckFinding] {
+        let starts = Dictionary(rows.map { ($0.pid, $0.started) }, uniquingKeysWith: { a, _ in a })
+        return step(rows.compactMap { r in
+            var name = String(r.path.split(whereSeparator: { $0 == "\\" || $0 == "/" }).last ?? "")
+            if name.lowercased().hasSuffix(".exe") { name.removeLast(4) }
+            guard Self.reporters.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) else { return nil }
+            // A start Windows did not give: the parent is taken as alive (a quiet miss over a false notice).
+            if let parentStart = starts[r.ppid], (parentStart ?? .distantPast) <= (r.started ?? .distantFuture) { return nil }
+            return (name, JobKey(pid: r.pid, started: r.started), r.cpuNanos)
+        }, at: now)
+    }
+
+    /// One read of the watched reporters (name, process, CPU time so far): the busy stretch of each, and the ones stuck now.
+    private mutating func step(_ reporters: [(name: String, process: JobKey, cpuNanos: UInt64)], at now: Date) -> [StuckFinding] {
+        var seen: [String: Track] = [:]
+        for (name, process, cpuNanos) in reporters {
+            let key = "stuck:\(process.pid):\(Int(process.started))"
+            var t = tracks[key] ?? Track(name: name, process: process, lastNanos: cpuNanos, lastTime: now)
             let gap = now.timeIntervalSince(t.lastTime)
-            if gap > Self.maxGap || r.cpuNanos < t.lastNanos {
+            if gap > Self.maxGap || cpuNanos < t.lastNanos {
                 t.since = nil
             } else if gap > 0 {
-                let share = Double(r.cpuNanos - t.lastNanos) / 1e9 / gap
+                let share = Double(cpuNanos - t.lastNanos) / 1e9 / gap
                 if share >= Self.busyShare {
                     if t.since == nil { t.since = t.lastTime; t.sinceNanos = t.lastNanos }
                 } else {
                     t.since = nil
                 }
             }
-            t.lastNanos = r.cpuNanos
+            t.lastNanos = cpuNanos
             t.lastTime = now
             seen[key] = t
         }

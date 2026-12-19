@@ -23,12 +23,29 @@ import Testing
         #expect(LongJobs.labelText([j], now: t0) == "11m")
     }
 
+    /// Seen live 2026-12-19: HyperFrames gives render-run no output folder, and "0/?" stood over frame 883.
+    @Test func framesNobodyCountsAreNotZero() {
+        let j = LongJob.render(render(frames: nil), framesDone: nil, now: t0)
+        #expect(j.frames == nil && j.status(at: t0) == "frame count not given")
+        #expect(LongJob.render(render(), framesDone: nil, now: t0).finishes == nil)
+    }
+
     @Test func aRenderWithoutPaceHasNoEstimateNotZero() {
         #expect(LongJob.render(render(), framesDone: 0, now: t0).status(at: t0) == "Frames: 0/300 · waiting for the first frame")
         #expect(LongJob.render(render(frames: nil), framesDone: 12, now: t0).status(at: t0) == "Frames: 12/? · frame count not given")
         let full = LongJob.render(render(), framesDone: 300, now: t0)
         #expect(full.finishes == nil && full.status(at: t0) == "Frames: 300/300 · all frames written — finishing")
         #expect(LongJobs.labelText([full], now: t0) == "—")
+    }
+
+    /// T148: an hour at the gate is no frame's time, and two renders of one name are two rows.
+    @Test func aRenderIsTimedFromItsGrantAndKnownByItsProcess() throws {
+        func state(_ pid: Int, _ more: String) -> RenderState {
+            RenderState(text: "name=s12\nframes=100\npid=\(pid)\nstart=\(t0.timeIntervalSince1970 - 4200)\n" + more)!
+        }
+        let a = LongJob.render(state(1, "gated=1\ngate=\(t0.timeIntervalSince1970 - 600)\n"), framesDone: 50, now: t0)
+        #expect(try #require(a.left(at: t0)) == 600 && a.started == t0.addingTimeInterval(-600))
+        #expect(LongJob.render(state(2, ""), framesDone: 50, now: t0).id != a.id)
     }
 
     @Test func aHeavyJobEndsAtItsTypicalRun() {

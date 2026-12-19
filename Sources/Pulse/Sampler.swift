@@ -31,7 +31,7 @@ struct Sample: Sendable {
 /// Owns the probes and runs off the main actor, so no system call ever stalls drawing.
 actor Sampler {
     private let system = SystemProbe()
-    private let processes = ProcessProbe()
+    private let processes = ProcessProbe.shared
     private let groupMemo = GroupMemo()
     private let sensors = SensorProbe()
     private let myUID = getuid()
@@ -67,7 +67,7 @@ actor Sampler {
         let t = temps.value(now, every: visible ? 4 : 15) { TemperatureSummary(sensors: sensors.read()) }
         let j = job.value(now) { JobsProbe.runningJob() }
         let r = renders.value(now, every: visible ? 10 : 30) {
-            JobsProbe.renders().map { LongJob.render($0.state, framesDone: $0.framesDone, now: now) }
+            JobsProbe.renders().filter { !$0.state.atGate }.map { LongJob.render($0.state, framesDone: $0.framesDone, now: now) }
         }
         var groups: [GroupSummary]?
         var cpuUse: (top: AppCPU?, spotlight: Double)?

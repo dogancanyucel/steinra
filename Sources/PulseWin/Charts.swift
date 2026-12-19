@@ -73,7 +73,10 @@ extension GlassPixels {
 /// the plot. Returns the plot's box in the page's points, where the marks go.
 func drawPlotFrame(_ p: Painter, x: Double, y: Double, w: Double, h: Double, from: Double, to: Double,
                    values: [Double], times: [Double], valueText: (Double) -> String, timeText: (Double) -> String) -> Box {
-    let labelWidth = 44.0, labelGap = 6.0, timeHeight = 16.0
+    // The labels' column is as wide as its widest label, at least 44 pt: Georgian's "6 გიგაბაიტი" is 62 pt and drew
+    // over the card's edge (T185).
+    let labelWidth = max(44, (values.map { p.width(valueText($0), 10, FW_NORMAL) }.max() ?? 0) + 2)
+    let labelGap = 6.0, timeHeight = 16.0
     let plot = Box(x: x, y: y, w: max(w - labelWidth - labelGap, 1), h: max(h - timeHeight, 1))
     let top = max(values.last ?? 1, 0.0001)
     for v in values {

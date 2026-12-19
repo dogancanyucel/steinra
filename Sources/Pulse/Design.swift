@@ -111,14 +111,96 @@ struct NeonCard<Content: View>: View {
     }
 }
 
+/// A row's facts and its buttons: side by side while the facts keep `RowControls.macMinimum`, else the buttons go under
+/// them, at the row's end. Decided by the buttons' width alone, so a CPU reading that grows a digit never moves them.
+/// Children: the facts, then the buttons; a row whose job is gone has no buttons.
+struct RowWithControls: Layout {
+    private static let gap: CGFloat = 10, lineGap: CGFloat = 8
+
+    private struct Measured { let inline: Bool, factsWidth: CGFloat, facts: CGSize, controls: CGSize }
+
+    private func measure(_ width: CGFloat, _ subviews: Subviews) -> Measured {
+        guard subviews.count > 1 else {
+            return Measured(inline: true, factsWidth: width, facts: subviews[0].sizeThatFits(ProposedViewSize(width: width, height: nil)), controls: .zero)
+        }
+        let controls = subviews[1].sizeThatFits(.unspecified)
+        let inline = RowControls(widths: [Double(controls.width)], left: 0, end: Double(width),
+                                 minimum: RowControls.macMinimum, gap: Double(Self.gap)).inline
+        let factsWidth = inline ? width - controls.width - Self.gap : width
+        return Measured(inline: inline, factsWidth: factsWidth,
+                        facts: subviews[0].sizeThatFits(ProposedViewSize(width: factsWidth, height: nil)), controls: controls)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let width = proposal.width, width.isFinite else {
+            let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+            return CGSize(width: proposal.width ?? sizes.map(\.width).reduce(-Self.gap) { $0 + Self.gap + $1 },
+                          height: sizes.map(\.height).max() ?? 0)
+        }
+        let m = measure(width, subviews)
+        return CGSize(width: width, height: m.inline ? max(m.facts.height, m.controls.height)
+            : m.facts.height + Self.lineGap + m.controls.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let m = measure(bounds.width, subviews)
+        let facts = ProposedViewSize(width: m.factsWidth, height: m.facts.height)
+        if m.inline {
+            subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: facts)
+            if subviews.count > 1 { subviews[1].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: .unspecified) }
+        } else {
+            subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.minY), anchor: .topLeading, proposal: facts)
+            subviews[1].place(at: CGPoint(x: bounds.maxX, y: bounds.maxY), anchor: .bottomTrailing, proposal: .unspecified)
+        }
+    }
+}
+
+/// Children one after another, on a new line when the next one would pass the edge (a bar's legend).
+struct FlowRow: Layout {
+    var spacing: CGFloat = 12
+    var lineSpacing: CGFloat = 4
+
+    private func places(_ width: CGFloat, _ subviews: Subviews) -> (points: [CGPoint], size: CGSize) {
+        var points: [CGPoint] = [], x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0, widest: CGFloat = 0
+        for s in subviews {
+            let size = s.sizeThatFits(ProposedViewSize(width: width, height: nil))
+            if x > 0, x + size.width > width { x = 0; y += line + lineSpacing; line = 0 }
+            points.append(CGPoint(x: x, y: y))
+            x += size.width + spacing
+            line = max(line, size.height)
+            widest = max(widest, x - spacing)
+        }
+        return (points, CGSize(width: widest, height: y + line))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        places(proposal.width ?? .infinity, subviews).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (s, p) in zip(subviews, places(bounds.width, subviews).points) {
+            s.place(at: CGPoint(x: bounds.minX + p.x, y: bounds.minY + p.y), anchor: .topLeading,
+                    proposal: ProposedViewSize(width: bounds.width, height: nil))
+        }
+    }
+}
+
 /// Small uppercase label used above every value.
 struct Eyebrow: View {
     @Environment(\.pulseTheme) private var theme
     let text: String
     var body: some View {
         // By the language's rules: Turkish "İ", never "I" (`capitals`).
-        Text(capitals(text)).font(.system(size: 10, weight: .semibold, design: .rounded)).tracking(1.6)
+        Text(capitals(text)).font(.system(size: 10, weight: .semibold, design: .rounded)).tracking(captionTracking(text, 1.6))
             .foregroundStyle(theme.dim)
+    }
+}
+
+/// The preview's smaller caption: 9 pt, its colour the place's own.
+struct SmallCaption: View {
+    let text: String
+    var body: some View {
+        Text(capitals(text)).font(.system(size: 9, weight: .semibold, design: .rounded)).tracking(captionTracking(text, 1.5))
     }
 }
 
@@ -267,17 +349,27 @@ struct StatTile: View {
     let label: String
     let color: Color
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
                 Circle().fill(color).frame(width: 7, height: 7)
                 Eyebrow(text: label)
             }
+            Spacer(minLength: 6)
             Text(value).font(.system(size: 24, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(theme.text)
         }
         .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .pulseSurface(theme, radius: 16)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// A page's tiles in one row, all as tall as the tallest: a label that wraps in a long language made its tile taller
+/// than its neighbours, and the row stood uneven (Russian's My jobs at 820 pt, 2026-12-19).
+struct TileRow<Content: View>: View {
+    @ViewBuilder var content: Content
+    var body: some View {
+        HStack(spacing: 12) { content }.fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -300,6 +392,7 @@ struct RowCard<Content: View>: View {
 struct PillButton: View {
     enum Kind { case plain, prominent, destructive }
     @Environment(\.pulseTheme) private var theme
+    @Environment(\.isEnabled) private var isEnabled
     let title: String
     var kind: Kind = .plain
     let action: () -> Void
@@ -315,6 +408,7 @@ struct PillButton: View {
                 .background(tint.opacity(kind == .plain ? 0.08 : 0.14), in: Capsule())
                 .overlay(Capsule().strokeBorder(tint.opacity(0.25), lineWidth: 1))
                 .contentShape(Capsule())
+                .opacity(isEnabled ? 1 : 0.4)
         }
         .buttonStyle(.plain)
     }

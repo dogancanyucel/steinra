@@ -487,7 +487,7 @@
   "optTileCouldFree": "S-ar putea elibera",
   "optSuggested": "Sugerate — cele mai mari aplicații inactive mai întâi",
   "optNeverSuggested": "Nu sunt sugerate niciodată: aplicația din prim-plan, Claude, Terminal, Blender și Unreal (pot rula lucrările dumneavoastră), aplicațiile Apple, {app} și serviciile de sistem care țin date sau mențin macOS în funcțiune. Serviciile marcate „repornește de la sine” pot fi oprite fără grijă — macOS le pornește din nou la nevoie.",
-  "jobsSubtitle": "Lucrări grele, randări, comenzi și sesiuni Claude — din heavy-run.sh, render-run.sh, contextwindows.md al fiecărui proiect și procesele care rulează, oricine le-ar fi pornit. Opriți-le, puneți-le în pauză sau ordonați-le aici. {app} acționează de la sine doar ca să încetinească lucrarea cea mai puțin necesară cât solicitarea memoriei e în roșu sau SoC e fierbinte și ca să adauge lucrări noi la o ordine pornită de dumneavoastră, după {time}.",
+  "jobsSubtitle": "Lucrări grele, randări, comenzi și sesiuni Claude — din heavy-run.sh, render-run.sh, contextwindows.md al fiecărui proiect și procesele care rulează, oricine le-ar fi pornit. Opriți-le, puneți-le în pauză sau ordonați-le aici. {app} acționează de la sine doar ca să încetinească o lucrare — cea mai puțin necesară cât solicitarea memoriei e în roșu, cea care folosește cel mai mult CPU cât SoC e fierbinte — și ca să adauge lucrări noi la o ordine pornită de dumneavoastră, după {time}.",
   "jobsNone": "niciuna",
   "jobsTileHeavy": "Lucrare grea",
   "jobsTileRunning": "Lucrări care rulează",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Emulatoare Android",
   "diskWhatAndroidEmulators": "Emulatoarele (AVD) create de Android Studio, fiecare cu propriile aplicații instalate, conectări și date.",
   "diskCostAndroidEmulators": "Emulatorul, aplicațiile instalate pe el, conectările și datele lui dispar; Android Studio poate crea unul nou. Se șterge definitiv, nu ajunge în Coș.",
-  "diskNoteNoEmulators": "Niciun emulator Android pe acest Mac."
+  "diskNoteNoEmulators": "Niciun emulator Android pe acest Mac.",
+  "jobNotReached": "Aplicația {app} nu a putut ajunge la {job}: s-a încheiat deja sau Windows a refuzat.",
+  "workBackground": "în fundal",
+  "workCannotPause": "Nu poate fi pus în pauză: {app} îl reia imediat"
 }

@@ -15,7 +15,7 @@ public enum WinToast {
         case .disk: .disk
         case .jobTime, .timedJob, .memoryWait: .jobs
         case .selftest: .report
-        // Windows has no stuck-reporter watch yet; Overview is where the Mac offers its Quit.
+        // Overview's "Why is it slow?" card names it with its Quit, as on the Mac (T145).
         case .stuckReporter: .overview
         }
     }

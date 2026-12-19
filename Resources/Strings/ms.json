@@ -487,7 +487,7 @@
   "optTileCouldFree": "Boleh dikosongkan",
   "optSuggested": "Dicadangkan — apl melahu terbesar dahulu",
   "optNeverSuggested": "Tidak pernah dicadangkan: apl di hadapan, Claude, Terminal, Blender dan Unreal (ia mungkin menjalankan kerja anda), apl Apple, {app}, dan perkhidmatan sistem yang memegang data atau memastikan macOS berjalan. Perkhidmatan yang bertanda “bermula semula dengan sendiri” selamat ditamatkan — macOS memulakannya semula apabila diperlukan.",
-  "jobsSubtitle": "Kerja berat, render, arahan dan sesi Claude — daripada heavy-run.sh, render-run.sh, contextwindows.md setiap projek dan proses yang sedang berjalan, tidak kira siapa yang memulakannya. Hentikan, jeda atau susun di sini. {app} hanya bertindak sendiri untuk meringankan kerja yang paling kurang diperlukan semasa tekanan memori merah atau SoC panas, dan untuk menambah kerja baharu selepas {time} ke susunan yang anda mulakan.",
+  "jobsSubtitle": "Kerja berat, render, arahan dan sesi Claude — daripada heavy-run.sh, render-run.sh, contextwindows.md setiap projek dan proses yang sedang berjalan, tidak kira siapa yang memulakannya. Hentikan, jeda atau susun di sini. {app} hanya bertindak sendiri untuk meringankan satu kerja — yang paling kurang diperlukan semasa tekanan memori merah, yang paling banyak menggunakan CPU semasa SoC panas — dan untuk menambah kerja baharu selepas {time} ke susunan yang anda mulakan.",
   "jobsNone": "tiada",
   "jobsTileHeavy": "Kerja berat",
   "jobsTileRunning": "Kerja berjalan",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Emulator Android",
   "diskWhatAndroidEmulators": "Emulator (AVD) yang dicipta oleh Android Studio, setiap satu dengan apl yang dipasang, log masuk dan datanya sendiri.",
   "diskCostAndroidEmulators": "Emulator serta apl yang dipasang padanya, log masuk dan data hilang; Android Studio boleh mencipta yang baharu. Dipadam terus, bukan ke Sampah.",
-  "diskNoteNoEmulators": "Tiada emulator Android pada Mac ini."
+  "diskNoteNoEmulators": "Tiada emulator Android pada Mac ini.",
+  "jobNotReached": "{app} tidak dapat mencapai {job}: ia sudah tamat, atau Windows menolak.",
+  "workBackground": "di latar belakang",
+  "workCannotPause": "Tidak boleh dijeda: {app} terus menyambungnya semula"
 }

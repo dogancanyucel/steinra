@@ -487,7 +487,7 @@
   "optTileCouldFree": "Gallai ryddhau",
   "optSuggested": "Awgrymir — yr apiau segur mwyaf yn gyntaf",
   "optNeverSuggested": "Byth yn cael eu hawgrymu: yr ap yn y blaen, Claude, Terminal, Blender ac Unreal (gallant fod yn rhedeg eich tasgau), apiau Apple, {app}, a gwasanaethau system sy'n dal data neu'n cadw macOS i redeg. Mae'n ddiogel dod â gwasanaethau sydd wedi'u nodi “yn ailgychwyn ohono'i hun” i ben — mae macOS yn eu cychwyn eto pan fo angen.",
-  "jobsSubtitle": "Tasgau trwm, rendrau, gorchmynion a sesiynau Claude — o heavy-run.sh, render-run.sh, contextwindows.md pob prosiect a'r prosesau sy'n rhedeg, pwy bynnag a'u cychwynnodd. Stopiwch, seibiwch neu rhowch nhw mewn trefn yma. Dim ond i arafu'r dasg leiaf angenrheidiol tra bo pwysau'r cof yn goch neu'r SoC yn boeth, ac i ychwanegu gwaith newydd at drefn a ddechreuoch ar ôl {time}, y mae {app} yn gweithredu ohono'i hun.",
+  "jobsSubtitle": "Tasgau trwm, rendrau, gorchmynion a sesiynau Claude — o heavy-run.sh, render-run.sh, contextwindows.md pob prosiect a'r prosesau sy'n rhedeg, pwy bynnag a'u cychwynnodd. Stopiwch, seibiwch neu rhowch nhw mewn trefn yma. Dim ond i arafu tasg — yr un leiaf angenrheidiol tra bo pwysau'r cof yn goch, yr un sy'n defnyddio'r mwyaf o CPU tra bo'r SoC yn boeth — ac i ychwanegu gwaith newydd at drefn a ddechreuoch ar ôl {time}, y mae {app} yn gweithredu ohono'i hun.",
   "jobsNone": "dim",
   "jobsTileHeavy": "Tasg drom",
   "jobsTileRunning": "Tasgau'n rhedeg",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Efelychwyr Android",
   "diskWhatAndroidEmulators": "Yr efelychwyr (AVDs) a greodd Android Studio, pob un â'i apiau wedi'u gosod, ei fewngofnodion a'i ddata ei hun.",
   "diskCostAndroidEmulators": "Mae'r efelychydd a'i apiau wedi'u gosod, ei fewngofnodion a'i ddata wedi mynd; gall Android Studio greu un newydd. Wedi'i ddileu am byth, nid i'r Trash.",
-  "diskNoteNoEmulators": "Dim efelychwyr Android ar y Mac hwn."
+  "diskNoteNoEmulators": "Dim efelychwyr Android ar y Mac hwn.",
+  "jobNotReached": "Ni allai {app} gyrraedd y dasg {job}: mae wedi dod i ben, neu gwrthododd Windows.",
+  "workBackground": "yn y cefndir",
+  "workCannotPause": "Does dim modd ei oedi: mae {app} yn ei ailgychwyn ar unwaith"
 }

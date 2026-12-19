@@ -26,6 +26,27 @@ import Testing
         #expect(missing.isEmpty, "a text call without DT_NOPREFIX draws & as an underline: \(missing)")
     }
 
+    /// A catalog sentence across a page's width wraps (`p.state` / `p.wrapped`): one drawn with `p.text` on one line was
+    /// cut at its end in a long language, and the fit check meets a list's empty or reading state only when the machine
+    /// is in it (Tamil's nothing-to-close, 42 pt past 820, T186).
+    @Test func noPageDrawsAWholeWidthSentenceOnOneLine() throws {
+        let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources/PulseWin")
+        var states = 0
+        var cut: [String] = []
+        for name in try FileManager.default.contentsOfDirectory(atPath: folder.path) where name.hasSuffix(".swift") {
+            let text = try String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8)
+            for line in text.split(separator: "\n") where !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
+                if line.contains("p.state(") { states += 1 }
+                if (line.contains("p.text(t(") || line.contains("p.text(tf(")) && line.contains("inner, 20)") {
+                    cut.append("\(name): \(line.trimmingCharacters(in: .whitespaces))")
+                }
+            }
+        }
+        #expect(states >= 10, "the state lines moved: \(states) found")
+        #expect(cut.isEmpty, "a sentence on one line is cut in long languages: \(cut)")
+    }
+
     /// A sentence the Windows app names must not name a Mac-only thing: Settings and the panel said "Menu bar" on
     /// Windows, which has none (2026-12-06; now "Top bar"), and T116 nearly said "the SoC" for a laptop's hottest sensor.
     /// "SSD" is every Mac's disk, not every PC's: the disk temperature read "SSD" on a PC that may have a hard disk (T113

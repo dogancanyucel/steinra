@@ -18,7 +18,10 @@ import Testing
         // read as the render, and the row's Stop and Pause reached it. render-run writes `start` just after its own
         // process starts, so a process that started later is not that run.
         defer { try? FileManager.default.removeItem(at: dir) }
-        let me = getpid(), started = try #require(ProcessProbe.started(me))
+        let run = try UntrustedStateTests.script("render-run.sh", in: dir.path), me = run.processIdentifier
+        defer { UntrustedStateTests.end(run) }
+        usleep(300_000)
+        let started = try #require(ProcessProbe.started(me))
         try state("live", pid: me, start: started + 1)
         try state("stale", pid: me, start: started - 3600)
         let names = JobsProbe.renders(in: [dir.path]).map(\.state.name)

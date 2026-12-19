@@ -85,19 +85,19 @@ struct DashboardView: View {
         let pct = b?.percent.map { Double($0) / 100 }
         let state = b.map { t($0.isCharging ? .batteryCharging : $0.pluggedIn ? .batteryPluggedIn : .batteryOnBattery) }
             ?? t(.batteryNone)
-        let temperature = b?.temperatureC.map { " · " + Format.celsius($0) } ?? ""
+        let temperature = b?.temperatureC.map { Format.celsius($0) }
         let health = b?.healthPercent.map { tf(.batteryHealth, ["percent": Format.percent($0)]) }
         let cycles = b?.cycleCount.map { count in
             b?.designCycles.map { tf(.batteryCyclesOf, ["count": numberText(count), "design": numberText($0)]) }
                 ?? tf(.batteryCycles, ["count": numberText(count)])
         }
         let limit = b?.chargeLimitPercent.map { tf(.batteryChargeLimit, ["percent": percentText($0)]) }
-        let lines = [state + temperature, [health, cycles].compactMap { $0 }.joined(separator: " · "), limit ?? ""]
+        let lines = [factLine([state, temperature]), factLine([health, cycles]), limit ?? ""]
             .filter { !$0.isEmpty }
         let color = Neon.color(Levels.battery(percent: b?.percent))
         let settings: (title: String, run: () -> Void)? = b == nil ? nil : (title: t(.commonOpenSettings), run: { SettingsPane.battery.open() })
         return metricCard(t(.cardBattery), value: b?.percent.map { percentText($0) } ?? "—", detail: lines.joined(separator: "\n"),
-                          fraction: pct, color: color, metric: nil, scaleMax: nil, detailLines: 3, action: settings)
+                          fraction: pct, color: color, metric: nil, scaleMax: nil, action: settings)
     }
 
     private func diskCard(_ d: SystemProbe.Disk?) -> some View {
@@ -110,24 +110,27 @@ struct DashboardView: View {
     }
 
     private func metricCard(_ title: String, value: String, detail: String, fraction: Double?, color: Color,
-                            metric: Metric?, scaleMax: Double?, detailLines: Int = 2,
+                            metric: Metric?, scaleMax: Double?,
                             action: (title: String, run: () -> Void)? = nil) -> some View {
         NeonCard(padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
                 // A card's button sits on its title line, so the cards in a row keep one height.
-                HStack(spacing: 6) {
-                    Eyebrow(text: title)
-                    Spacer(minLength: 0)
-                    if let action {
-                        Button(action.title, action: action.run).buttonStyle(.link).font(.system(size: 11)).lineLimit(1)
+                // When both do not fit (eight languages at 820 pt), it goes under the title.
+                if let action {
+                    let link = Button(action.title, action: action.run).buttonStyle(.link).font(.system(size: 11))
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 6) { Eyebrow(text: title); Spacer(minLength: 0); link.lineLimit(1) }
+                        VStack(alignment: .leading, spacing: 4) { Eyebrow(text: title); link }
                     }
+                } else {
+                    Eyebrow(text: title)
                 }
                 HStack(spacing: 14) {
                     RingGauge(fraction: fraction, color: color, lineWidth: 6).frame(width: 58, height: 58)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(value).font(.system(size: 22, weight: .bold, design: .rounded)).monospacedDigit()
                             .foregroundStyle(theme.text).lineLimit(1).minimumScaleFactor(0.7)
-                        Text(detail).font(.system(size: 11)).foregroundStyle(theme.dim).lineLimit(detailLines)
+                        Text(detail).font(.system(size: 11)).foregroundStyle(theme.dim)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }

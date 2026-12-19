@@ -154,7 +154,7 @@ struct BackgroundView: View {
                     if store.loading { ProgressView().controlSize(.small) }
                     PillButton(title: t(.commonRefresh)) { store.refresh() }.keyboardShortcut("r")
                 }
-                HStack(spacing: 12) {
+                TileRow {
                     StatTile(value: numberText(all.filter { if case .running = $0.state { return true }; return false }.count), label: t(.bgTileRunning), color: Neon.cyan)
                     StatTile(value: all.contains { $0.disabled == nil } ? "—" : numberText(all.filter { $0.disabled == true }.count), label: t(.bgTileDisabled), color: theme.dim)
                     StatTile(value: numberText(all.filter { !$0.item.domain.isApple }.count), label: t(.bgFilterThirdParty), color: Neon.amber)

@@ -487,7 +487,7 @@
   "optTileCouldFree": "Ó lè tú sílẹ̀",
   "optSuggested": "A dábàá — àwọn áàpù aláìṣiṣẹ́ tó tóbi jù lọ ṣáájú",
   "optNeverSuggested": "A kì í dábàá wọn láé: áàpù tí ó wà níwájú, Claude, Terminal, Blender àti Unreal (wọ́n lè máa ṣe àwọn iṣẹ́ yín), àwọn áàpù Apple, {app}, àti àwọn iṣẹ́ sístẹ́mù tí ó di dátà mú tàbí tí ń jẹ́ kí macOS máa ṣiṣẹ́. Àwọn iṣẹ́ tí a sàmì sí “ń tún bẹ̀rẹ̀ fúnra rẹ̀” kò léwu láti parí — macOS ń tún wọn bẹ̀rẹ̀ nígbà tí a bá nílò wọn.",
-  "jobsSubtitle": "Àwọn iṣẹ́ wúwo, rẹ́ńdà, àṣẹ àti sẹ́ṣọ̀n Claude — láti heavy-run.sh, render-run.sh, contextwindows.md ti iṣẹ́-àkànṣe kọ̀ọ̀kan àti àwọn ìlànà tí ń ṣiṣẹ́, ẹnikẹ́ni tí ó bá bẹ̀rẹ̀ wọn. Ẹ dá wọn dúró, ẹ dánudúró wọn tàbí ẹ tò wọ́n sí ìtẹ̀léra níbí. {app} ń ṣe nǹkan fúnra rẹ̀ kìkì láti dẹ iṣẹ́ tí a kò nílò jù sílẹ̀ nígbà tí ìfúnpá ìrántí bá jẹ́ pupa tàbí tí SoC bá gbóná, àti láti fi iṣẹ́ tuntun kún ìtẹ̀léra tí ẹ bẹ̀rẹ̀ lẹ́yìn {time}.",
+  "jobsSubtitle": "Àwọn iṣẹ́ wúwo, rẹ́ńdà, àṣẹ àti sẹ́ṣọ̀n Claude — láti heavy-run.sh, render-run.sh, contextwindows.md ti iṣẹ́-àkànṣe kọ̀ọ̀kan àti àwọn ìlànà tí ń ṣiṣẹ́, ẹnikẹ́ni tí ó bá bẹ̀rẹ̀ wọn. Ẹ dá wọn dúró, ẹ dánudúró wọn tàbí ẹ tò wọ́n sí ìtẹ̀léra níbí. {app} ń ṣe nǹkan fúnra rẹ̀ kìkì láti dẹ iṣẹ́ kan sílẹ̀ — èyí tí a kò nílò jù nígbà tí ìfúnpá ìrántí bá jẹ́ pupa, èyí tí ń lo CPU jù nígbà tí SoC bá gbóná — àti láti fi iṣẹ́ tuntun kún ìtẹ̀léra tí ẹ bẹ̀rẹ̀ lẹ́yìn {time}.",
   "jobsNone": "kò sí",
   "jobsTileHeavy": "Iṣẹ́ wúwo",
   "jobsTileRunning": "Iṣẹ́ tí ń ṣiṣẹ́",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Àwọn ẹ̀rọ àfarawé Android",
   "diskWhatAndroidEmulators": "Àwọn ẹ̀rọ àfarawé (AVDs) tí Android Studio ṣe, ọ̀kọ̀ọ̀kan pẹ̀lú àwọn áàpù tí a fi sínú rẹ̀, àwọn ìwọlé àkáǹtì àti dátà tirẹ̀.",
   "diskCostAndroidEmulators": "Ẹ̀rọ àfarawé náà àti àwọn áàpù, ìwọlé àkáǹtì àti dátà inú rẹ̀ yóò lọ; Android Studio lè ṣe tuntun. A pa á rẹ́ pátápátá, kò lọ sí Trash.",
-  "diskNoteNoEmulators": "Kò sí ẹ̀rọ àfarawé Android lórí Mac yìí."
+  "diskNoteNoEmulators": "Kò sí ẹ̀rọ àfarawé Android lórí Mac yìí.",
+  "jobNotReached": "{app} kò lè dé ọ̀dọ̀ {job}: ó ti parí, tàbí Windows kọ̀.",
+  "workBackground": "ní ẹ̀yìn",
+  "workCannotPause": "Kò ṣeé dá dúró díẹ̀: {app} máa ń bẹ̀rẹ̀ rẹ̀ padà lẹ́sẹ̀kẹsẹ̀"
 }

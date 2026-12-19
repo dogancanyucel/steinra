@@ -8,11 +8,20 @@ public enum GateJobObject {
     /// One name per running job: a job's root pid is unique while it runs, and the name dies with the job object.
     public static func name(pid: Int32) -> String { "Local\\Steinra-gate-job-\(pid)" }
 
-    /// Each member's job root, from each root's members (the root included or not).
+    /// Each member's job root, from each root's members (the root included or not). A nested `steinra run` puts its
+    /// processes in both job objects: each goes to the innermost job, the one with the fewest members (an inner job's
+    /// members are a subset of the outer's), the lower root pid on a tie - never the dictionary's hash order (T173).
     public static func roots(_ members: [Int32: Set<Int32>]) -> [Int32: Int32] {
         var out: [Int32: Int32] = [:]
+        func inner(_ a: Int32, than b: Int32) -> Bool {
+            let (x, y) = (members[a]?.count ?? 0, members[b]?.count ?? 0)
+            return x != y ? x < y : a < b
+        }
         for (root, pids) in members {
-            for pid in pids where pid != root { out[pid] = root }
+            for pid in pids where pid != root {
+                if let held = out[pid], !inner(root, than: held) { continue }
+                out[pid] = root
+            }
         }
         return out
     }

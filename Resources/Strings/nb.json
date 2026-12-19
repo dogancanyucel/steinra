@@ -487,7 +487,7 @@
   "optTileCouldFree": "Kan frigjøre",
   "optSuggested": "Foreslått – største inaktive apper først",
   "optNeverSuggested": "Foreslås aldri: appen i forgrunnen, Claude, Terminal, Blender og Unreal (de kan kjøre jobbene dine), Apples apper, {app}, og systemtjenester som holder data eller holder macOS i gang. Tjenester merket «starter på nytt av seg selv», er trygge å avslutte – macOS starter dem igjen ved behov.",
-  "jobsSubtitle": "Tunge jobber, renderinger, kommandoer og Claude-økter – fra heavy-run.sh, render-run.sh, hvert prosjekts contextwindows.md og de kjørende prosessene, uansett hvem som startet dem. Stopp, sett på pause eller sett dem i rekkefølge her. {app} handler på egen hånd bare for å dempe den minst nødvendige jobben mens minnepresset er rødt eller SoC er varm, og for å legge nytt arbeid til en rekkefølge du har startet, etter {time}.",
+  "jobsSubtitle": "Tunge jobber, renderinger, kommandoer og Claude-økter – fra heavy-run.sh, render-run.sh, hvert prosjekts contextwindows.md og de kjørende prosessene, uansett hvem som startet dem. Stopp, sett på pause eller sett dem i rekkefølge her. {app} handler på egen hånd bare for å dempe en jobb – den minst nødvendige mens minnepresset er rødt, den som bruker mest CPU mens SoC er varm – og for å legge nytt arbeid til en rekkefølge du har startet, etter {time}.",
   "jobsNone": "ingen",
   "jobsTileHeavy": "Tung jobb",
   "jobsTileRunning": "Jobber som kjører",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Android-emulatorer",
   "diskWhatAndroidEmulators": "Emulatorene (AVD) som Android Studio har laget, hver med egne installerte apper, pålogginger og data.",
   "diskCostAndroidEmulators": "Emulatoren med installerte apper, pålogginger og data forsvinner; Android Studio kan opprette en ny. Slettes for godt, ikke til papirkurven.",
-  "diskNoteNoEmulators": "Ingen Android-emulatorer på denne Macen."
+  "diskNoteNoEmulators": "Ingen Android-emulatorer på denne Macen.",
+  "jobNotReached": "{app} nådde ikke {job}: den er allerede avsluttet, eller Windows nektet.",
+  "workBackground": "i bakgrunnen",
+  "workCannotPause": "Kan ikke settes på pause: {app} starter den igjen med en gang"
 }

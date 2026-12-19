@@ -10,15 +10,61 @@ public enum TranscriptProbe {
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude")
         return base.appendingPathComponent("projects")
     }
+}
+
+/// The transcripts' write times for My jobs' five-second reads, without listing each folder every time (T145, 2026-12-18:
+/// a 30 s sample of Steinra with My jobs open spent 92 of its busy samples listing transcript folders - Cairn's held 455
+/// files, 217 transcripts, each dated by a stat - against 49 reading the process list; the page cost 1.26-1.52 % CPU
+/// over a 1 % budget). A folder is listed again only when its own date changes (a transcript added or removed) or
+/// `fullEvery` has passed; in between only the `head` newest transcripts are dated again, which holds every live
+/// session's own file (`SessionActivity.states` reads one per session). An older transcript written again (a resumed
+/// session) is seen at the next full listing, well inside `SessionActivity.activeWindow`.
+public final class TranscriptWatch: @unchecked Sendable {
+    public static let shared = TranscriptWatch()
+    public static let fullEvery: TimeInterval = 60
+    public static let head = 8
+
+    private struct Folder {
+        var files: [(url: URL, date: Date)]
+        var listedAt: Date
+        var folderDate: Date
+    }
+    private let projects: URL
+    private let lock = NSLock()
+    private var folders: [String: Folder] = [:]
+
+    public init(projects: URL = TranscriptProbe.projectsFolder) { self.projects = projects }
 
     /// Newest first; nil when the folder cannot be read (no transcript there yet, or Claude Code keeps them elsewhere)
-    /// — unknown, not "nothing written".
-    public static func writes(folder: String, in projects: URL = projectsFolder) -> [Date]? {
+    /// - unknown, not "nothing written".
+    public func writes(folder: String, now: Date = Date()) -> [Date]? {
         let dir = projects.appendingPathComponent(SessionActivity.transcriptFolderName(folder))
-        guard let names = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey])
-        else { return nil }
-        return names.filter { $0.pathExtension == "jsonl" }
-            .compactMap { try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate }
-            .sorted(by: >)
+        guard let folderDate = Self.modified(dir) else {
+            lock.withLock { folders[folder] = nil }
+            return nil
+        }
+        if let known = lock.withLock({ folders[folder] }), known.folderDate == folderDate,
+           known.listedAt.isWithin(Self.fullEvery, of: now) {
+            let n = min(Self.head, known.files.count)
+            let fresh = known.files.prefix(n).map { ($0.url, Self.modified($0.url) ?? $0.date) }
+            let files = (fresh + known.files.dropFirst(n)).sorted { $0.1 > $1.1 }
+            // Another reader may have listed the folder anew meanwhile: its list holds a transcript this one lacks.
+            lock.withLock { if folders[folder]?.folderDate == folderDate { folders[folder]?.files = files } }
+            return files.map(\.1)
+        }
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: dir.path) else { return nil }
+        let files = names.filter { $0.hasSuffix(".jsonl") }.compactMap { name -> (url: URL, date: Date)? in
+            let url = dir.appendingPathComponent(name)
+            return Self.modified(url).map { (url, $0) }
+        }.sorted { $0.date > $1.date }
+        lock.withLock { folders[folder] = Folder(files: files, listedAt: now, folderDate: folderDate) }
+        return files.map(\.date)
+    }
+
+    /// One `stat`: a URL's resource values are cached on the URL object and would hand back an old date.
+    static func modified(_ url: URL) -> Date? {
+        var st = stat()
+        guard stat(url.path, &st) == 0 else { return nil }
+        return Date(timeIntervalSince1970: Double(st.st_mtimespec.tv_sec) + Double(st.st_mtimespec.tv_nsec) / 1e9)
     }
 }

@@ -18,6 +18,8 @@ import Testing
         #expect(Format.duration(3900) == "1 hr, 5 min" && Format.duration(720) == "12 min" && Format.duration(40) == "40 sec")
         #expect(Format.shortDuration(3900, language: .tr) == "1sa 5d")
         #expect(Format.shortDuration(-5) == "0s", "a span is never negative")
+        // T150: no time at all is a dash; `Int` of it ended the app.
+        for none in [Double.infinity, -.infinity, .nan, 1e300] { #expect(Format.shortDuration(none) == "—" && Format.duration(none) == "—") }
         #expect(Format.minutes(0) == "0 min" && Format.minutes(40) == "40 min" && Format.minutes(125) == "2 hr, 5 min",
                 "recorded minutes never read as seconds")
     }

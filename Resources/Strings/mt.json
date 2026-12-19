@@ -487,7 +487,7 @@
   "optTileCouldFree": "Tista' tinħeles",
   "optSuggested": "Suġġeriti — l-akbar apps inattivi l-ewwel",
   "optNeverSuggested": "Qatt ma jiġu suġġeriti: l-app li hemm quddiem, Claude, Terminal, Blender u Unreal (jistgħu jkunu qed iħaddmu x-xogħlijiet tiegħek), l-apps ta' Apple, {app}, u s-servizzi tas-sistema li jżommu data jew iżommu lil macOS għaddej. Is-servizzi mmarkati “jerġa' jibda waħdu” huma sikuri biex jintemmu — macOS jerġa' jibdihom meta jkun hemm bżonn.",
-  "jobsSubtitle": "Xogħlijiet tqal, renders, kmandi u sessjonijiet ta' Claude — minn heavy-run.sh, render-run.sh, il-contextwindows.md ta' kull proġett u l-proċessi għaddejjin, tkun min tkun bdiehom. Waqqafhom, poġġihom f'pawża jew f'ordni hawn. {app} taġixxi waħedha biss biex ittaffi x-xogħol l-inqas meħtieġ sakemm il-pressjoni tal-memorja tkun ħamra jew is-SoC sħun, u biex iżżid xogħol ġdid wara {time} ma' ordni li bdejt.",
+  "jobsSubtitle": "Xogħlijiet tqal, renders, kmandi u sessjonijiet ta' Claude — minn heavy-run.sh, render-run.sh, il-contextwindows.md ta' kull proġett u l-proċessi għaddejjin, tkun min tkun bdiehom. Waqqafhom, poġġihom f'pawża jew f'ordni hawn. {app} taġixxi waħedha biss biex ittaffi xogħol — l-inqas meħtieġ sakemm il-pressjoni tal-memorja tkun ħamra, dak li juża l-iktar CPU sakemm is-SoC ikun sħun — u biex iżżid xogħol ġdid wara {time} ma' ordni li bdejt.",
   "jobsNone": "xejn",
   "jobsTileHeavy": "Xogħol tqil",
   "jobsTileRunning": "Xogħlijiet għaddejjin",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Emulaturi ta' Android",
   "diskWhatAndroidEmulators": "L-emulaturi (AVDs) li għamel Android Studio, kull wieħed bl-apps installati, il-logins u d-data tiegħu.",
   "diskCostAndroidEmulators": "L-emulatur, l-apps installati fih, il-logins u d-data tiegħu jintilfu; Android Studio jista' joħloq wieħed ġdid. Imħassar għal dejjem, mhux fit-Trash.",
-  "diskNoteNoEmulators": "L-ebda emulatur ta' Android fuq dan il-Mac."
+  "diskNoteNoEmulators": "L-ebda emulatur ta' Android fuq dan il-Mac.",
+  "jobNotReached": "{app} ma setgħetx tilħaq lil {job}: diġà spiċċa, jew Windows irrifjuta.",
+  "workBackground": "fl-isfond",
+  "workCannotPause": "Ma jistax jitwaqqaf għal ftit: {app} jerġa' jibdih minnufih"
 }

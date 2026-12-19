@@ -487,7 +487,7 @@
   "optTileCouldFree": "Liberigebla",
   "optSuggested": "Sugestitaj — plej grandaj neaktivaj aplikaĵoj unue",
   "optNeverSuggested": "Neniam sugestitaj: la aplikaĵo antaŭe, Claude, Terminal, Blender kaj Unreal (ili eble rulas viajn taskojn), la aplikaĵoj de Apple, {app}, kaj sistemaj servoj, kiuj tenas datumojn aŭ tenas macOS funkcianta. Servoj markitaj “relanĉiĝas per si mem” estas sekure fineblaj — macOS relanĉas ilin, kiam necesas.",
-  "jobsSubtitle": "Pezaj taskoj, bildigoj, komandoj kaj seancoj de Claude — el heavy-run.sh, render-run.sh, la contextwindows.md de ĉiu projekto kaj la rulantaj procezoj, kiu ajn lanĉis ilin. Haltigu, paŭzu aŭ ordigu ilin ĉi tie. {app} agas memstare nur por malpezigi la malplej bezonatan taskon, dum la memorpremo estas ruĝa aŭ SoC varmas, kaj por aldoni novan laboron post {time} al vico, kiun vi komencis.",
+  "jobsSubtitle": "Pezaj taskoj, bildigoj, komandoj kaj seancoj de Claude — el heavy-run.sh, render-run.sh, la contextwindows.md de ĉiu projekto kaj la rulantaj procezoj, kiu ajn lanĉis ilin. Haltigu, paŭzu aŭ ordigu ilin ĉi tie. {app} agas memstare nur por malpezigi taskon — la malplej bezonatan, dum la memorpremo estas ruĝa, tiun kun la plej granda CPU-uzo, dum SoC varmas — kaj por aldoni novan laboron post {time} al vico, kiun vi komencis.",
   "jobsNone": "neniu",
   "jobsTileHeavy": "Peza tasko",
   "jobsTileRunning": "Rulantaj taskoj",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Android-emuliloj",
   "diskWhatAndroidEmulators": "La emuliloj (AVD), kiujn Android Studio kreis, ĉiu kun siaj propraj instalitaj aplikaĵoj, ensalutoj kaj datumoj.",
   "diskCostAndroidEmulators": "La emulilo, ĝiaj instalitaj aplikaĵoj, ensalutoj kaj datumoj malaperas; Android Studio povas krei novan. Forigita por ĉiam, ne al Trash.",
-  "diskNoteNoEmulators": "Neniuj Android-emuliloj en ĉi tiu Mac."
+  "diskNoteNoEmulators": "Neniuj Android-emuliloj en ĉi tiu Mac.",
+  "jobNotReached": "La aplikaĵo {app} ne povis atingi la taskon {job}: ĝi jam finiĝis, aŭ Windows rifuzis.",
+  "workBackground": "en la fono",
+  "workCannotPause": "Ne eblas paŭzigi: {app} tuj rekomencigas ĝin"
 }

@@ -77,6 +77,13 @@ import Testing
         #expect(page.helpersStarting == nil && page.helpersKeptOff == nil)
     }
 
+    /// Open at login read "missing value" under GeminiAppLauncher, whose app macOS cannot find (seen 2026-12-19).
+    @Test func anEntryWhoseAppIsGoneHasNoPathAndMatchesNoRunningApp() {
+        let items = LoginItems.parse("GeminiAppLauncher\tmissing value\nzoom.us\t/Applications/zoom.us.app\n")
+        #expect(items.map(\.path) == ["", "/Applications/zoom.us.app"])
+        #expect(LoginItems.apps(for: items[0], among: [slack]).isEmpty)
+    }
+
     /// Two entries named "Slack" (a copy in ~/Applications): deleting by name took the first, maybe not the pressed row.
     /// Each script is compiled against System Events' dictionary, so a typo fails here, not on the owner's click.
     @Test func aSharedNameIsRemovedByPathAndAUniqueOneByName() throws {
@@ -89,7 +96,12 @@ import Testing
         #expect(byName == "tell application \"System Events\" to delete login item \"zoom.us\"")
         let out = FileManager.default.temporaryDirectory.appendingPathComponent("login-remove-\(getpid()).scpt").path
         defer { try? FileManager.default.removeItem(atPath: out) }
-        for script in [byPath, byName] {
+        // Listed beside a Slack whose app is gone: deleting by name took whichever came first.
+        let gone = LoginItems.Item(name: "Slack", path: "")
+        let byPlace = LoginItems.removeScript(gone, among: [global, gone, zoom])
+        #expect(byPlace.contains("path of login item i is missing value"))
+        #expect(LoginItems.removeScript(gone, among: [gone, zoom]) == "tell application \"System Events\" to delete login item \"Slack\"")
+        for script in [byPath, byName, byPlace] {
             #expect(Subprocess.run("/usr/bin/osacompile", ["-o", out, "-e", script], timeout: 30).succeeded)
         }
     }

@@ -487,7 +487,7 @@
   "optTileCouldFree": "Za a iya saki",
   "optSuggested": "Shawarwari — manyan manhajoji marasa aiki da farko",
   "optNeverSuggested": "Ba a taɓa ba da shawara ba: manhajar da ke gaba, Claude, Terminal, Blender da Unreal (wataƙila suna gudanar da ayyukanku), manhajojin Apple, {app}, da sabis na tsari da ke riƙe da bayanai ko ke barin macOS yana aiki. Sabis da aka yi wa alama “yana sake farawa da kansa” ana iya ƙare su ba tare da haɗari ba — macOS na sake fara su idan an buƙata.",
-  "jobsSubtitle": "Ayyuka masu nauyi, render, umarni da zaman Claude — daga heavy-run.sh, render-run.sh, contextwindows.md na kowane aiki da ayyukan tsari da ke gudana, ko wane ne ya fara su. Ku tsayar da su, ku dakatar da su ko ku jera su a nan. Manhajar {app} na aiki da kanta ne kawai don ta sauƙaƙa aikin da ba a fi buƙata ba yayin da matsin ƙwaƙwalwa ke ja ko SoC ya yi zafi, da kuma don ta ƙara sabon aiki bayan {time} zuwa layin da kuka fara.",
+  "jobsSubtitle": "Ayyuka masu nauyi, render, umarni da zaman Claude — daga heavy-run.sh, render-run.sh, contextwindows.md na kowane aiki da ayyukan tsari da ke gudana, ko wane ne ya fara su. Ku tsayar da su, ku dakatar da su ko ku jera su a nan. Manhajar {app} na aiki da kanta ne kawai don ta sauƙaƙa wani aiki — wanda ba a fi buƙata ba yayin da matsin ƙwaƙwalwa ke ja, wanda ya fi amfani da CPU yayin da SoC ya yi zafi — da kuma don ta ƙara sabon aiki bayan {time} zuwa layin da kuka fara.",
   "jobsNone": "babu",
   "jobsTileHeavy": "Aiki mai nauyi",
   "jobsTileRunning": "Ayyukan da ke gudana",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Na'urorin kwaikwayon Android",
   "diskWhatAndroidEmulators": "Na'urorin kwaikwayo (AVD) da Android Studio ya ƙirƙira, kowace da manhajojinta da aka saka, asusun da aka shiga da bayananta.",
   "diskCostAndroidEmulators": "Na'urar kwaikwayon, manhajojin da aka saka a ciki, asusun da aka shiga da bayananta za su ɓace; Android Studio na iya ƙirƙirar sabuwa. Ana goge ta har abada, ba zuwa Trash ba.",
-  "diskNoteNoEmulators": "Babu na'urorin kwaikwayon Android a wannan Mac."
+  "diskNoteNoEmulators": "Babu na'urorin kwaikwayon Android a wannan Mac.",
+  "jobNotReached": "Manhajar {app} ba ta iya kai wa aikin {job} ba: ya riga ya ƙare, ko Windows ya ƙi.",
+  "workBackground": "a bango",
+  "workCannotPause": "Ba za a iya dakatar da shi ba: manhajar {app} tana sake tayar da shi nan take"
 }

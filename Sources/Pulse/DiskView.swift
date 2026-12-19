@@ -146,11 +146,13 @@ struct DiskView: View {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: symbol).font(.system(size: 13)).frame(width: 18)
                     .foregroundStyle(on ? Neon.cyan : theme.dim)
-                // The name gets the whole first line (names such as Unreal Engine versions were cut at 250 pt); a
-                // measured row puts its bar and size on the second.
+                // The name gets the whole first line (names such as Unreal Engine versions were cut at 250 pt) and wraps:
+                // on one line "Files not opened in 120 days" was cut in 89 of 106 languages (2026-12-19). A measured
+                // row puts its bar and size under it.
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 6) {
-                        Text(title).font(.system(size: 12, weight: on ? .semibold : .regular)).lineLimit(1)
+                        Text(title).font(.system(size: 12, weight: on ? .semibold : .regular))
+                            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                             .foregroundStyle(unscanned ? theme.dim : theme.text)
                         Spacer(minLength: 4)
                         if ticks > 0 && pane != .selected {
@@ -263,7 +265,7 @@ struct DiskView: View {
         NeonCard(padding: 14) {
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(labelledText(t(.diskItems), numberText(chosen.count)) + " · " + DiskWords.total(chosen.map(\.bytes)))
+                    Text(factLine([labelledText(t(.diskItems), numberText(chosen.count)), DiskWords.total(chosen.map(\.bytes))]))
                         .font(.system(size: 17, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(theme.text)
                     // T73: what of the found total is still used, so the headline is not one number.
                     Text(tf(.diskSelectedNote, ["found": DiskWords.total(allItems.map(\.bytes))])

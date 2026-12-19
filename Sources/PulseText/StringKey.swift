@@ -1214,4 +1214,7 @@ public enum StringKey: String, CaseIterable, Sendable {
     case diskWhatAndroidEmulators
     case diskCostAndroidEmulators
     case diskNoteNoEmulators
+    case jobNotReached
+    case workBackground
+    case workCannotPause
 }

@@ -33,6 +33,15 @@ public enum WinGameMode {
     /// Voicemeeter ships one executable per edition and bitness (voicemeeter8x64.exe...).
     static let keepNormalPrefixes = ["voicemeeter"]
 
+    /// What game mode never lowers among My jobs' rows: each render's and command's processes (their priority is the
+    /// conductor's to set) and each Claude Code session's (T171: a lowered session gave below-normal priority to every
+    /// render it started mid-game, and only windowed heirs are raised back). `members`: a row's processes.
+    public static func kept(_ items: [WorkItem], members: (JobKey) -> [JobKey]) -> Set<JobKey> {
+        var out = Set<JobKey>()
+        for item in items where item.kind.joinsOrder || item.kind == .claudeSession { out.formUnion(members(item.key)) }
+        return out
+    }
+
     /// The background processes game mode lowers: this sign-in's processes (the walk keeps to it) with a readable path
     /// outside Windows' own folder, without a visible window (a program on the taskbar - the game among them - keeps its
     /// priority), not Steinra, not paused, not one of `keepNormal`, not a job game mode pauses (`skip`), and with a start
@@ -106,6 +115,15 @@ public struct GameModeState: Codable, Equatable, Sendable {
                 lowered: [SlowedProcess] = [], pausedJobs: [JobKey] = []) {
         self.since = since; self.overlayBefore = overlayBefore; self.screenRateBefore = screenRateBefore
         self.gpuEcoBefore = gpuEcoBefore; self.lowered = lowered; self.pausedJobs = pausedJobs
+    }
+
+    /// What replaces game.json at the end when Windows will not remove the file (T173): nothing to undo, so the next
+    /// start does not end game mode a second time over the owner's later picks.
+    public static func ended(at date: Date) -> GameModeState { GameModeState(since: date) }
+
+    /// Whether ending it changes anything; false for `ended`.
+    public var undoesSomething: Bool {
+        overlayBefore != nil || screenRateBefore != nil || gpuEcoBefore != nil || !lowered.isEmpty || !pausedJobs.isEmpty
     }
 
     /// The owner picked a refresh rate while game mode was on: its end goes back to his pick, not to the rate before

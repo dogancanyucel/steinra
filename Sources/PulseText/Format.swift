@@ -67,9 +67,13 @@ public enum Format {
     }
 
     /// Names in the language's own list form ("A, B, and C"; Turkish "A, B ve C") — the health check's updates, the
-    /// disk page's folders.
+    /// disk page's folders. Where CLDR's list is broken (`CLDRFixes.lists`), Steinra's joints; a right-to-left language
+    /// isolates each name, as Foundation does, so a Latin name keeps its place in the sentence.
     public static func list(_ names: [String], language: Language = .current) -> String {
-        names.formatted(.list(type: .and).locale(language.locale))
+        guard let words = CLDRFixes.lists[language.rawValue] else {
+            return names.formatted(.list(type: .and).locale(language.locale))
+        }
+        return CLDRFixes.join(language.writesRightToLeft ? names.map { "\u{2068}\($0)\u{2069}" } : names, words)
     }
 
     /// A month in a sentence: "Mar 2025", Turkish "Mar 2025" (T45: when an old file was last touched).
@@ -109,16 +113,15 @@ public enum Format {
     /// in seconds — "0 sec" for no red minute claimed a precision the minute log does not have.
     public static func minutes(_ count: Int, language: Language = .current) -> String {
         let t = max(0, count) * 60
-        let units: Set<Duration.UnitsFormatStyle.Unit> = t >= 3600 ? [.hours, .minutes] : [.minutes]
-        return Duration.seconds(t).formatted(.units(allowed: units, width: .abbreviated, maximumUnitCount: 2,
-                                                    zeroValueUnits: .hide, valueLength: nil).locale(language.locale))
+        return units(t, t >= 3600 ? [.hours, .minutes] : [.minutes], width: .abbreviated, language)
     }
 
     /// A count of whole days: "7 days" in a sentence, "7d" where room is short (History's range picker, T41).
     public static func days(_ count: Int, short: Bool = false, language: Language = .current) -> String {
-        Duration.seconds(max(0, count) * 86_400).formatted(.units(allowed: [.days], width: short ? .narrow : .wide,
-                                                                  maximumUnitCount: 1, zeroValueUnits: .show(length: 1),
-                                                                  valueLength: nil).locale(language.locale))
+        let (locale, width) = unitLocale(short ? .narrow : .wide, language)
+        return Duration.seconds(max(0, count) * 86_400).formatted(.units(allowed: [.days], width: width, maximumUnitCount: 1,
+                                                                         zeroValueUnits: .show(length: 1),
+                                                                         valueLength: nil).locale(locale))
     }
 
     /// A span where room is short (the menu bar, a row's tail): "1h 5m", "12m", "45s" — Turkish "1sa 5d".
@@ -127,11 +130,39 @@ public enum Format {
     }
 
     private static func span(_ seconds: Double, width: Duration.UnitsFormatStyle.UnitWidth, _ language: Language) -> String {
+        // No time at all (a job's file said so): a dash, where `Int` would end the app (T150).
+        guard seconds.isFinite, seconds < 1e12 else { return "—" }
         let t = Int(max(0, seconds).rounded())
         // Hours and minutes above an hour, minutes above a minute, seconds below — the two-unit rule of the old English.
-        let units: Set<Duration.UnitsFormatStyle.Unit> = t >= 3600 ? [.hours, .minutes] : t >= 60 ? [.minutes] : [.seconds]
-        return Duration.seconds(t).formatted(.units(allowed: units, width: width, maximumUnitCount: 2,
-                                                    zeroValueUnits: .hide, valueLength: nil).locale(language.locale))
+        return units(t, t >= 3600 ? [.hours, .minutes] : t >= 60 ? [.minutes] : [.seconds], width: width, language)
+    }
+
+    /// Whole seconds in the allowed units, at most two. Where CLDR's own words for the language are broken
+    /// (`CLDRFixes.unitPairs`), hours and minutes are written one by one and joined by Steinra's joint, the seconds
+    /// rounded to the nearest minute, a half to the even one, as Foundation rounds its last unit (4,230 s reads 1 h 10
+    /// min there; a test holds the two to one count).
+    private static func units(_ t: Int, _ allowed: Set<Duration.UnitsFormatStyle.Unit>,
+                              width: Duration.UnitsFormatStyle.UnitWidth, _ language: Language) -> String {
+        let (locale, width) = unitLocale(width, language)
+        func written(_ seconds: Int, _ allowed: Set<Duration.UnitsFormatStyle.Unit>) -> String {
+            Duration.seconds(seconds).formatted(.units(allowed: allowed, width: width, maximumUnitCount: 2,
+                                                       zeroValueUnits: .hide, valueLength: nil).locale(locale))
+        }
+        guard let pair = CLDRFixes.unitPairs[language.rawValue], allowed == [.hours, .minutes] else {
+            return written(t, allowed)
+        }
+        let minutes = Int((Double(t) / 60).rounded(.toNearestOrEven))
+        guard minutes % 60 != 0 else { return written(minutes * 60, [.hours]) }
+        return CLDRFixes.fill(pair, written(minutes / 60 * 3600, [.hours]), written(minutes % 60 * 60, [.minutes]))
+    }
+
+    /// The locale and width whose unit words are the language's own (`CLDRFixes`): the root's symbols for a language
+    /// without unit words, the abbreviated units where the narrow ones are placeholders.
+    private static func unitLocale(_ width: Duration.UnitsFormatStyle.UnitWidth,
+                                   _ language: Language) -> (Locale, Duration.UnitsFormatStyle.UnitWidth) {
+        let code = language.rawValue
+        let locale = CLDRFixes.rootUnits.contains(code) ? Locale(identifier: "") : language.locale
+        return (locale, width == .narrow && CLDRFixes.narrowAsAbbreviated.contains(code) ? .abbreviated : width)
     }
 
     enum SizeUnit: Int { case kilobytes, megabytes, gigabytes }

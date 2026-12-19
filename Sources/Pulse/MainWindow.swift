@@ -87,7 +87,18 @@ struct MainWindow: View {
     @State private var railOpen = false
 
     static let railClosed: CGFloat = 64
-    static let railOpenWidth: CGFloat = 220
+    /// Open, as wide as its longest title in the language (`RailFit`). Measured once per language, not per drawing.
+    private static var openWidths: [Language: CGFloat] = [:]
+    static var railOpenWidth: CGFloat {
+        let language = Language.current
+        if let known = openWidths[language] { return known }
+        let font = NSFont.systemFont(ofSize: 13, weight: .semibold)
+        let titles = PulseSection.allCases.map(\.title) + [t(.sidebarSponsor), t(.sidebarUpdates), t(.sidebarReportBug)]
+        let widest = titles.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        let width = CGFloat(RailFit.open(widest: Double(widest)))
+        openWidths[language] = width
+        return width
+    }
 
     var body: some View {
         // The sidebar behaves like Chrome's vertical tab strip (owner, 2026-11-12: "widen when hovered, narrow when the

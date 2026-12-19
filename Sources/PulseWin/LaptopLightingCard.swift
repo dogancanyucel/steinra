@@ -72,8 +72,9 @@ func lightPowerCardHeight(_ p: Painter, w: Double) -> Double { cardBlockHeight(p
 func drawCard(_ p: Painter, x: Double, y: Double, w: Double, title: String, rows: Int, labelW: Double, note: String,
                       parts: inout [Drawn], _ drawRows: (_ top: Double, _ controlsX: Double, _ controlsW: Double, _ parts: inout [Drawn]) -> Void) {
     var y = y
-    if p.isVisible(p.box(x, y, w, 14)) { p.eyebrow(title, x: x, y: y) }
-    y += 14 + 10
+    let titleH = p.eyebrowHeight(title, room: w)
+    if p.isVisible(p.box(x, y, w, titleH)) { p.eyebrow(title, x: x, y: y, room: w) }
+    y += titleH + 10
     let height = cardHeight(rows: rows)
     let card = p.box(x, y, w, height)
     if p.isVisible(card) { p.card(card) }
@@ -128,7 +129,7 @@ func segmentRow(_ p: Painter, labelX: Double, labelW: Double, x: Double, y: Doub
                         target: (Int) -> MainTarget) {
     let k = p.k
     let label = p.box(labelX, y, labelW, rowH)
-    if showsLabel, p.isVisible(label) { p.text(laptopWord("caps", name) { capitals(name) }, label, 11, FW_SEMIBOLD, Rog.dim) }
+    if showsLabel, p.isVisible(label) { p.fitted(laptopWord("caps", name) { capitals(name) }, label, 11, FW_SEMIBOLD, Rog.dim) }
     let gap = 6.0, count = Double(titles.count), segW = (w - gap * (count - 1)) / count
     for (index, words) in titles.enumerated() {
         let b = p.box(x + Double(index) * (segW + gap), y, segW, rowH)
@@ -146,7 +147,7 @@ func segmentRow(_ p: Painter, labelX: Double, labelW: Double, x: Double, y: Doub
             if p.width(words, 12, FW_SEMIBOLD) > segW - 8 {
                 drawWrapped(p.context, words, p.f(12, FW_SEMIBOLD), b.inset(4 * k), ink, centred: true, align: DT_CENTER)
             } else {
-                p.text(words, b, 12, FW_SEMIBOLD, ink, DT_CENTER | DT_VCENTER)
+                p.fitted(words, b, 12, FW_SEMIBOLD, ink, DT_CENTER | DT_VCENTER)
             }
         }
         parts.append(Drawn(box: b, target: target(index)) {
@@ -161,7 +162,7 @@ private func swatchRow(_ p: Painter, labelX: Double, labelW: Double, x: Double, 
                        picked: UInt32?, dimmed: Bool, parts: inout [Drawn], target: @escaping (Int) -> MainTarget) {
     let k = p.k
     let label = p.box(labelX, y, labelW, rowH)
-    if p.isVisible(label) { p.text(laptopWord("caps", name) { capitals(name) }, label, 11, FW_SEMIBOLD, Rog.dim) }
+    if p.isVisible(label) { p.fitted(laptopWord("caps", name) { capitals(name) }, label, 11, FW_SEMIBOLD, Rog.dim) }
     let swatchGap = 8.0, swatches = LaptopColours.swatches
     let swatchW = (w - swatchGap * Double(swatches.count - 1)) / Double(swatches.count)
     for (index, colour) in swatches.enumerated() {

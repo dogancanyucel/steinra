@@ -11,17 +11,22 @@ public struct HeavyLock: Sendable, Equatable {
     public var name: String
     public var needGB: Double
     public var since: String
+    /// When the job began to run; while it waits, when it asked. heavy-run writes only the asking as a number (`t`) and
+    /// rewrites the lock once, when the job starts: the file's date is the start. From `t`, a job that had waited an hour
+    /// read as an hour into its run, "past its typical 20m" at once (T148).
     public var started: Date?
     public var running: Bool       // phase "running"; "waiting" means it waits for memory and pauses nobody
 
-    public init?(json: [String: Any]) {
+    /// - modified: the lock file's own date.
+    public init?(json: [String: Any], modified: Date? = nil) {
         guard let pid = (json["pid"] as? NSNumber)?.int32Value, let name = json["name"] as? String else { return nil }
         self.pid = pid
         self.name = name
         needGB = (json["need_gb"] as? NSNumber)?.doubleValue ?? 0
-        since = json["since"] as? String ?? "?"
-        started = (json["t"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue) }
         running = (json["phase"] as? String ?? "running") != "waiting"
+        since = (running ? json["started"] as? String : nil) ?? json["since"] as? String ?? "?"
+        let asked = (json["t"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue) }
+        started = running ? modified ?? asked : asked
     }
 }
 
@@ -67,14 +72,26 @@ public enum Ledger {
     public static func parse(_ text: String) -> [LedgerRow] {
         var lines = text.split(whereSeparator: \.isNewline).map(String.init)
         guard !lines.isEmpty else { return [] }
-        let header = lines.removeFirst().split(separator: ",").map { String($0) }
+        let header = fields(lines.removeFirst())
         func col(_ n: String) -> Int? { header.firstIndex(of: n) }
         guard let n = col("name"), let p = col("peak_gb"), let s = col("seconds"), let e = col("exit") else { return [] }
         return lines.compactMap { line in
-            let f = line.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
+            let f = fields(line)
             guard f.count > max(n, p, s, e) else { return nil }
             return LedgerRow(name: f[n], peakGB: Double(f[p]) ?? 0, seconds: Double(f[s]) ?? 0, exit: Int(f[e]) ?? -1)
         }
+    }
+
+    /// One line's fields as Python's csv writes them: a name with a comma or a quote stands in quotes, its quotes doubled.
+    static func fields(_ line: String) -> [String] {
+        guard line.contains("\"") else { return line.split(separator: ",", omittingEmptySubsequences: false).map(String.init) }
+        var out: [String] = [], field = "", quoted = false, chars = line.makeIterator(), next = chars.next()
+        while let c = next {
+            next = chars.next()
+            if quoted, c == "\"", next == "\"" { field.append(c); next = chars.next() } else if c == "\"" { quoted.toggle() }
+            else if c == ",", !quoted { out.append(field); field = "" } else { field.append(c) }
+        }
+        return out + [field]
     }
 
     /// Median duration of the name's successful runs, for an ETA; nil without a row.
@@ -92,8 +109,13 @@ public struct RenderState: Sendable, Equatable {
     public var frames: Int?
     public var out: String
     public var stamp: String
+    /// When render-run started.
     public var start: Date
     public var pid: Int32
+    /// Its command is a `steinra run` still waiting for its grant: nothing renders yet.
+    public var atGate: Bool
+    /// When it began to render: the grant for a gated one. Hours at the gate are no frame's time (render-run status's rule).
+    public var renders: Date
 
     /// render-run.sh's `<id>.state`: key=value lines. nil without a numeric pid and start (render-run skips those too).
     public init?(text: String) {
@@ -102,16 +124,22 @@ public struct RenderState: Sendable, Equatable {
             guard let eq = line.firstIndex(of: "=") else { continue }
             d[String(line[..<eq])] = String(line[line.index(after: eq)...])
         }
-        guard let pid = d["pid"].flatMap(Int32.init), let start = d["start"].flatMap(Double.init) else { return nil }
+        guard let pid = d["pid"].flatMap(Int32.init), let start = d["start"].flatMap(Self.seconds) else { return nil }
         self.pid = pid
         self.start = Date(timeIntervalSince1970: start)
-        name = d["name"] ?? "?"
-        engine = d["engine"] ?? "other"
-        preset = d["preset"] ?? ""
-        frames = d["frames"].flatMap(Int.init)
+        name = d["name"].flatMap(JobName.tidy) ?? "?"
+        engine = d["engine"].flatMap(JobName.tidy) ?? "other"
+        preset = d["preset"].flatMap(JobName.tidy) ?? ""
+        frames = d["frames"].flatMap(Int.init).flatMap { $0 >= 0 ? $0 : nil }
         out = d["out"] ?? ""
         stamp = d["stamp"] ?? ""
+        let gate = d["gate"].flatMap(Self.seconds).map(Date.init(timeIntervalSince1970:))
+        atGate = d["gated"] == "1" && gate == nil
+        renders = gate ?? self.start
     }
+
+    /// A time render-run writes: digits. "nan", "-inf" or 1e300 are numbers to Swift and no time.
+    private static func seconds(_ text: String) -> Double? { Double(text).flatMap { (0..<1e11).contains($0) ? $0 : nil } }
 }
 
 public enum Progress {
@@ -156,10 +184,13 @@ public enum RunningNow {
 
     /// Agents mark an empty section in more than one way — "Nothing of this chat runs.", "(none)", "None." — and the
     /// page showed "(none)" as a running job (2026-11-17). The first word decides, so a job named "nothingburger" is
-    /// still a job.
+    /// still a job. "No heavy job is running." takes two: "no" first and "run" after it.
     static func saysNothingRuns(_ text: String) -> Bool {
-        let first = text.lowercased().split(whereSeparator: { !$0.isLetter }).first.map(String.init) ?? ""
+        let low = text.lowercased(), first = low.split(whereSeparator: { !$0.isLetter }).first.map(String.init) ?? ""
+        // "No frames yet - render s12 running" is a job: only the first clause says that none is.
+        let clause = low.split(whereSeparator: { ",.;:·-–—(".contains($0) }).first ?? ""
         return first == "nothing" || first == "none" || first.isEmpty
+            || (low.hasPrefix("no ") && clause.split(separator: " ").contains { $0.hasPrefix("run") })
     }
 }
 

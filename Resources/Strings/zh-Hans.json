@@ -487,7 +487,7 @@
   "optTileCouldFree": "可释放",
   "optSuggested": "建议 — 最大的闲置 App 优先",
   "optNeverSuggested": "从不建议：前台 App、Claude、终端、Blender 和 Unreal（它们可能正在运行你的任务）、Apple 的 App、{app}，以及保存数据或维持 macOS 运行的系统服务。标有“会自行重新启动”的服务可以安全结束 — 需要时 macOS 会再次启动它们。",
-  "jobsSubtitle": "大型任务、渲染、命令和 Claude 会话 — 来自 heavy-run.sh、render-run.sh、各项目的 contextwindows.md 以及正在运行的进程，无论由谁启动。你可以在这里停止、暂停或排队。{app} 只在两种情况下自行操作：内存压力为红色或 SoC 过热时放缓最不需要的任务，以及在 {time} 后将新任务加入你启动的队列。",
+  "jobsSubtitle": "大型任务、渲染、命令和 Claude 会话 — 来自 heavy-run.sh、render-run.sh、各项目的 contextwindows.md 以及正在运行的进程，无论由谁启动。你可以在这里停止、暂停或排队。{app} 只在两种情况下自行操作：放缓一个任务 — 内存压力为红色时放缓最不需要的任务，SoC 过热时放缓占用 CPU 最多的任务 — 以及在 {time} 后将新任务加入你启动的队列。",
   "jobsNone": "无",
   "jobsTileHeavy": "大型任务",
   "jobsTileRunning": "运行中的任务",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Android 模拟器",
   "diskWhatAndroidEmulators": "Android Studio 创建的模拟器（AVD），每个都有自己已安装的 App、登录信息和数据。",
   "diskCostAndroidEmulators": "模拟器及其已安装的 App、登录信息和数据都会消失；Android Studio 可以新建一个。永久删除，不会移到废纸篓。",
-  "diskNoteNoEmulators": "此 Mac 上没有 Android 模拟器。"
+  "diskNoteNoEmulators": "此 Mac 上没有 Android 模拟器。",
+  "jobNotReached": "{app} 无法触达任务 {job}：它已经结束，或者 Windows 拒绝了。",
+  "workBackground": "后台",
+  "workCannotPause": "无法暂停：{app} 会立即让它继续运行"
 }

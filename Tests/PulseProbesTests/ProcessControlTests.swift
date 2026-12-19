@@ -48,6 +48,49 @@ import Testing
         if !c.process.isRunning { #expect(c.process.terminationReason == .exit && c.process.terminationStatus == 3, "ended by its own handler") }
     }
 
+    /// T148 O6: a Terminal tab's job paused and resumed stays the tab's foreground job, so Ctrl-C still reaches it. The tab
+    /// is a real interactive shell in a pseudo-terminal (`script`).
+    @Test func aPausedTabJobStaysInItsTabsForeground() async throws {
+        let tab = Process(), keys = Pipe()
+        tab.executableURL = URL(fileURLWithPath: "/usr/bin/script")
+        tab.arguments = ["-q", "/dev/null", "/bin/zsh", "-f", "-i"]
+        tab.standardInput = keys
+        tab.standardOutput = FileHandle.nullDevice
+        tab.standardError = FileHandle.nullDevice
+        try tab.run()
+        func child(of pid: Int32) async throws -> Int32? {
+            for _ in 0..<50 {
+                if let c = ProcessProbe().read()?.first(where: { $0.ppid == pid }) { return c.pid }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            return nil
+        }
+        let shell = try #require(try await child(of: tab.processIdentifier))
+        defer { kill(shell, SIGKILL); tab.terminate() }
+        keys.fileHandleForWriting.write(Data("/bin/sleep 41\n".utf8))
+        let job = try #require(try await child(of: shell))
+        defer { kill(job, SIGKILL) }
+        try await Task.sleep(for: .milliseconds(300))
+        let key = JobKey(pid: job, started: ProcessProbe.started(job))
+        let found = ProcessControl.tabShells(of: key)
+        #expect(found.map(\.pid) == [shell])
+        ProcessControl.send(.pause, to: found); ProcessControl.send(.pause, to: [key])
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(ProcessControl.tabShells(of: key).isEmpty, "a shell somebody else stopped is left alone")
+        #expect(ProcessControl.tabShells(of: key, held: Set(found)) == found, "one held for another job of the tab is shared")
+        ProcessControl.send(.resume, to: [key]); ProcessControl.send(.resume, to: found)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(ProcessControl.tabShells(of: key) == found, "still the tab's foreground job")
+        // Without the shell stopped first, the tab takes the terminal back: the trap this closes.
+        ProcessControl.send(.pause, to: [key])
+        try await Task.sleep(for: .milliseconds(300))
+        ProcessControl.send(.resume, to: [key])
+        #expect(ProcessControl.tabShells(of: key).isEmpty, "in the background now")
+        #expect(ActiveWork.keepsJobs("/bin/zsh") && !ActiveWork.keepsJobs("/opt/homebrew/bin/tmux"), "every pane shares tmux's server")
+        let c = try Child()
+        #expect(ProcessControl.tabShells(of: c.key).isEmpty, "no tab, no shell")
+    }
+
     /// The pid's start time is checked first: a pid a newer process took is never signalled.
     @Test func aKeyWithAnotherStartTimeIsNotSignalled() throws {
         let c = try Child()
@@ -134,5 +177,27 @@ import Testing
         let tool = Self.app("", "/Applications/Tool.app")
         #expect(JobsProbe.isCopy(bundleID: nil, path: "/Applications/Tool.app", of: tool))
         #expect(!JobsProbe.isCopy(bundleID: nil, path: "/Applications/Other.app", of: tool), "never every app without an id")
+    }
+
+    /// T148: Quit woke an app first with kill(pid, SIGCONT); an app without a process has pid -1, which reaches every
+    /// process of the owner.
+    @Test func onlyOneRealOtherProcessIsWokenByPid() {
+        #expect(!ProcessControl.mayWake(-1), "-1 is every process of the owner")
+        #expect(!ProcessControl.mayWake(0), "0 is the caller's own group")
+        #expect(!ProcessControl.mayWake(1), "launchd")
+        #expect(!ProcessControl.mayWake(getpid()))
+        #expect(ProcessControl.mayWake(getppid()))
+    }
+
+    /// The same through Quit's own order: the guard must sit where the signal is sent, not only in `mayWake`.
+    @Test func quitSendsNoWakeToAnAppWithoutAProcess() {
+        var sent: [pid_t] = []
+        var quits = 0
+        let record: (pid_t, Int32) -> Int32 = { pid, _ in sent.append(pid); return 0 }
+        ProcessControl.wakeThenQuit(-1, signal: record) { quits += 1 }
+        #expect(sent.isEmpty, "kill(-1, SIGCONT) wakes every paused job of the owner")
+        ProcessControl.wakeThenQuit(getppid(), signal: record) { quits += 1 }
+        #expect(sent == [getppid()])
+        #expect(quits == 2, "the quit request goes out either way")
     }
 }

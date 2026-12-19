@@ -151,6 +151,27 @@ import Testing
         #expect(c == JobTileCounts.make(running: 1, renders: 0, paused: 0))
     }
 
+    /// T148 O5: `heavy-run … | tee log` is one job, held by whichever of its commands has the row.
+    @Test func aReservationInsideAPipelineIsThatJob() {
+        var row = Self.item(.command, 320)
+        row.pipeline = [321]
+        let c = JobTileCounts(reservations: [321], wrapperRenders: [], pausedWrapperRenders: [], guardPaused: 0, work: [row])
+        #expect(c == JobTileCounts.make(running: 1, renders: 0, paused: 0))
+    }
+
+    /// T148: a gate job whose pid the gate has not written yet already has its row, and counted twice.
+    @Test func aGateJobNotWrittenYetIsItsRow() {
+        var row = Self.item(.command, 330), other = Self.item(.render, 331)
+        row.viaGate = true; other.viaGate = true
+        func count(_ gate: [GateState.Job], _ work: [WorkItem]) -> JobTileCounts {
+            JobTileCounts(reservations: [], gateRunning: gate, wrapperRenders: [], pausedWrapperRenders: [], guardPaused: 0, work: work)
+        }
+        #expect(count([Self.gate(nil)], [row]) == .make(running: 1, renders: 0, paused: 0))
+        #expect(count([Self.gate(nil)], [other]) == .make(running: 0, renders: 1, paused: 0))
+        #expect(count([Self.gate(nil), Self.gate(331)], [other]) == .make(running: 1, renders: 1, paused: 0), "that row is the written one's")
+        #expect(count([Self.gate(nil)], []) == .make(running: 1, renders: 0, paused: 0))
+    }
+
     @Test func aGateJobRenderRunWrapsCountsOnlyAsItsRender() {
         let c = JobTileCounts(reservations: [], gateRunning: [Self.gate(600)], wrapperRenders: [600], pausedWrapperRenders: [],
                               guardPaused: 0, work: [])

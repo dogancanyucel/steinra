@@ -4,6 +4,7 @@
 // Measured on the laptop: PLAN.md "T51 My jobs on Windows".
 import Foundation
 import PulseCore
+import Synchronization
 import WinSDK
 
 /// ntdll's process calls, taken by name as SetupAPI's are (`HealthReadings.swift`): they are not in WinSDK's Swift module.
@@ -43,19 +44,34 @@ public enum WorkProbe {
     /// job ended.
     public static func read() -> [WinProcess]? {
         var out: [WinProcess] = []
+        var memo = paths.withLock { $0 }
         let answered = walk { pid, suspended, field in
-            let path = imagePath(pid)
-            guard !path.isEmpty else { return true }
             func signed(_ at: Int) -> Int64 { Int64(Int(bitPattern: field(at))) }
+            let started = date(fromFileTime: signed(Layout.createTime))
+            // A Windows process never execs another program, so its name cannot change: name 0. A refusal ("") is kept
+            // too: a process Windows will not open for this user (an elevated one) refuses for its whole life.
+            let path = started.map { memo.path(pid: pid, started: $0, name: 0) { imagePath(pid) } ?? "" } ?? imagePath(pid)
+            guard !path.isEmpty else { return true }
             out.append(WinProcess(pid: pid, ppid: Int32(truncatingIfNeeded: field(Layout.parent)), path: path,
                                   cpuNanos: UInt64(signed(Layout.userTime) + signed(Layout.kernelTime)) * 100,
                                   bytes: UInt64(field(Layout.privateBytes)),
-                                  started: date(fromFileTime: signed(Layout.createTime)), isSuspended: suspended.all,
-                                  isHeld: suspended.held))
+                                  started: started, isSuspended: suspended.all, isHeld: suspended.held))
             return true
         }
-        return answered ? out : nil
+        guard answered else { return nil }
+        memo.endRead()
+        paths.withLock { $0 = memo }
+        return out
     }
+
+    /// Paths from the read before (`PathMemo`, the Mac's T145b): asking Windows each process's path every read made a
+    /// read of 174 processes 9.6-13.2 ms, 4.4-7.2 ms with the memo (debug, 4 alternated pairs of 40 reads, T184,
+    /// 2026-12-19). One memo for every reader (My jobs on the main thread, the minute's walk on its own); two
+    /// reads at once each work on a copy and the later one's is kept.
+    private static let paths = Mutex(PathMemo())
+
+    /// How many paths the memo holds (tests).
+    static var rememberedPaths: Int { paths.withLock { $0.count } }
 
     /// This session's processes with only their parent and start time: no path and no process handle, one system list
     /// (T117: read fresh at the one look where a GPU user is traced up to its gate job). nil when Windows does not answer.
@@ -69,16 +85,15 @@ public enum WorkProbe {
         return answered ? out : nil
     }
 
-    /// Whether every thread of the process is stopped by a suspension now; nil when it is not in this session's list.
-    /// No path is read, so it costs one system list and no process handle.
-    static func threadsSuspended(_ pid: Int32) -> Bool? {
-        var answer: Bool?
-        walk { found, suspended, _ in
-            guard found == pid else { return true }
-            answer = suspended.all
-            return false
+    /// Of `pids`, the ones that may still run now: some thread runnable or none suspended yet (`WinThreads.judge`'s
+    /// `held` is false). A pid not in this session's list has ended and is left out. One system list, no process handle.
+    static func stillRunning(_ pids: Set<Int32>) -> Set<Int32> {
+        var out: Set<Int32> = []
+        walk { pid, suspended, _ in
+            if pids.contains(pid), !suspended.held { out.insert(pid) }
+            return true
         }
-        return answer
+        return out
     }
 
     /// Walks the system's process list (this sign-in session's processes, pid over 4): each one's pid, what its threads
@@ -101,8 +116,10 @@ public enum WorkProbe {
             status = nt.querySystem(5, buffer, size, &needed)
         }
         guard status >= 0 else { return false }   // NT_SUCCESS
+        // Session 0 is Windows' services: a failed read left at 0 would list them as the owner's, with Pause and Stop on
+        // their rows (T161; hard rule: never system processes). No session, no list - unknown, as a failed walk.
         var mySession: DWORD = 0
-        ProcessIdToSessionId(GetCurrentProcessId(), &mySession)
+        guard ProcessIdToSessionId(GetCurrentProcessId(), &mySession) else { return false }
         var offset = 0
         while offset + Layout.firstThread <= Int(size) {
             let entry = buffer + offset
@@ -137,8 +154,58 @@ public enum WorkProbe {
     /// The process's current folder, from its PEB (ProcessParameters at +0x20, CurrentDirectory's UNICODE_STRING at
     /// +0x38): readable for this user's processes without admin (measured). nil when Windows refuses.
     public static func folder(_ pid: Int32) -> String? {
+        parameters(pid, access: 0) { _, at, readMemory in
+            guard let header = readMemory(at + 0x38, 16) else { return nil }
+            let length = Int(UInt16(header[0]) | UInt16(header[1]) << 8)
+            guard length > 0, length < 65_536, let text = readMemory(word(header, 8), length) else { return nil }
+            return text.withUnsafeBytes { String(decoding: $0.bindMemory(to: UInt16.self), as: UTF16.self) }
+        } ?? nil
+    }
+
+    /// Whether the process reads its input from a pipe (the Mac's `ProcessProbe.readsPipe`, T183): `x | tail -1` in Git
+    /// Bash or cmd. Its StandardInput handle (ProcessParameters +0x20) is copied here and its type asked - one file-type
+    /// query, 50-230 us in all (measured 2026-12-19, 12 pipe readers). A background job's `tail -f log` reads NUL (a
+    /// character device): no pipe. Never ask such a handle for its pipe's server or client process: that query waits
+    /// for the reader's pending read and hung the probe (GetNamedPipeServerProcessId on a `findstr` in a cmd pipeline).
+    public static func readsPipe(_ pid: Int32) -> Bool {
+        parameters(pid, access: DWORD(PROCESS_DUP_HANDLE)) { process, at, readMemory in
+            guard let input = readMemory(at + 0x20, 8).map({ word($0, 0) }), input != 0 else { return false }
+            var mine: HANDLE?
+            guard DuplicateHandle(process, HANDLE(bitPattern: input), GetCurrentProcess(), &mine, 0, false,
+                                  DWORD(DUPLICATE_SAME_ACCESS)), let mine else { return false }
+            defer { CloseHandle(mine) }
+            return GetFileType(mine) == DWORD(FILE_TYPE_PIPE)
+        } ?? false
+    }
+
+    /// Whether a program runs on a Cygwin runtime (`WinWork.find`'s `isCygwin`, T189): its folder holds msys-2.0.dll
+    /// (Git Bash, MSYS2) or cygwin1.dll. One look per folder, kept: a few dozen program folders a session.
+    public static func isCygwin(_ path: String) -> Bool { cygwinFolders.isCygwin(path) }
+    private static let cygwinFolders = CygwinFolders()
+
+    final class CygwinFolders: @unchecked Sendable {
+        private let lock = NSLock()
+        private var known: [String: Bool] = [:]
+
+        func isCygwin(_ path: String) -> Bool {
+            guard let cut = path.lastIndex(where: { $0 == "\\" || $0 == "/" }) else { return false }
+            let folder = String(path[..<cut]), key = folder.lowercased()
+            lock.lock()
+            defer { lock.unlock() }
+            if let answer = known[key] { return answer }
+            let answer = ["msys-2.0.dll", "cygwin1.dll"].contains { FileManager.default.fileExists(atPath: folder + "\\" + $0) }
+            known[key] = answer
+            return answer
+        }
+    }
+
+    /// Opens the process for reading its memory (plus `access`), finds its RTL_USER_PROCESS_PARAMETERS through the PEB
+    /// (ProcessParameters at +0x20) and hands `body` the process, that address and a memory reader; nil when Windows
+    /// refuses (another user's process, or one that ended).
+    private static func parameters<T>(_ pid: Int32, access: DWORD,
+                                      _ body: (HANDLE, UInt, (UInt, Int) -> [UInt8]?) -> T) -> T? {
         guard let nt = NtDll.shared,
-              let process = OpenProcess(DWORD(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ), false, DWORD(pid)) else { return nil }
+              let process = OpenProcess(DWORD(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ) | access, false, DWORD(pid)) else { return nil }
         defer { CloseHandle(process) }
         var basic = [UInt](repeating: 0, count: 6)  // PROCESS_BASIC_INFORMATION: PebBaseAddress is the second field
         guard nt.queryProcess(process, 0, &basic, ULONG(basic.count * 8), nil) == 0, basic[1] != 0 else { return nil }
@@ -148,11 +215,12 @@ public enum WorkProbe {
             guard ReadProcessMemory(process, UnsafeRawPointer(bitPattern: address), &bytes, SIZE_T(count), &done), done == count else { return nil }
             return bytes
         }
-        func word(_ bytes: [UInt8], _ at: Int) -> UInt { bytes.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: at, as: UInt.self) } }
-        guard let peb = readMemory(basic[1] + 0x20, 8), let header = readMemory(word(peb, 0) + 0x38, 16) else { return nil }
-        let length = Int(UInt16(header[0]) | UInt16(header[1]) << 8)
-        guard length > 0, length < 65_536, let text = readMemory(word(header, 8), length) else { return nil }
-        return text.withUnsafeBytes { String(decoding: $0.bindMemory(to: UInt16.self), as: UTF16.self) }
+        guard let peb = readMemory(basic[1] + 0x20, 8) else { return nil }
+        return body(process, word(peb, 0), readMemory)
+    }
+
+    private static func word(_ bytes: [UInt8], _ at: Int) -> UInt {
+        bytes.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: at, as: UInt.self) }
     }
 
     /// The process's arguments, split as Windows splits them (CommandLineToArgvW); nil when Windows refuses.
@@ -181,26 +249,34 @@ public enum WorkProbe {
     /// now belongs to another process (a different start time), is skipped: a click never reaches a stranger.
     @discardableResult
     public static func setPaused(_ paused: Bool, _ processes: [WinProcess]) -> Int {
-        guard let nt = NtDll.shared else { return 0 }
-        var done = 0
-        for p in processes {
-            guard let process = openSame(p, access: DWORD(PROCESS_SUSPEND_RESUME | PROCESS_QUERY_LIMITED_INFORMATION)) else { continue }
-            if (paused ? nt.suspend(process) : nt.resume(process)) == 0 {
-                done += 1
-                if paused { waitUntilStopped(p.pid) }
-            }
-            CloseHandle(process)
+        let reached = apply(paused, processes)
+        if paused { waitUntilStopped(Set(zip(processes, reached).filter(\.1).map(\.0.pid))) }
+        return reached.filter { $0 }.count
+    }
+
+    /// Suspends or resumes each process without waiting; for each, whether Windows accepted it.
+    static func apply(_ paused: Bool, _ processes: [WinProcess]) -> [Bool] {
+        guard let nt = NtDll.shared else { return processes.map { _ in false } }
+        return processes.map { p in
+            guard let process = openSame(p, access: DWORD(PROCESS_SUSPEND_RESUME | PROCESS_QUERY_LIMITED_INFORMATION)) else { return false }
+            defer { CloseHandle(process) }
+            return (paused ? nt.suspend(process) : nt.resume(process)) == 0
         }
-        return done
     }
 
     /// NtSuspendProcess returns before every thread has stopped (a thread running on another core stops when the
     /// suspension reaches it), so a read straight after could still call the job running and the conductor count it.
-    /// Waits until every thread reads suspended, 2 ms between looks, at most 100 ms (a thread held in a wait the
-    /// suspension cannot enter may never read suspended; the pause stands either way).
-    static func waitUntilStopped(_ pid: Int32) {
-        for _ in 0..<50 {
-            if threadsSuspended(pid) != false { return }
+    /// One wait for every process paused together, until none has a runnable thread (`held`), 2 ms between looks, at
+    /// most 100 ms in all: it runs on the UI thread. Before T173 each process waited alone until every thread read
+    /// suspended, which a Git Bash process never does (its waiting threads keep their old wait reason), so each one
+    /// spent 50 looks of a ~13 ms list: five Git Bash sleepers froze the window 4.0-4.2 s (measured 2026-12-19).
+    static func waitUntilStopped(_ pids: Set<Int32>) {
+        guard !pids.isEmpty else { return }
+        let deadline = Date().addingTimeInterval(0.1)
+        var left = pids
+        while true {
+            left = stillRunning(left)
+            if left.isEmpty || Date() >= deadline { return }
             Sleep(2)
         }
     }
@@ -211,7 +287,12 @@ public enum WorkProbe {
     }
 
     /// The run order's and the conductor's Pause: the keys Windows suspended.
-    public static func pause(_ keys: [JobKey]) -> [JobKey] { keys.filter { setPaused(true, [process($0)]) == 1 } }
+    /// The keys are suspended first and waited for together (`waitUntilStopped`).
+    public static func pause(_ keys: [JobKey]) -> [JobKey] {
+        let paused = zip(keys, apply(true, keys.map(process))).filter(\.1).map(\.0)
+        waitUntilStopped(Set(paused.map(\.pid)))
+        return paused
+    }
 
     public static func resume(_ keys: [JobKey]) { setPaused(false, keys.map(process)) }
 
@@ -219,7 +300,8 @@ public enum WorkProbe {
     /// runs a Ctrl+C handler on a new thread even in a suspended process, but a handler that hands the stop to its main
     /// thread (Python, measured 2026-12-06) ends nothing while that thread is suspended. Each process in `job` (else
     /// `pid` alone) is resumed once - the conductor's or the owner's one pause; the pids come from the live job object,
-    /// so none is a stranger. The count resumed.
+    /// so none is a stranger, and a bare `pid` is the caller's own child, whose process handle it holds open - Windows
+    /// does not hand that pid to another process while the handle lives (bug scan 2026-12-19). The count resumed.
     @discardableResult
     public static func wake(job: HANDLE?, pid: Int32) -> Int {
         guard let nt = NtDll.shared else { return 0 }
@@ -311,6 +393,10 @@ public enum WorkProbe {
         }
         return done
     }
+
+    /// Ends the one process with this pid and start (a stuck crash reporter after the owner's yes, T145); false when it
+    /// is gone, its pid now belongs to a newer process, or Windows refuses.
+    public static func end(_ key: JobKey) -> Bool { end([process(key)]) == 1 }
 
     /// Stop's normal quit: `WM_CLOSE` to the windows of the processes that are still the ones read, by the same
     /// start-time check, so an id Windows gave a new process while the confirmation was open is never asked. The count

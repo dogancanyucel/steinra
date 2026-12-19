@@ -487,7 +487,7 @@
   "optTileCouldFree": "Kin frijkomme",
   "optSuggested": "Foarsteld — grutste ynaktive apps earst",
   "optNeverSuggested": "Nea foarsteld: de app op de foargrûn, Claude, Terminal, Blender en Unreal (se fiere miskien jo taken út), apps fan Apple, {app}, en systeemtsjinsten dy't gegevens bewarje of macOS rinnend hâlde. Tsjinsten mei “begjint fansels opnij” kinne jo feilich einigje — macOS begjint se wer as dat nedich is.",
-  "jobsSubtitle": "Swiere taken, renders, kommando's en Claude-sesjes — út heavy-run.sh, render-run.sh, de contextwindows.md fan elk projekt en de aktive prosessen, wa't se ek begûn hat. Stopje, pauzearje of oarderje se hjir. {app} docht út himsels allinnich wat om de minst nedige taak te ûntlêsten salang't de ûnthâlddruk read of de SoC hyt is, en om nij wurk nei {time} ta te foegjen oan in folchoarder dy't jo begûn binne.",
+  "jobsSubtitle": "Swiere taken, renders, kommando's en Claude-sesjes — út heavy-run.sh, render-run.sh, de contextwindows.md fan elk projekt en de aktive prosessen, wa't se ek begûn hat. Stopje, pauzearje of oarderje se hjir. {app} docht út himsels allinnich wat om in taak te ûntlêsten — de minst nedige salang't de ûnthâlddruk read is, dy't de measte CPU brûkt salang't de SoC hyt is — en om nij wurk nei {time} ta te foegjen oan in folchoarder dy't jo begûn binne.",
   "jobsNone": "gjin",
   "jobsTileHeavy": "Swiere taak",
   "jobsTileRunning": "Aktive taken",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Android-emulators",
   "diskWhatAndroidEmulators": "De emulators (AVD's) dy't Android Studio oanmakke hat, elk mei syn eigen ynstallearre apps, oanmeldingen en gegevens.",
   "diskCostAndroidEmulators": "De emulator en de ynstallearre apps, oanmeldingen en gegevens dêrfan ferdwine; Android Studio kin in nije oanmeitsje. Foargoed fuortsmiten, net nei de Trash.",
-  "diskNoteNoEmulators": "Gjin Android-emulators op dizze Mac."
+  "diskNoteNoEmulators": "Gjin Android-emulators op dizze Mac.",
+  "jobNotReached": "{app} koe taak {job} net berikke: it is al einige, of Windows wegere.",
+  "workBackground": "op de eftergrûn",
+  "workCannotPause": "Kin net ûnderbrutsen wurde: {app} set it fuort wer oan"
 }

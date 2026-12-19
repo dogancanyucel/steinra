@@ -487,7 +487,7 @@
   "optTileCouldFree": "Dá sa uvoľniť",
   "optSuggested": "Navrhnuté — najväčšie nečinné aplikácie najprv",
   "optNeverSuggested": "Nikdy sa nenavrhuje: aplikácia v popredí, Claude, Terminal, Blender a Unreal (môžu vykonávať vaše úlohy), aplikácie Apple, aplikácia {app} a systémové služby, ktoré držia dáta alebo udržiavajú macOS v chode. Služby označené „reštartuje sa sama“ je bezpečné ukončiť — macOS ich v prípade potreby spustí znova.",
-  "jobsSubtitle": "Ťažké úlohy, renderovania, príkazy a relácie Claude — z heavy-run.sh, render-run.sh, súboru contextwindows.md každého projektu a z bežiacich procesov, nech ich spustil ktokoľvek. Tu ich zastavte, pozastavte alebo zoraďte. Aplikácia {app} koná sama len vtedy, keď pri červenom zaťažení pamäte alebo horúcom SoC uberá najmenej potrebnej úlohe, a keď po {time} pridáva novú prácu do poradia, ktoré ste začali.",
+  "jobsSubtitle": "Ťažké úlohy, renderovania, príkazy a relácie Claude — z heavy-run.sh, render-run.sh, súboru contextwindows.md každého projektu a z bežiacich procesov, nech ich spustil ktokoľvek. Tu ich zastavte, pozastavte alebo zoraďte. Aplikácia {app} koná sama len vtedy, keď uberá jednej úlohe — pri červenom zaťažení pamäte tej najmenej potrebnej, pri horúcom SoC tej, ktorá najviac využíva CPU — a keď po {time} pridáva novú prácu do poradia, ktoré ste začali.",
   "jobsNone": "žiadna",
   "jobsTileHeavy": "Ťažká úloha",
   "jobsTileRunning": "Bežiace úlohy",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Emulátory Androidu",
   "diskWhatAndroidEmulators": "Emulátory (AVD), ktoré vytvorilo Android Studio, každý s vlastnými nainštalovanými aplikáciami, prihláseniami a dátami.",
   "diskCostAndroidEmulators": "Emulátor a jeho nainštalované aplikácie, prihlásenia a dáta zmiznú; Android Studio môže vytvoriť nový. Vymaže sa natrvalo, nie do koša.",
-  "diskNoteNoEmulators": "Na tomto Macu nie sú žiadne emulátory Androidu."
+  "diskNoteNoEmulators": "Na tomto Macu nie sú žiadne emulátory Androidu.",
+  "jobNotReached": "Aplikácia {app} sa nedostala k úlohe {job}: už skončila, alebo to Windows odmietol.",
+  "workBackground": "na pozadí",
+  "workCannotPause": "Nedá sa pozastaviť: {app} ju hneď znova spustí"
 }

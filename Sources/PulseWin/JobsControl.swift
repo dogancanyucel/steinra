@@ -11,7 +11,8 @@ import WinSDK
 /// nil until the first read: unknown, never "nothing is running".
 nonisolated(unsafe) var jobItems: [WorkItem]?
 nonisolated(unsafe) var jobProcesses: [WinProcess] = []
-nonisolated(unsafe) var jobPrevious: [Int32: UInt64] = [:]
+/// What a row's CPU % is measured against: never a read milliseconds old (T165).
+nonisolated(unsafe) var jobCPUBase = CPUBaseline()
 nonisolated(unsafe) var jobReadAt: Date?
 /// The answer to the last button, or the order's own news.
 nonisolated(unsafe) var jobNews: String?
@@ -58,11 +59,15 @@ func readJobs() {
     // No process list from Windows (T108): the rows and the order stay as last read; an empty list would end every job.
     guard let processes = WorkProbe.read() else { return }
     let members = gateMembers
-    let items = WinWork.find(processes, previous: jobPrevious, interval: jobReadAt.map { now.timeIntervalSince($0) } ?? 0,
+    let base = jobCPUBase.base(for: processes, now: now)
+    let items = WinWork.find(processes, previous: base?.previous ?? [:], interval: base?.interval ?? 0,
                              now: now, ownPID: Int32(bitPattern: GetCurrentProcessId()), cwd: WorkProbe.folder,
-                             arguments: WorkProbe.arguments, gateNames: gateNames, gateMembers: members)
+                             arguments: WorkProbe.arguments, readsPipe: WorkProbe.readsPipe, isCygwin: WorkProbe.isCygwin,
+                             gateNames: gateNames,
+                             gateMembers: members)
     jobControl.gateMembers = members
-    jobPrevious = Dictionary(processes.map { ($0.pid, $0.cpuNanos) }, uniquingKeysWith: { a, _ in a })
+    jobControl.gamerMode = gameModeOn
+    jobCPUBase.add(processes, at: now)
     jobProcesses = processes
     jobItems = items
     jobReadAt = now
@@ -103,10 +108,11 @@ func tickJobs() {
     if currentPage == .jobs, let mainWindow, IsWindowVisible(mainWindow) { InvalidateRect(mainWindow, nil, false) }
 }
 
-/// The row's process and everything under it, as read, except what another row owns (its own buttons act on it).
-func jobTree(_ item: WorkItem) -> [WinProcess] {
+/// The job's process and everything under it, as read, except what another row owns (its own buttons act on it).
+/// By its key, whose start time a reused pid never matches: empty once the job is gone.
+func jobTree(_ key: JobKey) -> [WinProcess] {
     let byPID = Dictionary(jobProcesses.map { ($0.pid, $0) }, uniquingKeysWith: { a, _ in a })
-    return jobControl.members(of: item.key).compactMap { byPID[$0.pid] }
+    return jobControl.members(of: key).compactMap { byPID[$0.pid] }
 }
 
 // MARK: - The owner's buttons
@@ -123,8 +129,8 @@ func pauseDrawnJob(_ index: Int) {
         jobControl.resume(item.key)
         jobNews = tf(.jobResumedNote, ["job": item.name])
     } else {
-        jobControl.pause(item.key, now: Date())
-        jobNews = tf(.jobPausedNote, ["job": item.name])
+        // Reached nothing (the job ended, Windows refused): said so, never "Paused" over a job that runs on (T167).
+        jobNews = jobControl.pause(item.key, now: Date()) ? tf(.jobPausedNote, ["job": item.name]) : notReached(item.name)
     }
     repaintJobs()
 }
@@ -137,13 +143,18 @@ func stopDrawnJob(_ index: Int) {
 /// Stop...: a job with a window is asked to close (Force Quit... offered later on its row); one without is ended
 /// after a second confirmation. `parent`: the window the confirmations sit on (My jobs, or the preview's game frame).
 func stopJob(_ item: WorkItem, parent: HWND? = mainWindow) {
-    let tree = jobTree(item)
+    let tree = jobTree(item.key)
     if WorkProbe.windowed(tree.map(\.pid)) {
         guard confirm(title: tf(.stopTitle, ["job": item.name]), body: t(.jobsQuitBody), action: t(.stopButton),
                       parent: parent) else { return }
         // Awake and out of the order first: a suspended window cannot answer the close.
         jobControl.letGo(item.key)
-        WorkProbe.askToClose(tree)
+        // No window asked (the job ended while the question was open): no Force Quit offer to wait for (T167).
+        guard WorkProbe.askToClose(tree) > 0 else {
+            jobNews = notReached(item.name)
+            repaintJobs()
+            return
+        }
         jobAsked = AskedStop(key: item.key, name: item.name, tree: tree, at: Date())
         jobNews = tf(.jobStopAsked, ["job": item.name, "time": Format.duration(jobForceAfter)])
     } else {
@@ -161,16 +172,28 @@ func stopJob(_ item: WorkItem, parent: HWND? = mainWindow) {
 func forceDrawnJob(_ index: Int) {
     guard index < drawnJobs.count, let asked = jobAsked, drawnJobs[index].key == asked.key else { return }
     guard confirm(title: tf(.forceQuitTitle, ["job": asked.name]), body: t(.forceQuitBody), action: t(.forceQuitButton)) else { return }
+    // The dialog keeps the timer's repaints going: by now `drawnJobs` may hold another row at this index, or fewer rows
+    // (T160, seen: the asked job closed while the dialog was open and Force Quit ended the next row's job). The asked
+    // job's own key, read again now, is the only thing this button may end.
+    readJobs()
     jobControl.letGo(asked.key)
-    endJob(name: asked.name, tree: jobTree(drawnJobs[index]))
+    endJob(name: asked.name, tree: jobTree(asked.key))
     repaintJobs()
 }
 
-/// Ends the tree leaves first, so nothing it started lives on without it.
+/// Ends the tree leaves first, so nothing it started lives on without it. "Force quit" only when none of it runs after:
+/// ending nothing said nothing, and a tree whose root refused while its children ended said done (T167).
 func endJob(name: String, tree: [WinProcess]) {
     jobAsked = nil
-    jobNews = WorkProbe.end(tree.reversed()) > 0 ? tf(.jobForceQuitDone, ["job": name]) : nil
+    // Counted against what still ran before: a process gone meanwhile is no refusal, and TerminateProcess returns before
+    // the process is gone, so a read after it could still see it running.
+    let live = tree.filter(WorkProbe.isRunning)
+    let ended = WorkProbe.end(live.reversed())
+    jobNews = ended > 0 && ended == live.count ? tf(.jobForceQuitDone, ["job": name]) : notReached(name)
 }
+
+/// A button that reached none (or not all) of its job's processes.
+func notReached(_ job: String) -> String { tf(.jobNotReached, ["app": ThisApp.name, "job": job]) }
 
 /// Start an order / Add to order / Add now.
 func addDrawnJob(_ index: Int) {
@@ -180,8 +203,8 @@ func addDrawnJob(_ index: Int) {
     let name = jobControl.order.entries[place - 1].name
     // "Waits as #2" only when it waits: a job the laptop had room for runs at once and its card row says "running"
     // (the Mac's note says "waits" for a job that runs, seen 2026-11-28).
-    jobNews = place == 1 ? tf(.orderFirstNoteWindows, ["job": name])
-        : jobControl.order.isRunning(item.key) ? nil : tf(.orderWaitsAs, ["job": name, "place": numberText(place)])
+    jobNews = jobControl.order.isRunning(item.key) ? (place == 1 ? tf(.orderFirstNoteWindows, ["job": name]) : nil)
+        : tf(.orderWaitsAs, ["job": name, "place": numberText(place)])
     repaintJobs()
 }
 
@@ -193,17 +216,15 @@ func leaveDrawnJob(_ index: Int) {
 
 /// ↑ (-1), ↓ (+1) on the order card's entry.
 func moveOrderEntry(_ index: Int, by offset: Int) {
-    let entries = jobControl.order.entries
-    guard index < entries.count else { return }
-    jobControl.move(entries[index].key, by: offset, now: Date(), reading: laptopRoom(jobItems ?? []))
+    guard index < drawnOrderKeys.count else { return }
+    jobControl.move(drawnOrderKeys[index], by: offset, now: Date(), reading: laptopRoom(jobItems ?? []))
     repaintJobs()
 }
 
 /// ✕: out of the order, running again.
 func takeOutOrderEntry(_ index: Int) {
-    let entries = jobControl.order.entries
-    guard index < entries.count else { return }
-    jobControl.remove(entries[index].key)
+    guard index < drawnOrderKeys.count else { return }
+    jobControl.remove(drawnOrderKeys[index])
     repaintJobs()
 }
 
@@ -226,8 +247,9 @@ nonisolated(unsafe) let windowsHands = JobHands(pause: WorkProbe.pause, resume: 
 /// `%LOCALAPPDATA%\Steinra\held.json` and `slowed.json`, the Mac's Application Support files of the same names.
 /// Game mode's `game.json` (T114) is there only while game mode is on (`saveGameMode`).
 /// Game mode's saved choice, `gamer.json` (T115, the Mac's name), stays until the owner saves another.
+/// `kept.json`: the owner's pauses a back-soon close left paused (T174), read and emptied by the next start.
 enum JobsFile: String {
-    case held, slowed, game, gamer
+    case held, slowed, game, gamer, kept
 
     var url: URL? { Settings.folder.map { URL(fileURLWithPath: $0).appendingPathComponent(rawValue + ".json") } }
 
@@ -245,13 +267,19 @@ enum JobsFile: String {
 }
 
 /// At start: Steinra may have died (a crash, End task) holding jobs paused or slowed. Wake and speed them up; the
-/// start-time check skips any pid a new process took meanwhile.
+/// start-time check skips any pid a new process took meanwhile. The owner's pauses a back-soon close kept (T174) stay
+/// paused and are his again on My jobs.
 func recoverJobs() {
     let held = JobsFile.held.load([JobKey].self) ?? []
     let slowed = JobsFile.slowed.load([SlowedProcess].self) ?? []
-    guard !held.isEmpty || !slowed.isEmpty else { return }
-    WorkProbe.resume(held)
+    let kept = JobsFile.kept.load([KeptPause].self) ?? []
+    guard !held.isEmpty || !slowed.isEmpty || !kept.isEmpty else { return }
+    // Emptied before they are taken up: a crash from here on finds them only on held.json, which wakes them.
+    if !kept.isEmpty { JobsFile.kept.save([KeptPause]()) }
+    let recovery = KeptPause.recovery(held: held, kept: kept)
+    WorkProbe.resume(recovery.wake)
     WorkProbe.unslow(slowed)
-    JobsFile.held.save([JobKey]())
     JobsFile.slowed.save([SlowedProcess]())
+    // Taking them up writes held.json with only their processes (and slowed.json empty).
+    if recovery.adopt.isEmpty { JobsFile.held.save([JobKey]()) } else { jobControl.adopt(recovery.adopt, at: Date()) }
 }

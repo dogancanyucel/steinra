@@ -37,6 +37,17 @@ import WinSDK
         #expect(due.timed.map(\.id) == ["tt"])
     }
 
+    /// T150: a request file is another program's. A need near UInt64.max plus the margin ended Steinra at every look.
+    @Test func anAskAboveAllMemoryWaitsAndEndsNothing() throws {
+        var huge = request("hh", client: 101, at: 0)
+        huge.needRAM = .max
+        try files.ask(huge)
+        try files.ask(request("ii", client: 102, at: 1))
+        let look = GateDesk.look(files: files, reading: reading, now: Self.t0 + 5, paused: []) { _ in true }
+        #expect(look.granted == ["ii"] && files.grant("hh") == nil)
+        #expect(try #require(files.state()).waiting.first?.need == Gate.mostNeed)
+    }
+
     @Test func theFirstRequestIsGrantedAndTheStateTellsTheSecondItsPlace() throws {
         try files.ask(request("aa", client: 101, at: 0))
         try files.ask(request("bb", client: 102, at: 1))

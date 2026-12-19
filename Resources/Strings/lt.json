@@ -487,7 +487,7 @@
   "optTileCouldFree": "Galima atlaisvinti",
   "optSuggested": "Pasiūlymai — didžiausios neaktyvios programos pirmiau",
   "optNeverSuggested": "Niekada nesiūloma: priekinė programa, Claude, Terminal, Blender ir Unreal (gali vykdyti jūsų užduotis), Apple programos, {app} ir sistemos paslaugos, kurios saugo duomenis arba palaiko macOS veikimą. Paslaugas, pažymėtas „pasileidžia iš naujo pats“, galima saugiai baigti — macOS jas paleidžia iš naujo, kai reikia.",
-  "jobsSubtitle": "Sunkios užduotys, atvaizdavimai, komandos ir Claude seansai — iš heavy-run.sh, render-run.sh, kiekvieno projekto contextwindows.md ir veikiančių procesų, nesvarbu, kas juos paleido. Čia juos galima sustabdyti, pristabdyti ar sutvarkyti eilės tvarka. Programa {app} pati veikia tik tam, kad palengvintų mažiausiai reikalingą užduotį, kol atminties slėgis raudonas arba SoC karštas, ir kad po {time} pridėtų naują užduotį į jūsų pradėtą eilę.",
+  "jobsSubtitle": "Sunkios užduotys, atvaizdavimai, komandos ir Claude seansai — iš heavy-run.sh, render-run.sh, kiekvieno projekto contextwindows.md ir veikiančių procesų, nesvarbu, kas juos paleido. Čia juos galima sustabdyti, pristabdyti ar sutvarkyti eilės tvarka. Programa {app} pati veikia tik tam, kad palengvintų vieną užduotį — mažiausiai reikalingą, kol atminties slėgis raudonas, daugiausia CPU naudojančią, kol SoC karštas — ir kad po {time} pridėtų naują užduotį į jūsų pradėtą eilę.",
   "jobsNone": "nėra",
   "jobsTileHeavy": "Sunki užduotis",
   "jobsTileRunning": "Vykdomos užduotys",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Android emuliatoriai",
   "diskWhatAndroidEmulators": "Android Studio sukurti emuliatoriai (AVD), kiekvienas su savo įdiegtomis programomis, prisijungimais ir duomenimis.",
   "diskCostAndroidEmulators": "Emuliatorius, jame įdiegtos programos, prisijungimai ir duomenys dings; Android Studio gali sukurti naują. Ištrinama visam laikui, į Trash nekeliama.",
-  "diskNoteNoEmulators": "Šiame „Mac“ nėra Android emuliatorių."
+  "diskNoteNoEmulators": "Šiame „Mac“ nėra Android emuliatorių.",
+  "jobNotReached": "Programa {app} negalėjo pasiekti užduoties {job}: ji jau baigėsi arba Windows atsisakė.",
+  "workBackground": "fone",
+  "workCannotPause": "Negalima pristabdyti: {app} iškart ją tęsia"
 }

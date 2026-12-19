@@ -487,7 +487,7 @@
   "optTileCouldFree": "Inaweza kuachilia",
   "optSuggested": "Zinazopendekezwa — programu kubwa zisizo na shughuli kwanza",
   "optNeverSuggested": "Hazipendekezwi kamwe: programu iliyo mbele, Claude, Terminal, Blender na Unreal (huenda zinaendesha kazi zako), programu za Apple, {app}, na huduma za mfumo zinazoshikilia data au kuifanya macOS iendelee kufanya kazi. Huduma zilizowekwa alama “huanza upya yenyewe” ni salama kuzimaliza — macOS huzianzisha tena zinapohitajika.",
-  "jobsSubtitle": "Kazi nzito, uchakataji, amri na vipindi vya Claude — kutoka heavy-run.sh, render-run.sh, contextwindows.md ya kila mradi na michakato inayoendeshwa, yeyote aliyezianzisha. Zisimamishe, zisitishe au zipange hapa. {app} hutenda yenyewe tu ili kupunguza kasi ya kazi isiyohitajika zaidi wakati shinikizo la kumbukumbu ni jekundu au SoC ina joto, na kuongeza kazi mpya kwenye mpangilio uliouanzisha baada ya {time}.",
+  "jobsSubtitle": "Kazi nzito, uchakataji, amri na vipindi vya Claude — kutoka heavy-run.sh, render-run.sh, contextwindows.md ya kila mradi na michakato inayoendeshwa, yeyote aliyezianzisha. Zisimamishe, zisitishe au zipange hapa. {app} hutenda yenyewe tu ili kupunguza kasi ya kazi moja — isiyohitajika zaidi wakati shinikizo la kumbukumbu ni jekundu, inayotumia CPU zaidi wakati SoC ina joto — na kuongeza kazi mpya kwenye mpangilio uliouanzisha baada ya {time}.",
   "jobsNone": "hakuna",
   "jobsTileHeavy": "Kazi nzito",
   "jobsTileRunning": "Kazi zinazoendeshwa",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Viigaji vya Android",
   "diskWhatAndroidEmulators": "Viigaji (AVDs) ambavyo Android Studio iliunda, kila kimoja na programu zake zilizosakinishwa, akaunti zilizoingiwa na data yake.",
   "diskCostAndroidEmulators": "Kiigaji pamoja na programu zake zilizosakinishwa, akaunti zilizoingiwa na data vinatoweka; Android Studio inaweza kuunda kipya. Kinafutwa kabisa, hakiendi kwenye Trash.",
-  "diskNoteNoEmulators": "Hakuna viigaji vya Android kwenye Mac hii."
+  "diskNoteNoEmulators": "Hakuna viigaji vya Android kwenye Mac hii.",
+  "jobNotReached": "{app} haikuweza kufikia kazi {job}: imeshaisha, au Windows imekataa.",
+  "workBackground": "chinichini",
+  "workCannotPause": "Haiwezi kusitishwa: {app} huiendeleza tena papo hapo"
 }

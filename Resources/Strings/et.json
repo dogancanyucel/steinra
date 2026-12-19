@@ -487,7 +487,7 @@
   "optTileCouldFree": "Saab vabastada",
   "optSuggested": "Soovitatud — suurimad jõude rakendused enne",
   "optNeverSuggested": "Kunagi ei soovitata: esiplaanil olevat rakendust, Claude'i, Terminali, Blenderit ja Unreali (need võivad teie töid käitada), Apple'i rakendusi, rakendust {app} ning süsteemiteenuseid, mis hoiavad andmeid või macOS-i töös. Teenuseid märkega „taaskäivitub ise“ võib ohutult lõpetada — macOS käivitab need vajaduse korral uuesti.",
-  "jobsSubtitle": "Rasked tööd, renderdused, käsud ja Claude'i seansid — failidest heavy-run.sh, render-run.sh, iga projekti contextwindows.md ja töötavatest protsessidest, olenemata sellest, kes need käivitas. Lõpetage, peatage või järjestage neid siin. {app} toimib omal käel ainult selleks, et kergendada kõige vähem vajalikku tööd, kuni mälusurve on punane või SoC on kuum, ja lisada uus töö aja {time} pärast teie alustatud järjekorda.",
+  "jobsSubtitle": "Rasked tööd, renderdused, käsud ja Claude'i seansid — failidest heavy-run.sh, render-run.sh, iga projekti contextwindows.md ja töötavatest protsessidest, olenemata sellest, kes need käivitas. Lõpetage, peatage või järjestage neid siin. {app} toimib omal käel ainult selleks, et kergendada üht tööd — kõige vähem vajalikku, kuni mälusurve on punane, enim CPU-d kasutavat, kuni SoC on kuum — ja lisada uus töö aja {time} pärast teie alustatud järjekorda.",
   "jobsNone": "pole",
   "jobsTileHeavy": "Raske töö",
   "jobsTileRunning": "Töötavad tööd",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Androidi emulaatorid",
   "diskWhatAndroidEmulators": "Emulaatorid (AVD), mille Android Studio lõi, igaühel oma installitud rakendused, sisselogimised ja andmed.",
   "diskCostAndroidEmulators": "Emulaator, sinna installitud rakendused, sisselogimised ja andmed kaovad; Android Studio saab luua uue. Kustutatakse jäädavalt, mitte Trashi.",
-  "diskNoteNoEmulators": "Selles Macis pole Androidi emulaatoreid."
+  "diskNoteNoEmulators": "Selles Macis pole Androidi emulaatoreid.",
+  "jobNotReached": "Rakendus {app} ei jõudnud tööni {job}: see on juba lõppenud või Windows keeldus.",
+  "workBackground": "taustal",
+  "workCannotPause": "Ei saa peatada: {app} jätkab seda kohe"
 }

@@ -9,12 +9,15 @@ public struct LongJob: Sendable, Equatable, Identifiable {
     public enum Kind: Sendable, Equatable { case heavy, render }
 
     public var name: String
+    /// Two renders may carry one name (an unnamed run takes its command's first words).
+    public var pid: Int32
     public var kind: Kind
     public var started: Date?
     /// When it should end. nil = no estimate: a render before its first frame or without a frame count, a heavy job
     /// that never finished before, or one already past its typical run — "unknown" is never shown as "0s left".
     public var finishes: Date?
-    /// Frames written and the frame count (nil when render-run was not given one) for a render; nil for a heavy job.
+    /// Frames written and the frame count (nil when render-run was not given one) for a render; nil for a heavy job and a
+    /// render whose frames nobody can count.
     public var frames: (done: Int, total: Int?)?
     /// Why there is no estimate; nil when `finishes` is set.
     public var noEstimate: NoEstimate?
@@ -23,16 +26,16 @@ public struct LongJob: Sendable, Equatable, Identifiable {
         case noPastRun, pastTypical(seconds: Double), noFrameCount, allFramesWritten, noFrameYet
     }
 
-    public var id: String { "\(kind)-\(name)" }
+    public var id: String { "\(kind)-\(pid)-\(name)" }
 
     public static func == (a: LongJob, b: LongJob) -> Bool {
-        a.name == b.name && a.kind == b.kind && a.started == b.started && a.finishes == b.finishes
+        a.name == b.name && a.pid == b.pid && a.kind == b.kind && a.started == b.started && a.finishes == b.finishes
             && a.frames?.done == b.frames?.done && a.frames?.total == b.frames?.total && a.noEstimate == b.noEstimate
     }
 
-    public init(name: String, kind: Kind, started: Date?, finishes: Date?, frames: (done: Int, total: Int?)? = nil,
+    public init(name: String, pid: Int32 = 0, kind: Kind, started: Date?, finishes: Date?, frames: (done: Int, total: Int?)? = nil,
                 noEstimate: NoEstimate? = nil) {
-        self.name = name; self.kind = kind; self.started = started; self.finishes = finishes
+        self.name = name; self.pid = pid; self.kind = kind; self.started = started; self.finishes = finishes
         self.frames = frames; self.noEstimate = noEstimate
     }
 
@@ -50,18 +53,18 @@ public struct LongJob: Sendable, Equatable, Identifiable {
     }
 
     /// A render-run render: frames done so far give the pace (`Progress.eta`, render-run status's own rule).
-    public static func render(_ s: RenderState, framesDone: Int, now: Date) -> LongJob {
-        let frames = (done: framesDone, total: s.frames)
-        guard let total = s.frames else {
-            return LongJob(name: s.name, kind: .render, started: s.start, finishes: nil, frames: frames, noEstimate: .noFrameCount)
+    public static func render(_ s: RenderState, framesDone: Int?, now: Date) -> LongJob {
+        let frames = framesDone.map { (done: $0, total: s.frames) }
+        guard let total = s.frames, let framesDone else {
+            return LongJob(name: s.name, pid: s.pid, kind: .render, started: s.renders, finishes: nil, frames: frames, noEstimate: .noFrameCount)
         }
         guard framesDone < total else {
-            return LongJob(name: s.name, kind: .render, started: s.start, finishes: nil, frames: frames, noEstimate: .allFramesWritten)
+            return LongJob(name: s.name, pid: s.pid, kind: .render, started: s.renders, finishes: nil, frames: frames, noEstimate: .allFramesWritten)
         }
-        guard let eta = Progress.eta(elapsed: now.timeIntervalSince(s.start), done: framesDone, total: s.frames) else {
-            return LongJob(name: s.name, kind: .render, started: s.start, finishes: nil, frames: frames, noEstimate: .noFrameYet)
+        guard let eta = Progress.eta(elapsed: now.timeIntervalSince(s.renders), done: framesDone, total: s.frames) else {
+            return LongJob(name: s.name, pid: s.pid, kind: .render, started: s.renders, finishes: nil, frames: frames, noEstimate: .noFrameYet)
         }
-        return LongJob(name: s.name, kind: .render, started: s.start, finishes: now.addingTimeInterval(eta), frames: frames)
+        return LongJob(name: s.name, pid: s.pid, kind: .render, started: s.renders, finishes: now.addingTimeInterval(eta), frames: frames)
     }
 
     /// Seconds left at `now`; nil without an estimate or once the estimate has passed (the next read brings a new one).

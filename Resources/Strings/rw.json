@@ -487,7 +487,7 @@
   "optTileCouldFree": "Bishobora kuboneka",
   "optSuggested": "Ibitekerezo — porogaramu nini zidakora mbere",
   "optNeverSuggested": "Ntibisabwa na rimwe: porogaramu iri imbere, Claude, Terminal, Blender na Unreal (zishobora kuba zikora akazi kawe), porogaramu za Apple, {app}, na serivisi za sisitemu zifashe amakuru cyangwa zituma macOS ikora. Serivisi zanditseho “yongera gutangira ubwayo” zishobora kurangizwa nta kibazo — macOS izongera kuzitangiza igihe bikenewe.",
-  "jobsSubtitle": "Akazi karemereye, render, amabwiriza n'ibice bya Claude — bivuye kuri heavy-run.sh, render-run.sh, contextwindows.md ya buri mushinga n'ibikorwa bigenda, uwabitangije uwo ari we wese. Bihagarike, ubihagarike by'agateganyo cyangwa ubitondeke hano. Porogaramu {app} ikora yonyine gusa kugira ngo yorohereze akazi kadakenewe cyane igihe igitutu cy'ububiko kiri ku mutuku cyangwa SoC ishyushye, no kugira ngo yongere akazi gashya ku murongo watangije nyuma ya {time}.",
+  "jobsSubtitle": "Akazi karemereye, render, amabwiriza n'ibice bya Claude — bivuye kuri heavy-run.sh, render-run.sh, contextwindows.md ya buri mushinga n'ibikorwa bigenda, uwabitangije uwo ari we wese. Bihagarike, ubihagarike by'agateganyo cyangwa ubitondeke hano. Porogaramu {app} ikora yonyine gusa kugira ngo yorohereze akazi — akadakenewe cyane igihe igitutu cy'ububiko kiri ku mutuku, akakoresha CPU cyane kurusha akandi igihe SoC ishyushye — no kugira ngo yongere akazi gashya ku murongo watangije nyuma ya {time}.",
   "jobsNone": "nta na kimwe",
   "jobsTileHeavy": "Akazi karemereye",
   "jobsTileRunning": "Akazi kagenda",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Emulator za Android",
   "diskWhatAndroidEmulators": "Emulator (AVD) Android Studio yakoze, buri imwe ifite porogaramu zayo zashyizwemo, konti zinjiyemo n'amakuru yayo.",
   "diskCostAndroidEmulators": "Emulator, porogaramu zashyizwemo, konti zinjiyemo n'amakuru yayo bizavaho; Android Studio irashobora gukora indi nshya. Isibwa burundu, ntijya muri Trash.",
-  "diskNoteNoEmulators": "Nta emulator za Android ziri kuri iyi Mac."
+  "diskNoteNoEmulators": "Nta emulator za Android ziri kuri iyi Mac.",
+  "jobNotReached": "Porogaramu {app} ntiyashoboye kugera ku kazi {job}: kamaze kurangira, cyangwa Windows yanze.",
+  "workBackground": "inyuma",
+  "workCannotPause": "Ntibishoboka kubihagarika by'akanya gato: {app} ihita yongera kubitangiza"
 }

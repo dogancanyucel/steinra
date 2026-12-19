@@ -113,9 +113,9 @@ func drawAppQuitCards(_ p: Painter, y top: Double, pad: Double, inner: Double, p
 func drawAppsSection(_ p: Painter, y top: Double, pad: Double, inner: Double, busy: Bool, parts: inout [Drawn]) -> Double {
     var y = top
     let heading = t(.updAppsHeadingWindows)
-    p.eyebrow(heading, x: pad, y: y)
-    parts.append(Drawn(box: p.box(pad, y, inner, 14), target: .message) { heading })
-    y += 14 + 8
+    let headingHeight = p.eyebrow(heading, x: pad, y: y, room: inner)
+    parts.append(Drawn(box: p.box(pad, y, inner, headingHeight), target: .message) { heading })
+    y += headingHeight + 8
     let note = t(.updAppsNoteWindows)
     let noteTop = y
     y += p.wrapped(note, x: pad, y: y, w: inner, 11, FW_NORMAL, Ink.dim) + 12

@@ -487,7 +487,7 @@
   "optTileCouldFree": "Có thể giải phóng",
   "optSuggested": "Đề xuất — ứng dụng nhàn rỗi lớn nhất trước",
   "optNeverSuggested": "Không bao giờ được đề xuất: ứng dụng đang ở phía trước, Claude, Terminal, Blender và Unreal (có thể đang chạy tác vụ của bạn), các ứng dụng của Apple, {app}, và các dịch vụ hệ thống giữ dữ liệu hoặc giữ cho macOS chạy. Các dịch vụ được ghi “tự khởi động lại” có thể kết thúc an toàn — macOS sẽ khởi động lại chúng khi cần.",
-  "jobsSubtitle": "Tác vụ nặng, kết xuất, lệnh và phiên Claude — từ heavy-run.sh, render-run.sh, tệp contextwindows.md của mỗi dự án và các tiến trình đang chạy, bất kể ai khởi động. Dừng, tạm dừng hoặc xếp thứ tự chúng tại đây. {app} chỉ tự hành động để giảm tải tác vụ ít cần nhất khi áp lực bộ nhớ ở mức đỏ hoặc SoC quá nóng, và để thêm công việc mới vào thứ tự bạn đã bắt đầu sau {time}.",
+  "jobsSubtitle": "Tác vụ nặng, kết xuất, lệnh và phiên Claude — từ heavy-run.sh, render-run.sh, tệp contextwindows.md của mỗi dự án và các tiến trình đang chạy, bất kể ai khởi động. Dừng, tạm dừng hoặc xếp thứ tự chúng tại đây. {app} chỉ tự hành động để giảm tải một tác vụ — tác vụ ít cần nhất khi áp lực bộ nhớ ở mức đỏ, tác vụ dùng nhiều CPU nhất khi SoC quá nóng — và để thêm công việc mới vào thứ tự bạn đã bắt đầu sau {time}.",
   "jobsNone": "không có",
   "jobsTileHeavy": "Tác vụ nặng",
   "jobsTileRunning": "Tác vụ đang chạy",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Trình giả lập Android",
   "diskWhatAndroidEmulators": "Các trình giả lập (AVD) do Android Studio tạo, mỗi cái có ứng dụng đã cài, thông tin đăng nhập và dữ liệu riêng.",
   "diskCostAndroidEmulators": "Trình giả lập cùng các ứng dụng đã cài, thông tin đăng nhập và dữ liệu trên đó sẽ mất; Android Studio có thể tạo cái mới. Bị xóa vĩnh viễn, không vào Thùng rác.",
-  "diskNoteNoEmulators": "Không có trình giả lập Android nào trên máy Mac này."
+  "diskNoteNoEmulators": "Không có trình giả lập Android nào trên máy Mac này.",
+  "jobNotReached": "{app} không tiếp cận được {job}: tác vụ đã kết thúc, hoặc Windows từ chối.",
+  "workBackground": "chạy nền",
+  "workCannotPause": "Không thể tạm dừng: {app} cho chạy lại ngay"
 }

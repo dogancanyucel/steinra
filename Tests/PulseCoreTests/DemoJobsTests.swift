@@ -49,6 +49,12 @@ import WinSDK
         #expect(need == 12 << 30 && startsAt == need + Gate.margin && available < startsAt!)
     }
 
+    /// T148 D1: the second session was idle, and an idle session has no row: the picture lacked it.
+    @Test func everyDemoRowIsDrawn() {
+        let now = Date(), work = DemoJobs.work(now: now)
+        #expect(SessionActivity.listed(work, states: DemoJobs.sessions(now: now)) == work)
+    }
+
     @Test func noNameOfTheOwnersMac() {
         let now = Date()
         let words = DemoJobs.work(now: now).flatMap { [$0.name, $0.detail, $0.folder ?? ""] }

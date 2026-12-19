@@ -487,7 +487,7 @@
   "optTileCouldFree": "Boşala bilər",
   "optSuggested": "Təklif olunan — ən böyük boşda qalan tətbiqlər əvvəl",
   "optNeverSuggested": "Heç vaxt təklif olunmur: öndəki tətbiq, Claude, Terminal, Blender və Unreal (işlərinizi icra edə bilərlər), Apple tətbiqləri, {app} və məlumat saxlayan və ya macOS-u işlək saxlayan sistem xidmətləri. “öz-özünə yenidən başlayır” işarəli xidmətləri bitirmək təhlükəsizdir — macOS lazım olanda onları yenidən başladır.",
-  "jobsSubtitle": "Ağır işlər, renderlər, əmrlər və Claude sessiyaları — heavy-run.sh, render-run.sh, hər layihənin contextwindows.md faylı və işləyən proseslərdən, kim başlatmasından asılı olmayaraq. Onları burada dayandırın, fasiləyə verin və ya sıraya düzün. {app} öz-özünə yalnız iki halda hərəkət edir: yaddaş təzyiqi qırmızı olanda və ya SoC isti olanda ən az lazım olan işi yüngülləşdirir və yeni işi {time} sonra sizin başlatdığınız növbəyə əlavə edir.",
+  "jobsSubtitle": "Ağır işlər, renderlər, əmrlər və Claude sessiyaları — heavy-run.sh, render-run.sh, hər layihənin contextwindows.md faylı və işləyən proseslərdən, kim başlatmasından asılı olmayaraq. Onları burada dayandırın, fasiləyə verin və ya sıraya düzün. {app} öz-özünə yalnız iki halda hərəkət edir: bir işi yüngülləşdirir — yaddaş təzyiqi qırmızı olanda ən az lazım olanını, SoC isti olanda isə CPU-nu ən çox işlədəni — və yeni işi {time} sonra sizin başlatdığınız növbəyə əlavə edir.",
   "jobsNone": "yoxdur",
   "jobsTileHeavy": "Ağır iş",
   "jobsTileRunning": "İşləyən işlər",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Android emulyatorları",
   "diskWhatAndroidEmulators": "Android Studio-nun yaratdığı emulyatorlar (AVD), hər biri öz quraşdırılmış tətbiqləri, girişləri və məlumatları ilə.",
   "diskCostAndroidEmulators": "Emulyator, quraşdırılmış tətbiqləri, girişləri və məlumatları yox olur; Android Studio yenisini yarada bilər. Həmişəlik silinir, Trash-ə getmir.",
-  "diskNoteNoEmulators": "Bu Mac-də Android emulyatoru yoxdur."
+  "diskNoteNoEmulators": "Bu Mac-də Android emulyatoru yoxdur.",
+  "jobNotReached": "{app} {job} işinə çata bilmədi: iş artıq bitib, ya da Windows imtina etdi.",
+  "workBackground": "arxa planda",
+  "workCannotPause": "Dayandırmaq olmur: {app} onu dərhal yenidən işə salır"
 }

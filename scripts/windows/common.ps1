@@ -1,4 +1,19 @@
-# Shared by install.ps1, quit.ps1, measure.ps1, test.ps1 and build.ps1 (dot-sourced).
+# Shared by install.ps1, make-installer.ps1, quit.ps1, measure.ps1, test.ps1 and build.ps1 (dot-sourced).
+
+# The version a Windows build carries: the top "## x.y.z" of CHANGELOG.md whose section does not open with "Mac only".
+# The Mac released 0.1.4 for the Mac only after 0.1.1-0.1.3 for Windows only (owner, 2026-12-13; ticket 20d8d31f): read
+# as the first version line, a Setup would be named 0.1.4 beside the Mac's v0.1.4. The same rule as public.py's
+# windows_version, which the README's Windows link takes.
+function Get-WindowsVersion([string]$Changelog) {
+    $lines = @(Get-Content -Encoding utf8 -Path $Changelog)
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -match '^## (\d+\.\d+\.\d+)') {
+            $version = $Matches[1]
+            if (-not ($i + 1 -lt $lines.Count -and $lines[$i + 1].StartsWith('Mac only'))) { return $version }
+        }
+    }
+    return $null
+}
 
 # A source saved while swift compiles can leave an object built from the file's older text but stamped later than the
 # save, so every later build keeps the stale object (T100; 2026-12-05 the T98 tests failed against a WinStartup.o older

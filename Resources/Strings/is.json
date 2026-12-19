@@ -487,7 +487,7 @@
   "optTileCouldFree": "Hægt að losa",
   "optSuggested": "Tillögur — stærstu óvirku forritin fyrst",
   "optNeverSuggested": "Aldrei lagt til: forritið í forgrunni, Claude, Terminal, Blender og Unreal (gætu verið að keyra verkin þín), forrit frá Apple, {app}, og kerfisþjónustur sem geyma gögn eða halda macOS gangandi. Þjónustum merktum „ræsist aftur sjálft“ má ljúka áhættulaust — macOS ræsir þær aftur eftir þörfum.",
-  "jobsSubtitle": "Þung verk, myndvinnsla, skipanir og Claude-lotur — úr heavy-run.sh, render-run.sh, contextwindows.md hvers verkefnis og ferlum í gangi, sama hver ræsti þau. Hér má stöðva þau, setja í bið eða raða þeim. Forritið {app} gerir aðeins eitthvað af sjálfsdáðum til að létta á minnst nauðsynlega verkinu meðan minnisálagið er rautt eða SoC er heitt, og til að bæta nýju verki eftir {time} í röð sem þú hófst.",
+  "jobsSubtitle": "Þung verk, myndvinnsla, skipanir og Claude-lotur — úr heavy-run.sh, render-run.sh, contextwindows.md hvers verkefnis og ferlum í gangi, sama hver ræsti þau. Hér má stöðva þau, setja í bið eða raða þeim. Forritið {app} gerir aðeins eitthvað af sjálfsdáðum til að létta á verki — því minnst nauðsynlega meðan minnisálagið er rautt, því sem notar mest CPU meðan SoC er heitt — og til að bæta nýju verki eftir {time} í röð sem þú hófst.",
   "jobsNone": "ekkert",
   "jobsTileHeavy": "Þungt verk",
   "jobsTileRunning": "Verk í gangi",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Android-hermar",
   "diskWhatAndroidEmulators": "Hermarnir (AVD) sem Android Studio bjó til, hver með sín eigin uppsettu forrit, innskráningar og gögn.",
   "diskCostAndroidEmulators": "Hermirinn, forritin sem eru sett upp á honum, innskráningar og gögn hverfa; Android Studio getur búið til nýjan. Eytt fyrir fullt og allt, fer ekki í Trash.",
-  "diskNoteNoEmulators": "Engir Android-hermar á þessari Mac-tölvu."
+  "diskNoteNoEmulators": "Engir Android-hermar á þessari Mac-tölvu.",
+  "jobNotReached": "Forritið {app} náði ekki til verksins {job}: því er þegar lokið eða Windows neitaði.",
+  "workBackground": "í bakgrunni",
+  "workCannotPause": "Ekki hægt að setja í bið: {app} heldur því strax áfram"
 }

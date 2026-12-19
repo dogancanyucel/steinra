@@ -487,7 +487,7 @@
   "optTileCouldFree": "解放できる量",
   "optSuggested": "提案 — 大きい待機中アプリから順に",
   "optNeverSuggested": "提案しないもの: 前面のアプリ、Claude、Terminal、BlenderとUnreal（ジョブを実行しているかもしれないため）、Appleのアプリ、{app}、データを保持するかmacOSの動作を支えるシステムサービス。「自動で再起動」と表示されたサービスは安全に終了できます — 必要に応じてmacOSが再起動します。",
-  "jobsSubtitle": "重いジョブ、レンダリング、コマンド、Claudeのセッション — heavy-run.sh、render-run.sh、各プロジェクトのcontextwindows.md、実行中のプロセスから、誰が起動したかに関係なく集めます。ここで停止、一時停止、並べ替えができます。{app}が自分から動くのは、メモリプレッシャーが赤の間やSoCが高温の間に最も必要でないジョブを控えめにするときと、開始したキューに{time}後に新しいジョブを加えるときだけです。",
+  "jobsSubtitle": "重いジョブ、レンダリング、コマンド、Claudeのセッション — heavy-run.sh、render-run.sh、各プロジェクトのcontextwindows.md、実行中のプロセスから、誰が起動したかに関係なく集めます。ここで停止、一時停止、並べ替えができます。{app}が自分から動くのは、ジョブを控えめにするとき（メモリプレッシャーが赤の間は最も必要でないジョブ、SoCが高温の間は最もCPUを使っているジョブ）と、開始したキューに{time}後に新しいジョブを加えるときだけです。",
   "jobsNone": "なし",
   "jobsTileHeavy": "重いジョブ",
   "jobsTileRunning": "実行中のジョブ",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Androidエミュレータ",
   "diskWhatAndroidEmulators": "Android Studioが作成したエミュレータ（AVD）。それぞれにインストールしたアプリ、サインイン、データがあります。",
   "diskCostAndroidEmulators": "エミュレータと、そこにインストールしたアプリ、サインイン、データが消えます。Android Studioで新しく作成できます。ゴミ箱には入らず、完全に削除されます。",
-  "diskNoteNoEmulators": "このMacにはAndroidエミュレータがありません。"
+  "diskNoteNoEmulators": "このMacにはAndroidエミュレータがありません。",
+  "jobNotReached": "{app}はジョブ「{job}」に到達できませんでした。すでに終了したか、Windowsが拒否しました。",
+  "workBackground": "バックグラウンド",
+  "workCannotPause": "一時停止できません：{app} がすぐに再開します"
 }

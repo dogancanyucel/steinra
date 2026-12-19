@@ -9,6 +9,34 @@ public struct SlowedProcess: Codable, Sendable, Equatable {
     public init(key: JobKey, priority: UInt32) { self.key = key; self.priority = priority }
 }
 
+/// A job the owner paused himself and the processes Steinra suspended for it: what a back-soon close leaves paused
+/// for the next Steinra (`kept.json`, T174).
+public struct KeptPause: Codable, Sendable, Equatable {
+    public var job: JobKey
+    public var processes: [JobKey]
+    /// The Mac's Terminal tab shells stopped with it, outermost first; nil on Windows and for a job outside a tab.
+    public var shells: [JobKey]?
+    public init(job: JobKey, processes: [JobKey], shells: [JobKey]? = nil) { self.job = job; self.processes = processes; self.shells = shells }
+
+    /// The jobs the owner paused himself (Pause, gamer mode's Pause all): held, yet neither waiting in the run order nor
+    /// eased off by the conductor - both let go of a job the owner pauses. One rule for both platforms.
+    public static func owners(held: [JobKey: [JobKey]], shells: [JobKey: [JobKey]] = [:], order: RunOrder, conductor: Conductor) -> [KeptPause] {
+        held.filter { order.position(of: $0.key) == nil && conductor.levels[$0.key] == nil }
+            .map { KeptPause(job: $0.key, processes: $0.value, shells: shells[$0.key]) }
+            .sorted { $0.job.pid < $1.job.pid }
+    }
+
+    /// The start after the last Steinra went: what to wake and which of the owner's pauses to take up again. Only a
+    /// back-soon close writes `kept`, and a pause is taken up only while held.json still lists every process of it, so
+    /// whatever a crash, End task or half-written close left is woken, as before T174.
+    public static func recovery(held: [JobKey], kept: [KeptPause]) -> (wake: [JobKey], adopt: [KeptPause]) {
+        let listed = Set(held)
+        let adopt = kept.filter { !$0.processes.isEmpty && ($0.processes + ($0.shells ?? [])).allSatisfy(listed.contains) }
+        let adopted = Set(adopt.flatMap { $0.processes + ($0.shells ?? []) })
+        return (held.filter { !adopted.contains($0) }, adopt)
+    }
+}
+
 /// What My jobs on Windows does to processes: Windows' own calls in the app (`WorkProbe`), fakes in the tests. Every
 /// call checks each key's start time first, so a pid Windows gave to another program is never reached.
 public struct JobHands {
@@ -46,6 +74,9 @@ public struct WinJobs {
     public private(set) var held: [JobKey: [JobKey]] = [:]
     /// Jobs the conductor slowed -> the processes it put in efficiency mode.
     public private(set) var slowed: [JobKey: [SlowedProcess]] = [:]
+    /// Jobs given back since the last read -> their priority class: what they started after the read before is given
+    /// back by the next one.
+    private var unslowed: [JobKey: [SlowedProcess]] = [:]
     private var heldAt: [JobKey: Date] = [:]
     /// A check's own jobs (`--jobs-only`): new work joins and the conductor acts only on these, so a check never
     /// pauses or slows another session's job (the Mac's `arrivalFilter`). nil = all.
@@ -53,6 +84,8 @@ public struct WinJobs {
     /// The gate's jobs still loading (granted under `Gate.warmup` ago): the order counts their memory as taken, so the
     /// two lines never hand out the same room twice (the Mac's `RunOrder.step(others:)`). Set on every gate look.
     public var gateLoading: [Gate.Loading] = []
+    /// The owner's gamer mode itself: known while the laptop's room is not. Set on every read, before `observe`.
+    public var gamerMode = false
     /// The gate's running jobs by their process's pid -> the pids in their job objects (T123), so Pause and the
     /// conductor reach a job's process whose parent chain broke. Set on every read, before `observe`.
     public var gateMembers: [Int32: Set<Int32>] = [:]
@@ -75,6 +108,7 @@ public struct WinJobs {
     public mutating func observe(processes: [WinProcess], work: [WorkItem], readAt: Date, reading: GateReading?) -> Int {
         self.processes = processes
         self.work = work
+        followSlowed()
         let joined = restep(now: readAt, reading: reading)
         forgetGone(readAt: readAt)
         return joined
@@ -83,7 +117,11 @@ public struct WinJobs {
     /// The order's look on the last reading (also after a button changed it).
     @discardableResult
     public mutating func restep(now: Date, reading: GateReading?) -> Int {
-        let step = order.step(living: living, work: arrivals, now: now, reading: reading, others: gateLoading)
+        let work = arrivals
+        // One the conductor paused is its own business: it keeps its ten seconds, and calm wakes it.
+        let paused = Set(work.map(\.key).filter { conductor.levels[$0] != .paused && isPaused($0) })
+        let step = order.step(living: living, work: work, now: now, reading: reading, others: gateLoading, paused: paused,
+                              gamerMode: gamerMode || reading?.gamerMode == true)
         for key in step.ended { release(key) }
         // A job the conductor paused for red stays paused until calm: the order's room rule is not the one to wake it.
         for key in [step.run].compactMap({ $0 }) + step.alsoRun where conductor.levels[key] != .paused { release(key) }
@@ -108,7 +146,7 @@ public struct WinJobs {
     }
 
     public func isPaused(_ key: JobKey) -> Bool {
-        held[key] != nil || processes.contains { $0.pid == key.pid && JobKey(pid: $0.pid, started: $0.started) == key && $0.isSuspended }
+        held[key] != nil || processes.contains { $0.pid == key.pid && JobKey(pid: $0.pid, started: $0.started) == key && $0.isHeld }
     }
 
     public func isSlowed(_ key: JobKey) -> Bool { slowed[key] != nil }
@@ -140,16 +178,19 @@ public struct WinJobs {
 
     /// The owner's Pause takes the job out of the order as his Resume does: left in, the order's next look let it run
     /// again (#1 always runs), so the row said "Paused" while it ran (seen on the laptop, 2026-11-28).
-    public mutating func pause(_ key: JobKey, now: Date) {
+    /// Whether the job is held now: false when no process of it was reached (it ended, or Windows refused), so the page
+    /// never says "Paused" over a job that runs on (T167).
+    @discardableResult
+    public mutating func pause(_ key: JobKey, now: Date) -> Bool {
         spare(key)
-        if order.position(of: key) != nil { order.remove(key) }
-        guard held[key] == nil else { return }
-        hold(key, at: now)
+        order.remove(key)
+        if held[key] == nil { hold(key, at: now) }
+        return held[key] != nil
     }
 
     public mutating func resume(_ key: JobKey) {
         spare(key)
-        if order.position(of: key) != nil { order.remove(key) }
+        order.remove(key)
         let mine = held[key] != nil
         release(key)
         // Someone else's pause (Resource Monitor, a debugger) is not in `held`: wake the processes themselves.
@@ -161,9 +202,15 @@ public struct WinJobs {
     @discardableResult
     public mutating func pauseAll(now: Date) -> Int {
         var paused = 0
-        for item in work where item.kind.joinsOrder && !isPaused(item.key) {
-            pause(item.key, now: now)
-            if isPaused(item.key) { paused += 1 }
+        for item in work where item.kind.joinsOrder {
+            if held[item.key] != nil {
+                // Waiting in the order or eased off by the conductor: the owner's pause now (the Mac's `pauseAll`, T148).
+                spare(item.key)
+                order.remove(item.key)
+            } else if !isPaused(item.key) {
+                pause(item.key, now: now)
+                if isPaused(item.key) { paused += 1 }
+            }
         }
         return paused
     }
@@ -172,8 +219,12 @@ public struct WinJobs {
     /// close it is asked.
     public mutating func letGo(_ key: JobKey) {
         spare(key)
-        if order.position(of: key) != nil { order.remove(key) }
+        order.remove(key)
+        let mine = held[key] != nil
         release(key)
+        // Paused by someone else (Resource Monitor, a debugger): woken too, as Resume does, or its window never answers
+        // the close (T169).
+        if !mine, isPaused(key) { hands.resume(members(of: key)) }
     }
 
     /// Returns the job's place (1 = first), or nil when it cannot join (a session, the Claude app, not listed).
@@ -222,21 +273,23 @@ public struct WinJobs {
         let gateJobs = work.filter(\.viaGate).map(\.key)
         let candidates = (orderable.map(\.key) + gateJobs).filter { key in
             // Paused by someone else (the owner, the order's wait, Resource Monitor) is not the conductor's to touch.
-            !ownerOnly.contains(key) && (only?(key) ?? true) && seen.insert(key).inserted
+            (!ownerOnly.contains(key) || conductor.levels[key] != nil) && (only?(key) ?? true) && seen.insert(key).inserted
                 && (conductor.levels[key] == .paused || !isPaused(key))
         }
-        let change = conductor.step(jobs: candidates.map { Conductor.Job(key: $0, place: order.position(of: $0)) },
+        let cpu = Dictionary(work.map { ($0.key, $0.cpuPercent) }, uniquingKeysWith: { a, _ in a })
+        let change = conductor.step(jobs: candidates.map { Conductor.Job(key: $0, place: order.position(of: $0), cpu: cpu[$0] ?? nil) },
                                     pressure: pressure, heat: heat, hold: gameMode, now: now)
         // A job the conductor let go of - ended, paused by someone else, spared - does not stay slowed.
         for key in Array(slowed.keys) where conductor.levels[key] == nil { unslow(key) }
         // One it had paused whose row went away while it still runs is woken, not left frozen.
-        for key in conductor.letGo where living.contains(key) { release(key) }
+        for key in conductor.letGo where living.contains(key) { wake(key) }
         switch change {
         case .slow(let key)?:
             let reached = hands.slow(members(of: key))
-            if !reached.isEmpty { slowed[key] = reached; save() }
-        case .pause(let key)?: hold(key, at: now)
-        case .resume(let key)?: release(key)
+            if reached.isEmpty { conductor.unreached(key) } else { slowed[key] = reached; save() }
+        case .pause(let key)?:
+            if !hold(key, at: now) { conductor.unreached(key); unslow(key) }
+        case .resume(let key)?, .free(let key)?: wake(key)  // a freed job's slowing is undone above: it has no level
         case .unslow(let key)?: unslow(key)
         case nil: break
         }
@@ -244,15 +297,35 @@ public struct WinJobs {
 
     // MARK: - Steinra's own life
 
-    /// At quit: nothing Steinra paused or slowed stays so with nobody left to undo it.
-    public mutating func wakeAll() {
-        hands.resume(held.values.flatMap { $0 })
+    /// At quit: nothing Steinra paused or slowed stays so with nobody left to undo it - except, on a back-soon close
+    /// (`keepingOwnerPauses`: quit.ps1's install or test copy, back in a moment), the jobs the owner paused himself
+    /// (T174, owner 2026-12-19): they stay paused and on held.json, and are returned for the next Steinra to take up.
+    @discardableResult
+    public mutating func wakeAll(keepingOwnerPauses: Bool = false) -> [KeptPause] {
+        let kept = keepingOwnerPauses ? ownerPauses : []
+        let keep = Set(kept.map(\.job))
+        hands.resume(held.filter { !keep.contains($0.key) }.values.flatMap { $0 })
         hands.unslow(slowed.values.flatMap { $0 })
-        held = [:]
+        held = held.filter { keep.contains($0.key) }
         heldAt = [:]
         slowed = [:]
         order.reset()
         _ = conductor.reset()
+        save()
+        return kept
+    }
+
+    public var ownerPauses: [KeptPause] { KeptPause.owners(held: held, order: order, conductor: conductor) }
+
+    /// The owner's pauses a back-soon close left (T174): Steinra's to wake again (his Resume, his Quit, a crash
+    /// restart), out of the order as his own Pause leaves them. `now` starts the settling time, so a job something else
+    /// woke meanwhile leaves the list at the next read but one.
+    public mutating func adopt(_ pauses: [KeptPause], at now: Date) {
+        guard !pauses.isEmpty else { return }
+        for pause in pauses {
+            held[pause.job] = pause.processes
+            heldAt[pause.job] = now
+        }
         save()
     }
 
@@ -263,23 +336,59 @@ public struct WinJobs {
         if conductor.spare(key) != nil { unslow(key) }
     }
 
+    /// The conductor gives a job back. One the run order keeps waiting stays paused, now for the order: woken, it ran
+    /// until the order's next look paused it again (T148).
+    private mutating func wake(_ key: JobKey) {
+        if order.position(of: key) != nil, !order.isRunning(key) { return }
+        release(key)
+    }
+
     private mutating func undoConductor() {
-        for (key, level) in conductor.reset() where level == .paused { release(key) }
+        for (key, level) in conductor.reset() where level == .paused { wake(key) }
         for key in Array(slowed.keys) { unslow(key) }
     }
 
     private mutating func unslow(_ key: JobKey) {
         guard let members = slowed.removeValue(forKey: key) else { return }
         hands.unslow(members)
+        unslowed[key] = members
         save()
     }
 
-    private mutating func hold(_ key: JobKey, at now: Date) {
+    /// These and everything under them now: asked of each, since the job's own process may have ended before its helpers.
+    private func started(by known: [SlowedProcess]) -> [JobKey] {
+        var seen = Set<JobKey>()
+        return known.flatMap { members(of: $0.key) }.filter { seen.insert($0).inserted }
+    }
+
+    /// A process started by a slowed one is born slow and stays so when its parent is given back (T148, measured on the
+    /// Mac): each read adds it to what calm, the owner, quit and a crash give back, with the job's own priority.
+    private mutating func followSlowed() {
+        for (key, known) in unslowed where slowed[key] == nil {
+            guard let priority = known.first?.priority else { continue }
+            let late = started(by: known).map { SlowedProcess(key: $0, priority: priority) }
+            if !late.isEmpty { hands.unslow(late) }
+        }
+        unslowed = [:]
+        var found = false
+        for (key, known) in slowed {
+            let seen = Set(known.map(\.key)), born = started(by: known).filter { !seen.contains($0) }
+            guard !born.isEmpty, let priority = known.first?.priority else { continue }
+            slowed[key] = known + born.map { SlowedProcess(key: $0, priority: priority) }
+            found = true
+        }
+        if found { save() }
+    }
+
+    /// false when no process was reached.
+    @discardableResult
+    private mutating func hold(_ key: JobKey, at now: Date) -> Bool {
         let paused = hands.pause(members(of: key))
-        guard !paused.isEmpty else { return }  // gone meanwhile: nothing to wake later
+        guard !paused.isEmpty else { return false }  // gone meanwhile: nothing to wake later
         held[key] = paused
         heldAt[key] = now
         save()
+        return true
     }
 
     private mutating func release(_ key: JobKey) {
@@ -295,13 +404,15 @@ public struct WinJobs {
     private mutating func forgetGone(readAt: Date) {
         let alive = living
         for key in Array(held.keys) where !alive.contains(key) { release(key) }
-        for key in Array(slowed.keys) where !alive.contains(key) { slowed[key] = nil; save() }
+        // A slowed root that ended may leave members running (a `bash -c` root, Blender under it): back to full speed,
+        // or they stay in efficiency mode for good and off the saved list a crash restart reads (T164).
+        for key in Array(slowed.keys) where !alive.contains(key) { unslow(key) }
         // Woken means no suspension is left on it, not merely "some thread is not waiting Suspended" (T124).
         let running = Set(processes.filter { !$0.isHeld }.map { JobKey(pid: $0.pid, started: $0.started) })
         for key in Array(held.keys) where running.contains(key)
-            && (heldAt[key].map { readAt.timeIntervalSince($0) >= Self.pauseSettles } ?? false) {
+            && (heldAt[key].map { !$0.isWithin(Self.pauseSettles, of: readAt) } ?? false) {
             release(key)
-            _ = conductor.spare(key)
+            spare(key)
             if order.position(of: key) != nil { order.remove(key) }
         }
     }

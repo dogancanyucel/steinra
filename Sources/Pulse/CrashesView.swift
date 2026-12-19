@@ -73,7 +73,7 @@ struct CrashesView: View {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: "exclamationmark.octagon.fill").foregroundStyle(Neon.red).frame(width: 22, height: 22)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(Format.moment(r.date, from: now) + " · " + CrashWords.part(r.part))
+                    Text(factLine([Format.moment(r.date, from: now), CrashWords.part(r.part)]))
                         .font(.system(size: 13, weight: .semibold)).foregroundStyle(theme.text)
                     Text(CrashWords.facts(r)).font(.system(size: 12)).foregroundStyle(theme.dim).textSelection(.enabled)
                     if report == nil {

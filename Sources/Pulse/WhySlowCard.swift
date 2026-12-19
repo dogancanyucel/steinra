@@ -64,14 +64,13 @@ struct WhySlowCard: View {
         case .quitStuck(let s): confirmStuck = s
         case .quit(let name, let appPath):
             // The app found by its bundle, as it runs now; gone already → nothing to ask.
-            guard let id = NSWorkspace.shared.runningApplications
-                .first(where: { $0.bundleURL?.path == appPath })?.bundleIdentifier else {
+            guard NSWorkspace.shared.runningApplications.contains(where: { $0.bundleURL?.path == appPath }) else {
                 quitNews = QuitOffers.News.quit(appName(name)).text
                 return
             }
             quitNews = QuitOffers.News.asking(appName(name)).text
             Task {
-                let outcome = await ProcessControl.quitAndWait(bundleID: id)
+                let outcome = await ProcessControl.quitAndWait(appPath: appPath)
                 quitNews = QuitOffers.News(outcome, appName(name)).text
             }
         }

@@ -487,7 +487,7 @@
   "optTileCouldFree": "Felszabadítható",
   "optSuggested": "Javaslatok — a legnagyobb tétlen alkalmazások elöl",
   "optNeverSuggested": "Soha nem javasolt: az előtérben lévő alkalmazás, a Claude, a Terminal, a Blender és az Unreal (talán a feladataidat futtatják), az Apple alkalmazásai, a(z) {app}, valamint az adatokat tároló vagy a macOS működését fenntartó rendszerszolgáltatások. A „magától újraindul” jelölésű szolgáltatások biztonságosan befejezhetők — a macOS szükség szerint újraindítja őket.",
-  "jobsSubtitle": "Nehéz feladatok, renderelések, parancsok és Claude-munkamenetek — a heavy-run.sh, a render-run.sh, minden projekt contextwindows.md fájlja és a futó folyamatok alapján, bárki indította is őket. Itt leállíthatod, szüneteltetheted vagy sorba rendezheted őket. A(z) {app} alkalmazás magától csak azért lép, hogy könnyítsen a legkevésbé szükséges feladaton, amíg a memórianyomás piros vagy a SoC forró, és hogy {time} után új munkát adjon az általad indított sorhoz.",
+  "jobsSubtitle": "Nehéz feladatok, renderelések, parancsok és Claude-munkamenetek — a heavy-run.sh, a render-run.sh, minden projekt contextwindows.md fájlja és a futó folyamatok alapján, bárki indította is őket. Itt leállíthatod, szüneteltetheted vagy sorba rendezheted őket. A(z) {app} alkalmazás magától csak azért lép, hogy könnyítsen egy feladaton — a legkevésbé szükségesen, amíg a memórianyomás piros, a legtöbb CPU-t használón, amíg a SoC forró — és hogy {time} után új munkát adjon az általad indított sorhoz.",
   "jobsNone": "nincs",
   "jobsTileHeavy": "Nehéz feladat",
   "jobsTileRunning": "Futó feladatok",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Android-emulátorok",
   "diskWhatAndroidEmulators": "Az Android Studio által létrehozott emulátorok (AVD), mindegyik a saját telepített alkalmazásaival, bejelentkezéseivel és adataival.",
   "diskCostAndroidEmulators": "Az emulátor, a rá telepített alkalmazások, a bejelentkezések és az adatok elvesznek; az Android Studio létre tud hozni egy újat. Végleg törlődik, nem a Kukába kerül.",
-  "diskNoteNoEmulators": "Ezen a Macen nincsenek Android-emulátorok."
+  "diskNoteNoEmulators": "Ezen a Macen nincsenek Android-emulátorok.",
+  "jobNotReached": "A(z) {app} alkalmazás nem érte el a(z) {job} feladatot: már befejeződött, vagy a Windows megtagadta.",
+  "workBackground": "a háttérben",
+  "workCannotPause": "Nem szüneteltethető: a(z) {app} program azonnal folytatja"
 }

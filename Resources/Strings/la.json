@@ -487,7 +487,7 @@
   "optTileCouldFree": "Liberari potest",
   "optSuggested": "Suggestiones — maximae applicationes otiosae primae",
   "optNeverSuggested": "Numquam suggeruntur: applicatio in fronte, Claude, Terminal, Blender et Unreal (fortasse opera tua agunt), applicationes Apple, {app}, et ministeria systematis quae data tenent vel macOS currere servant. Ministeria notata “sua sponte iterum incipit” tuto finiri possunt — macOS ea iterum incipit cum opus est.",
-  "jobsSubtitle": "Opera gravia, render, iussa et sessiones Claude — ex heavy-run.sh, render-run.sh, contextwindows.md cuiusque incepti et processibus currentibus, quicumque ea incepit. Hic ea siste, suspende vel ordina. Applicatio {app} sua sponte tantum agit ut opus minime necessarium levet dum pressio memoriae rubra est aut SoC calidum, et ut novum opus post {time} ordini a te incepto addat.",
+  "jobsSubtitle": "Opera gravia, render, iussa et sessiones Claude — ex heavy-run.sh, render-run.sh, contextwindows.md cuiusque incepti et processibus currentibus, quicumque ea incepit. Hic ea siste, suspende vel ordina. Applicatio {app} sua sponte tantum agit ut unum opus levet — minime necessarium dum pressio memoriae rubra est, id quod plurimum CPU adhibet dum SoC calidum est — et ut novum opus post {time} ordini a te incepto addat.",
   "jobsNone": "nullum",
   "jobsTileHeavy": "Opus grave",
   "jobsTileRunning": "Opera currentia",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Imitatores Android",
   "diskWhatAndroidEmulators": "Imitatores (AVD) quos Android Studio fecit, quisque cum applicationibus suis institutis, aditibus et datis.",
   "diskCostAndroidEmulators": "Imitator, applicationes in eo institutae, aditus et data eius abeunt; Android Studio novum facere potest. In perpetuum deletur, non in Trash it.",
-  "diskNoteNoEmulators": "Nulli imitatores Android in hoc Mac."
+  "diskNoteNoEmulators": "Nulli imitatores Android in hoc Mac.",
+  "jobNotReached": "Applicatio {app} opus {job} attingere non potuit: iam finitum est, aut Windows recusavit.",
+  "workBackground": "in recessu",
+  "workCannotPause": "Intermitti non potest: {app} id statim resumit"
 }

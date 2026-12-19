@@ -186,8 +186,7 @@ func drawHistory(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         })
         guard p.isVisible(b) else { continue }
         p.card(b)
-        p.eyebrow(metric.title, x: x + 16, y: top + 16)
-        p.text(value, p.box(x + 16, top + 16 + 18, cardWidth / 2, 32), 26, FW_BOLD, Ink.white)
+        p.fitted(value, p.box(x + 16, top + 16 + 18, cardWidth / 2, 32), 26, FW_BOLD, Ink.white)
         // MIN AVG MAX at the right, each label over its value, 14 apart.
         var statRight = x + cardWidth - 16
         for (label, v) in stats.reversed() {
@@ -198,13 +197,16 @@ func drawHistory(_ p: Painter, width: Double) -> (Double, [Drawn]) {
             p.text(words, p.box(statRight - w, top + 36, w, 18), 12, FW_SEMIBOLD, Ink.white, DT_RIGHT | DT_VCENTER)
             statRight -= w + 14
         }
+        // After MIN AVG MAX, which share its line: the title has what they leave.
+        p.eyebrow(metric.title, x: x + 16, y: top + 16, room: statRight - x - 16)
         let chartTop = top + 16 + 50 + 12
         let runs = ring?.runs(since: end - span, until: end, maxPoints: 240) ?? []
         let state = HistoryCard.state(drawn: runs.reduce(0) { $0 + $1.count }, current: metric.value(in: readings),
                                       samples: historyRecorder.samples)
         if state != .chart {
-            p.text(state == .notRead ? t(.healthNotRead) : t(.historyCollecting), p.box(x + 16, chartTop, cardWidth - 32, 120),
-                   12, FW_NORMAL, Ink.dim, DT_CENTER | DT_VCENTER)
+            // Wrapped and centred in the chart's place: Georgian's sentence is 491 pt in 316 at 820 (T185).
+            drawWrapped(p.context, state == .notRead ? t(.healthNotRead) : t(.historyCollecting), p.f(12, FW_NORMAL),
+                        p.box(x + 16, chartTop, cardWidth - 32, 120), Ink.dim, align: DT_CENTER)
             continue
         }
         // The scale starts at 0 and ends on the round tick above the highest reading; the axis is the chosen range.
@@ -249,7 +251,6 @@ func drawGroupHistory(_ p: Painter, x: Double, y top: Double, width: Double) -> 
     let h = 16 + 28 + 12 + bodyHeight + 16
     let b = p.box(x, top, width, h)
     p.card(b)
-    p.eyebrow(t(.dashByKind), x: x + 16, y: top + 16 + 7)
     var pillX = x + width - 16
     var pills: [(Int, Box)] = []
     for (index, s) in GroupSpan.allCases.enumerated().reversed() {
@@ -258,6 +259,7 @@ func drawGroupHistory(_ p: Painter, x: Double, y top: Double, width: Double) -> 
         pills.insert((index, pill), at: 0)
         pillX = pill.x / p.k - p.originX - 6
     }
+    p.eyebrow(t(.dashByKind), x: x + 16, y: top + 16 + 7, room: pillX - x - 16)
     parts.append(Drawn(box: p.box(x, top, pillX - x, 44), target: .group(0)) { t(.dashByKind) })
     for (index, pill) in pills {
         let s = GroupSpan.allCases[index]
@@ -268,7 +270,7 @@ func drawGroupHistory(_ p: Painter, x: Double, y top: Double, width: Double) -> 
     var y = top + 16 + 28 + 12
     guard let s = summary, !s.isEmpty else {
         let words = summary == nil ? t(.dashReading) : tf(.reportGroupsNotYet, ["app": ThisApp.name])
-        p.text(words, p.box(x + 16, y, width - 32, bodyHeight), 12, FW_NORMAL, Ink.dim, DT_CENTER | DT_VCENTER)
+        drawWrapped(p.context, words, p.f(12, FW_NORMAL), p.box(x + 16, y, width - 32, bodyHeight), Ink.dim, align: DT_CENTER)
         parts.append(Drawn(box: p.box(x + 16, y, width - 32, bodyHeight), target: .group(1)) { words })
         return (top + h, parts)
     }
@@ -280,8 +282,10 @@ func drawGroupHistory(_ p: Painter, x: Double, y top: Double, width: Double) -> 
     p.text(recorded, p.box(x + 16, y, width - 32, 16), 11, FW_NORMAL, Ink.dim)
     parts.append(Drawn(box: p.box(x + 16, y, width - 32, 16), target: .group(3)) { recorded })
     y += 16 + 12
-    // The rows: swatch, symbol and name, then AVG and MAX in two 70-point columns at the right.
-    let column = 70.0, right = x + width - 16
+    // The rows: swatch, symbol and name, then AVG and MAX in two columns at the right, 70 pt or the widest value's:
+    // Georgian's "5,5 გიგაბაიტი" is 72 pt (T185).
+    let widest = s.rows.flatMap { [Format.gigabytes($0.meanGB), Format.gigabytes($0.peakGB)] }.map { p.width($0, 12, FW_SEMIBOLD) }.max() ?? 0
+    let column = max(70, widest + 8), right = x + width - 16
     for (i, label) in [t(.historyMax), t(.historyAvg)].enumerated() {
         let caps = capitals(label)
         let w = trackedWidth(p, caps) + 2

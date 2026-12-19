@@ -113,8 +113,8 @@ import PulseCore
     // (on Windows the catalogs are the same files, read by the tests above; check-all runs there in CatalogRulesTests).
     #if canImport(PulseProbes)
     /// The app reads what `strings.py bundle` really writes (T38): every catalog packed, none left plain, and each one
-    /// unpacking to exactly the repository's sentences — Python's xz and Apple's `.lzma` must agree, so the
-    /// real writer runs here rather than a Swift copy of it.
+    /// unpacking to exactly the repository's sentences, less those only Windows' sources name — Python's xz and Apple's
+    /// `.lzma` must agree, so the real writer runs here rather than a Swift copy of it.
     @Test func theBundledCatalogsUnpackToTheRepositorysSentences() throws {
         let app = FileManager.default.temporaryDirectory.appendingPathComponent("catalogs-\(UUID().uuidString).app")
         defer { try? FileManager.default.removeItem(at: app) }
@@ -137,9 +137,22 @@ import PulseCore
         let names = try FileManager.default.contentsOfDirectory(atPath: bundled.path)
         #expect(Set(names) == Set(Language.offered.map { $0.rawValue + ".json.xz" }),
                 "a catalog left plain or missing")
+        // Read here by itself: a key left out that any Mac source names would show as a raw key on screen.
+        var windows = "", rest = ""
+        let sources = LanguageListTests.repo.appendingPathComponent("Sources")
+        for case let file as URL in try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
+        where file.pathExtension == "swift" && file.lastPathComponent != "StringKey.swift" {
+            let target = file.path.dropFirst(sources.path.count + 1).prefix { $0 != "/" }
+            let text = try String(contentsOf: file, encoding: .utf8)
+            if target.contains("Win") { windows += text } else { rest += text }
+        }
+        func words(_ text: String) -> Set<Substring> { Set(text.split { !($0.isLetter || $0.isNumber || $0 == "_") }) }
+        let named = words(rest), onWindows = words(windows)
+        let out = Set(StringKey.allCases.map(\.rawValue).filter { onWindows.contains($0[...]) && !named.contains($0[...]) })
+        #expect(out.contains("gameModeHelp") && !out.contains("workBackground") && !out.contains("widgetNoData"))
         for language in Language.offered {
             // Equal, not merely non-empty: Tagalog's catalog is `{}` on purpose (it reads Filipino's sentences).
-            #expect(Strings.read(language, in: bundled) == (try Self.file(language.rawValue)),
+            #expect(Strings.read(language, in: bundled) == (try Self.file(language.rawValue).filter { !out.contains($0.key) }),
                     "\(language.rawValue) does not unpack to the repository's sentences")
         }
     }
@@ -200,6 +213,10 @@ import PulseCore
     @Test func argumentsAreFilledOnceAndUnknownNamesStay() {
         #expect(Strings.fill("{a} and {b}", ["a": "{b}", "b": "x"]) == "{b} and x")
         #expect(Strings.fill("{a} {missing}", ["a": "1"]) == "1 {missing}")
+        // A value with its own full stop ends the sentence (Bulgarian's "18.12.2026 г."); an ellipsis stays whole.
+        #expect(Strings.fill("On {d}.", ["d": "18.12.2026 г."]) == "On 18.12.2026 г.")
+        #expect(Strings.fill("{d}. Next", ["d": "2026 г."]) == "2026 г. Next")
+        #expect(Strings.fill("{a}...", ["a": "x."]) == "x...." && Strings.fill("{a}.", ["a": "x..."]) == "x....")
         // T92's scan, as the regex read it: a brace that opens no name stays, a name starts with a letter, and the
         // name nearest its closing brace is the one filled ("{{a}" → "{1").
         #expect(Strings.fill("{{a}} {1a} { a} {a_b} {é} {}", ["a": "1", "1a": "x", "a_b": "x", "é": "x"]) == "{1} {1a} { a} {a_b} {é} {}")

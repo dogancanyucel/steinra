@@ -54,7 +54,7 @@ struct MenuPanel: View {
             }
             stats(s)
             VStack(alignment: .leading, spacing: 5) {
-                Text(capitals(t(.panelInMenuBar))).font(.system(size: 9, weight: .semibold, design: .rounded)).tracking(1.5)
+                SmallCaption(text: t(.panelInMenuBar))
                     .foregroundStyle(theme.dim).accessibilityHidden(true)
                 LabelChoiceRow()
             }
@@ -76,6 +76,8 @@ struct MenuPanel: View {
                              filled: gamer) { toggleGamer() }
                     .help(t(.gamerTitle)).accessibilityAddTraits(gamer ? .isSelected : [])
             }
+            // One height for both when a long language's Optimize takes two lines.
+            .fixedSize(horizontal: false, vertical: true)
             .confirmationDialog(t(.gamerOfferTitle), isPresented: $offering, titleVisibility: .visible) {
                 Button(t(.commonOK), role: .destructive) { actOnOffer() }
                 Button(t(.commonCancel), role: .cancel) {}
@@ -111,7 +113,7 @@ struct MenuPanel: View {
     private static func quitForReal() {
         DockDelegate.quitForReal = true
         DockDelegate.closedBy = .owner
-        NSApp.terminate(nil)
+        DockDelegate.terminate()
     }
 
     private func startOptimize() {
@@ -194,9 +196,17 @@ struct MenuPanel: View {
     private func bottomButton(_ title: String, symbol: String, color: Color, filled: Bool,
                               action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label(title, systemImage: symbol).font(.system(size: 12, weight: .semibold, design: .rounded))
-                .lineLimit(1).minimumScaleFactor(0.7)
-                .foregroundStyle(filled ? .white : color).frame(maxWidth: .infinity).padding(.vertical, 8)
+            // One line down to 9 pt, as English's "Optimize memory" stands; two at 12 pt where that is not enough (17 of
+            // 106 languages, 2026-12-19).
+            ViewThatFits(in: .horizontal) {
+                ForEach([12, 11, 10, 9], id: \.self) { size in
+                    Label(title, systemImage: symbol).font(.system(size: size, weight: .semibold, design: .rounded)).lineLimit(1)
+                }
+                Label(title, systemImage: symbol).font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .lineLimit(2).minimumScaleFactor(0.7)
+            }
+                .foregroundStyle(filled ? .white : color).frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.vertical, 8).padding(.horizontal, 6)
                 .background(color.opacity(filled ? 0.85 : 0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(color.opacity(0.3), lineWidth: 1))
                 .contentShape(Rectangle())
@@ -231,8 +241,10 @@ struct MenuPanel: View {
                 RingGauge(fraction: fraction, color: color)
                 VStack(spacing: 0) {
                     Text(value).font(.system(size: 15, weight: .bold, design: .rounded)).monospacedDigit()
-                        .foregroundStyle(theme.text).minimumScaleFactor(0.6).lineLimit(1)
-                    Text(capitals(title)).font(.system(size: 9, weight: .semibold, design: .rounded)).tracking(1.5)
+                        .foregroundStyle(theme.text).multilineTextAlignment(.center)
+                        // Two lines for a language that spells the unit out (Georgian's "15,6 გიგაბაიტი").
+                        .minimumScaleFactor(0.6).lineLimit(2)
+                    SmallCaption(text: title)
                         .foregroundStyle(theme.dim)
                 }
                 .padding(.horizontal, 10)
@@ -259,11 +271,11 @@ struct MenuPanel: View {
             statRow(t(.panelSwap), swap.map { Format.bytes($0) } ?? "—", ink(Levels.swap(bytes: swap)))
             statRow(t(.panelSSD), Format.celsius(s?.temperatures.ssd), theme.text)
             statRow(b?.isCharging == true ? t(.panelBattery) + " ⚡︎" : t(.panelBattery),
-                    b.map { ($0.percent.map { percentText($0) } ?? "—")
-                        + ($0.healthPercent.map { " · " + tf(.panelBatteryHealth, ["percent": Format.percent($0)]) } ?? "") }
+                    b.map { factLine([$0.percent.map { percentText($0) } ?? "—",
+                                      $0.healthPercent.map { tf(.panelBatteryHealth, ["percent": Format.percent($0)]) }]) }
                         ?? t(.batteryNone),
                     ink(Levels.battery(percent: b?.percent)))
-            statRow(t(.panelDiskFree), s?.disk.map { Format.diskBytes($0.free) + " · " + Format.percent(diskPct) } ?? "—",
+            statRow(t(.panelDiskFree), s?.disk.map { factLine([Format.diskBytes($0.free), Format.percent(diskPct)]) } ?? "—",
                     ink(s?.disk.flatMap { Levels.disk(free: $0.free, total: $0.total) }))
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
@@ -272,10 +284,13 @@ struct MenuPanel: View {
 
     private func statRow(_ title: String, _ value: String, _ color: Color) -> some View {
         HStack {
-            Text(capitals(title)).font(.system(size: 9, weight: .semibold, design: .rounded)).tracking(1.5).foregroundStyle(theme.dim)
+            SmallCaption(text: title).foregroundStyle(theme.dim)
             Spacer()
             Text(value).font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(color)
+                .multilineTextAlignment(.trailing)
         }
+        // Wraps where both do not fit: the preview's height is its content's, and without this both ended in "…".
+        .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
     }
 }
@@ -287,7 +302,7 @@ extension MenuPanel {
         let bytes = chosen.reduce(UInt64(0)) { $0 + $1.bytes }
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(capitals(t(.panelOptimizeTitle))).font(.system(size: 9, weight: .semibold, design: .rounded)).tracking(1.5).foregroundStyle(theme.dim)
+                SmallCaption(text: t(.panelOptimizeTitle)).foregroundStyle(theme.dim)
                 Spacer()
                 Button { optimizing = false } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(theme.dim) }
                     .buttonStyle(.plain).accessibilityLabel(t(.panelCloseOptimize))

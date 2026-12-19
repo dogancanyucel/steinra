@@ -316,8 +316,7 @@ func drawProgramList(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     var shown = 0
 
     func section(_ title: String, _ list: [WinInstalled]?, refusal: Refusal?) {
-        p.eyebrow(title, x: pad, y: y)
-        y += 14 + 10
+        y += p.eyebrow(title, x: pad, y: y, room: inner) + 10
         if let refusal {
             let text = tf(.unStoreUnreadWindows, ["reason": refusal.text])
             let top = y
@@ -326,8 +325,7 @@ func drawProgramList(_ p: Painter, width: Double) -> (Double, [Drawn]) {
             return
         }
         guard let list else {
-            p.text(t(.unReadingWindows), p.box(pad, y, inner, 20), 12, FW_NORMAL, Ink.dim)
-            y += 20 + 14
+            y += p.state(t(.unReadingWindows), x: pad, y: y, w: inner) + 14
             return
         }
         let matching = list.filter { WinUninstallRules.matches($0, search: uninstallSearch) }
@@ -351,8 +349,8 @@ func drawProgramList(_ p: Painter, width: Double) -> (Double, [Drawn]) {
                     p.text(size, p.box(right - 110, y, 110, h), 12, FW_SEMIBOLD, Rog.warm, DT_RIGHT | DT_VCENTER)
                     right -= 118
                 }
-                p.text(entry.name, p.box(pad + 14, y + 8, right - pad - 14, 20), 13, FW_SEMIBOLD, locked ? Ink.dim : Ink.white)
-                p.text(detail, p.box(pad + 14, y + 28, right - pad - 14, 16), 11, FW_NORMAL, Ink.dim)
+                p.text(entry.name, p.box(pad + 14, y + 8, right - pad - 14, 20), 13, FW_SEMIBOLD, locked ? Ink.dim : Ink.white, mayCut: true)
+                p.text(detail, p.box(pad + 14, y + 28, right - pad - 14, 16), 11, FW_NORMAL, Ink.dim, mayCut: true)
             }
             let said = [entry.name, detail.isEmpty ? nil : detail, size, locked ? t(.unLockedWindows) : nil]
                 .compactMap { $0 }.joined(separator: ", ")
@@ -392,10 +390,10 @@ func drawChosenProgram(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     parts.append(Drawn(box: back, target: .unBack) { t(.unBackWindows) })
     y += 28 + 16
     let headTop = y
-    p.text(entry.name, p.box(pad, y, inner, 30), 22, FW_BOLD, Ink.white)
+    p.text(entry.name, p.box(pad, y, inner, 30), 22, FW_BOLD, Ink.white, mayCut: true)
     y += 32
     let detail = [entry.publisher, entry.version].compactMap { $0 }.joined(separator: " · ")
-    if !detail.isEmpty { p.text(detail, p.box(pad, y, inner, 16), 11, FW_NORMAL, Ink.dim); y += 20 }
+    if !detail.isEmpty { p.text(detail, p.box(pad, y, inner, 16), 11, FW_NORMAL, Ink.dim, mayCut: true); y += 20 }
     let head = detail.isEmpty ? entry.name : entry.name + ", " + detail
     parts.append(Drawn(box: p.box(pad, headTop, inner, y - headTop), target: .message) { head })
     y += 10
@@ -453,9 +451,9 @@ func drawChosenProgram(_ p: Painter, width: Double) -> (Double, [Drawn]) {
 
     // The pieces by kind; ticks only once the uninstaller has run.
     guard let found = uninstallPieces else {
-        p.text(t(.unReadingWindows), p.box(pad, y, inner, 20), 12, FW_NORMAL, Ink.dim)
+        let said = p.state(t(.unReadingWindows), x: pad, y: y, w: inner)
         drawnPieces = []
-        return (y + 20 + pad, parts)
+        return (y + said + pad, parts)
     }
     if found.isEmpty {
         let text = after ? tf(.unNothingLeftWindows, ["program": entry.name]) : tf(.unNothingFoundWindows, ["app": ThisApp.name])
@@ -473,8 +471,7 @@ func drawChosenProgram(_ p: Painter, width: Double) -> (Double, [Drawn]) {
             y -= 14
         } else {
             heading = WinUninstallWords.kind(kind)
-            p.eyebrow(WinUninstallWords.kind(kind), x: pad, y: y)
-            y += 14 + 10
+            y += p.eyebrow(WinUninstallWords.kind(kind), x: pad, y: y, room: inner) + 10
         }
         for f in group {
             let row = drawn.count
@@ -498,7 +495,7 @@ func drawChosenProgram(_ p: Painter, width: Double) -> (Double, [Drawn]) {
                 }
                 if let size { p.text(size, p.box(pad + inner - 14 - 110, y, 110, 44), 12, FW_SEMIBOLD, Rog.warm, DT_RIGHT | DT_VCENTER) }
                 p.text(WinUninstallWords.label(f.piece), p.box(textX, y, pad + inner - 14 - 118 - textX, 44), 12, FW_SEMIBOLD,
-                       Ink.white, DT_LEFT | DT_VCENTER | DT_PATH_ELLIPSIS)
+                       Ink.white, DT_LEFT | DT_VCENTER | DT_PATH_ELLIPSIS, mayCut: true)
                 if !tags.isEmpty {
                     p.text(tags.joined(separator: " · "), p.box(textX, y + 34, inner - 14 - (textX - pad), 16), 11, FW_SEMIBOLD,
                            (after && f.holdsPrograms) || f.piece.match == .name || f.hold != nil ? Ink.amber : Ink.dim)

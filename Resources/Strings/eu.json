@@ -487,7 +487,7 @@
   "optTileCouldFree": "Aska daiteke",
   "optSuggested": "Iradokiak — aplikazio inaktibo handienak lehenik",
   "optNeverSuggested": "Inoiz ez dira iradokitzen: aurrealdeko aplikazioa, Claude, Terminal, Blender eta Unreal (zure lanak exekutatzen egon daitezke), Apple-ren aplikazioak, {app}, eta datuak gordetzen dituzten edo macOS martxan mantentzen duten sistema-zerbitzuak. “berez berrabiarazten da” markatutako zerbitzuak amaitzea segurua da — macOS-ek berriro abiarazten ditu behar direnean.",
-  "jobsSubtitle": "Lan astunak, errendatzeak, komandoak eta Claude saioak — heavy-run.sh, render-run.sh, proiektu bakoitzaren contextwindows.md eta exekutatzen ari diren prozesuetatik, edonork abiarazi dituela ere. Gelditu, pausatu edo ordenatu hemen. {app} aplikazioak bere kabuz bi gauza baino ez ditu egiten: memoria-presioa gorri edo SoC beroa dagoen bitartean behar gutxien den lana arintzea, eta {time} igarota lan berria zuk hasitako ilara batera gehitzea.",
+  "jobsSubtitle": "Lan astunak, errendatzeak, komandoak eta Claude saioak — heavy-run.sh, render-run.sh, proiektu bakoitzaren contextwindows.md eta exekutatzen ari diren prozesuetatik, edonork abiarazi dituela ere. Gelditu, pausatu edo ordenatu hemen. {app} aplikazioak bere kabuz bi gauza baino ez ditu egiten: lan bat arintzea — memoria-presioa gorri dagoen bitartean behar gutxien dena, SoC beroa dagoen bitartean CPU gehien erabiltzen duena — eta {time} igarota lan berria zuk hasitako ilara batera gehitzea.",
   "jobsNone": "bat ere ez",
   "jobsTileHeavy": "Lan astuna",
   "jobsTileRunning": "Exekutatzen ari diren lanak",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Android emulagailuak",
   "diskWhatAndroidEmulators": "Android Studio-k sortu dituen emulagailuak (AVD), bakoitza bere aplikazio instalatu, saio-hasiera eta datuekin.",
   "diskCostAndroidEmulators": "Emulagailua eta haren aplikazio instalatuak, saio-hasierak eta datuak desagertzen dira; Android Studio-k beste bat sor dezake. Betiko ezabatzen da, ez Trash-era.",
-  "diskNoteNoEmulators": "Ez dago Android emulagailurik Mac honetan."
+  "diskNoteNoEmulators": "Ez dago Android emulagailurik Mac honetan.",
+  "jobNotReached": "{app} aplikazioak ezin izan du {job} lana atzitu: dagoeneko amaitu da, edo Windows sistemak ukatu du.",
+  "workBackground": "atzeko planoan",
+  "workCannotPause": "Ezin da pausatu: {app} programak berehala berrabiarazten du"
 }

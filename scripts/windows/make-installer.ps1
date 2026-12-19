@@ -13,6 +13,7 @@
 # -Draft builds from a changed tree to try the Setup; never upload one: its version line names the last commit.
 param([switch]$Draft)
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'common.ps1')
 $budgetMB = 22
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $products = Join-Path $repo '.build\out\Products\Release-windows-x86_64'
@@ -35,7 +36,7 @@ foreach ($p in 'Steinra.exe', 'steinra-gate.exe') {
 $dirty = git -C $repo status --porcelain --untracked-files=no
 if ($dirty -and $Draft) { "DRAFT: built from a changed tree - not for a release" }
 elseif ($dirty) { throw "commit first: the version names the commit count, and these are changed:`n$($dirty -join "`n")" }
-$version = (Select-String -Path (Join-Path $repo 'CHANGELOG.md') -Pattern '^## (\d+\.\d+\.\d+)' | Select-Object -First 1).Matches[0].Groups[1].Value
+$version = Get-WindowsVersion (Join-Path $repo 'CHANGELOG.md')
 $build = (git -C $repo rev-list --count HEAD)
 if (-not $version -or -not $build) { throw "no version in CHANGELOG.md or no commit count: '$version' '$build'" }
 

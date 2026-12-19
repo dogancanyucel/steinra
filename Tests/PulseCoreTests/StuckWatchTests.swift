@@ -86,4 +86,45 @@ import Testing
         #expect(WhySlow.level(of: .stuckReporter(s)) == .attention)
         #expect(WhySlow.diagnose(SlowInput(pressure: .critical, cpu: 95, stuck: s)) == .memoryFull(biggest: nil))
     }
+
+    // MARK: Windows (T145)
+
+    static let winCRC = #"C:\Program Files\Epic Games\UE_5.7\Engine\Binaries\Win64\CrashReportClientEditor.exe"#
+    static let editor = WinProcess(pid: 9100, ppid: 700, path: #"C:\Program Files\Epic Games\UE_5.7\Engine\Binaries\Win64\UnrealEditor.exe"#,
+                                   started: born - 60)
+
+    static func win(_ cpuSeconds: Double, ppid: Int32 = 9100, path: String = winCRC, born: Date = born) -> WinProcess {
+        WinProcess(pid: 23516, ppid: ppid, path: path, cpuNanos: UInt64(cpuSeconds * 1e9), started: born)
+    }
+
+    /// One read a minute for `minutes` of the list `make` builds from the reporter's CPU seconds; the last findings.
+    static func runWin(_ watch: inout StuckWatch, minutes: Int, share: Double, make: (Double) -> [WinProcess]) -> [StuckFinding] {
+        var found: [StuckFinding] = []
+        for m in 0...minutes { found = watch.observe(make(Double(m) * 60 * share), at: t0 + Double(m) * 60) }
+        return found
+    }
+
+    /// The editor that started the reporter has ended (its pid is not in the list): 15 minutes at a core is stuck,
+    /// named as Windows spells the file, keyed by pid and start as on the Mac.
+    @Test func windowsFindsAReporterWhoseEditorEnded() throws {
+        var w = StuckWatch()
+        let f = try #require(Self.runWin(&w, minutes: 15, share: 0.97, make: { [Self.win($0)] }).first)
+        #expect(f.name == "CrashReportClientEditor" && f.percent == 97)
+        #expect(f.process == JobKey(pid: 23516, started: Self.born))
+        #expect(f.key == "stuck:23516:\(Int(Self.born.timeIntervalSince1970))")
+    }
+
+    /// Its editor still runs (the reporter is its crash monitor), so it is no orphan; a parent pid held by a process
+    /// that started after the reporter is a reused pid, so the reporter is orphaned. Case is ignored in the name.
+    @Test func windowsWatchesOnlyOrphanedReporters() {
+        var alive = StuckWatch(), reused = StuckWatch(), shouting = StuckWatch(), other = StuckWatch(), idle = StuckWatch()
+        #expect(Self.runWin(&alive, minutes: 20, share: 1, make: { [Self.editor, Self.win($0)] }).isEmpty, "its editor runs")
+        var newer = Self.editor
+        newer.started = Self.born + 600
+        #expect(Self.runWin(&reused, minutes: 20, share: 1, make: { [newer, Self.win($0)] }).count == 1, "pid reused")
+        #expect(Self.runWin(&shouting, minutes: 20, share: 1,
+                            make: { [Self.win($0, path: #"D:\UE\Win64\CRASHREPORTCLIENT.EXE"#)] }).first?.name == "CRASHREPORTCLIENT")
+        #expect(Self.runWin(&other, minutes: 20, share: 1, make: { [Self.win($0, path: #"C:\Tools\blender.exe"#)] }).isEmpty)
+        #expect(Self.runWin(&idle, minutes: 20, share: 0.4, make: { [Self.win($0)] }).isEmpty, "under half a core")
+    }
 }

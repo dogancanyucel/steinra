@@ -487,7 +487,7 @@
   "optTileCouldFree": "Poderia liberar",
   "optSuggested": "Sugeridos — maiores apps ociosos primeiro",
   "optNeverSuggested": "Nunca sugeridos: o app em primeiro plano, Claude, Terminal, Blender e Unreal (podem estar rodando seus trabalhos), os apps da Apple, o {app} e os serviços do sistema que guardam dados ou mantêm o macOS funcionando. Os serviços marcados com “reinicia sozinho” podem ser encerrados com segurança — o macOS os inicia de novo quando necessário.",
-  "jobsSubtitle": "Trabalhos pesados, renderizações, comandos e sessões do Claude — de heavy-run.sh, render-run.sh, do contextwindows.md de cada projeto e dos processos em execução, não importa quem os iniciou. Pare, pause ou coloque em ordem aqui. O {app} só age sozinho para aliviar o trabalho menos necessário enquanto a pressão da memória está vermelha ou o SoC está quente, e para adicionar novos trabalhos a uma ordem que você iniciou depois de {time}.",
+  "jobsSubtitle": "Trabalhos pesados, renderizações, comandos e sessões do Claude — de heavy-run.sh, render-run.sh, do contextwindows.md de cada projeto e dos processos em execução, não importa quem os iniciou. Pare, pause ou coloque em ordem aqui. O {app} só age sozinho para aliviar um trabalho — o menos necessário enquanto a pressão da memória está vermelha, o que mais usa CPU enquanto o SoC está quente — e para adicionar novos trabalhos a uma ordem que você iniciou depois de {time}.",
   "jobsNone": "nenhum",
   "jobsTileHeavy": "Trabalho pesado",
   "jobsTileRunning": "Trabalhos rodando",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Emuladores Android",
   "diskWhatAndroidEmulators": "Os emuladores (AVDs) que o Android Studio criou, cada um com seus próprios apps instalados, logins e dados.",
   "diskCostAndroidEmulators": "O emulador e os apps instalados, logins e dados dele somem; o Android Studio pode criar um novo. Apagado para sempre, não vai para o Lixo.",
-  "diskNoteNoEmulators": "Nenhum emulador Android neste Mac."
+  "diskNoteNoEmulators": "Nenhum emulador Android neste Mac.",
+  "jobNotReached": "O {app} não conseguiu alcançar o trabalho {job}: ele já terminou, ou o Windows recusou.",
+  "workBackground": "em segundo plano",
+  "workCannotPause": "Não é possível pausar: {app} retoma na mesma hora"
 }

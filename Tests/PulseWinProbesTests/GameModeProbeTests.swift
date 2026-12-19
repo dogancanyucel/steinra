@@ -30,6 +30,11 @@ import WinSDK
         defer { parent.terminate(); try? input.fileHandleForWriting.close() }
         Sleep(800)
         let key = WorkProbe.key(parent.processIdentifier)
+        // Set to normal here, not taken from the suite: the owner's Steinra slows a hot or short machine's jobs, the
+        // suite among them, to idle, and its children inherit that (88 °C, 2.9 GB free: the parent read 64, 2026-12-19).
+        let setter = try #require(OpenProcess(DWORD(PROCESS_SET_INFORMATION), false, DWORD(key.pid)))
+        SetPriorityClass(setter, DWORD(NORMAL_PRIORITY_CLASS))
+        CloseHandle(setter)
         #expect(GameModeProbe.priority(key) == WinGameMode.normalPriority)
         // Another start time is another process holding the pid: nothing reaches it.
         let stranger = JobKey(pid: key.pid, started: Date(timeIntervalSince1970: key.started - 60))

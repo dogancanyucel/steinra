@@ -487,7 +487,7 @@
   "optTileCouldFree": "Lahko se sprosti",
   "optSuggested": "Predlagano — največje nedejavne aplikacije najprej",
   "optNeverSuggested": "Nikoli predlagano: aplikacija v ospredju, Claude, Terminal, Blender in Unreal (morda izvajajo vaša opravila), aplikacije Apple, aplikacija {app} in sistemske storitve, ki hranijo podatke ali ohranjajo delovanje sistema macOS. Storitve, označene s »se znova zažene sama«, je varno končati — macOS jih po potrebi znova zažene.",
-  "jobsSubtitle": "Težka opravila, upodabljanja, ukazi in seje Claude — iz heavy-run.sh, render-run.sh, datoteke contextwindows.md vsakega projekta in iz procesov, ki tečejo, ne glede na to, kdo jih je zagnal. Tu jih ustavite, začasno ustavite ali razvrstite. Aplikacija {app} sama ukrepa le, ko med rdečo obremenitvijo pomnilnika ali vročim SoC upočasni najmanj potrebno opravilo, in ko po {time} doda novo delo v vrstni red, ki ste ga začeli.",
+  "jobsSubtitle": "Težka opravila, upodabljanja, ukazi in seje Claude — iz heavy-run.sh, render-run.sh, datoteke contextwindows.md vsakega projekta in iz procesov, ki tečejo, ne glede na to, kdo jih je zagnal. Tu jih ustavite, začasno ustavite ali razvrstite. Aplikacija {app} sama ukrepa le, ko upočasni opravilo — najmanj potrebno med rdečo obremenitvijo pomnilnika, tisto, ki najbolj obremenjuje CPE, ko je SoC vroč — in ko po {time} doda novo delo v vrstni red, ki ste ga začeli.",
   "jobsNone": "nobeno",
   "jobsTileHeavy": "Težko opravilo",
   "jobsTileRunning": "Opravila, ki tečejo",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Emulatorji za Android",
   "diskWhatAndroidEmulators": "Emulatorji (AVD), ki jih je ustvaril Android Studio, vsak s svojimi nameščenimi aplikacijami, prijavami in podatki.",
   "diskCostAndroidEmulators": "Emulator ter njegove nameščene aplikacije, prijave in podatki izginejo; Android Studio lahko ustvari novega. Izbriše se za vedno, ne v koš.",
-  "diskNoteNoEmulators": "V tem Macu ni emulatorjev za Android."
+  "diskNoteNoEmulators": "V tem Macu ni emulatorjev za Android.",
+  "jobNotReached": "Aplikacija {app} ni mogla doseči opravila {job}: že se je končalo ali pa je Windows zavrnil.",
+  "workBackground": "v ozadju",
+  "workCannotPause": "Ni mogoče začasno ustaviti: {app} ga takoj nadaljuje"
 }

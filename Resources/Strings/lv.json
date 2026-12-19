@@ -487,7 +487,7 @@
   "optTileCouldFree": "Var atbrīvot",
   "optSuggested": "Ieteikumi — lielākās dīkstāvē esošās lietotnes vispirms",
   "optNeverSuggested": "Nekad netiek ieteikts: priekšplāna lietotne, Claude, Terminal, Blender un Unreal (iespējams, izpilda jūsu uzdevumus), Apple lietotnes, {app} un sistēmas pakalpojumi, kas glabā datus vai uztur macOS darbību. Pakalpojumus ar atzīmi “pats restartējas” var droši beigt — macOS tos restartē pēc vajadzības.",
-  "jobsSubtitle": "Smagi uzdevumi, renderēšana, komandas un Claude sesijas — no heavy-run.sh, render-run.sh, katra projekta contextwindows.md un darbojošiem procesiem, neatkarīgi no tā, kas tos palaida. Šeit tos var apturēt, pauzēt vai sakārtot. Lietotne {app} pati rīkojas tikai tāpēc, lai atvieglotu vismazāk vajadzīgo uzdevumu, kamēr atmiņas spiediens ir sarkans vai SoC ir karsts, un lai pēc {time} pievienotu jaunu darbu jūsu sāktajai rindai.",
+  "jobsSubtitle": "Smagi uzdevumi, renderēšana, komandas un Claude sesijas — no heavy-run.sh, render-run.sh, katra projekta contextwindows.md un darbojošiem procesiem, neatkarīgi no tā, kas tos palaida. Šeit tos var apturēt, pauzēt vai sakārtot. Lietotne {app} pati rīkojas tikai tāpēc, lai atvieglotu vienu uzdevumu — vismazāk vajadzīgo, kamēr atmiņas spiediens ir sarkans, bet visvairāk CPU noslogojošo, kamēr SoC ir karsts — un lai pēc {time} pievienotu jaunu darbu jūsu sāktajai rindai.",
   "jobsNone": "nav",
   "jobsTileHeavy": "Smags uzdevums",
   "jobsTileRunning": "Darbojošies uzdevumi",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Android emulatori",
   "diskWhatAndroidEmulators": "Android Studio izveidotie emulatori (AVD), katrs ar savām instalētajām lietotnēm, pierakstīšanās sesijām un datiem.",
   "diskCostAndroidEmulators": "Emulators, tajā instalētās lietotnes, pierakstīšanās sesijas un dati tiek dzēsti; Android Studio var izveidot jaunu. Tiek izdzēsts neatgriezeniski, nevis pārvietots uz Trash.",
-  "diskNoteNoEmulators": "Šajā Mac datorā nav Android emulatoru."
+  "diskNoteNoEmulators": "Šajā Mac datorā nav Android emulatoru.",
+  "jobNotReached": "Lietotne {app} nevarēja sasniegt uzdevumu {job}: tas jau ir beidzies, vai Windows atteica.",
+  "workBackground": "fonā",
+  "workCannotPause": "Nevar pauzēt: {app} to uzreiz atsāk"
 }

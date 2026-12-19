@@ -10,9 +10,12 @@ import Testing
     static func key(_ pid: Int32, startedAgo minutes: Double) -> JobKey {
         JobKey(pid: pid, started: t0.addingTimeInterval(-minutes * 60))
     }
-    // Three loose jobs: the oldest (a 2-hour render) is the most needed, the newest the least.
+    // Three loose jobs: the oldest (a 2-hour render) is the most needed, the newest the least. Their CPU ranks them the
+    // same way under heat alone (T147), so the T94 heat tests read as before.
     let oldRender = key(10, startedAgo: 120), command = key(20, startedAgo: 30), newest = key(30, startedAgo: 1)
-    var loose: [Conductor.Job] { [oldRender, command, newest].map { Conductor.Job(key: $0, place: nil) } }
+    var loose: [Conductor.Job] {
+        [(oldRender, 100.0), (command, 200), (newest, 300)].map { Conductor.Job(key: $0.0, place: nil, cpu: $0.1) }
+    }
     let step = Conductor.stepEvery
 
     @Test func leastNeededIsOutsideTheOrderNewestFirstThenTheOrderFromItsBottom() {
@@ -123,6 +126,94 @@ import Testing
         #expect(c.letGo.isEmpty, "a slowed job is unslowed by its own rule, not released")
     }
 
+    // MARK: T148 — the most needed job is never left eased off (B2)
+
+    /// The oldest job ended while the next one was paused: the one left is now the most needed, and nothing ran while
+    /// memory stayed red.
+    @Test func aPausedJobThatBecomesTheMostNeededRunsAgainAtOnce() {
+        var c = Conductor()
+        for i in 0..<4 { _ = c.step(jobs: loose, pressure: .critical, now: Self.t0 + Double(i) * step) }
+        #expect(c.levels == [newest: .paused, command: .paused], "set up")
+        let left = loose.filter { $0.key != oldRender }
+        #expect(c.step(jobs: left, pressure: .critical, now: Self.t0 + 3 * step + 5) == .free(command), "at once, red or not")
+        #expect(c.levels == [newest: .paused] && !c.steps.contains { $0.key == command })
+        #expect(c.step(jobs: left, pressure: .critical, now: Self.t0 + 5 * step) == nil, "and it stays")
+        var yellow = Conductor()
+        for i in 0..<4 { _ = yellow.step(jobs: loose, pressure: .critical, now: Self.t0 + Double(i) * step) }
+        #expect(yellow.step(jobs: left, pressure: .warning, now: Self.t0 + 3 * step + 5) == .free(command),
+                "yellow holds the others, not the only one that should run")
+    }
+
+    /// The owner moves a job the conductor paused to #1: his choice of most needed runs, under red and under heat.
+    @Test func theOrdersFirstIsFreedUnderRedAndUnderHeat() {
+        for heat in [nil, 99.0] {
+            var c = Conductor()
+            let before = [Conductor.Job(key: oldRender, place: 0, cpu: 90), Conductor.Job(key: newest, place: 1, cpu: 300)]
+            let pressure: PressureLevel = heat == nil ? .critical : .normal
+            _ = c.step(jobs: before, pressure: pressure, heat: heat, now: Self.t0)
+            #expect(c.step(jobs: before, pressure: pressure, heat: heat, now: Self.t0 + step) == .pause(newest), "set up")
+            let moved = [Conductor.Job(key: newest, place: 0, cpu: 0), Conductor.Job(key: oldRender, place: 1, cpu: 90)]
+            #expect(c.step(jobs: moved, pressure: pressure, heat: heat, now: Self.t0 + step + 5) == .free(newest))
+        }
+    }
+
+    /// Under heat alone the oldest job may be the one that makes it (T147): it is not freed while the chip is warm, or
+    /// it would heat it again; and in gamer mode nothing paused comes back.
+    @Test func aWarmChipAndGamerModeFreeNothingByAge() {
+        let blender = [Conductor.Job(key: oldRender, place: nil, cpu: 300), Conductor.Job(key: newest, place: nil, cpu: 10)]
+        var c = Conductor()
+        _ = c.step(jobs: blender, pressure: .normal, heat: 99, now: Self.t0)
+        #expect(c.step(jobs: blender, pressure: .normal, heat: 99, now: Self.t0 + step) == .pause(oldRender), "set up")
+        #expect(c.step(jobs: blender, pressure: .normal, heat: Heat.coolBelow + 1, now: Self.t0 + step + 5) == nil)
+        #expect(c.step(jobs: blender, pressure: .critical, heat: 99, now: Self.t0 + step + 10) == nil)
+        var gamer = Conductor()
+        for i in 0..<4 { _ = gamer.step(jobs: loose, pressure: .critical, hold: true, now: Self.t0 + Double(i) * step) }
+        #expect(gamer.step(jobs: loose.filter { $0.key != oldRender }, pressure: .critical, hold: true,
+                           now: Self.t0 + 3 * step + 5) == nil)
+    }
+
+    /// The review of T148: the only job, eased off for heat, was freed whole at the first cool reading and heated again.
+    @Test func aJobEasedOffForHeatComesBackStepByStep() {
+        let only = [Conductor.Job(key: oldRender, place: nil, cpu: 400)]
+        var c = Conductor()
+        _ = c.step(jobs: only, pressure: .normal, heat: 99, now: Self.t0)
+        #expect(c.step(jobs: only, pressure: .normal, heat: 99, now: Self.t0 + step) == .pause(oldRender), "set up")
+        let cool = Self.t0 + step + 5
+        #expect(c.step(jobs: only, pressure: .normal, heat: 80, now: cool) == nil)
+        #expect(c.step(jobs: only, pressure: .normal, heat: 80, now: cool + step) == .resume(oldRender))
+        #expect(c.step(jobs: only, pressure: .normal, heat: 80, now: cool + 2 * step) == .unslow(oldRender))
+    }
+
+    /// S5: a paused job whose row goes away in gamer mode is handed back when gamer mode ends, not mid-game.
+    @Test func aPausedJobThatLeavesTheListInGamerModeIsLetGoAfterIt() {
+        var c = Conductor()
+        for i in 0..<2 { _ = c.step(jobs: loose, pressure: .critical, hold: true, now: Self.t0 + Double(i) * step) }
+        let without = loose.filter { $0.key != newest }
+        _ = c.step(jobs: without, pressure: .normal, hold: true, now: Self.t0 + step + 5)
+        #expect(c.letGo.isEmpty && c.levels == [newest: .paused])
+        _ = c.step(jobs: without, pressure: .normal, now: Self.t0 + step + 10)
+        #expect(c.letGo == [newest] && !c.isActing)
+    }
+
+    /// O9: a job whose start could not be read can be neither signalled nor ranked by age: it read as started in 1970,
+    /// so it was "the most needed" and the real one was eased off.
+    @Test func aJobWithNoReadableStartIsNeitherRankedNorActedOn() {
+        let unread = Conductor.Job(key: JobKey(pid: 77, started: nil), place: nil, cpu: 500)
+        var c = Conductor()
+        #expect(c.step(jobs: [unread, Conductor.Job(key: oldRender, place: nil, cpu: 400)], pressure: .critical, now: Self.t0) == nil)
+        #expect(c.step(jobs: [unread, Conductor.Job(key: oldRender, place: nil, cpu: 400)], pressure: .normal, heat: 99,
+                       now: Self.t0) == .slow(oldRender))
+    }
+
+    /// O9: a step that reached no process is not a step: the job is left alone and the next one is eased off at once.
+    @Test func aStepThatReachedNothingIsTakenBack() {
+        var c = Conductor()
+        #expect(c.step(jobs: loose, pressure: .critical, now: Self.t0) == .slow(newest))
+        c.unreached(newest)
+        #expect(!c.isActing && c.steps.isEmpty)
+        #expect(c.step(jobs: loose, pressure: .critical, now: Self.t0 + 5) == .slow(command), "not 30 s later")
+    }
+
     // MARK: T94 — heat (owner 2026-12-05: "sicaklik ekle", after 102 °C under full load)
 
     /// A hot chip acts like red memory: the least needed job is slowed, then paused, one step per 30 s, with memory calm.
@@ -184,5 +275,56 @@ import Testing
         #expect(c.step(jobs: ended, pressure: .critical, heat: nil, now: red) == .slow(command))
         _ = c.step(jobs: ended, pressure: .normal, heat: nil, now: red + step)
         #expect(c.step(jobs: ended, pressure: .normal, heat: nil, now: red + 2 * step) == .unslow(command))
+    }
+
+    /// T148 S4: the dies go silent for good after a hot reading: five minutes on, memory alone decides again.
+    @Test func heatUnreadForFiveMinutesHoldsNothingAnyMore() {
+        var c = Conductor()
+        _ = c.step(jobs: loose, pressure: .normal, heat: Heat.hotAt, now: Self.t0)
+        #expect(c.step(jobs: loose, pressure: .normal, heat: nil, now: Self.t0 + Conductor.heatLasts - 1) == nil)
+        _ = c.step(jobs: loose, pressure: .normal, heat: nil, now: Self.t0 + Conductor.heatLasts)
+        #expect(c.step(jobs: loose, pressure: .normal, heat: nil, now: Self.t0 + Conductor.heatLasts + step) == .unslow(newest))
+    }
+
+    /// T148 B4: the clock set back an hour: the next step comes 30 s later, not an hour.
+    @Test func aClockSetBackDoesNotFreezeTheSteps() {
+        var c = Conductor()
+        _ = c.step(jobs: loose, pressure: .critical, now: Self.t0)
+        let back = Self.t0 - 3600
+        #expect(c.step(jobs: loose, pressure: .critical, now: back) == nil)
+        #expect(c.step(jobs: loose, pressure: .critical, now: back + step) == .pause(newest))
+        _ = c.step(jobs: loose, pressure: .normal, now: back + step + 1)
+        _ = c.step(jobs: loose, pressure: .normal, now: back - 3600)
+        #expect(c.step(jobs: loose, pressure: .normal, now: back - 3600 + step) == .resume(newest))
+    }
+
+    // MARK: T147 — heat eases off the job making it (owner 2026-12-18, after Cairn's idle build was paused 8 min at 98 °C)
+
+    @Test func aHotChipEasesOffTheJobUsingTheMostCPUAndNeverAnIdleOne() {
+        // Measured: a Blender at 300 % (the oldest), Cairn's swift-package at 0 %, a newer script at 60 %.
+        let blender = Self.key(10, startedAgo: 20), build = Self.key(20, startedAgo: 8), script = Self.key(30, startedAgo: 1)
+        let jobs = [Conductor.Job(key: blender, place: nil, cpu: 300), Conductor.Job(key: build, place: nil, cpu: 0),
+                    Conductor.Job(key: script, place: nil, cpu: 60)]
+        var c = Conductor()
+        #expect(c.step(jobs: jobs, pressure: .normal, heat: 99, now: Self.t0) == .slow(blender), "the heat's maker, oldest or not")
+        #expect(c.step(jobs: jobs, pressure: .normal, heat: 99, now: Self.t0 + step) == .pause(blender))
+        #expect(c.step(jobs: jobs, pressure: .normal, heat: 99, now: Self.t0 + 2 * step) == .slow(script))
+        #expect(c.step(jobs: jobs, pressure: .normal, heat: 99, now: Self.t0 + 3 * step) == .pause(script))
+        #expect(c.step(jobs: jobs, pressure: .normal, heat: 99, now: Self.t0 + 4 * step) == nil,
+                "the idle build cools nothing: it is never paused for heat")
+    }
+
+    @Test func underHeatTheOrdersFirstStaysAndRedMemoryKeepsTheLeastNeededRule() {
+        let render = Self.key(10, startedAgo: 20), other = Self.key(20, startedAgo: 5)
+        let jobs = [Conductor.Job(key: render, place: 0, cpu: 400), Conductor.Job(key: other, place: 1, cpu: 80)]
+        var hot = Conductor()
+        #expect(hot.step(jobs: jobs, pressure: .normal, heat: 99, now: Self.t0) == .slow(other), "the order's #1 is the owner's choice")
+        #expect(Conductor.hottestFirst(jobs) == [other])
+        var both = Conductor()
+        #expect(both.step(jobs: loose, pressure: .critical, heat: 99, now: Self.t0) == .slow(newest), "red memory: least needed first")
+        let idleNewest = [Conductor.Job(key: oldRender, place: nil, cpu: 400), Conductor.Job(key: newest, place: nil, cpu: 0)]
+        var red = Conductor()
+        #expect(red.step(jobs: idleNewest, pressure: .critical, heat: 99, now: Self.t0) == .slow(newest),
+                "memory is what red frees: an idle job's growth still counts")
     }
 }

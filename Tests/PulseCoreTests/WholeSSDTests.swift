@@ -100,7 +100,10 @@ import Testing
         #expect(homeLines[0].bytes == nil && homeLines[0].state == .needsAccess)
         // The Other row sums every small entry and the home folder's own; an open Library's own folder entry is no
         // home row, its few KB count only toward the SSD's total.
-        #expect(homeLines[2].bytes == 4_000 + 300_000_000 + 1_000)
+        // A typed sum: `bytes == 4_000 + 300_000_000 + 1_000` inside #expect crashed Swift 6.4.3's compiler on Windows
+        // (0xC000001D in a UInt64? reabstraction thunk, 2026-12-15); the Mac's compiler took it.
+        let otherSum: UInt64 = 4_000 + 300_000_000 + 1_000
+        #expect(homeLines[2].bytes == otherSum)
         #expect(homeLines[2].state == .partly)
         #expect(homeLines[1].path == "/Users/me/Desktop")
         #expect(s.first { $0.group == .home }!.bytes == nil)

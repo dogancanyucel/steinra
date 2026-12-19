@@ -316,16 +316,7 @@ func drawBackground(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         (count { !$0.isMicrosoft }, t(.bgFilterThirdParty), Ink.amber),
         (count { $0.isMicrosoft }, t(.bgFilterMicrosoftWindows), Ink.violet),
     ]
-    let tileGap = 12.0, tileWidth = (inner - 3 * tileGap) / 4, tileHeight = 74.0
-    for (index, tile) in tiles.enumerated() {
-        let x = pad + Double(index) * (tileWidth + tileGap)
-        let b = p.box(x, y, tileWidth, tileHeight)
-        p.card(b)
-        p.text(tile.0, p.box(x + 14, y + 12, tileWidth - 28, 28), 22, FW_BOLD, tile.2)
-        p.eyebrow(tile.1, x: x + 14, y: y + 46)
-        parts.append(Drawn(box: b, target: .card(index)) { labelledText(tile.1, tile.0) })
-    }
-    y += tileHeight + 18
+    y += p.tiles(tiles, x: pad, y: y, w: inner, parts: &parts) + 18
 
     // The Mac's segmented Show picker, as three pills: the chosen one lit.
     let filters = [t(.bgFilterThirdParty), t(.bgFilterMicrosoftWindows), t(.bgFilterAll)]
@@ -404,11 +395,9 @@ func drawBackground(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     let items = shownBackground()
     drawnBgItems = items
     if bgRead == nil {
-        p.text(t(.runningReading), p.box(pad, y, inner, 20), 12, FW_NORMAL, Ink.dim)
-        y += 20 + 10
+        y += p.state(t(.runningReading), x: pad, y: y, w: inner) + 10
     } else if items.isEmpty {
-        p.text(t(.bgNothingMatches), p.box(pad, y, inner, 20), 12, FW_NORMAL, Ink.dim)
-        y += 20 + 10
+        y += p.state(t(.bgNothingMatches), x: pad, y: y, w: inner) + 10
     }
     let rowHeight = 54.0
     for (index, item) in items.enumerated() {
@@ -449,8 +438,8 @@ func drawBackground(_ p: Painter, width: Double) -> (Double, [Drawn]) {
                 }
             }
             let textW = right - textX
-            p.text(item.name, p.box(textX, y + 8, textW, 20), 13, FW_SEMIBOLD, item.enabled ? Ink.white : Ink.dim)
-            p.text(detail, p.box(textX, y + 28, textW, 16), 11, FW_NORMAL, Ink.dim)
+            p.text(item.name, p.box(textX, y + 8, textW, 20), 13, FW_SEMIBOLD, item.enabled ? Ink.white : Ink.dim, mayCut: true)
+            p.text(detail, p.box(textX, y + 28, textW, 16), 11, FW_NORMAL, Ink.dim, mayCut: true)
         }
         let joined = spoken.joined(separator: ", ")
         let said = canTick ? tf(on ? .diskRowSelected : .diskRowNotSelected, ["item": joined]) : joined

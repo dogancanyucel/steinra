@@ -38,7 +38,9 @@ public struct GateRequest: Codable, Sendable, Equatable, Identifiable {
         self.startAfter = startAfter
     }
 
-    public var need: UInt64 { needRAM ?? Gate.defaultNeed }
+    /// Never above what `Gate.ramProblem` takes: a request file is another program's, and a need near `UInt64.max` plus the
+    /// margin ended Steinra at every look (T150).
+    public var need: UInt64 { min(needRAM ?? Gate.defaultNeed, Gate.mostNeed) }
     /// When the job joined the line for real: its time for a timed job, else when it asked. The line is in this order,
     /// so a timed job set last night does not jump the jobs asked before it came due (DECISIONS 2026-11-20 T44).
     public var dueAt: Date { max(askedAt, startAfter ?? askedAt) }
@@ -122,6 +124,8 @@ extension PressureLevel: Codable {}
 public enum Gate {
     /// A job that does not say how much memory it takes is counted as this much (a mid-size local model or render).
     public static let defaultNeed: UInt64 = 4 << 30
+    /// The largest ask there is (`ramProblem`).
+    public static let mostNeed: UInt64 = 4096 << 30
     /// Memory left free after a new job's need, for the system and the apps the owner works in: 4 GB on the Mac (T30),
     /// 2 GB on Windows (owner, 2026-11-28, T81): the 15.7 GB laptop has ~6.7 GB available, so a 4 GB render waiting for
     /// 4 + 4 never started; 4 + 2 starts and stays ~1 GB above the red line.
@@ -253,7 +257,7 @@ public enum Gate {
         if let startAfter, now < startAfter { return .keepWaiting }
         if let state, let closed = state.closedBy {
             if closed == .owner, state.time >= startAfter ?? .distantPast { return .end }
-            if closed == .backSoon, now.timeIntervalSince(state.time) < backSoonGrace { return .keepWaiting }
+            if closed == .backSoon, state.time.isWithin(backSoonGrace, of: now) { return .keepWaiting }
         }
         return reopens < maxReopens ? .reopen : .countDown
     }
@@ -351,7 +355,7 @@ public enum Gate {
         for r in line {
             if let own = room(need: r.need, gpu: r.gpu, reading: reading, loading: loading) { why[r.id] = own }
         }
-        if let nearLine, nearLine.first == first.id, now.timeIntervalSince(nearLine.since) < nearLineHold,
+        if let nearLine, nearLine.first == first.id, nearLine.since.isWithin(nearLineHold, of: now),
            let gap = gap(of: first, why) {
             for r in line.dropFirst() where why[r.id] == nil && gap <= r.need { why[r.id] = .nearLine(first: first.name, gap: gap) }
         }
@@ -362,7 +366,7 @@ public enum Gate {
     /// still loading, and the gate's own unpaused GPU job counts as a render (a local model is a command in the process
     /// list, not a render).
     static func judged(_ reading: GateReading, running: [Running], now: Date) -> (GateReading, [Loading]) {
-        let loading = running.filter { now.timeIntervalSince($0.grantedAt) < warmup }.map { Loading(need: $0.request.need, gpu: $0.onGPU) }
+        let loading = running.filter { $0.grantedAt.isWithin(warmup, of: now) }.map { Loading(need: $0.request.need, gpu: $0.onGPU) }
         var reading = reading
         // So does one asked without `--gpu` that was seen on the GPU (T95).
         if running.contains(where: { $0.onGPU && !$0.paused }) { reading.renderRunning = true }
@@ -510,7 +514,7 @@ public struct GateState: Codable, Sendable, Equatable {
     /// Steinra writes the state at least every `Monitor.historyStep` (5 s); older than this, it is not running.
     public static let staleAfter: TimeInterval = 20
     /// A closed Steinra's last state is never fresh, however new: nobody looks any more.
-    public func isFresh(now: Date) -> Bool { closedBy == nil && now.timeIntervalSince(time) < Self.staleAfter }
+    public func isFresh(now: Date) -> Bool { closedBy == nil && time.isWithin(Self.staleAfter, of: now) }
 }
 
 /// Why a gate job ended without starting — written in its done record, so `job_status` and the MCP agent can tell a

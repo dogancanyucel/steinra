@@ -487,7 +487,7 @@
   "optTileCouldFree": "Si pò liberà",
   "optSuggested": "Suggerite — e più grosse appiecazioni inattive prima",
   "optNeverSuggested": "Mai suggerite: l'appiecazione davanti, Claude, Terminal, Blender è Unreal (ponu fà funziunà i vostri travagli), l'appiecazioni d'Apple, {app}, è i servizii di sistema chì tenenu dati o tenenu macOS in funzione. I servizii marcati “si rilancia da per ellu” si ponu compie senza periculu — macOS i rilancia quandu ci vole.",
-  "jobsSubtitle": "Travagli pesi, calculi, cumandamenti è sessioni Claude — da heavy-run.sh, render-run.sh, u contextwindows.md di ogni prughjettu è i prucessi in corsu, quale ch'ellu sia chì l'abbia lanciati. Piantateli, metteteli in pausa o mettiteli in fila quì. {app} agisce da per ellu solu per allentà u travagliu menu necessariu mentre a pressione di memoria hè rossa o u SoC hè caldu, è per mette dopu à {time} u travagliu novu in una fila chì vo avete principiatu.",
+  "jobsSubtitle": "Travagli pesi, calculi, cumandamenti è sessioni Claude — da heavy-run.sh, render-run.sh, u contextwindows.md di ogni prughjettu è i prucessi in corsu, quale ch'ellu sia chì l'abbia lanciati. Piantateli, metteteli in pausa o mettiteli in fila quì. {app} agisce da per ellu solu per allentà un travagliu — u menu necessariu mentre a pressione di memoria hè rossa, quellu chì usa u più CPU mentre u SoC hè caldu — è per mette dopu à {time} u travagliu novu in una fila chì vo avete principiatu.",
   "jobsNone": "nisunu",
   "jobsTileHeavy": "Travagliu pesu",
   "jobsTileRunning": "Travagli in corsu",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Emulatori Android",
   "diskWhatAndroidEmulators": "L'emulatori (AVD) chì Android Studio hà creatu, ognunu cù e so appiecazioni installate, cunnessioni è dati.",
   "diskCostAndroidEmulators": "L'emulatore è e so appiecazioni installate, cunnessioni è dati sparisceranu; Android Studio ne pò creà unu novu. Squassatu per sempre, micca in Trash.",
-  "diskNoteNoEmulators": "Nisunu emulatore Android nant'à stu Mac."
+  "diskNoteNoEmulators": "Nisunu emulatore Android nant'à stu Mac.",
+  "jobNotReached": "L'appiecazione {app} ùn hà micca pussutu ghjunghje u travagliu {job}: hè digià finitu, o Windows hà ricusatu.",
+  "workBackground": "in fondu",
+  "workCannotPause": "Ùn si pò mette in pausa: {app} u rilancia subitu"
 }

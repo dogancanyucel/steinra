@@ -487,7 +487,7 @@
   "optTileCouldFree": "Récupérable",
   "optSuggested": "Suggestions — les plus grosses apps inactives d’abord",
   "optNeverSuggested": "Jamais suggérés : l’app au premier plan, Claude, Terminal, Blender et Unreal (ils exécutent peut-être vos tâches), les apps d’Apple, {app}, et les services système qui gardent des données ou font tourner macOS. Les services marqués « redémarre tout seul » peuvent être arrêtés sans risque — macOS les relance au besoin.",
-  "jobsSubtitle": "Tâches lourdes, rendus, commandes et sessions Claude — issus de heavy-run.sh, render-run.sh, du contextwindows.md de chaque projet et des processus en cours, quel que soit qui les a lancés. Arrêtez-les, suspendez-les ou mettez-les en ordre ici. {app} n’agit de lui-même que pour soulager la tâche la moins nécessaire tant que la pression de la mémoire est rouge ou le SoC trop chaud, et pour ajouter après {time} les nouvelles tâches à un ordre que vous avez démarré.",
+  "jobsSubtitle": "Tâches lourdes, rendus, commandes et sessions Claude — issus de heavy-run.sh, render-run.sh, du contextwindows.md de chaque projet et des processus en cours, quel que soit qui les a lancés. Arrêtez-les, suspendez-les ou mettez-les en ordre ici. {app} n’agit de lui-même que pour soulager une tâche — la moins nécessaire tant que la pression de la mémoire est rouge, celle qui sollicite le plus le CPU tant que le SoC est trop chaud — et pour ajouter après {time} les nouvelles tâches à un ordre que vous avez démarré.",
   "jobsNone": "aucune",
   "jobsTileHeavy": "Tâche lourde",
   "jobsTileRunning": "Tâches en cours",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Émulateurs Android",
   "diskWhatAndroidEmulators": "Les émulateurs (AVD) créés par Android Studio, chacun avec ses propres apps installées, connexions et données.",
   "diskCostAndroidEmulators": "L’émulateur, ses apps installées, ses connexions et ses données disparaissent ; Android Studio peut en créer un nouveau. Supprimé définitivement, pas dans la corbeille.",
-  "diskNoteNoEmulators": "Aucun émulateur Android sur ce Mac."
+  "diskNoteNoEmulators": "Aucun émulateur Android sur ce Mac.",
+  "jobNotReached": "L’app {app} n’a pas pu atteindre la tâche {job} : elle est déjà terminée, ou Windows a refusé.",
+  "workBackground": "en arrière-plan",
+  "workCannotPause": "Impossible à mettre en pause : {app} la relance aussitôt"
 }

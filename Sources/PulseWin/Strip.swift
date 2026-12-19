@@ -339,9 +339,10 @@ let stripProcedure: WNDPROC = { window, message, wParam, lParam in
         data.hWnd = window
         SHAppBarMessage(DWORD(ABM_REMOVE), &data)
         // Every way out (Quit Steinra, quit.ps1's WM_CLOSE, --exit-after) ends here: nothing Steinra paused or slowed
-        // stays so with nobody left to undo it; game mode's changes first, since they resume its own paused jobs.
+        // stays so with nobody left to undo it; game mode's changes first, since they resume its own paused jobs. A
+        // back-soon close keeps the owner's own pauses for the next Steinra (T174); every other way writes none.
         endGameMode(quitting: true)
-        jobControl.wakeAll()
+        JobsFile.kept.save(jobControl.wakeAll(keepingOwnerPauses: closingBy == .backSoon))
         PostQuitMessage(0)
         return 0
     default:

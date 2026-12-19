@@ -487,7 +487,7 @@
   "optTileCouldFree": "Može se osloboditi",
   "optSuggested": "Predloženo — najveće neaktivne aplikacije prvo",
   "optNeverSuggested": "Nikada se ne predlažu: aplikacija u prvom planu, Claude, Terminal, Blender i Unreal (možda pokreću vaše poslove), Appleove aplikacije, {app}, i sistemski servisi koji čuvaju podatke ili održavaju rad macOS-a. Servise označene sa “sam se ponovo pokreće” sigurno je završiti — macOS ih ponovo pokreće kada zatrebaju.",
-  "jobsSubtitle": "Teški poslovi, renderovanja, naredbe i Claude sesije — iz heavy-run.sh, render-run.sh, contextwindows.md svakog projekta i pokrenutih procesa, bez obzira ko ih je pokrenuo. Ovdje ih zaustavite, pauzirajte ili poredajte. {app} sam djeluje samo da rastereti najmanje potreban posao dok je pritisak memorije crven ili je SoC vruć i da nakon {time} doda novi rad u red koji ste započeli.",
+  "jobsSubtitle": "Teški poslovi, renderovanja, naredbe i Claude sesije — iz heavy-run.sh, render-run.sh, contextwindows.md svakog projekta i pokrenutih procesa, bez obzira ko ih je pokrenuo. Ovdje ih zaustavite, pauzirajte ili poredajte. {app} sam djeluje samo da rastereti jedan posao — najmanje potreban dok je pritisak memorije crven, onaj koji najviše koristi CPU dok je SoC vruć — i da nakon {time} doda novi rad u red koji ste započeli.",
   "jobsNone": "nema",
   "jobsTileHeavy": "Težak posao",
   "jobsTileRunning": "Poslovi koji rade",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Android emulatori",
   "diskWhatAndroidEmulators": "Emulatori (AVD) koje je napravio Android Studio, svaki sa svojim instaliranim aplikacijama, prijavama i podacima.",
   "diskCostAndroidEmulators": "Emulator, njegove instalirane aplikacije, prijave i podaci nestaju; Android Studio može napraviti novi. Briše se trajno, ne u Trash.",
-  "diskNoteNoEmulators": "Na ovom Macu nema Android emulatora."
+  "diskNoteNoEmulators": "Na ovom Macu nema Android emulatora.",
+  "jobNotReached": "Aplikacija {app} nije mogla doći do posla {job}: već je završen ili je Windows odbio.",
+  "workBackground": "u pozadini",
+  "workCannotPause": "Ne može se pauzirati: {app} ga odmah ponovo pokreće"
 }

@@ -487,7 +487,7 @@
   "optTileCouldFree": "Kan vrymaak",
   "optSuggested": "Voorgestel — grootste ledige programme eerste",
   "optNeverSuggested": "Nooit voorgestel nie: die program voor, Claude, Terminal, Blender en Unreal (hulle loop dalk jou take), Apple se programme, {app}, en stelseldienste wat data hou of macOS aan die gang hou. Dienste gemerk “herbegin vanself” is veilig om te beëindig — macOS begin hulle weer wanneer nodig.",
-  "jobsSubtitle": "Swaar take, renders, opdragte en Claude-sessies — uit heavy-run.sh, render-run.sh, elke projek se contextwindows.md en die lopende prosesse, wie ook al hulle begin het. Stop, onderbreek of rangskik hulle hier. {app} tree uit eie beweging net op om die minste nodige taak te verlig terwyl geheuedruk rooi is of die SoC warm is, en om nuwe werk ná {time} by 'n volgorde te voeg wat jy begin het.",
+  "jobsSubtitle": "Swaar take, renders, opdragte en Claude-sessies — uit heavy-run.sh, render-run.sh, elke projek se contextwindows.md en die lopende prosesse, wie ook al hulle begin het. Stop, onderbreek of rangskik hulle hier. {app} tree uit eie beweging net op om 'n taak te verlig — die minste nodige een terwyl geheuedruk rooi is, die een wat die meeste CPU gebruik terwyl die SoC warm is — en om nuwe werk ná {time} by 'n volgorde te voeg wat jy begin het.",
   "jobsNone": "geen",
   "jobsTileHeavy": "Swaar taak",
   "jobsTileRunning": "Take wat loop",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Android-emulators",
   "diskWhatAndroidEmulators": "Die emulators (AVDs) wat Android Studio geskep het, elk met sy eie geïnstalleerde programme, aanmeldings en data.",
   "diskCostAndroidEmulators": "Die emulator en sy geïnstalleerde programme, aanmeldings en data is weg; Android Studio kan 'n nuwe een skep. Permanent geskrap, nie na die Trash nie.",
-  "diskNoteNoEmulators": "Geen Android-emulators op hierdie Mac nie."
+  "diskNoteNoEmulators": "Geen Android-emulators op hierdie Mac nie.",
+  "jobNotReached": "{app} kon {job} nie bereik nie: dit het klaar geëindig, of Windows het geweier.",
+  "workBackground": "op die agtergrond",
+  "workCannotPause": "Kan nie onderbreek word nie: {app} maak dit dadelik weer wakker"
 }

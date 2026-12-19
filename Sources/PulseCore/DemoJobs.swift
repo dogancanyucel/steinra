@@ -42,8 +42,8 @@ public enum DemoJobs {
                   started: now.addingTimeInterval(-5 * 3600), pid: pid(3))]
     }
 
-    /// The sessions' states: the one that runs the job works, the other waits for the gate's render.
+    /// The sessions' states: one runs the gate's job, the other works while its render waits (an idle one has no row).
     public static func sessions(now: Date) -> [Int32: SessionActivity.State] {
-        [pid(1): .working, pid(2): .idle(since: now.addingTimeInterval(-3 * 60))]
+        [pid(1): .working, pid(2): .working]
     }
 }

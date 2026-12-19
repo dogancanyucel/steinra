@@ -487,7 +487,7 @@
   "optTileCouldFree": "Mababakante",
   "optSuggested": "Iminumungkahi — pinakamalalaking idle na app muna",
   "optNeverSuggested": "Hindi kailanman iminumungkahi: ang app na nasa harap, Claude, Terminal, Blender at Unreal (maaaring nagpapatakbo sila ng mga gawain mo), mga app ng Apple, {app}, at mga serbisyo ng system na may hawak na data o nagpapatakbo sa macOS. Ligtas tapusin ang mga serbisyong may markang “kusang nagre-restart” — sinisimulan ulit sila ng macOS kapag kailangan.",
-  "jobsSubtitle": "Mabibigat na gawain, render, command at session ng Claude — mula sa heavy-run.sh, render-run.sh, contextwindows.md ng bawat proyekto at mga tumatakbong proseso, sinuman ang nagsimula ng mga ito. Ihinto, i-pause o ipila ang mga ito rito. Kusang kumikilos lang ang {app} para pagaanin ang gawaing pinakamababa ang pangangailangan habang pula ang presyon ng memorya o mainit ang SoC, at para idagdag ang bagong trabaho pagkalipas ng {time} sa pilang sinimulan mo.",
+  "jobsSubtitle": "Mabibigat na gawain, render, command at session ng Claude — mula sa heavy-run.sh, render-run.sh, contextwindows.md ng bawat proyekto at mga tumatakbong proseso, sinuman ang nagsimula ng mga ito. Ihinto, i-pause o ipila ang mga ito rito. Kusang kumikilos lang ang {app} para pagaanin ang isang gawain — ang pinakamababa ang pangangailangan habang pula ang presyon ng memorya, ang pinakamaraming gumagamit ng CPU habang mainit ang SoC — at para idagdag ang bagong trabaho pagkalipas ng {time} sa pilang sinimulan mo.",
   "jobsNone": "wala",
   "jobsTileHeavy": "Mabigat na gawain",
   "jobsTileRunning": "Tumatakbong gawain",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Mga Android emulator",
   "diskWhatAndroidEmulators": "Ang mga emulator (AVD) na ginawa ng Android Studio, bawat isa ay may sariling mga naka-install na app, sign-in at data.",
   "diskCostAndroidEmulators": "Mawawala ang emulator, ang mga naka-install na app nito, ang mga sign-in at ang data; kayang gumawa ng bago ng Android Studio. Permanenteng buburahin, hindi sa Trash.",
-  "diskNoteNoEmulators": "Walang Android emulator sa Mac na ito."
+  "diskNoteNoEmulators": "Walang Android emulator sa Mac na ito.",
+  "jobNotReached": "Hindi naabot ng {app} ang {job}: tapos na ito, o tumanggi ang Windows.",
+  "workBackground": "sa background",
+  "workCannotPause": "Hindi mai-pause: pinatutuloy ito agad ng {app}"
 }

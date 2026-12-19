@@ -487,7 +487,7 @@
   "optTileCouldFree": "Enwere ike ịtọhapụ",
   "optSuggested": "Ntụaro — ngwa kacha ukwuu na-anaghị arụ ọrụ na mbụ",
   "optNeverSuggested": "A naghị atụ aro ha mgbe ọ bụla: ngwa dị n'ihu, Claude, Terminal, Blender na Unreal (ha nwere ike na-agba ọrụ gị), ngwa Apple, {app}, na ọrụ sistemụ na-ejide data ma ọ bụ na-eme ka macOS na-agba. Ọrụ akara “na-amalitegharị n'onwe ya” nwere ike kwụsị n'enweghị nsogbu — macOS na-amalitegharị ha mgbe achọrọ.",
-  "jobsSubtitle": "Ọrụ dị arọ, render, iwu na nnọkọ Claude — site na heavy-run.sh, render-run.sh, contextwindows.md nke ọrụ ọ bụla na usoro na-agba, n'agbanyeghị onye malitere ha. Kwụsị, kwụsịtụ ma ọ bụ hazie ha ebe a. Ngwa {app} na-eme ihe n'onwe ya naanị iji belata ọrụ kacha nta mkpa mgbe nrụgide ebe nchekwa na-acha ọbara ọbara ma ọ bụ SoC na-ekpo ọkụ, na iji tinye ọrụ ọhụrụ n'ahịrị ị malitere mgbe {time} gachara.",
+  "jobsSubtitle": "Ọrụ dị arọ, render, iwu na nnọkọ Claude — site na heavy-run.sh, render-run.sh, contextwindows.md nke ọrụ ọ bụla na usoro na-agba, n'agbanyeghị onye malitere ha. Kwụsị, kwụsịtụ ma ọ bụ hazie ha ebe a. Ngwa {app} na-eme ihe n'onwe ya naanị iji belata otu ọrụ — nke kacha nta mkpa mgbe nrụgide ebe nchekwa na-acha ọbara ọbara, nke na-eji CPU kacha ukwuu mgbe SoC na-ekpo ọkụ — na iji tinye ọrụ ọhụrụ n'ahịrị ị malitere mgbe {time} gachara.",
   "jobsNone": "ọ dịghị",
   "jobsTileHeavy": "Ọrụ dị arọ",
   "jobsTileRunning": "Ọrụ na-agba",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Ndị na-eṅomi Android",
   "diskWhatAndroidEmulators": "Ndị na-eṅomi (AVD) Android Studio mepụtara, nke ọ bụla nwere ngwa etinyere n'ime ya, akaụntụ banyere na data nke ya.",
   "diskCostAndroidEmulators": "Onye na-eṅomi ahụ, ngwa etinyere n'ime ya, akaụntụ banyere na data ya ga-apụ; Android Studio nwere ike imepụta nke ọhụrụ. A na-ehichapụ ya kpamkpam, ọ naghị aga na Trash.",
-  "diskNoteNoEmulators": "Ọ dịghị ndị na-eṅomi Android na Mac a."
+  "diskNoteNoEmulators": "Ọ dịghị ndị na-eṅomi Android na Mac a.",
+  "jobNotReached": "Ngwa {app} enweghị ike iru ọrụ {job}: ọ kwụsịla, ma ọ bụ Windows jụrụ.",
+  "workBackground": "n'azụ",
+  "workCannotPause": "Enweghị ike ịkwụsịtụ ya: {app} na-amalite ya ọzọ ozugbo"
 }

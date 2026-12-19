@@ -7,7 +7,7 @@ import Testing
 @Suite struct RunOrderTests {
     static let t0 = Date(timeIntervalSince1970: 1_800_000_000)
     static func key(_ pid: Int32, _ started: Double = 100) -> JobKey { JobKey(pid: pid, started: Date(timeIntervalSince1970: started)) }
-    let render = key(10), command = key(20), session = key(30), newRender = key(40)
+    let render = key(10), command = key(20), session = key(30), newRender = key(40, t0.timeIntervalSince1970 + 1)
 
     func work(_ keys: JobKey...) -> [(key: JobKey, name: String, gpu: Bool)] { keys.map { ($0, "job \($0.pid)", false) } }
 
@@ -41,6 +41,38 @@ import Testing
         s = o.step(living: living, work: work(render, newRender), now: Self.t0 + 10, reading: nil)
         #expect(s.joined == [newRender] && s.wait == [newRender] && s.run == render)
         #expect(o.entries.last?.name == "job 40")
+    }
+
+    /// T148 S1: what ran before the order is left alone also when it is first listed later (a command under ten seconds
+    /// old, an editor that gets busy).
+    @Test func workOlderThanTheOrderNeverJoinsByItself() {
+        var o = RunOrder()
+        o.add(render, name: "Blender", gpu: false, present: [render])
+        _ = o.step(living: [render, command], work: work(render), now: Self.t0, reading: nil)
+        for s in [5.0, 20, 40] { _ = o.step(living: [render, command], work: work(render, command), now: Self.t0 + s, reading: nil) }
+        #expect(o.position(of: command) == nil && o.joinsAt(command) == nil)
+        o.add(command, name: "x", gpu: false, present: [])
+        #expect(o.position(of: command) == 1, "the owner may add it")
+    }
+
+    /// T173: a job whose start could not be read reaches no process (Pause and Resume check the start), and two such keys
+    /// of one pid are equal: it never joins, neither by itself nor by a press, so it can never hold #1 nor stand for a
+    /// later process that got its pid.
+    @Test func aJobWithAnUnreadStartNeverJoins() {
+        let unread = JobKey(pid: 50, started: nil)
+        #expect(unread == JobKey(pid: 50, started: nil), "equal by value: why the order must not hold one")
+        var o = RunOrder()
+        o.add(render, name: "Blender", gpu: false, present: [render])
+        o.add(unread, name: "x", gpu: false, present: [])
+        #expect(o.position(of: unread) == nil)
+        for s in [0.0, 5, 11, 30] {
+            let step = o.step(living: [render, unread], work: work(render, unread), now: Self.t0 + s, reading: nil)
+            #expect(step.joined.isEmpty)
+        }
+        #expect(o.position(of: unread) == nil && o.joinsAt(unread) == nil)
+        var first = RunOrder()
+        first.add(unread, name: "x", gpu: false, present: [unread])
+        #expect(!first.isOn, "it does not start an order either")
     }
 
     @Test func leaveRunningKeepsNewWorkOutOfTheOrder() {
@@ -121,6 +153,10 @@ import Testing
         #expect(s.run == render && s.wait == [command] && s.alsoRun.isEmpty)
         #expect(o.waitReason == .memory(need: RunOrder.resumeNeed, available: short * Self.gb,
                                            startsAt: Gate.wanted(need: RunOrder.resumeNeed, totalRAM: nil)))
+        // Other numbers, the same order: views of the order are not told (T148).
+        let before = o
+        _ = o.step(living: [render, command], work: [], now: Self.t0 + 1, reading: Self.reading(freeGB: short - 1))
+        #expect(o != before && o.withoutReason == before.withoutReason)
         s = o.step(living: [render, command], work: [], now: Self.t0 + 2, reading: Self.reading(pressure: .warning))
         #expect(s.wait == [command] && o.waitReason == .pressure(.warning))
         // No reading at all is not room.
@@ -159,13 +195,14 @@ import Testing
     }
 
     /// T101 / T115: while gamer mode is on nothing new starts. A job the order held waiting stays held when the one
-    /// before it ends and it becomes #1, and says why; it runs once gamer mode is off. A job that runs when it is
-    /// added (an order started during gamer mode) is not new and keeps running.
+    /// before it ends and it becomes #1, and says why; it runs once gamer mode is off. One the owner adds as #1 meanwhile
+    /// waits for the end of gamer mode too, paused or not (owner, 2026-12-19); what ran in the order before it stays.
     @Test func gamerModeHoldsAWaitingJobThatBecomesFirst() {
         var o = RunOrder()
         var gamer = Self.reading()
         gamer.gamerMode = true
         o.add(render, name: "a", gpu: false, present: [])
+        _ = o.step(living: [render], work: [], now: Self.t0 - 2, reading: Self.reading())
         o.add(command, name: "b", gpu: false, present: [])
         var s = o.step(living: [render, command], work: [], now: Self.t0, reading: gamer)
         #expect(s.run == render && s.wait == [command] && o.waitReason == .gamerMode)
@@ -179,7 +216,79 @@ import Testing
         var started = RunOrder()
         started.add(newRender, name: "c", gpu: false, present: [newRender])
         s = started.step(living: [newRender], work: work(newRender), now: Self.t0, reading: gamer)
+        #expect(s.run == nil && s.wait == [newRender] && !started.isRunning(newRender) && started.waitReason == .gamerMode)
+        s = started.step(living: [newRender], work: work(newRender), now: Self.t0 + 2, reading: Self.reading())
         #expect(s.run == newRender && s.wait.isEmpty && started.isRunning(newRender))
+    }
+
+    /// T148 B1: the gate's reading goes stale (nil) while gamer mode is still on, since the owner's press is known
+    /// without any reading: a job it holds does not start mid-game.
+    @Test func gamerModeHoldsTheFirstWithoutAFreshReading() {
+        var o = RunOrder()
+        o.add(command, name: "b", gpu: false, present: [])
+        var s = o.step(living: [command], work: [], now: Self.t0, reading: nil, gamerMode: true)
+        #expect(s.run == nil && s.wait == [command] && o.waitReason == .gamerMode)
+        s = o.step(living: [command], work: [], now: Self.t0 + 30, reading: nil, gamerMode: true)
+        #expect(s.run == nil && s.wait == [command])
+        s = o.step(living: [command], work: [], now: Self.t0 + 32, reading: nil, gamerMode: false)
+        #expect(s.run == command)
+        // Pressed since the gate's last look: the old reading says room, and nothing new starts all the same.
+        o.add(render, name: "a", gpu: false, present: [])
+        s = o.step(living: [command, render], work: [], now: Self.t0 + 34, reading: Self.reading(), gamerMode: true)
+        #expect(s.run == command && s.wait == [render] && o.waitReason == .gamerMode)
+    }
+
+    /// T148 S2 (owner 2026-12-19): moving the running #1 down never pauses it; the move decides only who starts next,
+    /// so the new #1 waits for room while the old one still runs, and starts when it comes or the old one ends.
+    @Test func movingTheRunningFirstDownNeverPausesIt() {
+        let short = Self.reading(freeGB: Gate.margin / Self.gb - 1)
+        func moved() -> RunOrder {
+            var o = RunOrder()
+            o.add(render, name: "a", gpu: true, present: [])
+            o.add(command, name: "b", gpu: false, present: [])
+            _ = o.step(living: [render, command], work: [], now: Self.t0, reading: short)
+            o.move(render, by: 1)
+            return o
+        }
+        var o = moved()
+        var s = o.step(living: [render, command], work: [], now: Self.t0 + 1, reading: short)
+        #expect(s.run == nil && s.alsoRun == [render] && s.wait == [command], "the running job runs on, the new #1 is next")
+        #expect(!o.isRunning(command) && o.waitReason != nil && o.entries.map(\.key) == [command, render])
+        s = o.step(living: [render, command], work: [], now: Self.t0 + 3, reading: nil)
+        #expect(s.wait == [command] && o.waitReason == .unread, "no reading is not room")
+        s = o.step(living: [render, command], work: [], now: Self.t0 + 5, reading: Self.reading())
+        #expect(s.run == command && s.alsoRun == [render] && s.wait.isEmpty, "room came")
+        s = o.step(living: [render, command], work: [], now: Self.t0 + 7, reading: short)
+        #expect(s.run == command && s.alsoRun == [render], "let run, it is not paused again")
+
+        o = moved()
+        _ = o.step(living: [render, command], work: [], now: Self.t0 + 1, reading: short)
+        s = o.step(living: [command], work: [], now: Self.t0 + 3, reading: short)
+        #expect(s.run == command, "the old one ended: #1 runs")
+
+        o = moved()
+        _ = o.step(living: [render, command], work: [], now: Self.t0 + 1, reading: short)
+        o.move(render, by: -1)
+        s = o.step(living: [render, command], work: [], now: Self.t0 + 3, reading: short)
+        #expect(s.run == render && s.wait == [command] && o.isRunning(render), "moved back: as before")
+    }
+
+    /// T148 B4 / O8: the clock set back an hour neither keeps a new job out for an hour nor a second render waiting.
+    @Test func aClockSetBackRestartsTheWaitsInsteadOfFreezingThem() {
+        var o = RunOrder()
+        o.add(command, name: "first", gpu: false, present: [])
+        o.add(render, name: "A", gpu: true, present: [])
+        let r2 = Self.key(50)
+        o.add(r2, name: "B", gpu: true, present: [])
+        let living: Set<JobKey> = [command, render, r2, newRender]
+        _ = o.step(living: living, work: work(newRender), now: Self.t0, reading: Self.reading())
+        let back = Self.t0 - 3600
+        var s = o.step(living: living, work: work(newRender), now: back, reading: Self.reading())
+        #expect(s.wait == [r2] && o.joinsAt(newRender) == back + RunOrder.joinDelay)
+        s = o.step(living: living, work: work(newRender), now: back + RunOrder.joinDelay, reading: Self.reading())
+        #expect(s.joined == [newRender])
+        s = o.step(living: living, work: [], now: back + Gate.warmup, reading: Self.reading())
+        #expect(s.alsoRun.contains(r2))
     }
 
     @Test func whenEveryJobEndsTheOrderTurnsOffAndStopsWatching() {
@@ -193,10 +302,32 @@ import Testing
 @Suite struct FreshnessTests {
     @Test func aReadingOlderThanTheLastOneAppliedIsDropped() {
         var f = Freshness()
-        let t = Date(timeIntervalSince1970: 1_800_000_000)
-        let answers = [t, t + 2, t + 1, t + 2, t + 3].map { f.accept($0) }
+        let t = ContinuousClock.now
+        // The wall clock goes back an hour at the fourth: only the steady clock says which reading is newer (T148 B4).
+        func at(_ s: Int, wall: TimeInterval = 0) -> ReadTime {
+            ReadTime(date: Date(timeIntervalSince1970: 1_800_000_000 + Double(s) + wall), steady: t + .seconds(s))
+        }
+        let answers = [at(0), at(2), at(1), at(2), at(3, wall: -3600)].map { f.accept($0) }
         // t+1 was read before the last one applied; t+2 a second time is the same reading.
         #expect(answers == [true, true, false, false, true])
+    }
+
+    /// T148 P4: after a clock set back an old moment lies ahead of now: that is not "just now", or a Steinra that had quit
+    /// would read as answering, and a job as loading, until the clock was back.
+    @Test func aMomentFarAheadIsNotRecent() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        #expect((now - 5).isWithin(20, of: now) && (now + 1).isWithin(20, of: now))
+        #expect(!(now - 20).isWithin(20, of: now) && !(now + 3600).isWithin(20, of: now))
+        let state = GateState(time: now + 3600, availableRAM: nil, pressure: .normal, gpuBusy: nil, waiting: [], running: [])
+        #expect(!state.isFresh(now: now))
+    }
+
+    /// AW8: CPU percents divide by the time the Mac was awake; an age counts the sleep.
+    @Test func sleepCountsForAgeAndNotForCPU() {
+        let steady = ContinuousClock.now, awake = SuspendingClock.now
+        let before = ReadTime(date: Date(), steady: steady, awake: awake)
+        let after = ReadTime(date: Date(), steady: steady + .seconds(3605), awake: awake + .seconds(5))
+        #expect(abs(after.awakeSince(before) - 5) < 0.001 && abs(before.age(now: after.steady) - 3605) < 0.001 && after.isNewer(than: before))
     }
 }
 

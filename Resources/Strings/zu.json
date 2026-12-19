@@ -487,7 +487,7 @@
   "optTileCouldFree": "Ingakhulula",
   "optSuggested": "Okuphakanyisiwe — ama-app amakhulu angasebenzi kuqala",
   "optNeverSuggested": "Akuphakanyiswa neze: i-app engaphambili, Claude, Terminal, Blender ne-Unreal (kungenzeka ziqhuba imisebenzi yakho), ama-app e-Apple, {app}, nezinsizakalo zesistimu eziphethe idatha noma ezigcina i-macOS isebenza. Izinsizakalo ezimakwe ngokuthi “iziqalela kabusha” ziphephile ukuziqeda — i-macOS iyaziqala futhi lapho zidingeka.",
-  "jobsSubtitle": "Imisebenzi esindayo, ama-render, imiyalo namaseshini e-Claude — avela ku-heavy-run.sh, render-run.sh, i-contextwindows.md yephrojekthi ngayinye nezinqubo ezisebenzayo, noma ngabe ubani owaziqala. Zimise, uzimise isikhashana noma uzibeke ngokulandelana lapha. {app} yenza okuthile ngokwayo kuphela ukuze yehlise umsebenzi ongadingeki kakhulu ngesikhathi ingcindezi yememori ibomvu noma i-SoC ishisa, nokwengeza umsebenzi omusha ekulandelaneni okuqalile ngemuva kuka-{time}.",
+  "jobsSubtitle": "Imisebenzi esindayo, ama-render, imiyalo namaseshini e-Claude — avela ku-heavy-run.sh, render-run.sh, i-contextwindows.md yephrojekthi ngayinye nezinqubo ezisebenzayo, noma ngabe ubani owaziqala. Zimise, uzimise isikhashana noma uzibeke ngokulandelana lapha. {app} yenza okuthile ngokwayo kuphela ukuze yehlise umsebenzi owodwa — ongadingeki kakhulu ngesikhathi ingcindezi yememori ibomvu, osebenzisa i-CPU kakhulu ngesikhathi i-SoC ishisa — nokwengeza umsebenzi omusha ekulandelaneni okuqalile ngemuva kuka-{time}.",
   "jobsNone": "lutho",
   "jobsTileHeavy": "Umsebenzi osindayo",
   "jobsTileRunning": "Imisebenzi esebenzayo",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Ama-emulator e-Android",
   "diskWhatAndroidEmulators": "Ama-emulator (AVDs) enziwe yi-Android Studio, ngayinye inama-app ayo afakiwe, ukungena ema-akhawuntini nedatha yayo.",
   "diskCostAndroidEmulators": "I-emulator nama-app ayo afakiwe, ukungena ema-akhawuntini nedatha kuyaphela; i-Android Studio ingenza entsha. Kususwa unomphela, akuyi ku-Trash.",
-  "diskNoteNoEmulators": "Awekho ama-emulator e-Android kule Mac."
+  "diskNoteNoEmulators": "Awekho ama-emulator e-Android kule Mac.",
+  "jobNotReached": "I-app {app} ayikwazanga ukufinyelela umsebenzi {job}: usuphelile, noma i-Windows yenqabile.",
+  "workBackground": "ngemuva",
+  "workCannotPause": "Ayikwazi ukumiswa isikhashana: i-{app} iyiqalisa kabusha ngokushesha"
 }

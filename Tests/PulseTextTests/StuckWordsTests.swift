@@ -27,4 +27,15 @@ import Testing
         #expect(SlowCause.stuckReporter(s).text.hasPrefix("CrashReportClient is stuck: It has used 97% of a processor core for 20 min"))
         #expect(SlowAction.quitStuck(s).title == "Quit CrashReportClient")
     }
+
+    /// Windows' Overview card (T145): red memory still comes first, then the stuck reporter, then the strip's other
+    /// reasons; nothing to name, no card.
+    @Test func windowsCardNamesTheStuckReporterAfterRedMemory() {
+        let s = StuckFinding(key: "stuck:1:2", process: JobKey(pid: 1, started: nil), name: "CrashReportClient",
+                             percent: 97, since: Date())
+        #expect(WinSlowCause.pick(warnings: [.pressure, .disk], stuck: s) == .warning(.pressure))
+        #expect(WinSlowCause.pick(warnings: [.disk], stuck: s) == .stuck(s))
+        #expect(WinSlowCause.pick(warnings: [.disk], stuck: nil) == .warning(.disk))
+        #expect(WinSlowCause.pick(warnings: [], stuck: nil) == nil)
+    }
 }

@@ -998,5 +998,8 @@
   "diskTitleAndroidEmulators": "Clean up disk: a category name. Android Studio's virtual Android phones and watches (AVDs).",
   "diskWhatAndroidEmulators": "Clean up disk: what the Android emulators category holds.",
   "diskCostAndroidEmulators": "Clean up disk: what deleting an Android emulator costs. Trash is the macOS Trash, as in diskCostSimulators.",
-  "diskNoteNoEmulators": "Clean up disk: shown when Android Studio has made no emulator."
+  "diskNoteNoEmulators": "Clean up disk: shown when Android Studio has made no emulator.",
+  "jobNotReached": "My jobs, after the owner's Pause, Stop or Force Quit reached no process of the job (or not all of them). {app} is the app's name, {job} the job's name as its row shows it (a program or script name). Plain and short, as the other notes of My jobs.",
+  "workBackground": "A tag beside a running job's name, where 'Terminal' or a project's name stands for other jobs: the window or session that started it has closed and it runs on by itself.",
+  "workCannotPause": "Help on a dimmed Pause button of a running job. {app} is the terminal program tmux or screen, which starts the job again the moment it is paused. 'It' is the job."
 }

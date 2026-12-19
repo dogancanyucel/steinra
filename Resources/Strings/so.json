@@ -487,7 +487,7 @@
   "optTileCouldFree": "Waa la xoreyn karaa",
   "optSuggested": "La soo jeediyay — barnaamijyada fadhiya ee ugu waaweyn marka hore",
   "optNeverSuggested": "Marnaba lama soo jeediyo: barnaamijka hore, Claude, Terminal, Blender iyo Unreal (waxaa laga yaabaa inay wadaan hawlahaaga), barnaamijyada Apple, barnaamijka {app}, iyo adeegyada nidaamka ee haya xog ama socodsiiya macOS. Adeegyada lagu calaamadeeyay “iskiis ayuu dib u bilaabmaa” waa ammaan in la dhammeeyo — macOS mar kale ayuu bilaabaa marka loo baahdo.",
-  "jobsSubtitle": "Hawlaha culus, render-yada, amarrada iyo kalfadhiyada Claude — laga soo qaaday heavy-run.sh, render-run.sh, contextwindows.md ee mashruuc kasta iyo habsocodyada socda, qof kasta oo bilaabay. Halkan ka jooji, hakad geli ama u kala hormari. Barnaamijka {app} kaligiis wax ma sameeyo marka laga reebo laba: inuu yareeyo hawsha ugu baahida yar inta cadaadiska xusuustu cas yahay ama SoC kulul yahay, iyo inuu shaqo cusub ku daro taxane aad bilowday {time} kadib.",
+  "jobsSubtitle": "Hawlaha culus, render-yada, amarrada iyo kalfadhiyada Claude — laga soo qaaday heavy-run.sh, render-run.sh, contextwindows.md ee mashruuc kasta iyo habsocodyada socda, qof kasta oo bilaabay. Halkan ka jooji, hakad geli ama u kala hormari. Barnaamijka {app} kaligiis wax ma sameeyo marka laga reebo laba: inuu yareeyo hawl — tan ugu baahida yar inta cadaadiska xusuustu cas yahay, tan ugu badan ee isticmaasha CPU inta SoC kulul yahay — iyo inuu shaqo cusub ku daro taxane aad bilowday {time} kadib.",
   "jobsNone": "midna",
   "jobsTileHeavy": "Hawl culus",
   "jobsTileRunning": "Hawlaha socda",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Emulator-yada Android",
   "diskWhatAndroidEmulators": "Emulator-yada (AVDs) uu Android Studio sameeyay, mid walbana leh barnaamijyadiisa ku rakiban, gelitaannada akoonnada iyo xogtiisa.",
   "diskCostAndroidEmulators": "Emulator-ka iyo barnaamijyadiisa ku rakiban, gelitaannada akoonnada iyo xogtiisa way baaba'aan; Android Studio mid cusub ayuu samayn karaa. Si joogto ah ayaa loo tirtiraa, galka Trash ma aado.",
-  "diskNoteNoEmulators": "Mac-gan kuma jiraan emulator-yada Android."
+  "diskNoteNoEmulators": "Mac-gan kuma jiraan emulator-yada Android.",
+  "jobNotReached": "Barnaamijka {app} ma gaari karin hawsha {job}: way dhammaatay, ama Windows ayaa diiday.",
+  "workBackground": "gadaasha",
+  "workCannotPause": "Lama hakin karo: {app} ayaa isla markiiba dib u bilaabaysa"
 }

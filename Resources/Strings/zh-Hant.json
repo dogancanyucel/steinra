@@ -487,7 +487,7 @@
   "optTileCouldFree": "可釋放",
   "optSuggested": "建議 — 最大的閒置 App 優先",
   "optNeverSuggested": "從不建議：前景 App、Claude、終端機、Blender 和 Unreal（它們可能正在執行你的工作）、Apple 的 App、{app}，以及保存資料或維持 macOS 運作的系統服務。標示「會自行重新啟動」的服務可以安全結束 — 需要時 macOS 會再次啟動它們。",
-  "jobsSubtitle": "大型工作、算圖、指令和 Claude 工作階段 — 來自 heavy-run.sh、render-run.sh、各專案的 contextwindows.md 以及正在執行的程序，無論由誰啟動。你可以在這裡停止、暫停或排入佇列。{app} 只在兩種情況下自行動作：記憶體壓力為紅色或 SoC 過熱時放緩最不需要的工作，以及在 {time} 後將新工作加入你啟動的佇列。",
+  "jobsSubtitle": "大型工作、算圖、指令和 Claude 工作階段 — 來自 heavy-run.sh、render-run.sh、各專案的 contextwindows.md 以及正在執行的程序，無論由誰啟動。你可以在這裡停止、暫停或排入佇列。{app} 只會自行做兩件事：放緩工作（記憶體壓力為紅色時放緩最不需要的工作，SoC 過熱時放緩使用最多 CPU 的工作），以及在 {time} 後將新工作加入你啟動的佇列。",
   "jobsNone": "無",
   "jobsTileHeavy": "大型工作",
   "jobsTileRunning": "執行中的工作",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Android 模擬器",
   "diskWhatAndroidEmulators": "Android Studio 建立的模擬器（AVD），每個都有自己已安裝的 App、登入資訊和資料。",
   "diskCostAndroidEmulators": "模擬器及其已安裝的 App、登入資訊和資料都會消失；Android Studio 可以重新建立一個。永久刪除，不會丟到垃圾桶。",
-  "diskNoteNoEmulators": "此 Mac 上沒有 Android 模擬器。"
+  "diskNoteNoEmulators": "此 Mac 上沒有 Android 模擬器。",
+  "jobNotReached": "{app} 無法觸及工作 {job}：它已經結束，或者 Windows 拒絕了。",
+  "workBackground": "背景",
+  "workCannotPause": "無法暫停：{app} 會立即讓它繼續執行"
 }

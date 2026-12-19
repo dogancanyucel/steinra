@@ -317,13 +317,19 @@ func textWidth(_ context: HDC?, _ text: String, _ chosen: HFONT?) -> Double {
 
 /// Text that writes alpha, so it stays solid on glass. Every text call passes DT_NOPREFIX: Steinra draws no keyboard
 /// mnemonics, and without it a name with `&` (`Cars & Trucks`) drew an underlined next letter instead (2026-11-28).
-func drawText(_ context: HDC?, _ text: String, _ chosen: HFONT?, _ box: Box, _ flags: Int32, _ colour: UInt32) {
+/// `mayCut`: a name or line from the machine (a job, a program, a path), whose end is cut as the Mac's `lineLimit(1)`
+/// cuts it; `--fit-check` counts only the cut of words Steinra wrote.
+func drawText(_ context: HDC?, _ text: String, _ chosen: HFONT?, _ box: Box, _ flags: Int32, _ colour: UInt32,
+              mayCut: Bool = false) {
     SelectObject(context, chosen)
     var options = DTTOPTS()
     options.dwSize = DWORD(MemoryLayout<DTTOPTS>.size)
     options.dwFlags = DWORD(DTT_COMPOSITED | DTT_TEXTCOLOR)
     // COLORREF is 0x00BBGGRR.
     options.crText = (colour & 0xFF) << 16 | (colour & 0xFF00) | (colour >> 16) & 0xFF
+    if fitCuts != nil, !mayCut {
+        fitCuts?.check(text, width: textWidth(context, text, chosen), room: box.w, flags & DT_END_ELLIPSIS != 0 ? .cut : .spill)
+    }
     let (placed, flags) = placedText(box, flags)
     var rect = placed.rect
     let units = Array(text.utf16) + [0]
@@ -335,6 +341,8 @@ func drawText(_ context: HDC?, _ text: String, _ chosen: HFONT?, _ box: Box, _ f
 func drawWrapped(_ context: HDC?, _ text: String, _ chosen: HFONT?, _ box: Box, _ colour: UInt32, centred: Bool = true,
                  align: Int32 = DT_LEFT) {
     let units = Array(text.utf16) + [0]
+    // A word longer than the box is not broken: it runs past the box's edge.
+    if fitCuts != nil { fitCuts?.check(text, width: wrappedSize(context, text, chosen, width: box.w).w, room: box.w, .word) }
     let height = wrappedHeight(context, text, chosen, width: box.w)
     let top = centred ? box.y + max(0, (box.h - height) / 2) : box.y
     var options = DTTOPTS()
@@ -348,28 +356,45 @@ func drawWrapped(_ context: HDC?, _ text: String, _ chosen: HFONT?, _ box: Box, 
 
 /// The height in pixels `text` takes wrapped at word breaks in `width` pixels.
 func wrappedHeight(_ context: HDC?, _ text: String, _ chosen: HFONT?, width: Double) -> Double {
+    wrappedSize(context, text, chosen, width: width).h
+}
+
+/// The pixels `text` takes wrapped at word breaks in `width` pixels: wider than `width` when a word is (GDI breaks
+/// only at spaces and never inside a word).
+func wrappedSize(_ context: HDC?, _ text: String, _ chosen: HFONT?, width: Double) -> (w: Double, h: Double) {
     SelectObject(context, chosen)
     var units = Array(text.utf16) + [0]
     var measured = RECT(left: 0, top: 0, right: Int32(width.rounded()), bottom: 0)
     DrawTextW(context, &units, -1, &measured, UINT(DT_CALCRECT | DT_WORDBREAK | DT_LEFT | DT_NOPREFIX))
-    return Double(measured.bottom - measured.top)
+    return (Double(measured.right - measured.left), Double(measured.bottom - measured.top))
+}
+
+/// The width `drawTracked` takes for `text`, in pixels: its letters one by one, `tracking` between them.
+func trackedTextWidth(_ context: HDC?, _ text: String, _ chosen: HFONT?, tracking: Double) -> Double {
+    trackedTextWidth(text.map { textWidth(context, String($0), chosen) }, tracking: tracking)
+}
+
+private func trackedTextWidth(_ letters: [Double], tracking: Double) -> Double {
+    letters.reduce(0, +) + tracking * Double(max(letters.count - 1, 0))
 }
 
 /// Capitals with letter spacing, as the Mac's small captions (`.tracking(1.5)`); GDI has no tracking, so each letter is
 /// drawn on its own. Centred on `centreX` when given, else from `x`.
 func drawTracked(_ context: HDC?, _ text: String, _ chosen: HFONT?, x: Double, centreX: Double? = nil, y: Double,
-                 h: Double, tracking: Double, _ colour: UInt32) {
+                 h: Double, tracking: Double, room: Double? = nil, _ colour: UInt32) {
     // Right-to-left scripts join their letters, and drawn one by one they would also stand in reverse on a mirrored
     // page: the caption is drawn whole, untracked.
     if Language.current.writesRightToLeft {
         let width = textWidth(context, text, chosen) + 2
+        if let room { fitCuts?.check(text, width: width - 2, room: room, .caption) }
         let box = Box(x: centreX.map { $0 - width / 2 } ?? x, y: y, w: width, h: h)
         drawText(context, text, chosen, box, (centreX == nil ? DT_LEFT : DT_CENTER) | DT_VCENTER, colour)
         return
     }
     let letters = text.map(String.init)
     let widths = letters.map { textWidth(context, $0, chosen) }
-    let total = widths.reduce(0, +) + tracking * Double(max(letters.count - 1, 0))
+    let total = trackedTextWidth(widths, tracking: tracking)
+    if let room { fitCuts?.check(text, width: total, room: room, .caption) }
     var left = centreX.map { $0 - total / 2 } ?? x
     for (letter, width) in zip(letters, widths) {
         drawText(context, letter, chosen, Box(x: left, y: y, w: width + 2, h: h), DT_LEFT | DT_VCENTER, colour)

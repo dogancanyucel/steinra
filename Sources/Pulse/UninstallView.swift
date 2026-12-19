@@ -79,7 +79,7 @@ struct UninstallView: View {
             HStack(spacing: 10) {
                 Image(systemName: "tray.full").font(.system(size: 16)).foregroundStyle(Neon.cyan).frame(width: 24, height: 24)
                 Text(t(.lfRowTitle)).font(.system(size: 13, weight: selected ? .semibold : .regular))
-                    .foregroundStyle(theme.text).lineLimit(1)
+                    .foregroundStyle(theme.text).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 Spacer()
             }
             .padding(.horizontal, 8).padding(.vertical, 5)

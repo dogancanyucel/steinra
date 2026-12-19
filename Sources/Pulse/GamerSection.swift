@@ -83,7 +83,7 @@ struct GamerSection: View {
                     Button { confirm = true } label: {
                         Text(tf(.gamerQuitTicked, ["count": numberText(chosen.count)]))
                             .font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(.white)
-                            .lineLimit(1).minimumScaleFactor(0.7)
+                            .lineLimit(2).minimumScaleFactor(0.7)
                             .frame(maxWidth: .infinity).padding(.vertical, 7)
                             .background(Neon.red.opacity(chosen.isEmpty ? 0.3 : 0.85), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
@@ -126,7 +126,7 @@ struct GamerSection: View {
     }
 
     private func heading(_ text: String) -> some View {
-        Text(capitals(text)).font(.system(size: 9, weight: .semibold, design: .rounded)).tracking(1.5)
+        SmallCaption(text: text)
             .foregroundStyle(theme.dim).padding(.top, 2).accessibilityAddTraits(.isHeader)
     }
 
@@ -160,11 +160,7 @@ private struct GamerJobRow: View {
             Text(target.name).font(.system(size: 11, weight: .semibold)).foregroundStyle(theme.text)
                 .lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 4)
-            if control.isPaused(target.key) {
-                PillButton(title: t(.commonResume), kind: .prominent) { control.resume(target) }
-            } else {
-                PillButton(title: t(.commonPause)) { control.pause(target) }
-            }
+            PauseButton(target: target, control: control)
             PillButton(title: t(.stopEllipsis), kind: .destructive) { confirmStop = true }
         }
         .fixedSize(horizontal: false, vertical: true)

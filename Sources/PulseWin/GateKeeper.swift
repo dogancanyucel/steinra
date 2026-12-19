@@ -110,8 +110,9 @@ var gateMembers: [Int32: Set<Int32>] {
 func cancelGateJob(_ index: Int) {
     // The demo's waiting row is made up: its Cancel would reach the real job drawn nowhere at the same place.
     guard !demoJobsShown else { return }
-    let waiting = shownGateWaiting
-    guard index < waiting.count else { return }
+    // The rows as drawn (T166), and only one still waiting: a granted job is no longer the owner's to cancel here.
+    let waiting = drawnGateWaiting
+    guard index < waiting.count, shownGateWaiting.contains(where: { $0.id == waiting[index].id }) else { return }
     sendGateCancels(gateCancels.ask(.init(id: waiting[index].id, name: waiting[index].name)))
     if let mainWindow { InvalidateRect(mainWindow, nil, false) }
 }

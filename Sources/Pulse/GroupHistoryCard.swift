@@ -120,7 +120,7 @@ struct GroupHistoryCard: View {
     }
 
     private func header(_ text: String) -> some View {
-        Text(text).font(.system(size: 9, weight: .semibold, design: .rounded)).tracking(1.2).foregroundStyle(theme.dim)
+        Text(text).font(.system(size: 9, weight: .semibold, design: .rounded)).tracking(captionTracking(text, 1.2)).foregroundStyle(theme.dim)
             .frame(width: 70, alignment: .trailing)
     }
 

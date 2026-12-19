@@ -38,6 +38,28 @@ public enum ProcessControl {
         return reached
     }
 
+    /// The shells a Terminal tab's foreground job runs in, outermost first (one typed inside another makes two); none for
+    /// any other job. A shell that sees its job stop takes the terminal back, and the job woken later runs on in the
+    /// background: Ctrl-C no longer reaches it and reading its input stops it again (T148, measured 2026-12-19). Stopped
+    /// before the job and woken after it, the shells see nothing. The walk ends at anything that is no shell of this
+    /// terminal: a tmux pane's job hangs under the server every pane shares.
+    /// Read now, not from the last list: a job moved to the background since must not have its tab frozen.
+    /// - held: shells stopped for another job already; one stopped by somebody else is left alone.
+    public static func tabShells(of job: JobKey, held: Set<JobKey> = []) -> [JobKey] {
+        guard ProcessProbe.alive(job), let own = ProcessProbe.bsd(job.pid), own.e_tpgid > 0, own.e_tpgid == own.pbi_pgid else { return [] }
+        var out: [JobKey] = [], child = own
+        for _ in 0..<6 {
+            let pid = Int32(bitPattern: child.pbi_ppid)
+            guard pid > 1, let shell = ProcessProbe.bsd(pid), shell.pbi_uid == own.pbi_uid, shell.e_tdev == own.e_tdev,
+                  shell.pbi_pgid != child.pbi_pgid, let path = ProcessProbe.path(pid), ActiveWork.keepsJobs(path) else { break }
+            let key = JobKey(pid: pid, started: ProcessProbe.started(shell))
+            if shell.pbi_status == UInt32(SSTOP), !held.contains(key) { return [] }
+            out.insert(key, at: 0)
+            child = shell
+        }
+        return out
+    }
+
     /// The conductor's "slow down" (T30): macOS background mode — the lowest CPU priority, efficiency cores, throttled
     /// disk — so the job still uses idle capacity but yields to the owner and the other jobs. `false` brings it back to
     /// full speed. Needs no admin for the owner's own processes (measured 2026-11-16: priority 31 → 4 → 31 with
@@ -55,11 +77,19 @@ public enum ProcessControl {
     /// Pause or run order, or a Ctrl-Z — cannot answer a quit request until it runs again, so it is woken first;
     /// SIGCONT to a running app does nothing (change scan, 2026-11-14).
     @MainActor public static func quit(_ apps: [NSRunningApplication]) {
-        for app in apps {
-            kill(app.processIdentifier, SIGCONT)
-            _ = app.terminate()
-        }
+        for app in apps { wakeThenQuit(app.processIdentifier, signal: kill) { _ = app.terminate() } }
     }
+
+    /// Quit's order for one app, with the signal call passed in so a test can see what an app with no process (pid -1)
+    /// would have been sent.
+    static func wakeThenQuit(_ pid: pid_t, signal: (pid_t, Int32) -> Int32, quit: () -> Void) {
+        if mayWake(pid) { _ = signal(pid, SIGCONT) }
+        quit()
+    }
+
+    /// One process may be sent SIGCONT by pid. An app with no process reports -1, and `kill(-1, …)` reaches every process
+    /// of the owner: every job My jobs or the order paused would wake (T148). 0 is the caller's group, 1 is launchd.
+    public static func mayWake(_ pid: pid_t) -> Bool { pid > 1 && pid != getpid() }
 
     /// Asks every running copy of the app to quit and waits up to `seconds` for them to end, then `grace` more for a
     /// copy something starts again. launchd brought a KeepAlive app back 0.03–0.05 s after it ended (measured
@@ -68,7 +98,17 @@ public enum ProcessControl {
     /// 10 s throttle allows (7 s after the quit in that measurement) and is missed: it reads "quit." until the next
     /// refresh lists it again.
     @MainActor public static func quitAndWait(bundleID: String, seconds: Double = 10, grace: Double = 2) async -> QuitOutcome {
-        let running = { NSWorkspace.shared.runningApplications.filter { $0.bundleIdentifier == bundleID } }
+        await quitAndWait(seconds: seconds, grace: grace) { $0.bundleIdentifier == bundleID }
+    }
+
+    /// The same for the copies of one app bundle: an app whose Info.plist names no bundle id was told as quit and never
+    /// asked (T148).
+    @MainActor public static func quitAndWait(appPath: String, seconds: Double = 10, grace: Double = 2) async -> QuitOutcome {
+        await quitAndWait(seconds: seconds, grace: grace) { $0.bundleURL?.path == appPath }
+    }
+
+    @MainActor private static func quitAndWait(seconds: Double, grace: Double, _ isCopy: @escaping @MainActor (NSRunningApplication) -> Bool) async -> QuitOutcome {
+        let running = { NSWorkspace.shared.runningApplications.filter { isCopy($0) } }
         let key = { (a: NSRunningApplication) in JobKey(pid: a.processIdentifier, started: ProcessProbe.started(a.processIdentifier)) }
         let apps = running()
         let keys = apps.map(key)

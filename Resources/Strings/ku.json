@@ -487,7 +487,7 @@
   "optTileCouldFree": "Dikare vala bibe",
   "optSuggested": "Pêşniyar — sepanên betal ên herî mezin pêşî",
   "optNeverSuggested": "Qet nayên pêşniyarkirin: sepana li pêş, Claude, Terminal, Blender û Unreal (dibe ku karên te dimeşînin), sepanên Apple, {app}, û xizmetên pergalê yên ku daneyan digirin an macOS dimeşînin. Xizmetên bi nîşana “bi xwe ji nû ve dest pê dike” dikarin bi ewlehî werin qedandin — macOS gava hewce be wan ji nû ve dest pê dike.",
-  "jobsSubtitle": "Karên giran, render, ferman û danişînên Claude — ji heavy-run.sh, render-run.sh, contextwindows.md ya her projeyê û pêvajoyên ku dimeşin, kî dest pê kiribe jî. Li vir wan rawestîne, bisekinîne an rêz bike. Sepana {app} bi serê xwe tenê ji bo du tiştan tevdigere: dema zexta bîrê sor e an SoC germ e, karê herî kêm pêwîst sivik dike, û piştî {time} karê nû li rêza ku te dest pê kiriye zêde dike.",
+  "jobsSubtitle": "Karên giran, render, ferman û danişînên Claude — ji heavy-run.sh, render-run.sh, contextwindows.md ya her projeyê û pêvajoyên ku dimeşin, kî dest pê kiribe jî. Li vir wan rawestîne, bisekinîne an rêz bike. Sepana {app} bi serê xwe tenê ji bo du tiştan tevdigere: karekî sivik dike — dema zexta bîrê sor e karê herî kêm pêwîst, dema SoC germ e karê ku herî zêde CPU bi kar tîne — û piştî {time} karê nû li rêza ku te dest pê kiriye zêde dike.",
   "jobsNone": "tune",
   "jobsTileHeavy": "Karê giran",
   "jobsTileRunning": "Karên ku dimeşin",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Emulatorên Android",
   "diskWhatAndroidEmulators": "Emulatorên (AVD) ku Android Studio çêkirine, her yek bi sepanên xwe yên sazkirî, têketin û daneyên xwe.",
   "diskCostAndroidEmulators": "Emulator û sepanên li ser sazkirî, têketin û daneyên wê winda dibin; Android Studio dikare yekî nû çêke. Bi temamî tê jêbirin, naçe Trash.",
-  "diskNoteNoEmulators": "Li ser vê Mac emulatorên Android tune ne."
+  "diskNoteNoEmulators": "Li ser vê Mac emulatorên Android tune ne.",
+  "jobNotReached": "Sepana {app} negihîşt karê {job}: ew berê qediya ye, an Windows red kir.",
+  "workBackground": "li paşperdeyê",
+  "workCannotPause": "Nayê rawestandin: {app} wê yekser dîsa dide destpêkirin"
 }

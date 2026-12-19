@@ -487,7 +487,7 @@
   "optTileCouldFree": "E ka lokollwa",
   "optSuggested": "Tse kgothaletswang — di-app tse kgolo tse sa sebetseng pele",
   "optNeverSuggested": "Ha di kgothaletswe le ka mohla: app e ka pele, Claude, Terminal, Blender le Unreal (di ka nna tsa ba di sebetsa mesebetsi ya hao), di-app tsa Apple, {app}, le ditshebeletso tsa sistimi tse tshwereng data kapa tse bolokang macOS e sebetsa. Ditshebeletso tse tshwailweng “e iqala botjha ka boyona” di bolokehile ho fediswa — macOS e di qala hape ha di hlokahala.",
-  "jobsSubtitle": "Mesebetsi e boima, di-render, ditaelo le diseshene tsa Claude — ho tswa ho heavy-run.sh, render-run.sh, contextwindows.md ya projeke ka nngwe le ditshebetso tse sebetsang, ho sa natswe hore na ke mang ya di qadileng. Di emise, di emise nakwana kapa o di behe ka tatellano mona. App {app} e iketsetsa feela ho fokotsa mosebetsi o sa hlokahaleng haholo ha kgatello ya memori e le kgubedu kapa SoC e chesa, le ho kenya mosebetsi o motjha tatellanong eo o e qadileng kamora {time}.",
+  "jobsSubtitle": "Mesebetsi e boima, di-render, ditaelo le diseshene tsa Claude — ho tswa ho heavy-run.sh, render-run.sh, contextwindows.md ya projeke ka nngwe le ditshebetso tse sebetsang, ho sa natswe hore na ke mang ya di qadileng. Di emise, di emise nakwana kapa o di behe ka tatellano mona. App {app} e iketsetsa feela ho fokotsa mosebetsi — o sa hlokahaleng haholo ha kgatello ya memori e le kgubedu, o sebedisang CPU haholo ha SoC e chesa — le ho kenya mosebetsi o motjha tatellanong eo o e qadileng kamora {time}.",
   "jobsNone": "ha ho letho",
   "jobsTileHeavy": "Mosebetsi o boima",
   "jobsTileRunning": "Mesebetsi e sebetsang",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Di-emulator tsa Android",
   "diskWhatAndroidEmulators": "Di-emulator (AVDs) tseo Android Studio e di entseng, e nngwe le e nngwe e na le di-app tsa yona tse kentsweng, ho kena ha diakhaonto le data ya yona.",
   "diskCostAndroidEmulators": "Emulator, le di-app tse kentsweng ho yona, ho kena ha diakhaonto le data ya yona, di tla be di le siyo; Android Studio e ka etsa e ntjha. E hlakolwa ka ho sa feleng, ha e iswe ka hara Trash.",
-  "diskNoteNoEmulators": "Ha ho na di-emulator tsa Android ho Mac ena."
+  "diskNoteNoEmulators": "Ha ho na di-emulator tsa Android ho Mac ena.",
+  "jobNotReached": "App {app} ha e a kgona ho fihlela mosebetsi {job}: o se o fedile, kapa Windows e hanne.",
+  "workBackground": "ka morao",
+  "workCannotPause": "E ke ke ya emiswa hanyane: {app} e e qalisa hape hanghang"
 }

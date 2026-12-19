@@ -487,7 +487,7 @@
   "optTileCouldFree": "Kéint fräimaachen",
   "optSuggested": "Virgeschloen — déi gréisst inaktiv Appen als éischt",
   "optNeverSuggested": "Ni virgeschloen: d'App vir, Claude, Terminal, Blender an Unreal (si kéinten Är Aufgabe lafen), d'Appe vun Apple, {app}, a Systemservicer, déi Donnéeë halen oder macOS am Gaang halen. Servicer mat „start vu selwer nei“ kann een ouni Problem ophalen — macOS start se erëm, wa se gebraucht ginn.",
-  "jobsSubtitle": "Grouss Aufgaben, Renderen, Befeeler a Claude-Sessiounen — aus heavy-run.sh, render-run.sh, der contextwindows.md vun all Projet an de lafende Prozesser, egal wien se gestart huet. Stoppt, pauséiert oder setzt se hei an eng Reiefolleg. {app} handelt vu sech aus just, fir déi mannst gebrauchten Aufgab ze drosselen, soulaang de Späicherdrock rout oder de SoC waarm ass, a fir nei Aarbecht no {time} an eng Reiefolleg ze setzen, déi Dir ugefaangen hutt.",
+  "jobsSubtitle": "Grouss Aufgaben, Renderen, Befeeler a Claude-Sessiounen — aus heavy-run.sh, render-run.sh, der contextwindows.md vun all Projet an de lafende Prozesser, egal wien se gestart huet. Stoppt, pauséiert oder setzt se hei an eng Reiefolleg. {app} handelt vu sech aus just, fir eng Aufgab ze drosselen — déi mannst gebraucht, soulaang de Späicherdrock rout ass, déi mam meeschte CPU-Verbrauch, soulaang de SoC waarm ass — a fir nei Aarbecht no {time} an eng Reiefolleg ze setzen, déi Dir ugefaangen hutt.",
   "jobsNone": "keng",
   "jobsTileHeavy": "Grouss Aufgab",
   "jobsTileRunning": "Lafend Aufgaben",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Android-Emulatoren",
   "diskWhatAndroidEmulators": "D'Emulatoren (AVDs), déi Android Studio ugeluecht huet, all mat sengen eegenen installéierten Appen, Umeldungen an Donnéeën.",
   "diskCostAndroidEmulators": "Den Emulator an seng installéiert Appen, Umeldungen an Donnéeë si fort; Android Studio kann en neien uleeën. Definitiv geläscht, net an den Trash.",
-  "diskNoteNoEmulators": "Keng Android-Emulatoren op dësem Mac."
+  "diskNoteNoEmulators": "Keng Android-Emulatoren op dësem Mac.",
+  "jobNotReached": "{app} konnt {job} net erreechen: et ass schonn op en Enn, oder Windows huet refuséiert.",
+  "workBackground": "am Hannergrond",
+  "workCannotPause": "Kann net pauséiert ginn: {app} setzt en direkt fort"
 }

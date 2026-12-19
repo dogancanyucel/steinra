@@ -81,32 +81,35 @@ func drawMakersSection(_ p: Painter, y top: Double, pad: Double, inner: Double, 
     guard !found.isEmpty else { return top }  // no Intel, NVIDIA or ASUS part: nothing to offer
     var y = top
     let heading = t(.updMakersHeadingWindows)
-    p.eyebrow(heading, x: pad, y: y)
-    parts.append(Drawn(box: p.box(pad, y, inner, 14), target: .message) { heading })
-    y += 14 + 8
+    let headingHeight = p.eyebrow(heading, x: pad, y: y, room: inner)
+    parts.append(Drawn(box: p.box(pad, y, inner, headingHeight), target: .message) { heading })
+    y += headingHeight + 8
     let note = t(.updVendorNoteWindows)
     let noteTop = y
     y += p.wrapped(note, x: pad, y: y, w: inner, 11, FW_NORMAL, Ink.dim) + 12
     parts.append(Drawn(box: p.box(pad, noteTop, inner, y - noteTop), target: .message) { note })
 
-    let rowHeight = 54.0
     for (index, row) in found.enumerated() {
+        let actionTitle = row.target == nil ? t(.updInstallWindows) : t(.updMakerOpenWindows)
+        // Open needs nothing of the page, so it stays while a search or another install runs.
+        let acts = row.target != nil || !busy
+        let detail = makerLine(row.updater.maker)
+        // The line under the name wraps and the row grows: Greek's Intel line is 687 pt in 563 at 820 (T185).
+        let textW = pad + inner - 12 - (acts ? p.width(actionTitle, 12, FW_SEMIBOLD) + 28 + 8 : 0) - pad - 14
+        let detailH = wrappedHeight(p.context, detail, p.f(11, FW_NORMAL), width: textW * p.k) / p.k
+        let rowHeight = max(54, 28 + detailH + 10)
         let shows = p.isVisible(p.box(pad, y, inner, rowHeight))
         if shows { p.card(p.box(pad, y, inner, rowHeight)) }
         var right = pad + inner - 12
-        let actionTitle = row.target == nil ? t(.updInstallWindows) : t(.updMakerOpenWindows)
         var action: Box?
-        // Open needs nothing of the page, so it stays while a search or another install runs.
-        if row.target != nil || !busy {
+        if acts {
             let b = p.pill(actionTitle, x: right, y: y + 13, fromRight: true, kind: .plain, draw: shows)
             action = b
             right = b.x / p.k - p.originX - 8
         }
-        let detail = makerLine(row.updater.maker)
         if shows {
-            let textW = right - pad - 14
-            p.text(row.updater.name, p.box(pad + 14, y + 8, textW, 20), 13, FW_SEMIBOLD, Ink.white)
-            p.text(detail, p.box(pad + 14, y + 28, textW, 16), 11, FW_NORMAL, Ink.dim)
+            p.text(row.updater.name, p.box(pad + 14, y + 8, right - pad - 14, 20), 13, FW_SEMIBOLD, Ink.white, mayCut: true)
+            p.wrapped(detail, x: pad + 14, y: y + 28, w: textW, 11, FW_NORMAL, Ink.dim)
         }
         let said = row.updater.name + ", " + detail
         parts.append(Drawn(box: p.box(pad, y, right - pad, rowHeight), target: .updMakerRow(index)) { said })

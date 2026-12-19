@@ -52,6 +52,14 @@ import Testing
         #expect(Self.find().filter { $0.kind == .render }.count == 1, "the idle Blender at 20 % is not a render")
     }
 
+    /// T150, seen live 2026-12-19: an agent's `while …; do …; sleep 30; done` was a running job named "sleep", with Pause
+    /// and Start an order, and the newest one: the first red memory eases off.
+    @Test func aScriptsSleepIsNoJobAndItsWorkIs() {
+        let polling = Self.tree + [Self.row(600, 87768, "/bin/sleep"), Self.row(601, 87768, "/opt/homebrew/bin/gsleep"),
+                                   Self.row(602, 87768, "/opt/homebrew/bin/python3", cpu: 3)]
+        #expect(Set(Self.find(polling).map(\.pid)).subtracting(Self.find().map(\.pid)) == [602])
+    }
+
     @Test func onlyRendersAndCommandsJoinTheRunOrder() {
         // T28: a Claude Code session, working or idle, is not a job to queue (owner: "bunlarda yazmasi sacma").
         #expect(WorkItem.Kind.allCases.filter(\.joinsOrder) == [.render, .command])
@@ -165,6 +173,18 @@ import Testing
         #expect(job.name == "UnrealEditor" && job.viaGate && !job.joinsOrder)
     }
 
+    /// T190, the laptop's edd3ddfd ticket: until the gate's state held the job's pid the row read "UnrealEditor" or "zsh".
+    @Test func aGateJobIsNamedFromItsClientsArgumentsBeforeTheGatesStateHoldsItsPid() throws {
+        func name(_ arguments: [String]?, gateNames: [Int32: String] = [:]) -> String? {
+            ActiveWork.find(Self.tree + Self.gateJob(granted: true), previous: Self.before, interval: 5, myUID: Self.me,
+                            gateNames: gateNames, cwd: { _ in nil }, arguments: { $0 == 34689 ? arguments : nil })
+                .first { $0.pid == 40000 }?.name
+        }
+        #expect(name(["steinra", "run", "--name", "ue-py-Sinew", "--ram", "8", "--", "UnrealEditor", "x"]) == "ue-py-Sinew")
+        #expect(name(["steinra", "run", "--", "UnrealEditor", "--name", "its own"]) == "UnrealEditor", "the job's own argument")
+        #expect(name(["steinra", "run", "--name", "asked", "--", "x"], gateNames: [40000: "granted"]) == "granted")
+    }
+
     @Test func aBusyGateRenderIsARenderNamedAsTheAgentNamedIt() throws {
         var rows = Self.tree + Self.gateJob(granted: true)
         rows[rows.count - 1].cpuNanos = 600 * Self.s
@@ -247,14 +267,17 @@ import Testing
         let job = try #require(work.first { $0.pid == 5103 })
         #expect(job.kind == .render && job.viaGate && !job.joinsOrder)
         #expect(!work.contains { $0.pid == 5101 || $0.pid == 5102 })
+        let tiles = JobTileCounts(reservations: [], wrapperRenders: [5101], pausedWrapperRenders: [], guardPaused: 0, work: [job])
+        #expect(tiles.renders == 1, "two rows of one render")
     }
 
-    @Test func aGateRowKeepsItsIdentityWhenItsKindFlips() {
+    @Test func aRowKeepsItsIdentityWhenItsKindFlips() {
         var job = WorkItem(kind: .command, name: "x", detail: "", cpuPercent: nil, bytes: 0, started: nil, pid: 7, viaGate: true)
         let before = job.id
         job.kind = .render
         #expect(job.id == before)
-        #expect(WorkItem(kind: .render, name: "x", detail: "", cpuPercent: nil, bytes: 0, started: nil, pid: 7).id != before)
+        job.started = Date(timeIntervalSince1970: 5)
+        #expect(job.id != before, "a new process with the pid is another row")
     }
 
     @Test func theClientsOwnOpenHelperIsNotAJob() {
@@ -270,19 +293,24 @@ import Testing
         #expect(!ActiveWork.startedByGate(4242, rows: rows), "an unknown pid is not the gate's")
     }
 
-    @Test func aGateJobThatShowedARenderStaysARenderWhileItLives() {
-        func gate(_ pid: Int32, _ kind: WorkItem.Kind) -> WorkItem {
-            WorkItem(kind: kind, name: "x", detail: "", cpuPercent: nil, bytes: 0, started: nil, pid: pid, viaGate: true)
+    /// A row that showed a render keeps its section while it lives, but the gate is told a render runs only while one does
+    /// (T148 N3: a script that ran ffmpeg 15 s and then trained two hours held GPU jobs to the beside-a-render limit).
+    @Test func aRowThatShowedARenderStaysInItsSectionButOnlyARunningRenderCounts() throws {
+        let gate = [Self.row(7000, 87768, Self.steinra), Self.row(7001, 7000, "/bin/bash")]
+        let ffmpeg = Self.row(7002, 7001, "/opt/homebrew/bin/ffmpeg"), python = Self.row(7003, 7001, "/opt/homebrew/bin/python3")
+        func look(_ extra: [ProcessRow], last: [WorkItem]) -> [WorkItem] {
+            ActiveWork.find(Self.tree.filter { $0.pid != 87774 } + gate + extra, previous: Self.before, interval: 5, myUID: Self.me,
+                            last: last, cwd: { _ in nil })
         }
-        let plain = WorkItem(kind: .command, name: "y", detail: "", cpuPercent: nil, bytes: 0, started: nil, pid: 9)
-        let first = ActiveWork.keepGateRenders([gate(7, .render), plain], rendered: [])
-        // Its ffmpeg step ended: still a render; a plain command is never changed.
-        let second = ActiveWork.keepGateRenders([gate(7, .command), plain], rendered: first.rendered)
-        #expect(second.items.map(\.kind) == [.render, .command])
-        // Once it is gone its key is forgotten, so a new job reusing the pid starts as what it is.
-        let third = ActiveWork.keepGateRenders([plain], rendered: second.rendered)
-        #expect(third.rendered.isEmpty)
-        #expect(ActiveWork.keepGateRenders([gate(7, .command)], rendered: third.rendered).items[0].kind == .command)
+        let first = look([ffmpeg], last: [])
+        #expect(first.first { $0.pid == 7001 }?.kind == .render && ActiveWork.renderRunning(first, renderRunPIDs: []) { _ in false })
+        let between = look([python], last: first), job = try #require(between.first { $0.pid == 7001 })
+        #expect(job.kind == .render && job.isBetweenRenders && job.id == first.first { $0.pid == 7001 }?.id)
+        #expect(!ActiveWork.renderRunning(between, renderRunPIDs: []) { _ in false })
+        #expect(!SessionActivity.busySessions(between).contains(11211), "an idle step does not keep its session working")
+        #expect(look([ffmpeg], last: between).first { $0.pid == 7001 }?.isBetweenRenders == false)
+        #expect(look([python], last: []).first { $0.pid == 7001 }?.kind == .command, "forgotten with its row")
+        #expect(between.first { $0.pid == 42950 }?.kind == .command, "a plain command is never changed")
     }
 
     @Test func renderRunInsideAScriptTheGateStartedIsTheGates() {
@@ -335,8 +363,10 @@ import Testing
         // session → zsh → a Python script → zsh → the command: the session is who the owner talks to.
         let rows = [Self.row(89000, 87768, "/opt/homebrew/bin/python3"), Self.row(89001, 89000, "/bin/zsh"),
                     Self.row(89002, 89001, "/usr/bin/git")]
-        let job = try #require(Self.commands(rows).first { $0.pid == 89002 })
-        #expect(job.detail == "Claude Code · noodlewhy" && job.session == 11211)
+        // One job: the script's row, and what it runs is inside it (T148).
+        let job = try #require(Self.commands(rows).first { $0.pid == 89000 })
+        #expect(job.detail == "Claude Code · noodlewhy" && job.session == 11211 && job.treePIDs == [89000, 89001, 89002])
+        #expect(!Self.commands(rows).contains { $0.pid == 89002 })
     }
 
     static func commands(_ extra: [ProcessRow], args: [Int32: [String]]) -> [WorkItem] {
@@ -371,12 +401,15 @@ import Testing
         let rows = [Self.row(90000, 1, helper), Self.row(90001, 90000, "/bin/zsh"), Self.row(90002, 90001, "/opt/homebrew/bin/node"),
                     Self.row(90003, 90002, "/bin/sh"), Self.row(90004, 90003, "/Users/o/app/node_modules/.bin/vite")]
         let work = Self.commands(rows)
-        #expect(work.first { $0.pid == 90004 }?.detail == "Cursor")
-        #expect(work.first { $0.pid == 90002 }?.detail == "Cursor")
+        #expect(work.first { $0.pid == 90002 }?.detail == "Cursor" && !work.contains { $0.pid == 90004 }, "vite is inside npm's row")
+        // Bare programs between Cursor and the command, none of them started by a shell: Cursor is still its starter.
+        let bare = [Self.row(90100, 90000, "/Users/o/.local/bin/agent"), Self.row(90101, 90100, "/bin/sh"),
+                    Self.row(90102, 90101, "/opt/homebrew/bin/rg")]
+        #expect(Self.commands(rows + bare).first { $0.pid == 90102 }?.detail == "Cursor")
     }
 
     @Test func xcodesToolsAnUnreadablePathAndTheClaudeAppAreNeverStarters() {
-        let rows = [Self.row(91000, 1, "/Applications/Antigravity.app/Contents/MacOS/Antigravity"), Self.row(91001, 91000, "/bin/zsh"),
+        let rows = [Self.row(91001, 1, "/Applications/Antigravity.app/Contents/MacOS/Antigravity"),
                     Self.row(91002, 91001, "/Applications/Xcode.app/Contents/Developer/usr/bin/make"), Self.row(91003, 91002, "/bin/sh"),
                     Self.row(91004, 91003, "/usr/bin/cc"),
                     Self.row(92000, 1, "pid 92000"), Self.row(92001, 92000, "/bin/sh"), Self.row(92002, 92001, "/opt/homebrew/bin/jq"),
@@ -438,7 +471,7 @@ import Testing
         // Homebrew's Python runs from a Python.app: with no script, the Cursor above it is the starter.
         let helper = "/Applications/Cursor.app/Contents/Frameworks/Cursor Helper (Plugin).app/Contents/MacOS/Cursor Helper (Plugin)"
         let python = "/opt/homebrew/Cellar/python@3.12/3.12.14/Frameworks/Python.framework/Versions/3.12/Resources/Python.app/Contents/MacOS/Python"
-        let rows = [Self.row(94000, 1, helper), Self.row(94001, 94000, "/bin/zsh"), Self.row(94002, 94001, python),
+        let rows = [Self.row(94001, 1, helper), Self.row(94002, 94001, python),
                     Self.row(94003, 94002, "/bin/sh"), Self.row(94004, 94003, "/opt/homebrew/bin/rg"),
                     Self.row(94100, 725, "/Applications/Claude.app/Contents/Resources/node"), Self.row(94101, 94100, "/bin/sh"),
                     Self.row(94102, 94101, "/opt/homebrew/bin/git")]
@@ -512,5 +545,509 @@ import Testing
         let granted = waitingTree + [Self.row(21900, 21794, "/Users/Shared/Epic Games/UE_5.8/UnrealEditor")]
         #expect(ActiveWork.waitingAtGate(granted).isEmpty)
         #expect(ActiveWork.renderRunning([], renderRunPIDs: [21673], waiting: ActiveWork.waitingAtGate(granted), paused: none))
+    }
+
+    // MARK: - T143 (2026-12-18): what the owner's My jobs showed during noodlewhy's export
+
+    static let hookPython = "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/Resources/Python.app/Contents/MacOS/Python"
+
+    @Test func claudeCodesDeadlineHookIsNotAJobButTheCommandItWrapsIs() throws {
+        // Measured: session → zsh → Python -I ~/.claude/hooks/bg_guard.py → bash -c → Blender, which read as "Python".
+        let rows = [Self.row(21977, 87768, Self.hookPython), Self.row(21978, 21977, "/bin/bash"),
+                    Self.row(21979, 21978, "/opt/homebrew/bin/ffmpeg", mb: 480)]
+        let args: [Int32: [String]] = [21977: [Self.hookPython, "-I", "/Users/o/.claude/hooks/bg_guard.py", "--", "x"]]
+        let work = ActiveWork.find(Self.tree + rows, previous: [:], interval: 0, myUID: Self.me, home: "/Users/o",
+                                   cwd: { _ in nil }, arguments: { args[$0] })
+        #expect(!work.contains { $0.pid == 21977 }, "the hook is the session's machinery")
+        #expect(work.contains { $0.pid == 21979 }, "the job it guards keeps its row")
+    }
+
+    @Test func aHookThatExecdItsCommandLeavesTheCommandsRowAndAProjectsScriptStaysListed() throws {
+        // Measured T144: bg_guard's bash exec'd `python -m http.server`, so the server is bg_guard's child, shown as "bg_guard".
+        let guarded = [Self.row(22243, 87768, Self.hookPython), Self.row(22244, 22243, Self.hookPython, mb: 14)]
+        // A project's worktree has a `.claude` folder too: its script is a real job.
+        let project = [Self.row(23000, 87768, "/opt/homebrew/bin/python3"), Self.row(23001, 23000, "/bin/zsh")]
+        let args: [Int32: [String]] = [22243: [Self.hookPython, "-I", "/Users/o/.claude/hooks/bg_guard.py", "--", "x"],
+                                       22244: [Self.hookPython, "-m", "http.server", "8765"],
+                                       23000: ["python3", "/Users/o/Desktop/Projects/n/.claude/worktrees/w/export.py"]]
+        let work = ActiveWork.find(Self.tree + guarded + project, previous: [:], interval: 0, myUID: Self.me, home: "/Users/o",
+                                   cwd: { _ in nil }, arguments: { args[$0] }).filter { $0.kind == .command }
+        #expect(!work.contains { $0.pid == 22243 })
+        #expect(work.first { $0.pid == 22244 }?.name == "http")
+        #expect(work.contains { $0.pid == 23000 })
+    }
+
+    @Test func heavyRunsPythonHoldingAReservationIsItsJobsRow() throws {
+        let heavy = [Self.row(22202, 87768, Self.hookPython), Self.row(22210, 22202, "/opt/homebrew/bin/ollama", mb: 6000)]
+        let args: [Int32: [String]] = [22202: [Self.hookPython, "-I", "/Users/o/.claude/hooks/heavy_run.py", "run"]]
+        let work = ActiveWork.find(Self.tree + heavy, previous: [:], interval: 0, myUID: Self.me, heavyNames: [22202: "llm"],
+                                   home: "/Users/o", cwd: { _ in nil }, arguments: { args[$0] }).filter { $0.kind == .command }
+        #expect(work.map(\.pid).filter { [22202, 22210].contains($0) } == [22202])
+        #expect(work.first { $0.pid == 22202 }?.name == "llm")
+    }
+
+    @Test func aHeavyRunJobIsOneRowNamedByHeavyRunAndItsReservationIsNotShownAgain() throws {
+        // `steinra run --ram 6 -- heavy-run.sh run --name nw-a3_lumi-export -- Blender`, from a client that sent the
+        // gate "heavy-run.sh"; heavy-run reserved under its own pid 22202.
+        let rows = Self.tree + [Self.row(22164, 87768, Self.steinra), Self.row(22202, 22164, Self.hookPython, cpu: 1),
+                                Self.row(22210, 22202, "/Applications/Blender.app/Contents/MacOS/Blender", cpu: 600, mb: 5400)]
+        let work = ActiveWork.find(rows, previous: Self.before.merging([22202: 1 * Self.s, 22210: 580 * Self.s]) { a, _ in a },
+                                   interval: 5, myUID: Self.me, gateNames: [22202: "heavy-run.sh"],
+                                   heavyNames: [22202: "nw-a3_lumi-export"], cwd: { _ in nil })
+        let job = try #require(work.first { $0.pid == 22202 })
+        #expect(job.name == "nw-a3_lumi-export" && job.kind == .render && job.viaGate)
+        let reserved = try #require(Reservation(json: ["pid": 22202, "name": "nw-a3_lumi-export", "need_gb": 9.4, "used_gb": 2.7]))
+        let elsewhere = try #require(Reservation(json: ["pid": 99999, "name": "other", "need_gb": 4, "used_gb": 1]))
+        #expect(ActiveWork.unlisted([reserved, elsewhere], work: work) == [elsewhere],
+                "held by a row: shown on that row; held by none: its own row")
+    }
+
+    @Test func aHeavyRunJobAShellStartedIsNamedByHeavyRunToo() throws {
+        let rows = [Self.row(24000, 87768, Self.hookPython), Self.row(24001, 24000, "/opt/homebrew/bin/ollama")]
+        let work = ActiveWork.find(Self.tree + rows, previous: [:], interval: 0, myUID: Self.me,
+                                   heavyNames: [24000: "llm-batch"], cwd: { _ in nil })
+        #expect(work.first { $0.pid == 24000 }?.name == "llm-batch")
+    }
+
+    // MARK: - T144 (2026-12-18): four more misreads seen on the owner's page
+
+    @Test func aShortFFmpegCallIsNoRenderUntilItLastsAsLongAsACommand() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        var young = Self.row(25000, 87770, "/opt/homebrew/bin/ffmpeg"), old = Self.row(25001, 87770, "/opt/homebrew/bin/ffmpeg")
+        var paused = Self.row(25002, 87770, "/opt/homebrew/bin/ffmpeg")
+        young.started = now.addingTimeInterval(-1)
+        old.started = now.addingTimeInterval(-ActiveWork.minCommandAge)
+        paused.started = now.addingTimeInterval(-1)
+        paused.isStopped = true
+        let renders = ActiveWork.find(Self.tree + [young, old, paused], previous: [:], interval: 0, myUID: Self.me, now: now,
+                                      cwd: { _ in nil }).filter { $0.kind == .render }.map(\.pid)
+        #expect(!renders.contains(25000), "a script's 0 s ffmpeg call: no render row, and the gate hears of no render")
+        #expect(renders.contains(25001) && renders.contains(25002), "a lasting one and a paused one are renders")
+    }
+
+    @Test func aTimeoutWrapperIsNoRowAndTheScriptUnderItIsNamedByItsScript() throws {
+        // Measured: session → zsh → `timeout 580 python3 tools/anim/trigger_finger.py ...`, shown as "timeout" or not at all.
+        let rows = [Self.row(26000, 87768, "/opt/homebrew/bin/gtimeout"), Self.row(26001, 26000, "/opt/homebrew/bin/python3", cpu: 30)]
+        let args: [Int32: [String]] = [26001: ["python3", "tools/anim/trigger_finger.py", "hold.json"]]
+        let work = Self.commands(rows, args: args)
+        #expect(!work.contains { $0.pid == 26000 })
+        let job = try #require(work.first { $0.pid == 26001 })
+        #expect(job.name == "trigger_finger", "the script, as the starter is named, not \"python3\"")
+    }
+
+    @Test func aPipelineIsOneRowNamedByTheCommandThatWorksAndCarryingTheRest() throws {
+        // `python3 make.py 2>&1 | tail -15` under a session's `zsh -c`: one process group, both children of the shell.
+        var py = Self.row(27001, 87768, "/opt/homebrew/bin/python3", cpu: 40, mb: 14)
+        var tail = Self.row(27002, 87768, "/usr/bin/tail", cpu: 0, mb: 1)
+        py.pgid = 87768; tail.pgid = 87768
+        let work = Self.commands([py, tail], args: [27001: ["python3", "make.py"]])
+        #expect(!work.contains { $0.pid == 27002 }, "the tail is not a job of its own")
+        let job = try #require(work.first { $0.pid == 27001 })
+        #expect(job.name == "make" && job.pipeline == [27002] && job.bytes == 15 << 20)
+    }
+
+    @Test func twoJobsOfATerminalTabOrOfUnreadGroupsStayTwoRows() {
+        // A shell with job control gives each job its own group: `a &` and `b` in one tab are two jobs.
+        var a = Self.row(28001, 42901, "/opt/homebrew/bin/node", cpu: 5), b = Self.row(28002, 42901, "/opt/homebrew/bin/ruby", cpu: 1)
+        a.pgid = 28001; b.pgid = 28002
+        let unreadA = Self.row(28101, 42901, "/opt/homebrew/bin/deno"), unreadB = Self.row(28102, 42901, "/usr/bin/tail")
+        let pids = Set(Self.commands([a, b, unreadA, unreadB]).map(\.pid))
+        #expect(pids.isSuperset(of: [28001, 28002, 28101, 28102]))
+    }
+
+    @Test func pauseAndStopOnAPipelineRowReachEveryCommandInIt() {
+        let rows = [Self.row(29000, 1, "/bin/zsh"), Self.row(29001, 29000, "/opt/homebrew/bin/python3"),
+                    Self.row(29003, 29001, "/opt/homebrew/bin/ffmpeg"), Self.row(29002, 29000, "/usr/bin/tail")]
+        let pids = ProcessTree.members(of: 29001, pipeline: [29002], rows: rows, myUID: Self.me, otherRoots: [], never: [])
+            .map(\.pid)
+        #expect(pids == [29001, 29003, 29002])
+        #expect(ProcessTree.members(of: 29999, pipeline: [29002], rows: rows, myUID: Self.me, otherRoots: [], never: []).isEmpty,
+                "an ended lead takes nothing with it")
+    }
+
+    // MARK: - T146 (2026-12-18): a script's render is one row
+
+    @Test func aRenderAScriptStartedIsTheScriptsRowARenderAndNotASecondJob() throws {
+        // Measured: session → zsh → `python3 drift_preview.py` (command) → ffmpeg (render): two rows, two jobs.
+        var script = Self.row(31001, 87768, "/opt/homebrew/bin/python3", cpu: 50, mb: 200)
+        var ffmpeg = Self.row(31002, 31001, "/opt/homebrew/bin/ffmpeg", cpu: 10, mb: 570)
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        script.started = now.addingTimeInterval(-60); ffmpeg.started = now.addingTimeInterval(-50)
+        let work = ActiveWork.find(Self.tree + [script, ffmpeg], previous: [:], interval: 0, myUID: Self.me, now: now,
+                                   cwd: { _ in nil }, arguments: { $0 == 31001 ? ["python3", "drift_preview.py"] : nil })
+        #expect(!work.contains { $0.pid == 31002 }, "ffmpeg is inside the script's row")
+        let job = try #require(work.first { $0.pid == 31001 })
+        #expect(job.kind == .render && job.name == "drift_preview" && job.bytes == 770 << 20)
+        #expect(ProcessTree.members(of: 31001, rows: Self.tree + [script, ffmpeg], myUID: Self.me,
+                                    otherRoots: Set(work.map(\.pid)).subtracting([31001]), never: []).map(\.pid) == [31001, 31002],
+                "Pause and Stop on the script reach ffmpeg")
+    }
+
+    @Test func aRenderWithNoListedCommandAboveKeepsItsOwnRow() {
+        // session → zsh → bash chk.sh → Blender (the tree's own): bash is a shell, so Blender is the job.
+        #expect(Self.find().contains { $0.pid == 87774 && $0.kind == .render })
+        // A young script (under 10 s) is no command yet: its ffmpeg is listed alone meanwhile.
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        var script = Self.row(32001, 87768, "/opt/homebrew/bin/python3"), ffmpeg = Self.row(32002, 32001, "/opt/homebrew/bin/ffmpeg")
+        script.started = now.addingTimeInterval(-3); ffmpeg.started = now.addingTimeInterval(-20)
+        let work = ActiveWork.find(Self.tree + [script, ffmpeg], previous: [:], interval: 0, myUID: Self.me, now: now, cwd: { _ in nil })
+        #expect(work.contains { $0.pid == 32002 && $0.kind == .render } && !work.contains { $0.pid == 32001 })
+    }
+
+    // MARK: - T148 (2026-12-19): the owner's "look again for bugs in My jobs"
+
+    static let now = Date(timeIntervalSince1970: 1_000_000)
+    static func old(_ r: ProcessRow, _ age: TimeInterval = 600, pgid: Int32 = 0) -> ProcessRow {
+        var r = r
+        r.started = now.addingTimeInterval(-age)
+        r.pgid = pgid
+        return r
+    }
+    static let blender = "/Applications/Blender.app/Contents/MacOS/Blender"
+
+    /// AW1: `zsh -c "blender -b x.blend | tail -20"` was a render row and a "tail" job that joined the run order.
+    @Test func aPipelineARenderLeadsIsOneRow() throws {
+        let rows = [Self.old(Self.row(33001, 87768, Self.blender, cpu: 600, mb: 2000), pgid: 87768),
+                    Self.old(Self.row(33002, 87768, "/usr/bin/tail", mb: 1), pgid: 87768)]
+        let work = ActiveWork.find(Self.tree + rows, previous: [33001: 580 * Self.s], interval: 5, myUID: Self.me, now: Self.now,
+                                   pipes: { [33001: PipeEnds(input: nil, output: 9), 33002: PipeEnds(input: 9, output: nil)][$0] }, cwd: { _ in nil })
+        let job = try #require(work.first { $0.pid == 33001 })
+        #expect(job.kind == .render && job.pipeline == [33002] && job.bytes == 2001 << 20)
+        #expect(!work.contains { $0.pid == 33002 })
+    }
+
+    /// N4: two jobs of one script share shell and process group as a pipeline does; only the pipe tells them apart.
+    @Test func twoJobsOfOneScriptAreTwoRowsAndAPipelineOfThreeIsOne() {
+        let names = ["python3", "tee", "tail", "node"]
+        let rows = names.enumerated().map { i, n in
+            Self.old(Self.row(Int32(33101 + i), 87768, "/opt/homebrew/bin/" + n, cpu: UInt64(9 - i)), pgid: 87768)
+        }
+        // python3 | tee | tail, and node & on its own
+        let ends: [Int32: PipeEnds] = [33101: .init(input: nil, output: 7), 33102: .init(input: 7, output: 8),
+                                       33103: .init(input: 8, output: nil), 33104: .init(input: nil, output: nil)]
+        func look(_ pipes: @escaping (Int32) -> PipeEnds?) -> [Int32: [Int32]] {
+            let work = ActiveWork.find(Self.tree + rows, previous: [:], interval: 0, myUID: Self.me, now: Self.now, pipes: pipes, cwd: { _ in nil })
+            return Dictionary(uniqueKeysWithValues: work.filter { (33101...33104).contains($0.pid) }.map { ($0.pid, $0.pipeline) })
+        }
+        #expect(look { ends[$0] } == [33101: [33102, 33103], 33104: []])
+        #expect(look { _ in nil } == [33101: [33102, 33103, 33104]], "unread pipes: together, as before")
+    }
+
+    /// Seen live on 2026-12-19: `bash tests/run.sh | tail -1 | grep -q …` and a `tee` of its errors stood as two jobs.
+    @Test func whatOnlyPassesAScriptsOutputOnIsNoJob() {
+        let rows = [Self.old(Self.row(33150, 87768, "/usr/bin/tail", mb: 1), pgid: 87768), Self.old(Self.row(33151, 87768, "/usr/bin/grep", mb: 1), pgid: 87768),
+                    Self.old(Self.row(33152, 87770, "/usr/bin/tee", mb: 1), pgid: 87768), Self.old(Self.row(33153, 42901, "/usr/bin/tail", mb: 1), pgid: 33153)]
+        let ends: [Int32: PipeEnds] = [33150: .init(input: 5, output: 6), 33151: .init(input: 6, output: nil),
+                                       33152: .init(input: 4, output: nil), 33153: .init(input: nil, output: nil)]
+        let pids = ActiveWork.find(Self.tree + rows, previous: [:], interval: 0, myUID: Self.me, now: Self.now,
+                                   pipes: { ends[$0] }, cwd: { _ in nil }).map(\.pid)
+        #expect(pids.filter { (33150...33153).contains($0) } == [33153], "`tail -f log` reads no pipe: a command like any other")
+        // `bash gen.sh | sort`: the sort is the work.
+        let sort = Self.old(Self.row(33160, 87768, "/usr/bin/sort", cpu: 50, mb: 3000), pgid: 87768)
+        #expect(ActiveWork.find(Self.tree + [sort], previous: [33160: 45 * Self.s], interval: 5, myUID: Self.me, now: Self.now,
+                                pipes: { _ in .init(input: 5, output: nil) }, cwd: { _ in nil }).contains { $0.pid == 33160 })
+    }
+
+    /// AW7: the pipeline's row changed its pid when another of its commands had used more CPU, and the order kept the old one.
+    @Test func aPipelineKeepsTheCommandThatStoodForIt() throws {
+        func look(_ a: UInt64, _ b: UInt64, last: [WorkItem]) -> [WorkItem] {
+            let rows = [Self.old(Self.row(33201, 87768, "/opt/homebrew/bin/python3", cpu: a), pgid: 87768),
+                        Self.old(Self.row(33202, 87768, "/opt/homebrew/bin/zstd", cpu: b), pgid: 87768)]
+            return ActiveWork.find(Self.tree + rows, previous: [:], interval: 0, myUID: Self.me, now: Self.now, last: last, cwd: { _ in nil })
+        }
+        let first = look(5, 1, last: [])
+        #expect(first.contains { $0.pid == 33201 && $0.pipeline == [33202] })
+        #expect(look(6, 60, last: first).contains { $0.pid == 33201 && $0.pipeline == [33202] })
+        #expect(look(6, 60, last: []).contains { $0.pid == 33202 }, "first seen: the one that works")
+    }
+
+    /// AW3, N7: an editor only standing open is never taken by the order or the conductor by itself, and one opened from
+    /// Dock not at all (owner, 2026-12-19); a headless one a shell started is work.
+    @Test func anOpenEditorIsNotManagedByItselfAndTheOwnersNever() throws {
+        func look(_ ppid: Int32, _ path: String, cpu: UInt64, args: [String]?) -> WorkItem? {
+            ActiveWork.find(Self.tree + [Self.old(Self.row(33301, ppid, path, cpu: 100 + cpu))], previous: [33301: 100 * Self.s], interval: 5,
+                            myUID: Self.me, now: Self.now, cwd: { _ in nil }, arguments: { $0 == 33301 ? args : nil }).first { $0.pid == 33301 }
+        }
+        func managed(_ w: WorkItem, added: Bool = false) -> Bool { !ActiveWork.autoManaged([w]) { _ in added }.isEmpty }
+        for path in [Self.blender, Self.unreal] {
+            let dockBusy = try #require(look(1, path, cpu: 20, args: [path]))
+            #expect(dockBusy.kind == .render && !managed(dockBusy) && !managed(dockBusy, added: true) && !dockBusy.joinsOrder)
+            #expect(look(1, path, cpu: 0, args: [path]) == nil, "idle from Dock: an open app, not a job")
+            let idle = try #require(look(87768, path, cpu: 0, args: [path, "x.blend"]))
+            #expect(idle.kind == .command && !managed(idle) && managed(idle, added: true), "an agent's editor for MCP")
+            #expect(managed(try #require(look(87768, path, cpu: 20, args: [path, "x.blend"]))), "it renders now")
+        }
+        #expect(managed(try #require(look(87768, Self.blender, cpu: 0, args: ["blender", "-b", "x.blend"]))))
+        let orphan = try #require(look(1, Self.blender, cpu: 20, args: ["blender", "--background", "x.blend"]))
+        #expect(!orphan.isOwnersEditor && orphan.joinsOrder, "a headless render is never the owner's window")
+        #expect(managed(try #require(look(87768, Self.unreal + "-Cmd", cpu: 0, args: nil))))
+    }
+
+    /// AW4: `uv run train.py` showed uv's own 20 MB and 0 %, not the training under it.
+    @Test func aCommandsRowCarriesEverythingItStarted() throws {
+        let rows = [Self.old(Self.row(33401, 87768, "/opt/homebrew/bin/uv", cpu: 1, mb: 20)),
+                    Self.old(Self.row(33402, 33401, "/opt/homebrew/bin/python3", cpu: 50, mb: 6000)),
+                    Self.old(Self.row(33403, 33402, "/opt/homebrew/bin/python3", cpu: 25, mb: 500))]
+        let work = ActiveWork.find(Self.tree + rows, previous: [33401: 1 * Self.s, 33402: 40 * Self.s, 33403: 20 * Self.s], interval: 5,
+                                   myUID: Self.me, now: Self.now, cwd: { _ in nil })
+        let job = try #require(work.first { $0.pid == 33401 })
+        #expect(job.bytes == 6520 << 20 && abs((job.cpuPercent ?? 0) - 300) < 0.01 && job.treePIDs == [33401, 33402, 33403])
+    }
+
+    /// AW5, N5, N6: a job inside a job is one row, and its Pause reaches all of it.
+    @Test func whatAListedJobStartedIsInsideItsRow() throws {
+        let rows = [
+            // npm → sh → vite
+            Self.old(Self.row(33501, 87768, "/opt/homebrew/bin/node")), Self.old(Self.row(33502, 33501, "/bin/sh")),
+            Self.old(Self.row(33503, 33502, "/opt/homebrew/bin/vite")),
+            // Unreal rendering, and the ffmpeg it started
+            Self.old(Self.row(33511, 87768, Self.unreal, cpu: 600)), Self.old(Self.row(33512, 33511, "/opt/homebrew/bin/ffmpeg")),
+            // an idle Unreal from Dock and the ffmpeg of its render queue: the editor's, however busy it is
+            Self.old(Self.row(33521, 1, Self.unreal)), Self.old(Self.row(33522, 33521, "/opt/homebrew/bin/ffmpeg")),
+        ]
+        let all = Self.tree + rows
+        let work = ActiveWork.find(all, previous: [33511: 580 * Self.s, 33521: 1], interval: 5, myUID: Self.me, now: Self.now, cwd: { _ in nil })
+            .filter { (33501...33522).contains($0.pid) }
+        #expect(Set(work.map(\.pid)) == [33501, 33511, 33521])
+        for job in work {
+            let others = Set(work.map(\.pid)).subtracting([job.pid])
+            let reached = ProcessTree.members(of: job.pid, rows: all, myUID: Self.me, otherRoots: others, never: []).map(\.pid)
+            #expect(Set(reached) == Set(job.treePIDs), "the row's numbers are over what its Pause reaches")
+        }
+        #expect(work.first { $0.pid == 33521 }.map { $0.kind == .render && !$0.joinsOrder } == true)
+    }
+
+    /// Seen by `--order-selftest`: Steinra started from a shell is no job, and what runs under it keeps its own rows.
+    @Test func steinraStartedFromAShellIsNoJob() {
+        let rows = [Self.old(Self.row(33551, 87768, "/Users/o/dist/Steinra.app/Contents/MacOS/Steinra")), Self.old(Self.row(33552, 33551, "/bin/sh")),
+                    Self.old(Self.row(33553, 33552, "/usr/bin/tail"))]
+        let work = ActiveWork.find(Self.tree + rows, previous: [:], interval: 0, myUID: Self.me, now: Self.now, cwd: { _ in nil })
+        #expect(work.map(\.pid).filter { (33551...33553).contains($0) } == [33553])
+    }
+
+    /// N1: a command under render-run is render-run's job: listed again, the order could pause half of it.
+    @Test func aCommandUnderRenderRunIsNotListedTwice() {
+        let rows = [Self.old(Self.row(33601, 87770, "/opt/homebrew/bin/python3", cpu: 5)), Self.old(Self.row(33602, 87770, Self.blender, cpu: 10))]
+        let work = ActiveWork.find(Self.tree + rows, previous: Self.before, interval: 5, myUID: Self.me, wrapped: [87770], now: Self.now,
+                                   cwd: { _ in nil })
+        #expect(!work.contains { [87774, 33601, 33602].contains($0.pid) })
+    }
+
+    /// N2, AW9: no percent from an hour-long gap, from a reading that failed (0), or from the process that had the pid before.
+    @Test func cpuIsUnknownRatherThanWrong() throws {
+        let key = JobKey(pid: 87774, started: nil)
+        func cpu(_ rows: [ProcessRow], previous: [Int32: UInt64], interval: Double, last: [WorkItem] = []) -> WorkItem? {
+            ActiveWork.find(rows, previous: previous, interval: interval, myUID: Self.me, now: Self.now, last: last, cwd: { _ in nil })
+                .first { $0.pid == 87774 }
+        }
+        #expect(cpu(Self.tree, previous: [87774: 0], interval: 5)?.cpuPercent == nil)
+        #expect(cpu(Self.tree, previous: Self.before, interval: 3600)?.cpuPercent == nil)
+        let was = WorkItem(kind: .render, name: "Blender", detail: "", cpuPercent: 600, bytes: 0, started: nil, pid: key.pid)
+        #expect(cpu(Self.tree, previous: Self.before, interval: 3600, last: [was])?.kind == .render, "its row stays meanwhile")
+        var reused = Self.tree
+        let i = try #require(reused.firstIndex { $0.pid == 87774 })
+        reused[i].started = Self.now.addingTimeInterval(-2)
+        #expect(cpu(reused, previous: Self.before, interval: 5)?.cpuPercent == nil)
+    }
+
+    /// S3: a render under render-run has no row here, and with no CPU known heat never eased it off.
+    @Test func aWrappedRendersCPUIsItsTreesOwn() {
+        let cpu = ActiveWork.cpuPercent(under: [87770, 4242], rows: Self.tree, previous: Self.before, interval: 5, now: Self.now)
+        #expect(cpu.keys.sorted() == [87770] && abs((cpu[87770] ?? 0) - 473) < 0.01)
+        #expect(ActiveWork.cpuPercent(under: [87770], rows: Self.tree, previous: Self.before, interval: 60, now: Self.now).isEmpty)
+    }
+
+    @Test func blendersOfAnyNameAndClaudeCodeFromNpmAreRecognised() {
+        let rows = [Self.old(Self.row(33701, 87768, "/Applications/Blender 4.5.app/Contents/MacOS/Blender", cpu: 600)),
+                    Self.old(Self.row(33711, 42901, "/opt/homebrew/bin/node")), Self.old(Self.row(33712, 33711, "/bin/zsh")),
+                    Self.old(Self.row(33713, 33712, "/opt/homebrew/bin/rg"))]
+        let args: [Int32: [String]] = [33711: ["node", "/opt/homebrew/lib/node_modules/@anthropic-ai/claude-code/cli.js"]]
+        let work = ActiveWork.find(Self.tree + rows, previous: [33701: 580 * Self.s], interval: 5, myUID: Self.me, now: Self.now,
+                                   cwd: { _ in nil }, arguments: { args[$0] })
+        #expect(work.first { $0.pid == 33701 }?.kind == .render)
+        #expect(work.first { $0.pid == 33711 }?.kind == .claudeSession && work.first { $0.pid == 33713 }?.session == 33711)
+    }
+
+    @Test func anAgentsMCPServerWaitsForNothing() {
+        let rows = [Self.row(1, 0, "/sbin/launchd"), Self.row(40, 1, "/opt/homebrew/bin/hermes"), Self.row(41, 40, Self.steinra)]
+        #expect(ActiveWork.waitingAtGate(rows) { _ in ["steinra", "run", "--", "x"] } == [40])
+        #expect(ActiveWork.waitingAtGate(rows) { _ in ["steinra", "mcp"] }.isEmpty)
+    }
+
+    // The review of T148's own change (2026-12-19).
+
+    @Test func aSignalToASessionLeavesAnotherRowsWholePipelineAlone() {
+        let rows = Self.tree + [Self.old(Self.row(33801, 87768, Self.blender, cpu: 600), pgid: 87768),
+                                Self.old(Self.row(33802, 87768, "/usr/bin/tail"), pgid: 87768)]
+        let work = ActiveWork.find(rows, previous: [33801: 580 * Self.s], interval: 5, myUID: Self.me, now: Self.now, cwd: { _ in nil })
+        #expect(work.first { $0.pid == 33801 }?.pipeline == [33802], "set up")
+        let session = JobKey(pid: 11211, started: nil)
+        let reached = ProcessTree.members(of: 11211, rows: rows, myUID: Self.me,
+                                          otherRoots: ProcessTree.otherRoots(work, wrapped: [], than: session), never: []).map(\.pid)
+        #expect(reached.contains(87768) && !reached.contains(33801) && !reached.contains(33802))
+    }
+
+    @Test func anEditorThatRenderedOnceIsNotManagedAfterAGap() throws {
+        let rows = Self.tree + [Self.old(Self.row(33811, 87768, Self.blender, cpu: 100))]
+        func look(_ interval: Double, was: UInt64, last: [WorkItem]) -> [WorkItem] {
+            ActiveWork.find(rows, previous: [33811: was * Self.s], interval: interval, myUID: Self.me, now: Self.now, last: last, cwd: { _ in nil })
+        }
+        let rendered = look(5, was: 80, last: []), idle = look(5, was: 100, last: rendered), gap = look(60, was: 100, last: idle)
+        for work in [idle, gap] {
+            let row = try #require(work.first { $0.pid == 33811 })
+            #expect(row.kind == .render && row.isBetweenRenders && row.isOpenEditor)
+            #expect(!ActiveWork.autoManaged(work) { _ in false }.contains { $0.pid == 33811 })
+        }
+    }
+
+    @Test func aSessionInsideAGateJobIsThatJobs() throws {
+        let rows = [Self.row(33821, 1, Self.steinra), Self.row(33822, 33821, "/bin/bash"), Self.row(33823, 33822, Self.cli, mb: 400),
+                    Self.row(33824, 33823, "/bin/zsh"), Self.row(33825, 33824, Self.blender, cpu: 600, mb: 2000)]
+        let work = ActiveWork.find(rows, previous: [33825: 580 * Self.s], interval: 5, myUID: Self.me, now: Self.now, cwd: { _ in nil })
+        let job = try #require(work.first { $0.pid == 33822 })
+        #expect(work.count == 1 && job.kind == .render && job.treePIDs.count == 4 && job.bytes > 2400 << 20)
+    }
+
+    @Test func aRenderCountsThoughItsRowAlsoHoldsAClientWaitingAtTheGate() {
+        let rows = [Self.old(Self.row(33831, 87768, "/opt/homebrew/bin/python3")), Self.old(Self.row(33832, 33831, Self.blender, cpu: 600)),
+                    Self.old(Self.row(33833, 33831, Self.steinra))]
+        let all = Self.tree.filter { $0.pid != 87774 } + rows
+        let work = ActiveWork.find(all, previous: [33832: 580 * Self.s], interval: 5, myUID: Self.me, now: Self.now, cwd: { _ in nil })
+        #expect(ActiveWork.waitingAtGate(all).contains(33831), "set up")
+        #expect(ActiveWork.renderRunning(work, renderRunPIDs: [], waiting: ActiveWork.waitingAtGate(all)) { _ in false })
+    }
+
+    @Test func aHeavyRunJobInsideAScriptNamesTheScriptsRow() {
+        let rows = [Self.old(Self.row(33841, 87768, "/opt/homebrew/bin/python3")), Self.old(Self.row(33842, 33841, Self.hookPython))]
+        let work = ActiveWork.find(Self.tree + rows, previous: [:], interval: 0, myUID: Self.me, heavyNames: [33842: "llm"], now: Self.now,
+                                   cwd: { _ in nil }, arguments: { $0 == 33841 ? ["python3", "batch.py"] : nil })
+        #expect(work.first { $0.pid == 33841 }?.name == "llm")
+    }
+
+    // MARK: - T149 (owner, 2026-12-19): jobs in tmux or screen, and ones left behind by their session
+
+    static func look(_ rows: [ProcessRow], launchd: [Int32: UnderLaunchd] = [:], args: [Int32: [String]] = [:],
+                     previous: [Int32: UInt64] = [:]) -> [WorkItem] {
+        ActiveWork.find(tree + rows.map { old($0) }, previous: previous, interval: previous.isEmpty ? 0 : 5, myUID: me, home: "/Users/o",
+                        now: now, underLaunchd: { launchd[$0.pid] }, cwd: { _ in nil }, arguments: { args[$0] })
+    }
+    static let python = "/opt/homebrew/Cellar/python@3.14/3.14.2/Frameworks/Python.framework/Versions/3.14/Resources/Python.app/Contents/MacOS/Python"
+    static func managed(_ w: WorkItem, added: Bool = false) -> Bool { !ActiveWork.autoManaged([w]) { _ in added }.isEmpty }
+
+    @Test func aJobInTmuxOrScreenIsListedUnderItsName() throws {
+        // tmux's server hangs under launchd; screen puts a root `login` between itself and the pane's shell, and
+        // Homebrew's runs as screen-5.0.1.
+        for (server, name) in [("/opt/homebrew/Cellar/tmux/3.6/bin/tmux", "tmux"), ("/usr/bin/screen", "screen"),
+                               ("/opt/homebrew/Cellar/screen/5.0.1/bin/screen-5.0.1", "screen")] {
+            let rows = [Self.row(34000, 1, server), Self.row(34007, 34000, "/bin/zsh"), Self.row(34006, 34007, "/usr/bin/tail"), Self.row(34001, 34000, "/usr/bin/login", uid: 0), Self.row(34002, 34001, "/bin/zsh"),
+                        Self.row(34003, 34002, "/opt/homebrew/bin/node"), Self.row(34004, 34003, "/bin/sh"),
+                        Self.row(34005, 34004, "/Users/o/app/node_modules/.bin/vite")]
+            let work = Self.look(rows, launchd: [34000: .detached]).filter { (34000...34007).contains($0.pid) }
+            #expect(work.map(\.pid).sorted() == [34003, 34006], "one row per job, none for the server")
+            for job in work {
+                #expect(job.detail == name && !job.isLeftBehind && job.joinsOrder)
+                #expect(!Self.managed(job) && Self.managed(job, added: true))
+            }
+        }
+    }
+
+    /// An editor, a pager or an ssh session in a tab or a pane is the owner's, not a job red memory may freeze.
+    @Test func whatTheOwnerSitsInFrontOfIsNoJob() {
+        let names = ["vim", "ssh", "less", "htop", "emacs-30.1", "gitstatusd-darwin-arm64", "make"]
+        let rows = names.enumerated().map { Self.row(34200 + Int32($0.offset), 42901, "/opt/homebrew/bin/" + $0.element) }
+        #expect(Self.look(rows).filter { (34200..<34300).contains($0.pid) }.map(\.name) == ["make"])
+    }
+
+    /// tmux wakes what it started itself the moment it stops (measured on tmux 3.7c, 2026-12-19): no Pause and no place in
+    /// the order for it, or the order would count a running job as held. macOS's screen starts a `login`, which does not.
+    @Test func whatTmuxStartedItselfIsNeverPausedNorOrdered() throws {
+        let rows = [Self.row(34100, 1, "/opt/homebrew/bin/tmux"), Self.row(34101, 34100, "/opt/homebrew/bin/node"),
+                    Self.row(34102, 34100, Self.cli), Self.row(34103, 34100, "/bin/zsh"), Self.row(34104, 34103, "/opt/homebrew/bin/node"),
+                    Self.row(34110, 1, "/usr/bin/screen"), Self.row(34111, 34110, "/usr/bin/login", uid: 0), Self.row(34112, 34111, "/opt/homebrew/bin/node")]
+        let work = Self.look(rows)
+        func item(_ pid: Int32) throws -> WorkItem { try #require(work.first { $0.pid == pid }) }
+        #expect(try item(34101).wokenBy == "tmux" && !item(34101).joinsOrder && !Self.managed(item(34101), added: true))
+        #expect(try item(34102).wokenBy == "tmux", "a session started as tmux's own command too")
+        for pid: Int32 in [34104, 34112, 42950] { #expect(try item(pid).wokenBy == nil && item(pid).joinsOrder) }
+    }
+
+    @Test func aClaudeCodeSessionInTmuxStaysASessionAndNamesItsCommands() {
+        let rows = [Self.row(34010, 1, "/opt/homebrew/bin/tmux"), Self.row(34011, 34010, "/bin/zsh"), Self.row(34012, 34011, Self.cli),
+                    Self.row(34013, 34012, "/bin/zsh"), Self.row(34014, 34013, "/opt/homebrew/bin/node")]
+        let work = Self.look(rows)
+        #expect(work.first { $0.pid == 34012 }?.kind == .claudeSession)
+        #expect(work.first { $0.pid == 34014 }?.session == 34012)
+    }
+
+    @Test func aJobWhoseSessionEndedIsListedAsLeftBehindAndNotManagedByItself() throws {
+        // `bash gen.sh` whose session ended, with and without a login session of its own; its Python is the job.
+        for said in [UnderLaunchd.leftBehind, .detached] {
+            let rows = [Self.row(34020, 1, "/bin/bash"), Self.row(34021, 34020, Self.python), Self.row(34022, 34021, "/opt/homebrew/bin/rg")]
+            let job = try #require(Self.look(rows, launchd: [34020: said]).first { $0.pid == 34021 })
+            #expect(job.isLeftBehind && job.detail.isEmpty && job.session == nil && job.treePIDs == [34021, 34022])
+            #expect(!Self.managed(job) && Self.managed(job, added: true))
+        }
+        // The deadline hook is machinery, not the name of who started it.
+        let guarded = [Self.row(34030, 1, Self.hookPython), Self.row(34031, 34030, "/bin/bash"), Self.row(34032, 34031, "/opt/homebrew/bin/node")]
+        let job = try #require(Self.look(guarded, launchd: [34030: .leftBehind],
+                                         args: [34030: [Self.hookPython, "/Users/o/.claude/hooks/bg_guard.py"]]).first { $0.pid == 34032 })
+        #expect(job.isLeftBehind && job.detail.isEmpty)
+    }
+
+    @Test func aJobWhoseShellEndedHangsUnderLaunchdItselfAndIsListed() {
+        // `nohup python3 x.py &` from a session's `zsh -c`: the shell ends and launchd is the parent.
+        let rows = [Self.row(34040, 1, Self.python), Self.row(34041, 1, "/usr/bin/rsync"), Self.row(34042, 1, "/opt/homebrew/bin/node"),
+                    Self.row(34043, 1, "/Applications/Xcode.app/Contents/Developer/usr/bin/make"), Self.row(34044, 34043, "/bin/sh"),
+                    Self.row(34045, 34044, "/usr/bin/cc")]
+        let work = Self.look(rows, launchd: [34040: .detached, 34041: .leftBehind, 34042: .leftBehind, 34043: .leftBehind])
+            .filter { (34040...34045).contains($0.pid) }
+        #expect(work.map(\.pid).sorted() == [34040, 34041, 34042, 34043] && work.allSatisfy(\.isLeftBehind))
+        #expect(work.first { $0.pid == 34043 }?.treePIDs == [34043, 34044, 34045], "what make runs is inside its row")
+    }
+
+    @Test func whatLivesUnderLaunchdByItselfIsNoJob() {
+        // Login items and services (launchd's own), programs that made themselves services, apps' helpers, macOS's, an
+        // unread path, a wait, and everything launchd gave no answer for.
+        let rows = [Self.row(34050, 1, "/bin/sh"), Self.row(34051, 34050, "/opt/homebrew/bin/syncthing"), Self.row(34052, 1, Self.python),
+                    Self.row(34053, 1, "/Users/o/.gradle/jdks/17/bin/java"),
+                    Self.row(34054, 1, "/Applications/Google Chrome.app/Contents/Frameworks/Helpers/chrome_crashpad_handler"),
+                    Self.row(34055, 1, "/usr/libexec/helper"), Self.row(34056, 1, "pid 34056"), Self.row(34057, 1, "/bin/sleep"),
+                    Self.row(34058, 1, "/bin/bash"), Self.row(34059, 34058, "/opt/homebrew/bin/node"),
+                    Self.row(34060, 1, "/Applications/Cursor.app/Contents/Resources/node"),
+                    Self.row(34061, 1, "/Library/Developer/PrivateFrameworks/CoreSimulator.framework/launchd_sim"),
+                    Self.row(34062, 1, "/usr/sbin/cron", uid: 0), Self.row(34063, 34062, "/bin/sh"), Self.row(34064, 34063, "/opt/homebrew/bin/node")]
+        let left: [Int32: UnderLaunchd] = [34050: .launchdJob, 34052: .launchdJob, 34053: .detached, 34054: .leftBehind, 34055: .leftBehind,
+                                           34056: .leftBehind, 34057: .leftBehind, 34060: .leftBehind, 34061: .leftBehind, 34062: .leftBehind]
+        #expect(Self.look(rows, launchd: left).filter { (34050...34064).contains($0.pid) }.isEmpty)
+    }
+
+    @Test func launchdIsAskedOnlyAboutWhatCouldBeAJob() {
+        var asked: [Int32] = []
+        let rows = [Self.row(34070, 1, "/System/Library/CoreServices/Dock.app/Contents/MacOS/Dock"), Self.row(34071, 1, "/usr/libexec/x"),
+                    Self.row(34072, 1, "/Applications/Cairn.app/Contents/MacOS/Cairn"), Self.row(34073, 1, "/usr/bin/rsync", uid: 0),
+                    Self.row(34074, 1, "/opt/homebrew/bin/node")]
+        _ = ActiveWork.find(Self.tree + rows, previous: [:], interval: 0, myUID: Self.me, underLaunchd: { asked.append($0.pid); return nil }, cwd: { _ in nil })
+        // 500: the fixture's shell under launchd, whose `sleep` is no command, so nothing asks about it.
+        #expect(Set(asked).isSubset(of: [34074, 900]) && asked.contains(34074))
+    }
+
+    @Test func aRenderLeftBehindIsTheOwnersToAddAndAnEditorFromDockStaysHis() throws {
+        let args: [Int32: [String]] = [34080: ["blender", "-b", "x.blend"], 34081: ["Blender"], 34082: ["Blender"]]
+        let rows = [34080, 34081, 34082].map { Self.row($0, 1, Self.blender, cpu: 120) }
+        let work = Self.look(rows, launchd: [34080: .detached, 34081: .leftBehind, 34082: .launchdJob], args: args,
+                             previous: [34080: 100 * Self.s, 34081: 100 * Self.s, 34082: 100 * Self.s])
+        func item(_ pid: Int32) throws -> WorkItem { try #require(work.first { $0.pid == pid }) }
+        for pid: Int32 in [34080, 34081] {
+            let job = try item(pid)
+            #expect(job.kind == .render && job.isLeftBehind && !job.isOwnersEditor && !Self.managed(job) && Self.managed(job, added: true))
+        }
+        let docks = try item(34082)
+        #expect(docks.isOwnersEditor && !docks.isLeftBehind && !Self.managed(docks, added: true))
+    }
+
+    @Test func aGateJobWhoseAgentEndedSaysSoAndStaysTheGates() throws {
+        let job = try #require(Self.look([Self.row(34090, 1, Self.steinra), Self.row(34091, 34090, "/bin/bash"), Self.row(34092, 34091, Self.python)],
+                                         launchd: [34090: .leftBehind]).first { $0.pid == 34091 })
+        #expect(job.viaGate && job.isLeftBehind && !job.joinsOrder)
     }
 }

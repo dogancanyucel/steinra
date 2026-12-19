@@ -25,6 +25,13 @@ import Testing
         #expect(relative.tool == "/p/hooks/heavy-run.sh")
     }
 
+    @Test func theRunsOwnNameIsReadInEveryShapeAndNeverTheJobsAfterTheDashes() {
+        #expect(HeavyRunAsk.runName(["bash", "heavy-run.sh", "run", "--need", "4", "--name", "a", "--", "c"]) == "a", "a bare script name too")
+        #expect(HeavyRunAsk.runName(["/bin/zsh", "-lc", "~/.claude/hooks/heavy-run.sh run --name lumi -- blender -b x"]) == "lumi")
+        #expect(HeavyRunAsk.runName(["/h/heavy-run.sh", "run", "--", "blender", "--name", "x"]) == nil)
+        #expect(HeavyRunAsk.runName(["/h/heavy-run.sh", "status", "--name", "x"]) == nil, "not a run")
+    }
+
     @Test func anythingElseIsLeftAlone() {
         #expect(HeavyRunAsk.needCall(["/Applications/Blender.app/Contents/MacOS/Blender", "-b", "x"], folder: "/p") == nil)
         #expect(HeavyRunAsk.needCall(["/h/heavy-run.sh", "status"], folder: "/p") == nil, "not a run")
@@ -48,7 +55,8 @@ import Testing
         #expect(HeavyRunAsk.raised(ram: nil, heavyRun: 9.5, physical: mac) == 9.5, "no --ram: heavy-run's figure")
         #expect(HeavyRunAsk.raised(ram: 18, heavyRun: nil, physical: mac) == 18, "heavy-run gave nothing: the agent's ask")
         let capped = try #require(HeavyRunAsk.raised(ram: 18, heavyRun: 40, physical: mac))
-        #expect(capped == 28, "32 GB less the margin")
+        // The margin is the platform's (4 GB on the Mac, 2 GB on Windows): 28 on the Mac, 30 on the laptop.
+        #expect(capped == 32 - Double(Gate.margin) / Double(gb), "32 GB less the margin")
         #expect(Gate.ramProblem(gb: capped, physical: mac) == nil, "a raised ask is never refused as one that cannot fit")
         // The line both gates wait for is then the same: Steinra caps it at 60 % of the Mac, as heavy-run clips its own.
         #expect(Gate.wanted(need: UInt64(27.3 * Double(gb)), totalRAM: mac) == UInt64(Double(mac) * Gate.maxShareWaitedFor))

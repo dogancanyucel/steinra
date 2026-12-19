@@ -129,7 +129,7 @@ struct ReportView: View {
         Text(tf(.reportWeekLine, ["week": WeeklyReport.weekID(r.to), "recorded": Format.minutes(r.minutes),
                                   "total": Format.duration(Double(WeeklyReport.windowDays) * 86_400)]))
             .font(.system(size: 12)).foregroundStyle(theme.dim)
-        HStack(spacing: 12) {
+        TileRow {
             StatTile(value: gb(r.memory.p95UsedGB), label: t(.reportTileMemory), color: Neon.cyan)
             StatTile(value: gb(r.memory.maxSwapGB), label: t(.reportTileSwap), color: Neon.amber)
             // No minute read yet is "—", not "0 min": nothing recorded is not a calm week.
@@ -210,7 +210,7 @@ struct ReportView: View {
                                 if i.recommend { StateChip(text: t(.reportRecommended), color: Neon.green) }
                             }
                             Text(labelledText(capitalisedLabel(.ideaGain), i.gain)).font(.system(size: 12)).foregroundStyle(theme.text)
-                            Text(labelledText(capitalisedLabel(.ideaCost), i.cost) + " · " + labelledText(capitalisedLabel(.ideaEffort), i.effort)).font(.system(size: 12)).foregroundStyle(theme.dim)
+                            Text(factLine([labelledText(capitalisedLabel(.ideaCost), i.cost), labelledText(capitalisedLabel(.ideaEffort), i.effort)])).font(.system(size: 12)).foregroundStyle(theme.dim)
                             Text(labelledText(t(.reportAgainstIt), i.counter)).font(.system(size: 12)).italic().foregroundStyle(theme.dim)
                         }
                         .fixedSize(horizontal: false, vertical: true)
@@ -223,10 +223,10 @@ struct ReportView: View {
 
     private func line(_ a: String, _ b: String, _ c: String) -> some View {
         HStack {
-            Text(a).font(.system(size: 13)).foregroundStyle(theme.text).lineLimit(1)
+            Text(a).font(.system(size: 13)).foregroundStyle(theme.text).fixedSize(horizontal: false, vertical: true)
             Spacer()
-            Text(c).font(.system(size: 11)).foregroundStyle(theme.dim)
-            Text(b).font(.system(size: 13, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(theme.text)
+            Text(c).font(.system(size: 11)).foregroundStyle(theme.dim).fixedSize()
+            Text(b).font(.system(size: 13, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(theme.text).fixedSize()
         }
     }
 

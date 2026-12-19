@@ -56,7 +56,7 @@ struct SSDView: View {
                     } else {
                         PillButton(title: page.measure == nil ? t(.ssdMeasure) : t(.ssdMeasureAgain), kind: .prominent) { page.start() }
                         if let m = page.measure {
-                            Text(labelledText(t(.ssdFiles), numberText(m.files)) + " · " + tf(.ssdMeasuredIn, ["time": Format.duration(m.seconds)]))
+                            Text(factLine([labelledText(t(.ssdFiles), numberText(m.files)), tf(.ssdMeasuredIn, ["time": Format.duration(m.seconds)])]))
                                 .font(.system(size: 11)).monospacedDigit().foregroundStyle(theme.dim)
                         }
                     }
@@ -117,7 +117,7 @@ struct SSDView: View {
     }
 
     private func legend(_ v: SSDVolume) -> some View {
-        HStack(spacing: 12) {
+        FlowRow {
             ForEach(segments(v).filter { !$0.title.isEmpty }) { p in
                 HStack(spacing: 5) {
                     Circle().fill(p.color).frame(width: 7, height: 7)
@@ -125,7 +125,6 @@ struct SSDView: View {
                 }
             }
         }
-        .lineLimit(1)
     }
 
     static func color(_ g: SSDGroup) -> Color {

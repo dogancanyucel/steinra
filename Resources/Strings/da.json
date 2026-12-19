@@ -487,7 +487,7 @@
   "optTileCouldFree": "Kan frigøres",
   "optSuggested": "Foreslået — største inaktive apps først",
   "optNeverSuggested": "Foreslås aldrig: appen forrest, Claude, Terminal, Blender og Unreal (de kører måske dine job), Apples apps, {app} og systemtjenester, der gemmer data eller holder macOS kørende. Tjenester markeret “genstarter af sig selv” kan trygt afsluttes — macOS starter dem igen, når der er brug for dem.",
-  "jobsSubtitle": "Tunge job, renderinger, kommandoer og Claude-sessioner — fra heavy-run.sh, render-run.sh, hvert projekts contextwindows.md og de kørende processer, uanset hvem der startede dem. Stop dem, sæt dem på pause, eller sæt dem i rækkefølge her. {app} handler kun af sig selv for at lette det mindst nødvendige job, mens hukommelsespresset er rødt, eller SoC er varm, og for at føje nyt arbejde efter {time} til en rækkefølge, du har startet.",
+  "jobsSubtitle": "Tunge job, renderinger, kommandoer og Claude-sessioner — fra heavy-run.sh, render-run.sh, hvert projekts contextwindows.md og de kørende processer, uanset hvem der startede dem. Stop dem, sæt dem på pause, eller sæt dem i rækkefølge her. {app} handler kun af sig selv for at lette et job — det mindst nødvendige, mens hukommelsespresset er rødt, det, der bruger mest CPU, mens SoC er varm — og for at føje nyt arbejde efter {time} til en rækkefølge, du har startet.",
   "jobsNone": "ingen",
   "jobsTileHeavy": "Tungt job",
   "jobsTileRunning": "Kørende job",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Android-emulatorer",
   "diskWhatAndroidEmulators": "De emulatorer (AVD'er), som Android Studio har oprettet, hver med sine egne installerede apps, logins og data.",
   "diskCostAndroidEmulators": "Emulatoren og dens installerede apps, logins og data forsvinder; Android Studio kan oprette en ny. Slettes for altid, ikke til papirkurven.",
-  "diskNoteNoEmulators": "Ingen Android-emulatorer på denne Mac."
+  "diskNoteNoEmulators": "Ingen Android-emulatorer på denne Mac.",
+  "jobNotReached": "{app} kunne ikke nå jobbet {job}: det er allerede afsluttet, eller Windows nægtede.",
+  "workBackground": "i baggrunden",
+  "workCannotPause": "Kan ikke sættes på pause: {app} vækker det med det samme"
 }

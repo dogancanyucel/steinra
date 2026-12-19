@@ -19,14 +19,123 @@ import Testing
 
     /// One read 2 s after `previous`: a process given `busy` used that share of a core.
     static func find(_ ps: [WinProcess], busy: [Int32: Double] = [:], cwd: [Int32: String] = [:], own: Int32 = -1,
-                     args: [Int32: [String]] = [:]) -> [WorkItem] {
+                     args: [Int32: [String]] = [:], pipes: Set<Int32> = []) -> [WorkItem] {
         let previous = Dictionary(uniqueKeysWithValues: ps.map { ($0.pid, $0.cpuNanos) })
         let now = ps.map { q -> WinProcess in
             var q = q
             q.cpuNanos += UInt64((busy[q.pid] ?? 0) / 100 * 2e9)
             return q
         }
-        return WinWork.find(now, previous: previous, interval: 2, now: t0, ownPID: own, cwd: { cwd[$0] }, arguments: { args[$0] })
+        return WinWork.find(now, previous: previous, interval: 2, now: t0, ownPID: own, cwd: { cwd[$0] }, arguments: { args[$0] },
+                            readsPipe: { pipes.contains($0) }, isCygwin: { $0.lowercased().hasPrefix(gitBin.lowercased()) },
+                            home: "C:\\Users\\me")
+    }
+    static let gitBin = "C:\\Program Files\\Git\\usr\\bin\\"
+
+    /// The Mac's 2026-12-18 My jobs fixes, as the laptop's live probe of the same day found them on Windows: one Bash
+    /// tool session (5904 -> bash 13584) running each shape. `cwd` puts every process in the session's folder.
+    static let session = [p(5904, 11564, code, age: 2000), p(13584, 5904, bash, age: 700)]
+    static let steinra = "C:\\Users\\me\\Desktop\\steinra\\"
+    static let python = "C:\\Users\\me\\AppData\\Local\\Python\\bin\\python.exe"
+    static let ffmpeg = "C:\\Users\\me\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Gyan.FFmpeg\\bin\\ffmpeg.exe"
+    static func inSession(_ ps: [WinProcess], busy: [Int32: Double] = [:], args: [Int32: [String]] = [:],
+                          pipes: Set<Int32> = []) -> [WorkItem] {
+        let all = session + ps
+        return find(all, busy: busy, cwd: Dictionary(uniqueKeysWithValues: all.map { ($0.pid, steinra) }), args: args, pipes: pipes)
+    }
+
+    /// T183 (the Mac's cc0839e7): what only passes a job's output on is no job. Seen live 2026-12-19: Git Bash's
+    /// `python x | findstr` (each side under a forked bash that stays while a Windows program runs) and cmd's
+    /// `ping | findstr` stood as `findstr` rows beside their writers. A `rg` or `tail` reading no pipe stays a command.
+    @Test func whatOnlyPassesAJobsOutputOnIsNoJob() {
+        let win = "C:\\WINDOWS\\system32\\", rg = "C:\\Users\\me\\.cargo\\bin\\rg.exe"
+        let items = Self.inSession([Self.p(50, 13584, Self.bash, age: 60), Self.p(51, 50, Self.python, age: 60),
+                                    Self.p(52, 13584, Self.bash, age: 60), Self.p(53, 52, win + "findstr.exe", age: 60),
+                                    Self.p(54, 13584, Self.bash, age: 60), Self.p(55, 54, rg, age: 60),
+                                    Self.p(56, 13584, win + "cmd.exe", age: 60), Self.p(57, 56, win + "PING.EXE", age: 60),
+                                    Self.p(58, 56, win + "findstr.exe", age: 60), Self.p(59, 13584, rg, age: 60),
+                                    Self.p(60, 13584, "C:\\Program Files\\Git\\usr\\bin\\tail.exe", age: 60)],
+                                   args: [51: ["python", "C:/Users/me/Desktop/steinra/train.py"]], pipes: [53, 55, 58])
+        #expect(items.filter { $0.kind == .command }.map { "\($0.pid) \($0.name)" }.sorted()
+                == ["51 train", "57 PING", "59 rg", "60 tail"])
+    }
+
+    /// T189, measured 2026-12-19: every Git Bash program (`usr\bin`) has a dead Windows parent - the bash it forked
+    /// exits at once - in all 11 shapes tried (`&`, pipeline, `exec`, subshell, `timeout`, `nohup`), so `tail -f log &`
+    /// and msys `make` had no row. Such a program inside a session's folder is that session's command; outside every
+    /// session's folder, too young, a filter on a pipe, a `sleep`, or a Windows program whose parent is gone it is none.
+    @Test func gitBashsOwnProgramsWithAGoneParentAreTheirSessionsCommands() throws {
+        let documents = "C:\\Users\\me\\Documents\\"
+        let ps = Self.session + [Self.p(70, 9070, Self.gitBin + "tail.exe", age: 60),
+                                 Self.p(71, 9071, Self.gitBin + "cat.exe", age: 60),
+                                 Self.p(72, 9072, Self.gitBin + "sleep.exe", age: 60),
+                                 Self.p(73, 9073, Self.gitBin + "make.exe", age: 60),
+                                 Self.p(74, 9074, Self.gitBin + "tail.exe", age: 60),
+                                 Self.p(75, 9075, "C:\\tools\\worker.exe", age: 60),
+                                 Self.p(76, 9076, Self.gitBin + "tail.exe", age: 3),
+                                 Self.p(77, 13584, Self.gitBin + "sleep.exe", age: 60)]
+        var cwd = Dictionary(uniqueKeysWithValues: ps.map { ($0.pid, Self.steinra) })
+        cwd[74] = documents
+        let items = Self.find(ps, cwd: cwd, pipes: [71])
+        #expect(items.filter { $0.kind == .command }.map { "\($0.pid) \($0.name)" }.sorted() == ["70 tail", "73 make"])
+        let tail = try #require(items.first { $0.pid == 70 })
+        #expect(tail.session == 5904 && tail.detail == "Claude Code · steinra" && !tail.byAppOrAgent)
+    }
+
+    /// T154: a project's own `.claude` folder (Claude Code's worktrees) holds real jobs; only the home `.claude\hooks` is
+    /// the session's machinery (a probe's exe in `.claude\worktrees\w\` was no row, 2026-12-18).
+    @Test func aProjectsClaudeFolderHoldsRealJobs() {
+        let tree = "C:\\Users\\me\\Desktop\\steinra\\.claude\\worktrees\\w\\"
+        let items = Self.inSession([Self.p(20, 13584, tree + "build\\app.exe", age: 60),
+                                    Self.p(21, 13584, Self.python, age: 60),
+                                    Self.p(22, 13584, "C:\\Users\\me\\.claude\\hooks\\bin\\ckeep.exe", age: 60)],
+                                   args: [21: ["python.exe", "C:/Users/me/Desktop/steinra/.claude/worktrees/w/make.py"]])
+        #expect(items.filter { $0.kind == .command }.map { "\($0.pid) \($0.name)" }.sorted() == ["20 app", "21 make"])
+    }
+
+    /// T155: Git Bash's `timeout` starts itself again and then the command (bash -> timeout -> timeout -> PING, measured):
+    /// the wrappers are no rows and the command under them is listed as a shell's (another session's `timeout 580
+    /// ./r2-dogrula.sh` was not listed at all).
+    @Test func aWrappedCommandIsTheRowNotItsWrapper() {
+        let timeout = "C:\\Program Files\\Git\\usr\\bin\\timeout.exe"
+        let items = Self.inSession([Self.p(30, 13584, timeout, age: 60), Self.p(31, 30, timeout, age: 60),
+                                    Self.p(32, 31, "C:\\WINDOWS\\system32\\PING.EXE", age: 60)])
+        #expect(items.filter { $0.kind == .command }.map { "\($0.pid) \($0.name) \($0.detail)" } == ["32 PING Claude Code · steinra"])
+    }
+
+    /// T156: an interpreter's row is named by its script ("napper", not "python"; the probe showed two "python" rows).
+    @Test func aScriptsRowIsNamedByItsScript() {
+        let items = Self.inSession([Self.p(40, 13584, Self.python, age: 60)],
+                                   args: [40: ["python", "C:/Users/me/AppData/Local/Temp/napper.py"]])
+        #expect(items.first { $0.pid == 40 }?.name == "napper")
+    }
+
+    /// T157 (the Mac's T146): a script driving ffmpeg is one job - one render row under the script's name, with both
+    /// processes' memory and CPU; the probe showed a "python" command row and an "ffmpeg, feeder" render row.
+    @Test func aScriptsRenderIsItsOneRenderRow() {
+        let items = Self.inSession([Self.p(50, 13584, Self.python, bytes: 8, age: 60),
+                                    Self.p(51, 50, Self.ffmpeg, bytes: 23, age: 59)],
+                                   busy: [50: 1, 51: 80], args: [50: ["python", "C:/x/feeder.py"]])
+        #expect(items.filter { $0.kind != .claudeSession }.map { "\($0.kind) \($0.pid) \($0.name) \($0.bytes)" } == ["render 50 feeder 31"])
+        #expect(abs((items.first { $0.pid == 50 }?.cpuPercent ?? 0) - 81) < 0.01)
+    }
+
+    /// T168: a Blender held by a pause whose blocked threads keep their old wait reason (isSuspended false, isHeld true,
+    /// 0 % CPU) is still a paused render row - read as running and idle it was no row at all.
+    @Test func aHeldRenderIsAPausedRenderRow() {
+        let held = WinProcess(pid: 70, ppid: 13584, path: Self.blender, bytes: 600, started: Self.t0.addingTimeInterval(-600),
+                              isSuspended: false, isHeld: true)
+        let row = Self.inSession([held]).first { $0.pid == 70 }
+        #expect(row?.kind == .render)
+        #expect(row?.isPaused == true)
+    }
+
+    /// T158: ffmpeg is a render once it has lasted `minCommandAge` or is paused: a script's 0.5 s calls were renders,
+    /// counted in Renders and telling the gate a render ran.
+    @Test func aShortFfmpegCallIsNoRender() {
+        let items = Self.inSession([Self.p(60, 13584, Self.ffmpeg, age: 3), Self.p(61, 13584, Self.ffmpeg, age: 3, suspended: true),
+                                    Self.p(62, 13584, Self.ffmpeg, age: 30)])
+        #expect(items.filter { $0.kind == .render }.map(\.pid).sorted() == [61, 62])
     }
 
     static let laptop: [WinProcess] = [
@@ -53,13 +162,32 @@ import Testing
                                        3512: clips + "clips-app\\blender-poc\\pilot\\",
                                        2396: clips + "clips-app\\blender-poc\\pilot\\"]
 
+    /// T173: a helper left by a Claude that quit or crashed has no Claude parent either; whichever outermost process the
+    /// walk met last gave the row its pid, so Pause or Stop on "Claude" could reach that helper instead of the app. The
+    /// app is the outermost process with helpers of its own, whatever order Windows lists them in.
+    @Test func theClaudeRowIsTheAppNotAnOrphanedHelper() {
+        let explorer = Self.p(9996, 900, "C:\\Windows\\explorer.exe", age: 9000)
+        let main = Self.p(14660, 9996, Self.app, age: 5000)
+        let helpers = [Self.p(16840, 14660, Self.app, age: 4900), Self.p(16841, 14660, Self.app, age: 4900)]
+        let older = Self.p(7000, 4242, Self.app, age: 8000)   // its parent 4242 is gone
+        let newer = Self.p(30000, 4243, Self.app, age: 100)
+        for ps in [[explorer, older, main, newer] + helpers, [explorer] + helpers + [newer, main, older],
+                   [explorer, newer] + helpers + [older, main]] {
+            let row = Self.find(ps).first { $0.kind == .claudeApp }
+            #expect(row?.pid == 14660 && row?.started == main.started)
+            #expect(row?.bytes == 500, "the orphans' memory still counts for Claude")
+        }
+        let alone = Self.find([explorer, older]).first { $0.kind == .claudeApp }
+        #expect(alone?.pid == 7000, "with no app left the orphan is the row")
+    }
+
     @Test func theLaptopsTreeReadsAsTheMacsRows() {
         let items = Self.find(Self.laptop, busy: [3512: 990, 14660: 2, 16840: 1], cwd: Self.cwd,
                               args: [15382: ["C:\\Python311\\python.exe", "-I", "C:\\work\\agent.py"]])
         let rows = items.map { "\($0.kind) \($0.name) \($0.detail) \($0.pid)" }
         #expect(rows == [
             "render blender Claude Code · clips 3512",
-            "command python Claude Code · steinra 15382",
+            "command agent Claude Code · steinra 15382",  // named by its script (T156)
             "claudeSession Claude Code clips 2964",
             "claudeSession Claude Code steinra 5904",
             "claudeApp Claude  14660",
@@ -133,6 +261,37 @@ import Testing
         #expect(!items.contains { $0.pid == 6636 })
     }
 
+    /// T153: Claude Code starts a stdio MCP server through Node's shell (claude -> cmd /d /s /c npx -> node npx-cli ->
+    /// cmd /c -> node server, measured on the laptop 2026-12-18: 5 sessions gave 10 idle "node" rows and "Jobs running:
+    /// 11" for one job). The server is the session's machinery, not a job; so are the Claude app's own MCP server and a
+    /// browser's native messaging hosts (chrome -> cmd -> chrome-native-host, chrome -> cmd -> node; the three rows left
+    /// on the first fix's build, the same day). The same session's PowerShell tool also runs under a cmd (claude -> cmd
+    /// /q /d /s /c chcp & powershell, measured the same day), and its jobs stay rows, as do the Bash tool's.
+    @Test func anAppsHelperServerIsNotAJobButASessionsToolJobIs() {
+        let cmd = "C:\\WINDOWS\\system32\\cmd.exe", node = "C:\\Program Files\\nodejs\\node.exe"
+        let chrome = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
+        let ps = [Self.p(14660, 9996, Self.app, age: 5000),
+                  Self.p(13676, 14660, cmd, age: 4000), Self.p(13124, 13676, node, age: 4000),
+                  Self.p(10484, 13124, cmd, age: 3990), Self.p(8576, 10484, node, age: 3990),
+                  Self.p(17644, 9996, chrome, age: 3000),
+                  Self.p(19780, 17644, cmd, age: 2000), Self.p(20164, 19780, "C:\\Users\\me\\Claude-NativeHost\\chrome-native-host.exe", age: 2000),
+                  Self.p(19228, 17644, cmd, age: 2000), Self.p(19852, 19228, node, age: 2000),
+                  Self.p(5904, 11564, Self.code, age: 2000),
+                  // The MCP server's two Node processes.
+                  Self.p(9196, 5904, cmd, age: 1900), Self.p(1352, 9196, node, age: 1900),
+                  Self.p(6032, 1352, cmd, age: 1890), Self.p(11352, 6032, node, age: 1890),
+                  // A job from the PowerShell tool, and one from the Bash tool.
+                  Self.p(6552, 5904, cmd, age: 60),
+                  Self.p(16780, 6552, "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", age: 60),
+                  Self.p(4000, 16780, node, age: 59),
+                  Self.p(13584, 5904, Self.bash, age: 60), Self.p(4100, 13584, "C:\\tools\\job.exe", age: 59)]
+        let items = Self.find(ps, cwd: [5904: "C:\\Users\\me\\Desktop\\steinra\\"])
+        #expect(!items.contains { [1352, 11352, 13124, 8576, 20164, 19852].contains($0.pid) })
+        #expect(items.filter { $0.kind == .command }.map { "\($0.pid) \($0.detail)" }.sorted() == [
+            "4000 Claude Code · steinra", "4100 Claude Code · steinra",
+        ])
+    }
+
     /// Two sessions in nested folders (the laptop's `steinra\` and `steinra\Macos-Optimization\`, 2026-12-06): a job
     /// whose chain broke belongs to the session whose folder is nearest to it, whichever session Windows lists first.
     @Test func aBrokenChainJobGoesToTheNearestSessionFolder() {
@@ -191,5 +350,75 @@ import Testing
         }
         #expect(seen([510: 4 * s]) == ["train"])
         #expect(seen([900: 40 * s]).isEmpty)
+    }
+
+    // MARK: - T182, the Mac's 9044c24d: one job, one row
+
+    /// A command a listed command started, through a shell or not (`python train.py` -> `bash -c` -> `python worker.py`,
+    /// `npm run dev` -> node), is inside the outer row: one row with every process's memory and CPU, and Pause and Stop
+    /// on it reach all of it, since no other row's subtree stops the walk. Two rows paused only the outer one.
+    @Test func whatACommandStartsIsInsideItsRow() {
+        let node = "C:\\Program Files\\nodejs\\node.exe"
+        let items = Self.inSession([Self.p(80, 13584, Self.python, bytes: 10, age: 60), Self.p(81, 80, Self.bash, bytes: 1, age: 59),
+                                    Self.p(82, 81, Self.python, bytes: 20, age: 58), Self.p(83, 80, node, bytes: 40, age: 58)],
+                                   busy: [80: 2, 82: 30, 83: 8],
+                                   args: [80: ["python", "C:/x/train.py"], 82: ["python", "C:/x/worker.py"]])
+        let rows = items.filter { $0.kind != .claudeSession }
+        #expect(rows.map { "\($0.kind) \($0.pid) \($0.name) \($0.bytes)" } == ["command 80 train 71"])
+        #expect(abs((rows.first?.cpuPercent ?? 0) - 40) < 0.01)
+        let all = Self.session + [Self.p(80, 13584, Self.python), Self.p(81, 80, Self.bash), Self.p(82, 81, Self.python), Self.p(83, 80, node)]
+        #expect(WinWork.tree(of: 80, in: all, otherRoots: Set(items.map(\.pid)).subtracting([80])) == [80, 81, 83, 82])
+    }
+
+    /// A render a render started (Unreal -> ffmpeg) is the outer render's row: Pause on Unreal left ffmpeg running.
+    @Test func aRenderUnderARenderIsOneRow() {
+        let unreal = "C:\\Program Files\\Epic Games\\UE_5.7\\Engine\\Binaries\\Win64\\UnrealEditor.exe"
+        let items = Self.inSession([Self.p(100, 13584, unreal, bytes: 500, age: 120), Self.p(101, 100, Self.ffmpeg, bytes: 30, age: 30)],
+                                   busy: [100: 300, 101: 90])
+        #expect(items.filter { $0.kind == .render }.map { "\($0.pid) \($0.bytes)" } == ["100 530"])
+    }
+
+    /// A Blender or Unreal window the owner opened himself (from Start, Explorer above it) is never in the run order nor
+    /// the conductor's, however busy (owner, 2026-12-19); a headless one an agent started is managed, and a window an
+    /// agent opened that renders nothing now joins only once the owner adds it.
+    @Test func theOwnersOwnEditorIsNeverManaged() {
+        let explorer = Self.p(9996, 900, "C:\\Windows\\explorer.exe", age: 9000)
+        // Only the session's folder is read: a window in that folder would be the session's (the broken-chain rule).
+        let items = Self.find(Self.session + [explorer, Self.p(110, 9996, Self.blender, age: 600),
+                                              Self.p(111, 13584, Self.blender, age: 300), Self.p(112, 13584, Self.blender, age: 300)],
+                              busy: [110: 400, 111: 400, 112: 2], cwd: [5904: Self.steinra],
+                              args: [111: ["blender.exe", "-b", "scene.blend", "-a"]])
+        func row(_ pid: Int32) -> WorkItem? { items.first { $0.pid == pid } }
+        #expect(row(110)?.kind == .render)
+        #expect(row(110)?.isOwnersEditor == true)
+        #expect(row(110)?.joinsOrder == false)
+        #expect(row(111)?.isOwnersEditor == false)
+        #expect(row(111)?.joinsOrder == true)
+        #expect(row(112)?.kind == .command)
+        #expect(row(112)?.isOpenEditor == true)
+        #expect(ActiveWork.autoManaged(items) { _ in false }.map(\.pid) == [111])
+    }
+
+    /// CPU % over a gap longer than three refreshes (the laptop asleep, the page closed for an hour) says nothing about
+    /// now: a render at 600 % read as 20 %. Such a read is no reading.
+    @Test func aLongGapGivesNoCPUReading() {
+        let ps = Self.session + [Self.p(120, 13584, Self.python, cpu: 1_000_000_000, age: 600)]
+        var later = ps
+        later[2].cpuNanos += 3600 * 6 * 1_000_000_000
+        let cwd = Dictionary(uniqueKeysWithValues: ps.map { ($0.pid, Self.steinra) })
+        let previous = Dictionary(uniqueKeysWithValues: ps.map { ($0.pid, $0.cpuNanos) })
+        let row = WinWork.find(later, previous: previous, interval: 3600, now: Self.t0, cwd: { cwd[$0] }).first { $0.pid == 120 }
+        #expect(row != nil)
+        #expect(row?.cpuPercent == nil)
+    }
+
+    /// Claude Code installed by npm runs as `node ...\node_modules\@anthropic-ai\claude-code\cli.js`: a session, and
+    /// what its shell starts is that session's job.
+    @Test func claudeCodeFromNpmIsASession() {
+        let node = "C:\\Program Files\\nodejs\\node.exe"
+        let ps = [Self.p(130, 11564, node, age: 2000), Self.p(131, 130, Self.bash, age: 60), Self.p(132, 131, "C:\\tools\\job.exe", age: 59)]
+        let items = Self.find(ps, cwd: [130: Self.steinra],
+                              args: [130: [node, "C:\\Users\\me\\AppData\\Roaming\\npm\\node_modules\\@anthropic-ai\\claude-code\\cli.js"]])
+        #expect(items.map { "\($0.kind) \($0.pid) \($0.detail)" } == ["command 132 Claude Code · steinra", "claudeSession 130 steinra"])
     }
 }

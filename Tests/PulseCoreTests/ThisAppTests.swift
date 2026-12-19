@@ -115,6 +115,37 @@ import Testing
         #expect(setup.contains("\"\(AppVersion.shortKey)=$version\", \"\(AppVersion.buildKey)=$build\""))
     }
 
+    /// T144 (ticket 20d8d31f): a Windows build takes the top version whose section does not open with "Mac only", as
+    /// public.py's windows_version; both scripts ask common.ps1 for it, none reads the first version line itself.
+    @Test func aWindowsBuildSkipsAMacOnlyTopVersion() throws {
+        for script in ["install.ps1", "make-installer.ps1"] {
+            let text = try String(contentsOf: ThisAppTests.repo.appendingPathComponent("scripts/windows/" + script), encoding: .utf8)
+            #expect(text.contains("$version = Get-WindowsVersion (Join-Path $repo 'CHANGELOG.md')"), "\(script)")
+            #expect(text.contains(". (Join-Path $PSScriptRoot 'common.ps1')"), "\(script)")
+        }
+        #if os(Windows)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("t144-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func version(_ log: String) throws -> String {
+            let file = folder.appendingPathComponent("CHANGELOG.md")
+            try Data(log.utf8).write(to: file)
+            let common = ThisAppTests.repo.appendingPathComponent("scripts/windows/common.ps1").path
+            let run = Process()
+            run.executableURL = URL(fileURLWithPath: "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe")
+            run.arguments = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ". '\(common)'; Get-WindowsVersion '\(file.path)'"]
+            let out = Pipe()
+            run.standardOutput = out
+            try run.run()
+            run.waitUntilExit()
+            return String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        let log = "# Changelog\n\n## [Unreleased]\n- x\n\n## 9.8.8 — 2026-12-13\nMac only; Windows stays on 9.8.7.\n- y\n\n## 9.8.7 — 2026-12-12\nWindows only.\n"
+        #expect(try version(log) == "9.8.7")
+        #expect(try version(log.replacingOccurrences(of: "Mac only;", with: "Both;")) == "9.8.8")
+        #endif
+    }
+
     /// Sponsor goes to the account FUNDING.yml names, Updates to the page public.py publishes downloads under.
     @Test func theLinksNameTheAccountAndRepositoryThatPublish() throws {
         let funding = try String(contentsOf: ThisAppTests.repo.appendingPathComponent(".github/FUNDING.yml"), encoding: .utf8)

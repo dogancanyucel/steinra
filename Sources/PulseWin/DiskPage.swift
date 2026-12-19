@@ -275,16 +275,7 @@ func drawDisk(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         (DiskWords.total(selected.map(\.bytes)), t(.diskSelected), Rog.warm),
         (numberText(selected.count) + " / " + numberText(items.count), t(.diskItems), Ink.white),
     ]
-    let tileGap = 12.0, tileWidth = (inner - tileGap) / 2, tileHeight = 74.0
-    for (index, tile) in tiles.enumerated() {
-        let x = pad + Double(index) * (tileWidth + tileGap)
-        let b = p.box(x, y, tileWidth, tileHeight)
-        p.card(b)
-        p.text(tile.0, p.box(x + 14, y + 12, tileWidth - 28, 28), 22, FW_BOLD, tile.2)
-        p.eyebrow(tile.1, x: x + 14, y: y + 46)
-        parts.append(Drawn(box: b, target: .card(index)) { labelledText(tile.1, tile.0) })
-    }
-    y += tileHeight + 10
+    y += p.tiles(tiles, x: pad, y: y, w: inner, parts: &parts) + 10
     let found = DiskWords.total(diskGroups.filter { $0.category != .recycleBin }.map(\.bytes))
     y += p.wrapped(tf(.diskSelectedNoteWindows, ["found": found]), x: pad, y: y, w: inner, 11, FW_NORMAL, Ink.dim) + 6
     // T103 (the Mac's T73): what was found, split into not in use, in use and unknown.
@@ -325,10 +316,10 @@ func drawDisk(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     var drawnItems: [WinDiskItem] = []
     for (index, g) in diskGroups.enumerated() {
         let size = g.note?.unread == true ? t(.diskSizeUnknown) : DiskWords.total(g.items.map(\.bytes))
-        p.eyebrow(g.category.title, x: pad, y: y)
+        let titleHeight = p.eyebrow(g.category.title, x: pad, y: y, room: inner - p.width(size, 12, FW_SEMIBOLD) - 12)
         p.text(size, p.box(pad, y - 2, inner, 18), 12, FW_SEMIBOLD, Rog.warm, DT_RIGHT | DT_VCENTER)
         let headerY = y
-        y += 14 + 6
+        y += titleHeight + 6
         y += p.wrapped(g.category.what + " " + g.category.consequence, x: pad, y: y, w: inner, 11, FW_NORMAL, Ink.dim) + 6
         if let note = g.note {
             // Amber only for what to know before ticking (a program open, a folder unread); "nothing cached" is calm.
@@ -401,8 +392,7 @@ func drawLargeRows(_ p: Painter, _ items: [WinDiskItem], x pad: Double, y top: D
     for section in Orphan.Section.allCases {
         let rows = items.filter { $0.large.map { WinLargeFiles.section($0, depth: diskLargeDepth, now: now) } == section }
         guard !rows.isEmpty else { continue }
-        p.eyebrow(WinGoneWords.sectionTitle(section), x: pad, y: y)
-        y += 14 + 8
+        y += p.eyebrow(WinGoneWords.sectionTitle(section), x: pad, y: y, room: inner) + 8
         if section == .inUse, !diskInUseShown {
             let line = WinDiskWords.largeInUse(count: rows.count, bytes: rows.compactMap(\.bytes).reduce(0, +))
             let textW = inner - 100

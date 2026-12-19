@@ -487,7 +487,7 @@
   "optTileCouldFree": "Ingamasulidwe",
   "optSuggested": "Zolangizidwa — mapulogalamu osagwira ntchito aakulu kwambiri poyamba",
   "optNeverSuggested": "Sizilangizidwa konse: pulogalamu yomwe ili kutsogolo, Claude, Terminal, Blender ndi Unreal (zikhoza kukhala zikugwira ntchito zanu), mapulogalamu a Apple, {app}, ndi ntchito za dongosolo zomwe zimasunga deta kapena kusunga macOS ikugwira ntchito. Ntchito zolembedwa “imadziyambitsanso yokha” n'zotetezeka kuzithetsa — macOS imaziyambitsanso zikafunika.",
-  "jobsSubtitle": "Ntchito zolemera, ma render, malamulo ndi magawo a Claude — kuchokera ku heavy-run.sh, render-run.sh, contextwindows.md ya pulojekiti iliyonse ndi njira zomwe zikuthamanga, mosasamala kanthu kuti ndani anaziyambitsa. Ziimitseni, ziimitseni kaye kapena ziikeni pamzere apa. {app} imachita yokha pokhapokha kuti ichepetse ntchito yosafunika kwambiri pamene kupanikizika kwa memori kuli kofiira kapena SoC ikatentha, ndi kuti iwonjezere ntchito yatsopano pambuyo pa {time} pamzere umene munayambitsa.",
+  "jobsSubtitle": "Ntchito zolemera, ma render, malamulo ndi magawo a Claude — kuchokera ku heavy-run.sh, render-run.sh, contextwindows.md ya pulojekiti iliyonse ndi njira zomwe zikuthamanga, mosasamala kanthu kuti ndani anaziyambitsa. Ziimitseni, ziimitseni kaye kapena ziikeni pamzere apa. {app} imachita yokha pokhapokha kuti ichepetse ntchito imodzi — yosafunika kwambiri pamene kupanikizika kwa memori kuli kofiira, yomwe imagwiritsa ntchito CPU kwambiri pamene SoC ikutentha — ndi kuti iwonjezere ntchito yatsopano pambuyo pa {time} pamzere umene munayambitsa.",
   "jobsNone": "palibe",
   "jobsTileHeavy": "Ntchito yolemera",
   "jobsTileRunning": "Ntchito zikuthamanga",
@@ -1209,5 +1209,8 @@
   "diskTitleAndroidEmulators": "Ma emulator a Android",
   "diskWhatAndroidEmulators": "Ma emulator (AVD) omwe Android Studio idapanga, iliyonse ili ndi mapulogalamu ake oyikidwa, maakaunti olowamo ndi deta yake.",
   "diskCostAndroidEmulators": "Emulator, mapulogalamu ake oyikidwa, maakaunti olowamo ndi deta yake zimatha; Android Studio ikhoza kupanga ina yatsopano. Imachotsedwa kotheratu, osati ku Trash.",
-  "diskNoteNoEmulators": "Palibe ma emulator a Android pa Mac iyi."
+  "diskNoteNoEmulators": "Palibe ma emulator a Android pa Mac iyi.",
+  "jobNotReached": "Pulogalamu ya {app} sinathe kufika ku ntchito ya {job}: yatha kale, kapena Windows yakana.",
+  "workBackground": "kumbuyo",
+  "workCannotPause": "Siingaimitsidwe kaye: {app} imaiyambitsanso nthawi yomweyo"
 }

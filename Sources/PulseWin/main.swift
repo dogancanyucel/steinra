@@ -130,6 +130,8 @@ if let name = argument("--page") { showPage(name == "free-up" ? .freeUp : RailPa
 if arguments.contains("--show-main") { showMain() }
 // `--paint-bench <n> --bench-log <file>` (with `--show-main --page <name>`): a page's paint time (PaintBench.swift).
 if let count = argument("--paint-bench").flatMap(Int.init) { exit(paintBench(count)) }
+// `--fit-check <file>` (with `--show-main`): texts wider than their room on every page in every language (FitCheck.swift).
+if let file = argument("--fit-check") { exit(fitCheck(file)) }
 // `--page disk --scan` also runs the read-only scan, as the Mac's `--open disk --scan`; `--deep` then the large files'
 // deep scan, as the Mac's `--scan --deep` (it waits for the first scan through the page's own guard).
 if arguments.contains("--scan") { arguments.contains("--deep") ? startDiskScanThenDeep() : startDiskScan() }
@@ -140,6 +142,8 @@ if let file = argument("--toast-log") {
 }
 // A toast's click reaches this class (Toasts.swift); one clicked while Steinra was not running starts it first.
 listenForToastClicks()
+// The alert log's stuck reporters, so a restart never rings one again (T145).
+loadRungStuck()
 
 SetTimer(stripWindow, refreshTimer, 2000, nil)
 if let seconds = argument("--exit-after").flatMap(UInt32.init) { SetTimer(stripWindow, exitTimer, seconds * 1000, nil) }

@@ -46,9 +46,10 @@ public struct RunOptions: Sendable, Equatable {
         return argv + ["--"] + command
     }
 
-    /// The name My jobs shows when the agent gave none: the program's file name.
+    /// The name My jobs shows when the agent gave none: a wrapped heavy-run's own `--name`, else the program's file name.
     public var jobName: String {
-        name ?? String(command[0].split(whereSeparator: { $0 == "/" || $0 == "\\" }).last ?? Substring(command[0]))
+        name.flatMap(JobName.tidy) ?? HeavyRunAsk.runName(command).flatMap(JobName.tidy)
+            ?? String(command[0].split(whereSeparator: { $0 == "/" || $0 == "\\" }).last ?? Substring(command[0]))
     }
 }
 

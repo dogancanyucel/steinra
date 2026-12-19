@@ -17,6 +17,14 @@ import Testing
         return String(text[start.upperBound..<end])
     }
 
+    /// T173: the frame listed the first eight heavy jobs and dropped the rest unsaid, so a ninth could be neither seen
+    /// nor paused from it. Every one is a line, as the Mac's GamerSection lists them; the lines scroll.
+    @Test func everyHeavyJobIsALine() throws {
+        let code = try Self.body("GamerFrame.swift", of: "gamerJobItems")
+        #expect(code.contains("joinsOrder"))
+        #expect(!code.contains("prefix") && !code.contains("GamerPick.shown"), "the job list is cut")
+    }
+
     @Test func aPressReachesTheLineAsDrawn() throws {
         for function in ["toggleGamerJob", "stopGamerJob", "toggleGamerTick"] {
             let code = try Self.body("GamerFrame.swift", of: function)

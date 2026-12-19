@@ -102,6 +102,8 @@ public enum Strings {
             out += rest[..<p.range.lowerBound]
             out += arguments[String(p.name)] ?? String(rest[p.range])
             rest = rest[p.range.upperBound...]
+            // A value that ends with its own full stop ends the sentence: Bulgarian's date "18.12.2026 г." read "г..".
+            if out.hasSuffix("."), !out.hasSuffix(".."), rest.hasPrefix("."), !rest.hasPrefix("..") { rest = rest.dropFirst() }
         }
         return out + rest
     }
@@ -157,6 +159,23 @@ public func percentText(_ whole: Int, language: Language = .current) -> String {
 /// Text in capitals by the language's rules: Turkish "Fikir" is "FİKİR", never "FIKIR".
 public func capitals(_ text: String, language: Language = .current) -> String {
     text.uppercased(with: language.locale)
+}
+
+/// The space a small caption puts between its letters: `points`, none when the text holds letters without capitals. The
+/// spacing is a look for capitals; Arabic's joined letters came apart under it ("مهام" read as separate pieces, seen at
+/// My jobs 2026-12-19) and Hindi's and Bengali's top line broke.
+public func captionTracking(_ text: String, _ points: Double) -> Double {
+    text.unicodeScalars.contains { $0.properties.isAlphabetic && !$0.properties.isUppercase && !$0.properties.isLowercase
+        && $0.properties.generalCategory == .otherLetter } ? 0 : points
+}
+
+/// Short facts on one line, "CPU 101% · 4.4 GB · 43s"; nil and empty ones left out. In a right-to-left language each
+/// fact is isolated and the line starts from the right, or a line whose first fact starts with "CPU" ran left to right
+/// and read memory and age in each other's place (Arabic, seen 2026-12-19).
+public func factLine(_ facts: [String?], language: Language = .current) -> String {
+    let shown = facts.compactMap { $0 }.filter { !$0.isEmpty }
+    guard language.writesRightToLeft, shown.count > 1 else { return shown.joined(separator: " · ") }
+    return "\u{200F}" + shown.map { "\u{2068}\($0)\u{2069}" }.joined(separator: " · ")
 }
 
 /// A label and its value joined by a colon in the language's typography: French puts a no-break space before it.
