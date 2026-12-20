@@ -21,7 +21,7 @@ Every version, with its notes: [Releases](https://github.com/dogancanyucel/stein
 
 ### <img src="docs/images/os-macos.svg" alt="macOS" height="22"> Mac
 
-Download [Steinra-0.1.4.dmg](https://github.com/dogancanyucel/steinra/releases/download/v0.1.4/Steinra-0.1.4.dmg), open it, and drag Steinra to
+Download [Steinra-0.1.5.dmg](https://github.com/dogancanyucel/steinra/releases/download/v0.1.5/Steinra-0.1.5.dmg), open it, and drag Steinra to
 Applications. The app is signed with a Developer ID and notarized by Apple.
 
 Or with [Homebrew](https://brew.sh):
