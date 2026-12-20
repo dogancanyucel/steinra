@@ -42,11 +42,15 @@ public enum LoginItems {
         _ = try osascript(removeScript(item, among: list))
     }
 
+    /// Why osascript refuses when the entry is no longer there: without it the page said "removed" for nothing.
+    static let gone = "no such login item"  // not words: osascript's stderr, in the log and the refusal
+
     /// By name, as it always was; by path when another entry has the same name (an app's copy in ~/Applications and
     /// in /Applications): System Events deletes the first entry with that name, which may not be the row the owner
     /// pressed (T39 section 9). The path is the one System Events gave in the read, so it matches its own property.
     static func removeScript(_ item: Item, among list: [Item]) -> String {
-        let shared = list.filter { $0.name == item.name }.count > 1
+        // System Events compares names without case.
+        let shared = list.filter { $0.name.caseInsensitiveCompare(item.name) == .orderedSame }.count > 1
         if shared && !item.path.isEmpty {
             return "tell application \"System Events\" to delete (every login item whose path is "
                 + AppleScript.quote(item.path) + ")"
@@ -55,14 +59,17 @@ public enum LoginItems {
             // The entry with no path, beside one with the same name: by its place, since System Events cannot filter on a
             // missing path ("Can't make missing value into type text", 2026-12-19).
             return """
-            tell application "System Events"
-                repeat with i from (count of login items) to 1 by -1
-                    if name of login item i is \(AppleScript.quote(item.name)) and path of login item i is missing value then
-                        delete login item i
-                        return
-                    end if
-                end repeat
-            end tell
+            considering case
+                tell application "System Events"
+                    repeat with i from (count of login items) to 1 by -1
+                        if name of login item i is \(AppleScript.quote(item.name)) and {missing value, ""} contains path of login item i then
+                            delete login item i
+                            return
+                        end if
+                    end repeat
+                end tell
+            end considering
+            error \(AppleScript.quote(Self.gone))
             """
         }
         return "tell application \"System Events\" to delete login item " + AppleScript.quote(item.name)

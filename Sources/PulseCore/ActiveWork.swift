@@ -130,8 +130,31 @@ public enum ActiveWork {
                 cur = byPID[c.ppid]
             }
         }
+        // A wrapper whose script renders beside the step that waits does render: the gate read it as waiting and let a GPU
+        // job in at the idle limit (2026-12-20).
+        guard !out.isEmpty else { return out }  // nobody waits: the process list is not walked again on every look
+        for render in rows where Self.isRenderProgram(exe(render.path)) && !render.isStopped {
+            var cur = byPID[render.ppid]
+            for _ in 0..<12 {
+                guard let c = cur, c.pid > 1 else { break }
+                out.remove(c.pid)
+                cur = byPID[c.ppid]
+            }
+        }
         return out
     }
+
+    /// Blender, Unreal or ffmpeg, by its executable's name.
+    static func isRenderProgram(_ exe: String) -> Bool {
+        let low = exe.lowercased()
+        return low == "blender" || low == "ffmpeg" || low.hasPrefix("unrealeditor")
+    }
+
+    /// Other makers' agents typed into a Terminal tab: the owner talks to one there, as to a Claude Code session, so the run
+    /// order and the conductor take it only when he adds it (DECISIONS 2026-11-17's rule for agents, which knew them only
+    /// under an app or launchd: in a tab one counted as a batch job and was paused mid-talk, 2026-12-20).
+    static let agents: Set<String> = ["codex", "gemini", "aider", "hermes", "opencode", "cursor-agent", "copilot", "amp", "goose", "qwen",  // not words: programs' names
+                                      "crush", "droid", "kiro-cli", "openhands", "grok", "plandex", "interpreter"]  // not words: programs' names
     /// Two refreshes of My jobs (every 5 s): a command seen this long is running in the background, not a quick check.
     public static let minCommandAge: TimeInterval = 10
     static let terminalApps: Set<String> = ["Terminal", "iTerm", "iTerm2", "Ghostty", "WezTerm", "kitty", "Alacritty", "Warp"]
@@ -453,7 +476,9 @@ public enum ActiveWork {
         func isCommand(_ r: ProcessRow) -> Bool {
             if let known = commandRead[r.pid] { return known }
             let exe = Self.exe(r.path)
-            let found = !isShell(r) && !waits.contains(exe) && !Self.isInteractive(exe) && (r.started.map { now.timeIntervalSince($0) >= minCommandAge } ?? true)
+            // An interpreter with nothing to run is a prompt he types into, like vim.
+            let isPrompt = isInterpreter(exe) && args(r.pid)?.count == 1
+            let found = !isShell(r) && !waits.contains(exe) && !Self.isInteractive(exe) && !isPrompt && (r.started.map { now.timeIntervalSince($0) >= minCommandAge } ?? true)
                 && (byPID[r.ppid].map(isShell) ?? false || isLeftAlone(r)) && !isClaude(r)
                 && !(Grouper.outerApp(of: r.path).map { $0.hasSuffix("/Claude.app") || Grouper.displayName(of: $0) == ThisApp.name } ?? false)
                 && { let from = origin(r); return !from.text.isEmpty || from.leftBehind }()
@@ -536,22 +561,21 @@ public enum ActiveWork {
                                     name: members.lazy.compactMap { heavyNames[$0.pid] }.first ?? script ?? (isEditor(r) ? appName : nil) ?? exe, detail: from.text,
                                     cpuPercent: readings.isEmpty ? nil : readings.reduce(0, +),
                                     bytes: members.reduce(0) { $0 + $1.footprint }, started: r.started, pid: r.pid,
-                                    session: from.session, treePIDs: members.map(\.pid), byAppOrAgent: from.byApp,
+                                    session: from.session, treePIDs: members.map(\.pid),
+                                    byAppOrAgent: from.byApp || (from.session == nil && Self.agents.contains(script ?? exe)),
                                     isOwnersEditor: window && from.text.isEmpty && !from.leftBehind, isOpenEditor: window && !renders,
                                     isLeftBehind: from.leftBehind)
                 // Only what a shell started can be one end of its pipeline.
                 if byPID[r.ppid].map(isShell) ?? false { byShell[PipelineKey(r), default: []].append((r, item)) } else { items.append(item) }
             }
         }
-        for group in byShell.values {
+        for line in Self.joinedByPipe(byShell.values.map { $0 }, pipes: pipes) {
             // `bash run.sh | tail -1`: the script is a shell, never a row, and its tail is no job: paused by the order, it
             // would have stalled the script.
             // One that works (`bash gen.sh | sort`) is listed like any command.
-            let ends = Dictionary(group.compactMap { c in pipes(c.row.pid).map { (c.row.pid, $0) } }, uniquingKeysWith: { a, _ in a })
-            for line in Self.pipelines(group, ends: ends)
-            where !line.allSatisfy({ Self.filters.contains(Self.exe($0.row.path)) && ends[$0.row.pid]?.input != nil
+            if !line.commands.allSatisfy({ Self.filters.contains(Self.exe($0.row.path)) && line.ends[$0.row.pid]?.input != nil
                 && ($0.item.cpuPercent ?? 0) < 10 && $0.item.bytes < 100 << 20 }) {
-                items.append(Self.onePipelineRow(line, heavy: heavyNames, last: lastKinds))
+                items.append(Self.onePipelineRow(line.commands, heavy: heavyNames, last: lastKinds))
             }
         }
         if let claudeApp { items.append(claudeApp) }
@@ -590,6 +614,33 @@ public enum ActiveWork {
             parts.append(one)
         }
         return parts
+    }
+
+    /// The pipelines of every shell, two of them one when a pipe runs between them: `timeout 600 python3 gen.py | ffmpeg …` has
+    /// its ends under two parents and was two jobs, and the order could hold the reader while its #1 waited on the full pipe
+    /// for ever (2026-12-20).
+    static func joinedByPipe(_ shells: [[(row: ProcessRow, item: WorkItem)]], pipes: (Int32) -> PipeEnds?)
+        -> [(commands: [(row: ProcessRow, item: WorkItem)], ends: [Int32: PipeEnds])] {
+        var out: [(commands: [(row: ProcessRow, item: WorkItem)], ends: [Int32: PipeEnds])] = []
+        for group in shells {
+            let ends = Dictionary(group.compactMap { c in pipes(c.row.pid).map { (c.row.pid, $0) } }, uniquingKeysWith: { a, _ in a })
+            for line in pipelines(group, ends: ends) {
+                var commands = line, known = ends
+                // Only pipes that were read join two shells' commands; unread ones say nothing.
+                func meet(_ a: [Int32: PipeEnds], _ b: [Int32: PipeEnds]) -> Bool {
+                    let written = Set(a.values.compactMap(\.output)), read = Set(a.values.compactMap(\.input))
+                    return b.values.contains { ($0.input.map(written.contains) ?? false) || ($0.output.map(read.contains) ?? false) }
+                }
+                known = known.filter { e in commands.contains { $0.row.pid == e.key } }
+                for i in out.indices.reversed() where meet(out[i].ends, known) {
+                    commands = out[i].commands + commands
+                    known.merge(out[i].ends) { a, _ in a }
+                    out.remove(at: i)
+                }
+                out.append((commands, known))
+            }
+        }
+        return out
     }
 
     /// One row for a pipeline: the command that stood for it on the read before (its pid is the job's identity: the

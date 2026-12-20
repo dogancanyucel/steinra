@@ -18,13 +18,16 @@ final class DockDelegate: NSObject, NSApplicationDelegate {
     @MainActor static var closedBy: GateState.ClosedBy = .backSoon
     /// SIGTERM closes it: an install or a script, with another Steinra a moment later.
     @MainActor private static var closedByScript = false
-    @MainActor private static var sessionEnding = false
+    @MainActor private static var sessionEndSaidAt: Date?
+    @MainActor private static var sessionEnding: Bool { SessionEnd.isEnding(saidAt: sessionEndSaidAt, now: Date()) }
     /// Kept alive for the process's life: a released source stops delivering.
     @MainActor private static var termSource: DispatchSourceSignal?
     /// The time zone registration's token, kept for the process's life.
     @MainActor private static var zoneToken: Int32 = 0
 
-    func applicationDidFinishLaunching(_ notification: Notification) {
+    /// Called first at launch, before the paused jobs' files are read: a SIGTERM after that and before this ended Steinra
+    /// with kept.json already emptied, and the next one woke the owner's pauses (2026-12-20).
+    @MainActor static func listenForTerm() {
         // `kill -TERM` (killall, a script, launchd) ended Steinra without the quit path: every job it had paused stayed
         // frozen until Steinra opened again, though My jobs promises they wake when it quits (measured 2026-11-20:
         // held.json untouched after a SIGTERM). It now quits for real, as the preview's ⏻ does. SIGKILL cannot be
@@ -40,7 +43,10 @@ final class DockDelegate: NSObject, NSApplicationDelegate {
         }
         term.resume()
         DockDelegate.termSource = term
-        KeepUpWatcher.start()
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        if WorkControl.shared.ownsFiles { KeepUpWatcher.start() }
         // Foundation caches the system time zone until told (probe 2026-12-13: TZ changed in-process, TimeZone.current
         // kept Europe/Warsaw until the reset), so after a zone change the minute files, History's days and every shown
         // time stayed in the old zone until a restart (T124, the laptop's 916a4b5). macOS posts this name, as root, on
@@ -52,9 +58,13 @@ final class DockDelegate: NSObject, NSApplicationDelegate {
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willPowerOffNotification, object: nil,
                                                           queue: .main) { _ in
             MainActor.assumeIsolated {
-                DockDelegate.sessionEnding = true
+                DockDelegate.sessionEndSaidAt = Date()
                 DockDelegate.letConfirmationsClose()
             }
+        }
+        // Any quit, a script's Apple event (Homebrew's) included: the sheet is there one turn after it is announced.
+        NotificationCenter.default.addObserver(forName: NSWindow.willBeginSheetNotification, object: nil, queue: .main) { _ in
+            Task { @MainActor in DockDelegate.letConfirmationsClose() }
         }
     }
 
@@ -102,8 +112,10 @@ final class DockDelegate: NSObject, NSApplicationDelegate {
     /// close; at the session's end they wake too, or a stopped program could not close itself before macOS kills it.
     /// The gate's last state says who closed Steinra, so a waiting job knows whether to open it again (T90).
     func applicationWillTerminate(_ notification: Notification) {
-        WorkControl.shared.wakeEverythingBeforeQuit(keepingOwnerPauses: Self.closedByScript && !Self.sessionEnding)
-        GateFiles().markClosed(Self.closedBy)
+        let control = WorkControl.shared
+        // A selftest's own paused jobs (`arrivalFilter`) are never the owner's.
+        control.wakeEverythingBeforeQuit(keepingOwnerPauses: Self.closedByScript && !Self.sessionEnding && control.arrivalFilter == nil)
+        if control.ownsFiles { GateFiles().markClosed(Self.closedBy) }
     }
 }
 
@@ -120,9 +132,20 @@ struct PulseApp: App {
         LegacyData.migrate(defaultsKeys: [PulseTheme.storageKey])
         // The language before anything is drawn: every sentence reads `Language.current`.
         _ = MainActor.assumeIsolated { LanguageChoice.shared }
+        // A copy that prints and quits never becomes the app: no menu bar item to click, no sensors, gate, files or question.
+        if LaunchRole(arguments: CommandLine.arguments) == .printer {
+            Task { exit(await Printer.run(CommandLine.arguments)) }
+            RunLoop.main.run()
+        }
         // T61: the first-run window, decided once per launch; `LaunchOpener` opens it.
         let firstRun = FirstRun.launch(alreadyShown: UserDefaults.standard.bool(forKey: FirstRun.shownKey),
                                        arguments: CommandLine.arguments)
+        // Before the sampler steps the gate or anything can quit.
+        MainActor.assumeIsolated {
+            DockDelegate.listenForTerm()
+            Self.leaveToTheOtherCopy()
+            WorkControl.shared.recoverAfterCrash()
+        }
         let m = Monitor()
         _monitor = State(initialValue: m)
         MainActor.assumeIsolated {
@@ -132,10 +155,35 @@ struct PulseApp: App {
         m.start(askForNotifications: FirstRun.asksForNotificationsAtLaunch(firstRun))
         // T81: a crash since the last launch shows as the Crashes dot; read off the main thread, no timer.
         MainActor.assumeIsolated { CrashWatch.shared.refresh() }
-        Task {
-            await WorkControl.shared.recoverAfterCrash()
-            if CommandLine.arguments.contains("--order-selftest") { exit(await OrderSelftest.run()) }
+        if CommandLine.arguments.contains("--order-selftest") { Task { exit(await OrderSelftest.run()) } }
+    }
+
+    /// One Steinra at a time: two stepped two gates, and the second one's pauses were on no list (2026-12-20). `open` keeps to
+    /// one copy; this is for one started by its path. The one that started first stays, and one on its way out (an install
+    /// starts the new one at once) is given 3 s to write its last lists.
+    @MainActor private static func leaveToTheOtherCopy() {
+        let me = getpid(), mine = ProcessProbe.started(me) ?? Date()
+        func earlier() -> NSRunningApplication? {
+            NSRunningApplication.runningApplications(withBundleIdentifier: ThisApp.bundleID).first { app in
+                let pid = app.processIdentifier
+                // The Simulator's iOS copy has the same identifier, and a copy that only prints is no app.
+                guard pid != me, kill(pid, 0) == 0, app.executableURL?.path.contains(".app/Contents/MacOS/") == true,
+                      LaunchRole(arguments: ProcessProbe.arguments(pid) ?? []) == .app, let started = ProcessProbe.started(pid) else { return false }
+                return started < mine || (started == mine && pid < me)
+            }
         }
+        var other = earlier()
+        for _ in 0..<60 where other != nil {
+            usleep(50_000)
+            other = earlier()
+        }
+        guard let other else { return }
+        if CommandLine.arguments.contains(where: { $0.hasSuffix("-selftest") }) {
+            print("busy  another Steinra is running: quit it first")
+            exit(3)
+        }
+        other.activate()
+        exit(0)
     }
 
     var body: some Scene {

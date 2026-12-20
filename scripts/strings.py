@@ -527,7 +527,9 @@ def bundle(app):
         with open(os.path.join(out, code + ".json.xz"), "wb") as f:
             f.write(pack(json.dumps({k: v for k, v in own.items() if k not in unused}, ensure_ascii=False,
                                     separators=(",", ":")).encode("utf-8")))
-        # British English holds only its respelt sentences; the permission text falls back to English's.
+        # A partial catalog (en-GB, tl) reads its base's sentence where it writes none its own way, as `Strings.text` does:
+        # Tagalog's widget, Siri phrases and permission text were English though Filipino's are written (2026-12-20).
+        own = {**load(base(code)), **own}
         text = own.get("permissionSystemEvents") or english["permissionSystemEvents"]
         text = text.replace("{app}", app_name(app)).replace("\\", "\\\\").replace('"', '\\"')
         lproj = os.path.join(resources, code + ".lproj")
@@ -578,7 +580,7 @@ def strings_line(key, value):
 
 def system_tables(lproj, own, english, name, phrases):
     """Writes Localizable.strings (and, for the app, AppShortcuts.strings) into one language's .lproj. A partial
-    catalog (en-GB, tl) falls back to English for a sentence it does not write its own way."""
+    catalog (en-GB, tl) comes merged over its base's; a missing sentence falls back to English."""
     keys = (SYSTEM_KEYS + PHRASE_KEYS) if phrases else WIDGET_KEYS
     text = lambda k: (own.get(k) or english[k]).replace("{app}", name)
     with open(os.path.join(lproj, "Localizable.strings"), "w", encoding="utf-8", newline="\n") as f:

@@ -105,4 +105,14 @@ import PulseCore
         #expect(Subprocess.waitForExit(p, seconds: 5))
         #expect(!p.isRunning)
     }
+
+    /// Steinra quitting while `brew upgrade` ran cut its pipes, and its next line failed it half way (2026-12-20): here
+    /// the starter is a process that ends while its tool still has to write.
+    @Test func aToolThatOutlivesUsWritesToFilesAndIsReadWhenWeStay() {
+        let r = Subprocess.run("/bin/sh", ["-c", "echo one; echo bad >&2; exit 3"], timeout: 10, outlivesUs: true)
+        #expect(r.stdout == "one\n" && r.stderr == "bad\n" && r.outcome == .exited(3))
+        let kinds = Subprocess.run("/bin/sh", ["-c", "for fd in 1 2; do [ -p /dev/fd/$fd ] && echo pipe || echo file; done"], timeout: 10, outlivesUs: true)
+        #expect(kinds.stdout == "file\nfile\n")
+        #expect(Subprocess.run("/bin/sh", ["-c", "[ -p /dev/fd/1 ] && echo pipe"], timeout: 10).stdout == "pipe\n", "the probe sees a pipe")
+    }
 }

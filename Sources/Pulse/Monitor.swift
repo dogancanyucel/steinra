@@ -107,41 +107,6 @@ final class Monitor {
             // finding delivered through the real notification path (marked `selftest`), so the notice can be seen
             // without a leak.
             if CommandLine.arguments.contains("--leak-selftest") { leakSelftest() }
-            // `--print-report`: the week's report as text on stdout, then quit — read-only, for a terminal or the agent.
-            if CommandLine.arguments.contains("--print-report") {
-                let r = await makeReport()
-                print(r.markdown(ticked: await store.ticked(WeeklyReport.weekID(r.to))))
-                exit(0)
-            }
-            // `--print-ssd`: the whole-SSD view (T138) measured and printed as text, then quit - read-only, so the agent
-            // can read every row's number before it looks at the page.
-            if CommandLine.arguments.contains("--print-ssd") {
-                // An unread volume prints nothing and exits 1: the exit status is the agent's answer.
-                let text = await Task.detached { () -> String? in
-                    guard let v = SSDProbe.volume() else { return nil }
-                    let access = SSDProbe.fullDiskAccess()
-                    let m = SSDProbe.measure(fullDiskAccess: access == true)
-                    return SSDWords.printout(volume: v, sections: SSDRules.sections(volume: v, measure: m, home: NSHomeDirectory()),
-                                             measure: m, access: access)
-                }.value
-                guard let text else { exit(1) }
-                print(text)
-                exit(0)
-            }
-            // `--trash-pip-selftest`: one real removal through the same scan and `DiskProbe.remove` the "Move to Trash"
-            // button calls, on the pip cache only (Trash, reversible, re-downloaded when needed), then quit. The agent
-            // cannot click inside Pulse; the owner asked it to try the cleanup (2026-11-14, "sen dene"). pip alone, so
-            // a stray argument can never reach a category that costs downloads or deletes for good.
-            if CommandLine.arguments.contains("--trash-pip-selftest") {
-                let out = await Task.detached {
-                    // Every pip row, ticked or not: since T73 a pip cache used in the last 14 days comes unticked,
-                    // and this test is of the removal path, not of the default ticks.
-                    let items = DiskProbe.scan(.pip).items
-                    return (items.count, DiskProbe.remove(items))
-                }.value
-                print("pip items: \(out.0), removed: \(out.1.done.count), failed: \(out.1.failed), to the Trash: \(Format.diskBytes(out.1.movedToTrash))")
-                exit(out.1.failed.isEmpty ? 0 : 1)
-            }
         }
         restart()
     }

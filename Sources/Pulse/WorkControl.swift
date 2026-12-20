@@ -113,6 +113,10 @@ final class WorkControl {
     @ObservationIgnored private let slowedFile = StoredJSON<[JobKey]>(url: StoredJSON<[JobKey]>.supportURL("slowed.json"), fresh: [])
     /// The paused list changes several times in one step (pause B, pause C); its saves land in that order.
     @ObservationIgnored private let saves = InOrder()
+    @ObservationIgnored private let lastSave = LastSave()
+    /// Whether the jobs' files are this process's to write (`LaunchRole`): set once by `recoverAfterCrash`, at launch. Until
+    /// then a quit leaves them for the next Steinra: emptied unread, they left a paused job on no list (2026-12-20).
+    @ObservationIgnored private(set) var ownsFiles = false
     private static let log = Logger(subsystem: ThisApp.bundleID, category: "jobs")
 
     // MARK: - Reading
@@ -267,6 +271,7 @@ final class WorkControl {
     func addToOrder(_ t: Target) {
         guard t.joinsOrder else { return }
         order.add(t.key, name: t.name, gpu: t.gpu, present: orderable.map(\.key))
+        guard order.position(of: t.key) != nil else { return }  // not taken: its start is unread
         apply(stepOrder(now: Date()))
         // "Waits as #N" only when it waits: a job the Mac had room for runs at once and its row says "running" (T123); #1
         // waits while gamer mode is on.
@@ -433,8 +438,11 @@ final class WorkControl {
 
     private func saveSlowed() {
         let keys = slowed.values.flatMap { $0 }, file = slowedFile, log = Self.log
-        saves.run {
-            do { try file.save(keys) } catch { log.error("slowed.json not saved: \(error.localizedDescription, privacy: .public)") }
+        guard ownsFiles else { return }
+        saves.run { [lastSave] in
+            lastSave.save {
+                do { try file.save(keys) } catch { log.error("slowed.json not saved: \(error.localizedDescription, privacy: .public)") }
+            }
         }
     }
 
@@ -444,7 +452,7 @@ final class WorkControl {
     /// Steinra for a moment (an install, a test copy), the jobs the owner paused himself (owner, 2026-12-19, T174): they
     /// stay paused and on held.json, and kept.json tells the next Steinra to take them up.
     func wakeEverythingBeforeQuit(keepingOwnerPauses: Bool = false) {
-        let kept = keepingOwnerPauses ? KeptPause.owners(held: held, shells: heldShells, order: order, conductor: conductor) : []
+        let kept = keepingOwnerPauses && ownsFiles ? KeptPause.owners(held: held, shells: heldShells, order: order, conductor: conductor) : []
         let stay = Set(kept.map(\.job)), stayShells = Set(kept.flatMap { $0.shells ?? [] })
         // What slowed jobs started since the last read goes back too.
         if !slowed.isEmpty || !unslowed.isEmpty {
@@ -461,23 +469,24 @@ final class WorkControl {
         _ = conductor.reset()
         // Written before the process ends, not on a background task that quitting would cut off. held.json first: cut
         // between the two, the next start wakes everything, as after a crash.
-        try? heldFile.save(kept.flatMap(\.processes) + kept.flatMap { ($0.shells ?? []).reversed() })
-        try? keptFile.save(kept)
-        try? slowedFile.save([])
+        guard ownsFiles else { return }
+        lastSave.last {
+            try? heldFile.save(kept.flatMap(\.processes) + kept.flatMap { ($0.shells ?? []).reversed() })
+            try? keptFile.save(kept)
+            try? slowedFile.save([])
+        }
     }
 
     /// At launch: Pulse may have died (crash, force quit) holding jobs paused. Resume them; the start-time check skips any
     /// pid a new process took meanwhile. The owner's pauses a script's close kept stay paused and are Steinra's again: his
-    /// Resume, his Quit and a crash restart wake them.
-    func recoverAfterCrash() async {
-        let file = heldFile, slowFile = slowedFile, keptFile = keptFile
-        let (listed, slowKeys, kept) = await Task.detached(priority: .utility) { () -> ([JobKey], [JobKey], [KeptPause]) in
-            let kept = keptFile.current()
-            // Emptied before they are taken up, so a crash from here on wakes them.
-            if !kept.isEmpty { try? keptFile.save([]) }
-            return (file.current(), slowFile.current(), kept)
-        }.value
-        let (keys, adopt) = KeptPause.recovery(held: listed, kept: kept)
+    /// Resume, his Quit and a crash restart wake them. Three small files read on the main thread, before anything can pause a
+    /// job or quit: read in the background, a quit or a Pause could come first and write over them.
+    func recoverAfterCrash() {
+        ownsFiles = true
+        let kept = keptFile.current(), listed = heldFile.current(), slowKeys = slowedFile.current()
+        // Emptied before they are taken up, so a crash from here on wakes them.
+        if !kept.isEmpty { try? keptFile.save([]) }
+        let (keys, adopt) = KeptPause.recovery(held: listed, kept: kept, alive: ProcessProbe.alive)
         for pause in adopt {
             held[pause.job] = pause.processes
             heldAt[pause.job] = .now
@@ -597,8 +606,11 @@ final class WorkControl {
     private func saveHeld() {
         // The shells last: woken after their jobs.
         let keys = held.values.flatMap { $0 } + heldShells.values.flatMap { $0.reversed() }, file = heldFile, log = Self.log
-        saves.run {
-            do { try file.save(keys) } catch { log.error("held.json not saved: \(error.localizedDescription, privacy: .public)") }
+        guard ownsFiles else { return }
+        saves.run { [lastSave] in
+            lastSave.save {
+                do { try file.save(keys) } catch { log.error("held.json not saved: \(error.localizedDescription, privacy: .public)") }
+            }
         }
     }
 

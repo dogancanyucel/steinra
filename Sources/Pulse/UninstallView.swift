@@ -123,7 +123,7 @@ struct UninstallView: View {
                             Image(nsImage: FileIcons.icon(id.path)).resizable().frame(width: 56, height: 56)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(id.name).font(.system(size: 20, weight: .bold, design: .rounded)).foregroundStyle(theme.text)
-                                Text(id.bundleID + (id.teamID.map { " · " + tf(.unTeam, ["id": $0]) } ?? "")).font(.system(size: 11)).foregroundStyle(theme.dim)
+                                Text(factLine([id.bundleID, id.teamID.map { tf(.unTeam, ["id": $0]) }])).font(.system(size: 11)).foregroundStyle(theme.dim)
                                 if UninstallRules.canUninstall(id) {
                                     Text(tf(.unParts, ["chosen": numberText(ticked.count), "all": numberText(found.count),
                                           "size": Format.diskBytes(selectedBytes)]))

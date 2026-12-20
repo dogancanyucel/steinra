@@ -74,6 +74,8 @@ enum MainWindowOpener {
     static func hideToMenuBar() {
         for window in NSApp.windows where window.isVisible && !(window is NSPanel)
             && window.className != "NSStatusBarWindow" {
+            // An open question goes first, unanswered: it stayed on the closed window, its button still there at reopening.
+            if let question = window.attachedSheet { window.endSheet(question, returnCode: .cancel) }
             window.close()
         }
         NSApp.setActivationPolicy(.accessory)

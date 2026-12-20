@@ -96,7 +96,7 @@ private struct WorkRow: View {
             : item.cpuPercent.map { tf(.workCPU, ["percent": Format.percent($0)]) } ?? t(.workCPUWaiting)
         let age = times.age
         RowCard {
-            RowWithControls {
+            RowWithControls(minimum: item.kind == .claudeSession && session != nil ? SessionRowRoom.minimum() : RowControls.macMinimum) {
                 HStack(spacing: 10) {
                     Image(systemName: symbol).foregroundStyle(item.kind == .render ? Neon.cyan : theme.dim).frame(width: 28)
                         .accessibilityHidden(true)
@@ -113,7 +113,7 @@ private struct WorkRow: View {
                     }
                     Spacer()
                     Text(factLine([cpu, Format.bytes(item.bytes), age])).font(.system(size: 12)).monospacedDigit().foregroundStyle(theme.dim)
-                        .lineLimit(1)
+                        .lineLimit(1).layoutPriority(2)  // whole; a long name wraps
                 }
                 JobControls(target: control.target(item), control: control)
             }
@@ -172,8 +172,12 @@ struct JobControls: View {
                               color: place == 0 ? Neon.cyan : Neon.amber)
                 }
             } else if let joins = control.order.joinsAt(target.key) {
-                StateChip(text: tf(.orderJoinsIn, ["time": Format.shortDuration(max(0, joins.timeIntervalSince(now).rounded(.up)))]),
-                          color: Neon.amber)
+                // As wide as its first second all the way down, or the row's buttons moved while it counted.
+                StateChip(text: tf(.orderJoinsIn, ["time": Format.shortDuration(RunOrder.joinDelay)]), color: .clear).hidden()
+                    .overlay(alignment: .trailing) {
+                        StateChip(text: tf(.orderJoinsIn, ["time": Format.shortDuration(max(0, joins.timeIntervalSince(now).rounded(.up)))]),
+                                  color: Neon.amber).fixedSize()
+                    }
                 PillButton(title: t(.orderAddNow)) { control.addToOrder(target) }
                 PillButton(title: t(.orderLeaveRunning)) { control.leaveRunning(target.key) }
             } else {

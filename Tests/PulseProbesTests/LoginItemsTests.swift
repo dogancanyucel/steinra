@@ -99,7 +99,10 @@ import Testing
         // Listed beside a Slack whose app is gone: deleting by name took whichever came first.
         let gone = LoginItems.Item(name: "Slack", path: "")
         let byPlace = LoginItems.removeScript(gone, among: [global, gone, zoom])
-        #expect(byPlace.contains("path of login item i is missing value"))
+        #expect(byPlace.contains("{missing value, \"\"} contains path of login item i"))
+        #expect(byPlace.hasSuffix("error \"no such login item\""), "nothing removed is never reported as done")
+        #expect(byPlace == LoginItems.removeScript(gone, among: [LoginItems.Item(name: "slack", path: "/Applications/slack.app"), gone]),
+                "System Events reads Slack and slack as one name")
         #expect(LoginItems.removeScript(gone, among: [gone, zoom]) == "tell application \"System Events\" to delete login item \"Slack\"")
         for script in [byPath, byName, byPlace] {
             #expect(Subprocess.run("/usr/bin/osacompile", ["-o", out, "-e", script], timeout: 30).succeeded)

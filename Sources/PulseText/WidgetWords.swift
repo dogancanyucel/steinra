@@ -63,11 +63,11 @@ public enum WidgetWords {
         var parts = [j.name]
         if let since = j.since { parts.append(tf(.jobsSince, ["time": Format.clock(since)])) }
         if j.paused { parts.append(t(.workPaused)) }
-        return parts.joined(separator: " · ")
+        return factLine(parts)
     }
 
     /// The memory line's two parts: "Free 12.3 GB · Pressure Normal".
-    static func sentencesList(_ parts: [String]) -> String { parts.joined(separator: " · ") }
+    static func sentencesList(_ parts: [String]) -> String { factLine(parts) }
 
     /// "Get Mac status"'s answer in Shortcuts: the medium widget's lines, one per line, so an automation can show or
     /// speak it as it is.

@@ -88,7 +88,7 @@ public struct LongJob: Sendable, Equatable, Identifiable {
             case nil: time = t(.jobEstimatePassed)
             }
         }
-        return [frames.map(Self.framesText), time].compactMap { $0 }.joined(separator: " · ")
+        return factLine([frames.map(Self.framesText), time])
     }
 
     /// "140/300 frames", "12/? frames".

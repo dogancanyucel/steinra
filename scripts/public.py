@@ -49,9 +49,9 @@ PUBLIC_ADDRESSES = {"support@stonefoldstudio.com"}
 # The maintainer's records: kept in this repository only.
 PRIVATE_FILES = {"AGENTS.md", "BUG_SCAN_REPORT.md", "CLAUDE.md", "DECISIONS.md", "LESSONS.md", "PLAN.md",
                  "SCAN_PLAN.md", "TASKS.md", "contextwindows.md", "MARKETING.md", "COMPRESS-LEDGER.md", "PORTS.md"}
-# The top folder's records written for users. A new record at the top is named here or in PRIVATE_FILES before an export
+# The notes written for users, by path. A new .md or .txt, in any folder, is named here or in PRIVATE_FILES before an export
 # takes it: T123's PORTS.md, on neither list, reached the 0.1.4 export (caught before the push, 2026-12-13).
-PUBLIC_RECORDS = {"README.md", "CHANGELOG.md", "CONTRIBUTING.md"}
+PUBLIC_RECORDS = {"README.md", "CHANGELOG.md", "CONTRIBUTING.md", "docs/stop-agents-freezing-your-mac.md"}
 # Whole files that are translation data: any letter of any language belongs there.
 # The translation checker (strings.py) and this scan hold language rules as their data, so they are in the list too.
 LANGUAGE_DATA = re.compile(r"^(Resources/Strings/.*\.json|scripts/macos-terms\.json|shared-vectors/app-languages\.json|"
@@ -84,10 +84,44 @@ AI_CREDIT = re.compile(r"co-authored-by:[^\n]*(cl" r"aude|anthr" r"opic)|generat
 BINARY_OK = {".icns", ".ico", ".png", ".tiff", ".res"}
 # Either slash, single or escaped in source text: Windows writes `C:\Users\<name>` (2026-12-06: the laptop's tests held
 # its real user name and a project's folder in that form, which a `/Users/` rule never saw). `...` is an ellipsis.
-HOME = re.compile(r"[/\\]+Users[/\\]+(?!(?:o|x|y|me|you|Shared|Public|Default)\b|\.\.\.)[A-Za-z0-9._-]+")
+# Any case, `%2F`, Linux's /home/ and the form Claude Code names its project folders by (`-Users-<name>-Desktop`) too; a
+# placeholder is a whole name, so a longer one that starts with "me" is caught (T192, 2026-12-20: each of these passed).
+HOME = re.compile(r"(?:(?:[/\\]|%2F)+(?:Users(?:[/\\]|%2F)+|(?-i:home)/)"
+                  r"(?!(?:o|x|y|me|you|Shared|Public|Default)(?![\w.-])|\.\.\.)|(?<!\w)-Users-(?!(?:o|x|y|me|you)(?!\w)))[A-Za-z0-9._-]+",
+                  re.IGNORECASE)
 EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b")
-SECRET = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY|\bghp_[A-Za-z0-9]{20,}|\bgithub_pat_\w{20,}|\bsk-ant-[\w-]{10,}|"
-                    r"\bsk-[A-Za-z0-9]{32,}|\bAKIA[0-9A-Z]{16}\b|\bxox[bp]-[\w-]{10,}|\b[a-z]{4}-[a-z]{4}-[a-z]{4}-[a-z]{4}\b")
+SECRET = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY|\bgh[pousr]_[A-Za-z0-9]{20,}|\bgithub_pat_\w{20,}|"
+                    r"\bsk-[A-Za-z0-9][\w-]{24,}|\bAKIA[0-9A-Z]{16}\b|(?i:aws_secret_access_k(?:ey))\W{1,5}[A-Za-z0-9/+]{30,}|\bxox[abeprs]-[\w-]{10,}|"
+                    r"\bxapp-[\w-]{10,}|\bAIza[\w-]{30,}|\bglpat-[\w-]{16,}|\bnpm_[A-Za-z0-9]{30,}|\beyJ[\w-]{10,}\.eyJ[\w-]{10,}|"
+                    r"\b[a-z]{4}-[a-z]{4}-[a-z]{4}-[a-z]{4}\b")
+
+
+def addresses(text):
+    """The e-mail addresses in `text` that are nobody's to publish."""
+    # The no-reply address is made to be public (it hides the real one); so is the support inbox.
+    # A Windows function in its DLL (`CreateHardLinkW@kernel32.dll`, Inno Setup's import form) is no address.
+    return [a for a in EMAIL.findall(text) if not a.endswith("@users.noreply.github.com") and a not in PUBLIC_ADDRESSES
+            and not a.lower().endswith(".dll")]
+
+
+def private_words(text):
+    """What no public text may hold, wherever it stands: a file's line, its name, a link's target, a commit's message."""
+    found = [f"a real home folder {m.group(0)}" for m in [HOME.search(text)] if m]
+    found += [f"an e-mail address {a}" for a in addresses(text)]
+    if SECRET.search(text):
+        found.append("something shaped like a key or token")
+    return found
+
+
+def png_texts(data):
+    """A PNG's own text chunks (a title, an editor's or a screenshot's note)."""
+    at, out = 8, []
+    while data.startswith(b"\x89PNG") and at + 8 <= len(data):
+        size = int.from_bytes(data[at:at + 4], "big")
+        if data[at + 4:at + 8] in (b"tEXt", b"iTXt", b"eXIf"):
+            out.append(data[at + 8:at + 8 + size].decode("latin-1"))
+        at += size + 12
+    return "\n".join(out)
 
 
 def scan(root):
@@ -95,35 +129,36 @@ def scan(root):
     found = []
     for folder, dirs, names in os.walk(root):
         dirs[:] = [d for d in dirs if d != ".git"]
-        for name in sorted(names):
+        for name in sorted(names + [d for d in dirs if os.path.islink(os.path.join(folder, d))]):
             path = os.path.join(folder, name)
             # Forward slashes on every system: LANGUAGE_DATA and the findings name paths the git way, and on Windows
             # relpath's backslashes made every catalog a "Turkish words" finding (2,461 on the laptop, 2026-11-21).
             rel = os.path.relpath(path, root).replace(os.sep, "/")
-            if name in PRIVATE_FILES:
+            # The name is published too, and a link publishes the path it points to (both passed until T192).
+            found += [f"{rel}: its name holds {what}" for what in private_words(rel)]
+            if os.path.islink(path):
+                found.append(f"{rel}: a link to {os.readlink(path)} — copy the file instead")
+                continue
+            if name.lower() in {p.lower() for p in PRIVATE_FILES}:
                 found.append(f"{rel}: a private record file")
                 continue
-            if folder == root and name.endswith(".md") and name not in PUBLIC_RECORDS:
-                found.append(f"{rel}: a record at the top named in neither PUBLIC_RECORDS nor PRIVATE_FILES")
+            if name.lower().endswith((".md", ".txt")) and rel not in PUBLIC_RECORDS:
+                found.append(f"{rel}: a note named in neither PUBLIC_RECORDS nor PRIVATE_FILES")
                 continue
             try:
                 text = open(path, encoding="utf-8").read()
             except (UnicodeDecodeError, OSError):
                 if os.path.splitext(name)[1].lower() not in BINARY_OK:
                     found.append(f"{rel}: a binary file the scan cannot read — only {sorted(BINARY_OK)} may leave")
-                continue  # the icon: no words to leak
+                    continue
+                data = open(path, "rb").read()
+                # An address only in a PNG's own texts: in compressed bytes one turns up by chance.
+                held = [w for w in private_words(data.decode("latin-1")) if not w.startswith("an e-mail")]
+                found += [f"{rel}: inside the image, {what}" for what in held + [f"an e-mail address {a}" for a in addresses(png_texts(data))]]
+                continue
             for n, line in enumerate(text.split("\n"), 1):
                 where = f"{rel}:{n}"
-                if m := HOME.search(line):
-                    found.append(f"{where}: a real home folder {m.group(0)}")
-                for address in EMAIL.findall(line):
-                    # The no-reply address is made to be public (it hides the real one); so is the support inbox.
-                    # A Windows function in its DLL (`CreateHardLinkW@kernel32.dll`, Inno Setup's import form) is no address.
-                    if not address.endswith("@users.noreply.github.com") and address not in PUBLIC_ADDRESSES \
-                            and not address.lower().endswith(".dll"):
-                        found.append(f"{where}: an e-mail address {address}")
-                if SECRET.search(line):
-                    found.append(f"{where}: something shaped like a key or token")
+                found += [f"{where}: {what}" for what in private_words(line)]
                 if AI_CREDIT.search(line):
                     found.append(f"{where}: an AI tool's credit line — {line.strip()[:90]}")
                 if LANGUAGE_DATA.match(rel):
@@ -180,10 +215,10 @@ def work_tree(dest):
                             check=True, capture_output=True).stdout.decode("utf-8").split("\0")
     for rel in filter(None, listed):
         src = os.path.join(REPO, rel)
-        if os.path.basename(rel) in PRIVATE_FILES or not os.path.isfile(src) or os.path.islink(src):
+        if os.path.basename(rel) in PRIVATE_FILES or not os.path.lexists(src) or (os.path.isdir(src) and not os.path.islink(src)):
             continue
         os.makedirs(os.path.dirname(os.path.join(dest, rel)), exist_ok=True)
-        shutil.copyfile(src, os.path.join(dest, rel))
+        shutil.copyfile(src, os.path.join(dest, rel), follow_symlinks=False)  # a link stays one, for the scan to name
     return dest
 
 
@@ -220,17 +255,31 @@ def export(target, commit):
         subprocess.run(["git", "-C", target, *identity, "commit", "-q", "-m", f"Steinra {version}"], check=True,
                        env={**os.environ, "GIT_AUTHOR_NAME": name, "GIT_AUTHOR_EMAIL": email,
                             "GIT_COMMITTER_NAME": name, "GIT_COMMITTER_EMAIL": email})
-        author = subprocess.run(["git", "-C", target, "log", "-1", "--format=%ae %ce"], capture_output=True,
-                                text=True).stdout.split()
-        if author != [email, email]:
-            sys.exit(f"public: the commit carries another e-mail than {email} — do not push it")
-        # Every commit the clone holds, not only this one: a commit made there by hand would be pushed too.
-        history = subprocess.run(["git", "-C", target, "log", "--format=%an %ae%n%cn %ce%n%B"], capture_output=True,
-                                 text=True).stdout
-        if AI_CREDIT.search(history) or re.search(r"anthropic|\bclaude\b", history, re.IGNORECASE):
-            sys.exit("public: the clone's history carries an AI tool's credit or name — do not push it")
+    # Every commit the clone holds, on every run: one made there by hand, with another address, would be pushed too.
+    faults = history_faults(target)
+    if faults:
+        report(faults)
+        sys.exit("public: the clone's history is not fit to be public — do not push it")
+    if commit and changed:
         print("public: committed locally — not pushed")
     return 0
+
+
+def history_faults(target):
+    """What the clone's commits would publish beside their files: who wrote them, and their messages."""
+    log = subprocess.run(["git", "-C", target, "log", "--all", "--format=%h%x00%an%x00%ae%x00%cn%x00%ce%x00%B%x01"],
+                         capture_output=True, text=True).stdout
+    found = []
+    for entry in filter(str.strip, log.split("\x01")):
+        sha, author, author_mail, committer, committer_mail, message = entry.strip("\n").split("\x00")
+        # The studio's account commits there too, with its own no-reply address. GitHub's own stands as committer of a change made on its site.
+        found += [f"{sha}: by an address that is not a no-reply one" for mail in {author_mail, committer_mail}
+                  if not mail.endswith("@users.noreply.github.com") and mail != "noreply" "@github.com"]
+        found += [f"{sha}: its message holds {what}" for what in private_words(message)]
+        words = f"{author}\n{committer}\n{message}"
+        if AI_CREDIT.search(words) or re.search(r"anthr" r"opic|\bcl" r"aude\b", words, re.IGNORECASE):
+            found.append(f"{sha}: an AI tool's credit or name")
+    return found
 
 
 def app_name(root=REPO):
@@ -348,9 +397,25 @@ def selftest():
         "Sources/E.swift": "/// (owner: \"var olan islemlere mudahale\n/// edemiyorsun\"). Every row has Stop",
         "scripts/e.sh": "TOKEN=ghp" + "_abcdefghijklmnopqrstuvwxyz123456",
         "Sources/F.swift": "// Co-Authored-By: " + "Cl" + "aude Opus",
-        "Sources/G.md": "Generated with " + "[Claude Code](https://claude.com/claude-code)",
+        "Sources/G.yml": "Generated with " + "[Claude Code](https://claude.com/claude-code)",
         "signing/dev.p12": b"\x30\x82\x0a\xff\xfe\x00 a certificate's DER bytes",
+        # T192 (2026-12-20): each of these passed, and most rules could be taken out with eleven plants still caught.
+        "docs/tasks.md": "x", "docs/sub/notes.txt": "x", "skill-notes/feedback.md": "x",
+        "docs/to alice" + "@example.com.swift": "x",
     }
+    home = {"win": "C:\\Users\\" + "alice\\x", "lower": "c:\\users\\" + "alice", "dashes": "~/.claude/projects/-Users" + "-alice-Desktop",
+            "url": "file:%2F%2F%2FUsers" + "%2Falice", "linux": "/home" + "/alice/x", "longer": "/Users/" + "me.smith/x"}
+    tokens = {"pem": "-----BEGIN " + "EC PRIVATE KEY", "gho": "gho" + "_" + "a1" * 12, "ghs": "ghs" + "_" + "a1" * 12, "pat": "github" + "_pat_" + "a1" * 12,
+              "ant": "sk" + "-ant-" + "a1" * 12, "proj": "sk" + "-proj-" + "a1" * 12, "openai": "sk" + "-" + "a1" * 18, "aws": "AKIA" + "A1" * 8,
+              "awssecret": "aws_secret_access" + "_key = " + "a1" * 20, "slack": "xoxb" + "-" + "a1" * 8, "slackapp": "xapp" + "-" + "a1" * 8,
+              "google": "AIza" + "a1" * 17, "gitlab": "glpat" + "-" + "a1" * 10, "npm": "npm" + "_" + "a1" * 18,
+              "jwt": "eyJ" + "a1" * 8 + ".eyJ" + "a1" * 8, "apple": "-".join(["abcd", "efgh", "ijkl", "mnop"])}
+    plants.update({f"Sources/home-{k}.swift": f"// {v}" for k, v in home.items()})
+    plants.update({f"Sources/token-{k}.swift": f"// {v} " for k, v in tokens.items()})
+    plants.update({f"signing/x{kind}": b"\xff\xfe\x00\x01" for kind in (".key", ".der", ".cer", ".pem", ".sqlite", ".pdf", ".zip", ".jpg", "")})
+    note = ("Author\0alice" + "@example.com").encode()
+    plants["docs/note.png"] = b"\x89PNG\r\n\x1a\n" + len(note).to_bytes(4, "big") + b"tEXt" + note + b"\xff\xfe\x00\x00"
+    plants["docs/path.png"] = b"\x89PNG\r\n\x1a\n\xff\xfe /Users/" + b"alice/Desktop "
     clean = {
         "Sources/Ok.swift": '// Turkish "İ", never "I"; /Users/o/Desktop and /Users/Shared are placeholders\n'
                             'let maker = "Stonefold Studio — Doğancan Yücel"\n// "at most once per hour"\n'
@@ -378,6 +443,28 @@ def selftest():
             if not any(f.startswith(rel) for f in scan(tmp)):
                 failures.append(f"missed: {rel}")
             os.remove(path)
+        # A link publishes its target's path: one to a file, a broken one and one to a folder.
+        for rel, target in {"docs/l.png": "/Users/" + "alice/secret", "docs/folder": tmp, "docs/ok.swift": "x.swift"}.items():
+            path = os.path.join(tmp, rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            os.symlink(target, path)
+            if not any(f.startswith(rel) for f in scan(tmp)):
+                failures.append(f"missed: the link {rel}")
+            os.remove(path)
+    # The clone's history: a commit made there by hand, below a right one, and a message that names a home folder.
+    with tempfile.TemporaryDirectory() as tmp:
+        def commit(mail, message):
+            subprocess.run(["git", "-C", tmp, "-c", "user.name=x", "-c", f"user.email={mail}", "commit", "-q", "--allow-empty", "-m", message],
+                           check=True, env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")})
+        subprocess.run(["git", "init", "-q", tmp], check=True)
+        commit(PUBLIC_AUTHOR[1], "Steinra 1.0.0")
+        if history_faults(tmp):
+            failures.append(f"a clean history was flagged: {history_faults(tmp)}")
+        commit("alice" + "@example.com", "a typo")
+        commit(PUBLIC_AUTHOR[1], "from /Users/" + "alice/x")
+        commit(PUBLIC_AUTHOR[1], "Steinra 1.0.1")
+        if len(history_faults(tmp)) != 2:
+            failures.append(f"history: two faults planted, found {history_faults(tmp)}")
     # This file is published too, so it must pass its own scan: the first AI-credit rule held its own words in one
     # piece and made every export refuse itself (2026-11-20).
     with tempfile.TemporaryDirectory() as tmp:

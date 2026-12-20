@@ -400,6 +400,7 @@ struct DiskView: View {
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = true
         panel.prompt = t(.diskAdd)
+        panel.preventsApplicationTerminationWhenModal = false  // a script's quit (Homebrew's) is not refused for it
         guard panel.runModal() == .OK else { return }
         page.addFolders(panel.urls.map(\.path), record: monitor.store)
     }

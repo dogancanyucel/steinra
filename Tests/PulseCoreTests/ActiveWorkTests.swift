@@ -868,6 +868,55 @@ import Testing
         #expect(work.first { $0.pid == 33711 }?.kind == .claudeSession && work.first { $0.pid == 33713 }?.session == 33711)
     }
 
+    // The second scan (T192, 2026-12-20).
+
+    /// `timeout 600 python3 gen.py | ffmpeg …`: python's parent is timeout, ffmpeg's the shell.
+    @Test func aPipelineWhoseEndsHaveTwoParentsIsOneJob() throws {
+        let rows = Self.tree + [Self.old(Self.row(34000, 87768, "/opt/homebrew/bin/gtimeout"), pgid: 34000),
+                                Self.old(Self.row(34001, 34000, "/opt/homebrew/bin/python3", cpu: 9), pgid: 34000),
+                                Self.old(Self.row(34002, 87768, "/opt/homebrew/bin/ffmpeg", cpu: 5), pgid: 87768),
+                                Self.old(Self.row(34003, 87768, "/opt/homebrew/bin/node", cpu: 5), pgid: 87768)]
+        let ends: [Int32: PipeEnds] = [34001: PipeEnds(input: nil, output: 7), 34002: PipeEnds(input: 7, output: nil), 34003: PipeEnds(input: nil, output: 8)]
+        let work = ActiveWork.find(rows, previous: [:], interval: 5, myUID: Self.me, now: Self.now, pipes: { ends[$0] }, cwd: { _ in nil })
+        let mine = work.filter { [34001, 34002, 34003].contains($0.pid) }
+        #expect(mine.count == 2, "\(mine.map(\.pid))")
+        let job = try #require(mine.first { $0.pid != 34003 })
+        #expect(job.kind == .render && Set([job.pid] + job.pipeline) == [34001, 34002])
+        // Unread pipes join nothing across two parents.
+        let unread = ActiveWork.find(rows, previous: [:], interval: 5, myUID: Self.me, now: Self.now, cwd: { _ in nil })
+        #expect(unread.first { $0.pid == 34001 }?.pipeline == [])
+    }
+
+    /// Another maker's agent in a Terminal tab was queued and paused like a batch job while he talked to it.
+    @Test func anAgentInATerminalTabIsManagedOnlyOnceTheOwnerAddsIt() throws {
+        let codex = Self.old(Self.row(34101, 42901, "/opt/homebrew/bin/codex", cpu: 9)), hermes = Self.old(Self.row(34102, 42901, "/opt/homebrew/bin/python3", cpu: 9))
+        let batch = Self.old(Self.row(34103, 42901, "/opt/homebrew/bin/python3", cpu: 9)), prompt = Self.old(Self.row(34104, 42901, "/opt/homebrew/bin/python3"))
+        let arguments: [Int32: [String]] = [34102: ["python3", "/Users/o/bin/hermes"], 34103: ["python3", "train.py"], 34104: ["python3"]]
+        let work = ActiveWork.find(Self.tree + [codex, hermes, batch, prompt], previous: [:], interval: 5, myUID: Self.me, now: Self.now,
+                                   cwd: { _ in nil }, arguments: { arguments[$0] })
+        func managed(_ added: Set<Int32> = []) -> Set<Int32> { Set(ActiveWork.autoManaged(work) { added.contains($0.pid) }.map(\.pid)) }
+        #expect(Set(work.map(\.pid)).isSuperset(of: [34101, 34102, 34103]), "all are listed, with their buttons")
+        #expect(!work.contains { $0.pid == 34104 }, "a bare prompt is no job")
+        #expect(managed().contains(34103) && managed().isDisjoint(with: [34101, 34102]))
+        #expect(managed([34101]).contains(34101))
+    }
+
+    /// render-run's script renders while another of its steps waits at the gate: a render does run.
+    @Test func aRenderBesideAWaitingStepIsARunningRender() {
+        let script = [Self.row(34201, 1, "/bin/bash"), Self.row(34202, 34201, "/bin/bash"), Self.row(34203, 34202, Self.steinra)]
+        #expect(ActiveWork.waitingAtGate(script).contains(34201), "set up")
+        let busy = script + [Self.row(34204, 34201, Self.blender)]
+        #expect(ActiveWork.renderRunning([], renderRunPIDs: [34201], waiting: ActiveWork.waitingAtGate(busy)) { _ in false })
+    }
+
+    /// Stop or Pause on a session stops at render-run's wrapper: its render has a row of its own.
+    @Test func aSignalToASessionLeavesARenderRunRenderAlone() {
+        let session = JobKey(pid: 11211, started: nil), work = Self.find()
+        let roots = ProcessTree.otherRoots(work, wrapped: [87770], than: session)
+        let reached = ProcessTree.members(of: 11211, rows: Self.tree, myUID: Self.me, otherRoots: roots, never: []).map(\.pid)
+        #expect(reached.contains(87768) && !reached.contains(87770) && !reached.contains(87774))
+    }
+
     @Test func anAgentsMCPServerWaitsForNothing() {
         let rows = [Self.row(1, 0, "/sbin/launchd"), Self.row(40, 1, "/opt/homebrew/bin/hermes"), Self.row(41, 40, Self.steinra)]
         #expect(ActiveWork.waitingAtGate(rows) { _ in ["steinra", "run", "--", "x"] } == [40])
@@ -913,8 +962,8 @@ import Testing
                     Self.old(Self.row(33833, 33831, Self.steinra))]
         let all = Self.tree.filter { $0.pid != 87774 } + rows
         let work = ActiveWork.find(all, previous: [33832: 580 * Self.s], interval: 5, myUID: Self.me, now: Self.now, cwd: { _ in nil })
-        #expect(ActiveWork.waitingAtGate(all).contains(33831), "set up")
-        #expect(ActiveWork.renderRunning(work, renderRunPIDs: [], waiting: ActiveWork.waitingAtGate(all)) { _ in false })
+        #expect(!ActiveWork.waitingAtGate(all).contains(33831), "a wrapper that renders is not only waiting")
+        #expect(ActiveWork.renderRunning(work, renderRunPIDs: [], waiting: [33831]) { _ in false })
     }
 
     @Test func aHeavyRunJobInsideAScriptNamesTheScriptsRow() {

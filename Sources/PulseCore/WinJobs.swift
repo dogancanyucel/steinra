@@ -28,12 +28,14 @@ public struct KeptPause: Codable, Sendable, Equatable {
 
     /// The start after the last Steinra went: what to wake and which of the owner's pauses to take up again. Only a
     /// back-soon close writes `kept`, and a pause is taken up only while held.json still lists every process of it, so
-    /// whatever a crash, End task or half-written close left is woken, as before T174.
-    public static func recovery(held: [JobKey], kept: [KeptPause]) -> (wake: [JobKey], adopt: [KeptPause]) {
+    /// whatever a crash, End task or half-written close left is woken, as before T174: what only kept.json names too.
+    /// - alive: whether the job itself still runs; what an ended job left paused under it is woken.
+    public static func recovery(held: [JobKey], kept: [KeptPause],
+                                alive: (JobKey) -> Bool = { _ in true }) -> (wake: [JobKey], adopt: [KeptPause]) {
         let listed = Set(held)
-        let adopt = kept.filter { !$0.processes.isEmpty && ($0.processes + ($0.shells ?? [])).allSatisfy(listed.contains) }
-        let adopted = Set(adopt.flatMap { $0.processes + ($0.shells ?? []) })
-        return (held.filter { !adopted.contains($0) }, adopt)
+        let adopt = kept.filter { !$0.processes.isEmpty && ($0.processes + ($0.shells ?? [])).allSatisfy(listed.contains) && alive($0.job) }
+        var seen = Set(adopt.flatMap { $0.processes + ($0.shells ?? []) })
+        return ((held + kept.flatMap { $0.processes + ($0.shells ?? []).reversed() }).filter { seen.insert($0).inserted }, adopt)
     }
 }
 

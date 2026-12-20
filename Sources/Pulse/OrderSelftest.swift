@@ -16,6 +16,10 @@ import PulseProbes
 @MainActor enum OrderSelftest {
     static func run() async -> Int32 {
         let control = WorkControl.shared
+        guard control.ownsFiles else {
+            print("busy  another Steinra is running: quit it first")
+            return 3
+        }
         // Its "Resume all" would wake what the owner paused before the last Steinra closed.
         guard control.held.isEmpty else {
             print("busy  the owner's own paused jobs are held: not run")
@@ -197,6 +201,12 @@ import PulseProbes
             return failed == 0 ? 3 : 1
         }
         await control.conduct(reading: heat(hot), now: h + step, byTest: true)
+        // The look that step took: F may have lost its share since the one above (one run of five at load 28, 2026-12-20).
+        if stopped(fs) == false, cpuOfF() < Conductor.heatFloor {
+            print("order selftest: \(failed) failed, 4 heat checks NOT judged: the Mac is too busy, slowed F fell to \(Int(cpuOfF())) % CPU; run it again later")
+            kill(es, SIGKILL); kill(fs, SIGKILL)
+            return failed == 0 ? 3 : 1
+        }
         check("\(Int(hot)) °C 30 s on pauses F", stopped(fs) == true)
         await control.conduct(reading: heat(between), now: h + 2 * step + 1, byTest: true)
         await control.conduct(reading: heat(between), now: h + 3 * step + 1, byTest: true)

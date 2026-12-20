@@ -121,6 +121,7 @@ struct GroupHistoryCard: View {
 
     private func header(_ text: String) -> some View {
         Text(text).font(.system(size: 9, weight: .semibold, design: .rounded)).tracking(captionTracking(text, 1.2)).foregroundStyle(theme.dim)
+            .lineLimit(1).minimumScaleFactor(0.7)
             .frame(width: 70, alignment: .trailing)
     }
 

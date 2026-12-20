@@ -2,11 +2,17 @@
 Keep a Changelog format. The top version here is the app's version (`scripts/bundle.sh` reads it).
 
 ## [Unreleased]
+- Another maker's agent you run in a Terminal tab, such as Codex, Gemini or Aider, is no longer queued or paused by Steinra on its own on the Mac; you can still add it to your run order. A bare Python prompt is no longer listed as a job.
+- A pipeline such as `timeout 600 python3 gen.py | ffmpeg ...` is one job in My jobs on the Mac; before, it was two, and the run order could hold the second half while the first waited for it for good.
+- In Tagalog, the widget, the Shortcuts actions and macOS's permission question are in Filipino instead of English.
+- Quitting Steinra while Update apps updates a program no longer cuts the update half way: Homebrew finishes it by itself.
+- A second copy of Steinra on the Mac, started by its path, brings the first one forward and ends. Before, both watched the Mac, both handed out jobs, and a job paused in the second could stay paused for good.
 - Steinra on the Mac no longer cuts its words in long languages at its smallest window size. The sidebar opens as wide as its longest title, the list in Clean up disk and the leftovers row in Uninstall apps wrap instead of ending in "…" ("Files not opened in 120 days" was cut in 89 of 106 languages), a job's buttons in My jobs move under its name when they would cover its processor use and memory, tiles in a row are equally tall, and the menu bar preview shows its readings and buttons whole.
 - In Arabic, Persian, Urdu, Hindi and other languages without capital letters, small headings are no longer spaced letter by letter, which pulled joined letters apart. In right-to-left languages a job's processor use, memory and age read in the right order.
 - A job an agent starts through the gate shows the name the agent gave it from its first moment in My jobs on the Mac; before, it read "UnrealEditor" or "zsh" for a few seconds.
-- Updating Steinra on the Mac no longer wakes the jobs you paused yourself: an install that closes Steinra for a moment leaves them paused, and the Steinra that comes back lists them as paused, with Resume. Your own quit, a logout and a crash still wake everything Steinra paused.
-- Steinra on the Mac quits even while one of its questions, such as "Stop this job?", is open; before, the power button and an install were refused without a word.
+- Closing Steinra on the Mac with `kill -TERM`, as an install script does, no longer wakes the jobs you paused yourself: they stay paused, and the Steinra that comes back lists them with Resume. Your own quit, a Homebrew upgrade, a logout and a crash still wake everything Steinra paused.
+- Printing the weekly report or the whole-SSD list from a terminal while Steinra runs no longer wakes the jobs Steinra holds paused.
+- Steinra on the Mac quits even while one of its questions, such as "Stop this job?", is open; before, the power button, a Homebrew upgrade and an install were refused without a word.
 - Open at login no longer shows "missing value" under an entry whose app is gone.
 - A sentence that ends with a date no longer ends with two full stops in Bulgarian.
 - Steinra for Windows lists the long jobs Git Bash runs with its own programs, such as `tail -f` on a log or `make`, under the Claude Code session whose folder they work in; before, none of them had a row, because Git Bash starts these programs through a copy of itself that ends at once. A `sleep` between two steps of a script is not listed, as on the Mac. A job an agent starts through the gate with a batch file, such as `gradlew.bat`, shows the name the agent gave it from its first moment instead of "cmd".

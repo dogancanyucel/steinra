@@ -32,7 +32,7 @@ public enum FirstRun {
         }
         if alreadyShown { return .skip }
         let checkRun = arguments.contains("--open") || arguments.contains { $0.hasSuffix("-selftest") }
-            || arguments.contains("--print-report")
+            || LaunchRole(arguments: arguments) == .printer
         return checkRun ? .skip : .show
     }
 

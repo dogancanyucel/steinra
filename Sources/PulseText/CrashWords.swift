@@ -17,6 +17,6 @@ public enum CrashWords {
 
     /// "Version 0.1.0 (585) · EXC_BREAKPOINT (SIGTRAP)" — the parts the report gave.
     public static func facts(_ r: Crashes.Record) -> String {
-        [r.version.map { tf(.sidebarVersion, ["version": $0]) }, r.kind].compactMap { $0 }.joined(separator: " · ")
+        factLine([r.version.map { tf(.sidebarVersion, ["version": $0]) }, r.kind])
     }
 }

@@ -40,13 +40,19 @@ import Testing
         #expect(Language.offered.count >= 100)
     }
 
-    @Test func theSidebarOpensWideEnoughForEveryTitleAndNeverPastHalfTheWindow() {
+    @Test func theSidebarOpensWideEnoughForEveryTitleAndNeverPastHalfTheWindow() throws {
         let keys: [StringKey] = [.sectionOverview, .sectionHealth, .sectionUpdateApps, .sectionCrashes, .sectionHistory, .sectionReport, .sectionJobs,
                                  .sectionOptimize, .sectionDisk, .sectionBackground, .sectionLogin, .sectionUninstall, .sidebarSettings,
                                  .sidebarSponsor, .sidebarUpdates, .sidebarReportBug]
         func widest(_ l: Language) -> Double { keys.map { Self.width(Strings.text($0, language: l), 13, rounded: false) }.max()! }
         #expect(RailFit.open(widest: widest(.en)) == RailFit.usual)
-        #expect(RailFit.open(widest: widest(.bg)) - RailFit.beside >= widest(.bg), "Bulgarian's Uninstall apps was cut at 144 pt")
+        // The row's own sum (MainWindow.railRow), not the rule's constant: 8 + 12 padding on both sides, the 24 pt icon, and
+        // 12 pt after the icon and after the title.
+        let around = 2.0 * (8 + 12) + 24 + 12 + 12
+        let short = Language.offered.filter { RailFit.open(widest: widest($0)) < widest($0) + around }
+        #expect(short.isEmpty, "\(short.map(\.rawValue))")
+        let source = try String(contentsOf: LanguageListTests.repo.appendingPathComponent("Sources/Pulse/MainWindow.swift"), encoding: .utf8)
+        #expect(source.contains("HStack(spacing: 12) {\n            Image(systemName: symbol)") && source.contains(".padding(.horizontal, 12).frame(height: 36)"))
         let wide = Language.offered.filter { RailFit.open(widest: widest($0)) > 410 }
         #expect(wide.isEmpty, "\(wide.map(\.rawValue))")
     }
@@ -62,6 +68,40 @@ import Testing
         let arabic = factLine(["CPU 1%", "371 م.ب", "18د"], language: .ar)
         #expect(arabic == "\u{200F}\u{2068}CPU 1%\u{2069} · \u{2068}371 م.ب\u{2069} · \u{2068}18د\u{2069}")
         #expect(factLine(["18د", nil], language: .ar) == "18د")
+    }
+
+    /// An idle session's state stands beside its tag and facts: at commands' 420 pt its memory and age were cut in 15
+    /// languages. English keeps one line at the smallest window, every language at the one the window opens with.
+    @MainActor @Test func anIdleSessionsFactsAreWholeBesideItsButtonsOrAboveThem() {
+        func inline(_ l: Language, _ window: Double) -> Bool {
+            let buttons = Self.pill(.commonPause, l) + Self.pill(.stopEllipsis, l) + 6
+            // 15: the scroll bar of a Mac that always shows it.
+            return RowControls(widths: [buttons], left: 0, end: Self.row(window) - 15, minimum: SessionRowRoom.minimum(l), gap: 10).inline
+        }
+        #expect(inline(.en, 820))
+        for l in [Language.ml, .zu, .rw, .hmn] { #expect(!inline(l, 820), "\(l) was cut beside its buttons") }
+        let under = Language.offered.filter { !inline($0, 1040) }
+        #expect(under.isEmpty, "\(under.map(\.rawValue))")
+        #expect(Language.offered.allSatisfy { SessionRowRoom.minimum($0) < Self.row(820) - 15 }, "its own line holds it whole")
+    }
+
+    /// Facts are joined by `factLine`, or a right-to-left line reads them in each other's place.
+    @Test func noPageJoinsFactsByHand() throws {
+        var found: [String] = []
+        // The sentences the pages take whole from here (a job's Latin name first in the widget swapped the rest in Arabic).
+        for name in ["WidgetWords", "LongJob", "CrashWords"] {
+            let text = try String(contentsOf: LanguageListTests.repo.appendingPathComponent("Sources/PulseText/\(name).swift"), encoding: .utf8)
+            #expect(text.contains("factLine(") && !text.contains(#"separator: " · ""#), "\(name)")
+        }
+        for folder in ["Sources/Pulse", "Sources/PulseWidget"] {
+            let url = LanguageListTests.repo.appendingPathComponent(folder)
+            for f in try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil) where f.pathExtension == "swift" {
+                for line in try String(contentsOf: f, encoding: .utf8).split(separator: "\n") where !line.trimmingCharacters(in: .whitespaces).hasPrefix("//")
+                    && line.contains(" · ") && line.contains(/(\+ " · "|" · " \+|separator: " · ")/) { found.append("\(f.lastPathComponent): \(line.trimmingCharacters(in: .whitespaces).prefix(80))") }
+            }
+        }
+        // A job's name with its tag, for the order: a name, not facts.
+        #expect(found.count == 1 && found.first?.hasPrefix("WorkControl.swift") == true, "\(found)")
     }
 
     /// A translated sentence held to one line with no way to shrink is cut in some language: the leftovers row was, in 42.

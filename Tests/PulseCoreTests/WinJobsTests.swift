@@ -715,12 +715,18 @@ import Testing
         let whole = KeptPause(job: a, processes: [a, b]), broken = KeptPause(job: c, processes: [c, e])
         let r = KeptPause.recovery(held: [a, b, c, d], kept: [whole, broken, KeptPause(job: d, processes: [])])
         #expect(r.adopt == [whole])
-        #expect(r.wake == [c, d])
+        #expect(r.wake == [c, d, e], "each once, held first")
         // A crash or End task writes no kept.json: everything is woken, as before T174.
         let crash = KeptPause.recovery(held: [a, b], kept: [])
         #expect(crash.adopt.isEmpty && crash.wake == [a, b])
         // kept.json without held.json (a close cut between the two writes is the other order): nothing taken up.
         #expect(KeptPause.recovery(held: [], kept: [whole]).adopt.isEmpty)
+        // Not taken up is woken, though only kept.json names it: the file is already emptied (2026-12-20).
+        #expect(KeptPause.recovery(held: [], kept: [whole]).wake == [a, b])
+        #expect(KeptPause.recovery(held: [a], kept: [whole]).wake == [a, b])
+        // The job ended while no Steinra ran: what it left paused under it is woken, never taken up.
+        let ended = KeptPause.recovery(held: [a, b, c], kept: [whole], alive: { $0 != a })
+        #expect(ended.adopt.isEmpty && ended.wake == [a, b, c])
     }
 
     /// The Mac's half (T191): a Terminal tab's shells are stopped with the job and outlast the close with it.
@@ -734,7 +740,7 @@ import Testing
         #expect(KeptPause.recovery(held: [job, shell, eased], kept: kept).adopt == kept)
         #expect(KeptPause.recovery(held: [job, shell, eased], kept: kept).wake == [eased])
         let torn = KeptPause.recovery(held: [job], kept: kept)
-        #expect(torn.adopt.isEmpty && torn.wake == [job], "a job whose shell is not listed is woken, or its tab stays frozen")
+        #expect(torn.adopt.isEmpty && torn.wake == [job, shell], "a job whose shell is not listed is woken with it, or its tab stays frozen")
     }
 
     @Test func aTakenUpPauseIsTheOwnersAgainAndHisResumeWakesIt() {

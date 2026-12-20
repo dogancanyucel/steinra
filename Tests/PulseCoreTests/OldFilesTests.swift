@@ -57,7 +57,7 @@ import Testing
         }
         for bad in ["/Users/o", "/Users/o/", "/Users/o/Library/Caches/x", "/Users/o/Library", "/Users/o/Desktop/Projects/Film/out.mov",
                     "/Users/o/Desktop/Projects", "/Users/o/.cache/x.bin", "/Users/o/Movies/.secret/x", "/Users/o/Downloads/../Library/x",
-                    "/Users/o/Downloads//x", "/Users/x/Downloads/x", "Downloads/x", "/Users/o-x/x"] {
+                    "/Users/o/Downloads//x", "/Users/x/Downloads/x", "Downloads/x", h + "-x/x"] {
             #expect(!OldFiles.isRemovable(bad, home: h, resolve: { $0 }), "\(bad)")
         }
         #expect(OldFiles.isRemovable("/Users/o/Desktop/ProjectsOld/x", home: h, resolve: { $0 }), "a sibling named like Projects is not Projects")

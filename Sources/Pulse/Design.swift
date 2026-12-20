@@ -115,6 +115,7 @@ struct NeonCard<Content: View>: View {
 /// them, at the row's end. Decided by the buttons' width alone, so a CPU reading that grows a digit never moves them.
 /// Children: the facts, then the buttons; a row whose job is gone has no buttons.
 struct RowWithControls: Layout {
+    var minimum = RowControls.macMinimum
     private static let gap: CGFloat = 10, lineGap: CGFloat = 8
 
     private struct Measured { let inline: Bool, factsWidth: CGFloat, facts: CGSize, controls: CGSize }
@@ -125,7 +126,7 @@ struct RowWithControls: Layout {
         }
         let controls = subviews[1].sizeThatFits(.unspecified)
         let inline = RowControls(widths: [Double(controls.width)], left: 0, end: Double(width),
-                                 minimum: RowControls.macMinimum, gap: Double(Self.gap)).inline
+                                 minimum: minimum, gap: Double(Self.gap)).inline
         let factsWidth = inline ? width - controls.width - Self.gap : width
         return Measured(inline: inline, factsWidth: factsWidth,
                         facts: subviews[0].sizeThatFits(ProposedViewSize(width: factsWidth, height: nil)), controls: controls)

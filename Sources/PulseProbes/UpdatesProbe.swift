@@ -74,7 +74,7 @@ public enum UpdatesProbe {
     /// No `brew update` first — Check for updates already fetched the list this Update came from.
     public static func upgrade(_ p: UpdateChannels.Package) -> UpdateChannels.UpgradeOutcome {
         guard let brew else { return .noAnswer }
-        let r = Subprocess.run(brew, UpdateChannels.upgradeArguments(p), timeout: 1800, environment: offline)
+        let r = Subprocess.run(brew, UpdateChannels.upgradeArguments(p), timeout: 1800, outlivesUs: true, environment: offline)
         return UpdateChannels.upgradeOutcome(exitCode: exitCode(r), stderr: r.stderr)
     }
 

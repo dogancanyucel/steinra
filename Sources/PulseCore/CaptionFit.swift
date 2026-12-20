@@ -42,8 +42,9 @@ public enum FontFit {
 /// measured 2026-12-19, T190).
 public enum RailFit {
     public static let usual = 220.0
-    /// Beside a title: the rail's and the row's padding, the 24 pt icon and the gap after it.
-    public static let beside = 16.0 + 24 + 24 + 12
+    /// Beside a title: the rail's and the row's padding, the 24 pt icon, and the row's 12 pt gap after the icon and after
+    /// the title (before its spacer: left out, the open rail was 12 pt short and its icons jumped, 2026-12-20).
+    public static let beside = 16.0 + 24 + 24 + 12 + 12
     /// - widest: the widest title as the rail draws it.
     public static func open(widest: Double) -> Double { max(usual, (widest + beside).rounded(.up)) }
 }

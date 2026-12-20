@@ -10,7 +10,7 @@ import Testing
         #expect(HomePath.tilde("/Users/me/Documents", home: "/Users/me") == "~/Documents")
         #expect(HomePath.tilde("/Users/me", home: "/Users/me") == "~")
         #expect(HomePath.tilde(#"C:\Users\me\Desktop\x"#, home: #"C:\Users\me"#) == #"~\Desktop\x"#)
-        #expect(HomePath.tilde("/Users/me.other/Documents", home: "/Users/me") == "/Users/me.other/Documents", "another user's home")
+        #expect(HomePath.tilde("/Users/you/Documents", home: "/Users/y") == "/Users/you/Documents", "another user's home")
         #expect(HomePath.tilde("/Volumes/Big/work", home: "/Users/me") == "/Volumes/Big/work")
         #expect(HomePath.tilde("/Users/me/x", home: "") == "/Users/me/x")
     }

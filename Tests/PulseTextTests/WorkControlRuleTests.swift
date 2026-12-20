@@ -60,8 +60,28 @@ import Testing
         let held = try #require(quit.range(of: "heldFile.save(kept")), kept = try #require(quit.range(of: "keptFile.save(kept)"))
         #expect(held.upperBound < kept.lowerBound)
         let app = try String(contentsOf: LanguageListTests.repo.appendingPathComponent("Sources/Pulse/PulseApp.swift"), encoding: .utf8)
-        #expect(app.contains("keepingOwnerPauses: Self.closedByScript && !Self.sessionEnding"))
+        #expect(app.contains("keepingOwnerPauses: Self.closedByScript && !Self.sessionEnding && control.arrivalFilter == nil"))
         #expect(app.components(separatedBy: "closedByScript = true").count == 2, "set by SIGTERM alone")
+    }
+
+    /// A quit or a Pause before the files were read wrote over them, and a job he had paused was on no list (2026-12-20): they
+    /// are read before the sampler starts, and no save or close touches them before that or in a copy that only prints.
+    @Test func theJobsFilesAreReadBeforeAnythingCanWriteThem() throws {
+        let app = try String(contentsOf: LanguageListTests.repo.appendingPathComponent("Sources/Pulse/PulseApp.swift"), encoding: .utf8)
+        let recover = try #require(app.range(of: "WorkControl.shared.recoverAfterCrash()")), monitor = try #require(app.range(of: "m.start("))
+        #expect(recover.upperBound < monitor.lowerBound)
+        // SIGTERM is listened for before kept.json is emptied; a second copy has left by then, and one that prints never comes here.
+        let term = try #require(app.range(of: "DockDelegate.listenForTerm()")), alone = try #require(app.range(of: "Self.leaveToTheOtherCopy()"))
+        let prints = try #require(app.range(of: "RunLoop.main.run()"))
+        #expect(prints.upperBound < term.lowerBound && term.upperBound < alone.lowerBound && alone.upperBound < recover.lowerBound)
+        #expect(app.contains("exit(await Printer.run("))
+        #expect(try Self.body("func wakeEverythingBeforeQuit(", to: "lastSave.last {").contains("keepingOwnerPauses && ownsFiles ?"),
+                "a pause no file will name is woken")
+        #expect(app.contains("if control.ownsFiles { GateFiles().markClosed(Self.closedBy) }"))
+        for (start, end) in [("func wakeEverythingBeforeQuit(", "lastSave.last {"), ("private func saveHeld() {", "saves.run"), ("private func saveSlowed() {", "saves.run")] {
+            #expect(try Self.body(start, to: end).contains("guard ownsFiles else { return }"), "\(start)")
+        }
+        #expect(try Self.body("func recoverAfterCrash() {", to: "// MARK: - Inside").contains("ownsFiles = true"))
     }
 
     /// AppKit refuses to quit while a window shows a sheet: an install ran on under a Steinra that had an open "Stop x?"
