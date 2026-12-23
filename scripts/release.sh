@@ -6,12 +6,15 @@
 # the app itself never does (NoNetworkTests).
 # Needs, once, from the owner (TASKS T22): a "Developer ID Application" certificate in the keychain and
 #   xcrun notarytool store-credentials steinra-notary   (Apple ID + an app-specific password + team ID)
+#   swift run -q PulseUpdateKey make                    (the key installed copies take updates by, T204)
 # Usage: scripts/release.sh             the real release, from a committed tree
 #        scripts/release.sh --dry-run   the same steps signed with Apple Development and not notarized, to check the
 #                                       .dmg before the certificate exists; its file says -unnotarized: never share it
-# It also packs dist/steinra-mcp-<version>.mcpb, and a real release writes the version and checksums into
+# A real release also signs the .dmg for installed copies (<file>.sig, uploaded beside it: without it nobody is updated);
+# macOS asks the owner for his password there. It also packs dist/steinra-mcp-<version>.mcpb, and writes the version and checksums into
 # packaging/homebrew/steinra.rb and packaging/mcp/server.json (scripts/public.py cask-set, registry-set).
-# Exit codes: 2 usage or dirty tree, 3 no signing identity, 4 notary profile missing, 5 Apple rejected, 6 check failed.
+# Exit codes: 2 usage or dirty tree, 3 no signing identity, 4 notary profile missing, 5 Apple rejected, 6 check failed,
+# 7 no update key, or the .dmg not signed with it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PROFILE="${NOTARY_PROFILE:-steinra-notary}"
@@ -42,6 +45,7 @@ fi
 if [ "$DRY" = 0 ]; then
   xcrun notarytool history --keychain-profile "$PROFILE" >/dev/null 2>&1 \
     || fail 4 "notary profile \"$PROFILE\" missing or refused — the owner runs: xcrun notarytool store-credentials $PROFILE (TASKS T22)"
+  swift run -q PulseUpdateKey show >/dev/null || fail 7 "installed copies could not take this version (scripts/update-key)"
 fi
 say "signing as $(security find-identity -v -p codesigning | awk -v id="$ID" '$2 == id {sub(/^[^"]*"/, ""); sub(/"$/, ""); print; exit}')"
 
@@ -99,6 +103,11 @@ osascript - "$NAME" <<'APPLESCRIPT' || LAYOUT_OK=0
 on run argv
   set volName to item 1 of argv
   tell application "Finder"
+    -- Finder learns of a disk a moment after hdiutil attached it: asked at once it said "no such disk" three times of three, 0.4 s later it knew it.
+    repeat 150 times
+      if exists disk volName then exit repeat
+      delay 0.2
+    end repeat
     tell disk volName
       open
       set current view of container window to icon view
@@ -121,7 +130,7 @@ end run
 APPLESCRIPT
 sync
 hdiutil detach -quiet "/Volumes/$NAME" || { sleep 2; hdiutil detach -force -quiet "/Volumes/$NAME"; }
-[ "$LAYOUT_OK" = 1 ] || fail 6 "Finder could not lay out the .dmg window — allow this terminal to control Finder (System Settings › Privacy & Security › Automation) and run again"
+[ "$LAYOUT_OK" = 1 ] || fail 6 "Finder could not lay out the .dmg window; its answer stands above (-1743: allow this terminal to control Finder in System Settings › Privacy & Security › Automation, and run again)"
 hdiutil convert -quiet "$WORK/rw.dmg" -format UDZO -imagekey zlib-level=9 -o "$DMG"
 codesign --force --timestamp --sign "$ID" "$DMG"
 if [ "$DRY" = 0 ]; then
@@ -147,6 +156,13 @@ else
   say "Gatekeeper on the app: $(spctl -a -t exec -vv "$MNT/$NAME.app" 2>&1 | head -1) (expected rejected: not notarized)"
 fi
 hdiutil detach -quiet "$MNT"
+# Last, when nothing changes the file any more: the signature installed copies ask for.
+if [ "$DRY" = 0 ]; then swift run -q PulseUpdateKey sign "$DMG" mac "$VERSION" || fail 7 "the .dmg is not signed for installed copies"; fi
+
+# What names this release's functions in a crash report a user sends (bundle.sh keeps only the newest builds').
+SYMBOLS="dist/symbols/$VERSION-$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$APP/Contents/Info.plist").zip"
+[ -f "$SYMBOLS" ] || fail 6 "no debug symbols of this build ($SYMBOLS)"
+cp "$SYMBOLS" "${DMG%.dmg}-symbols.zip"
 
 SHA="$(shasum -a 256 "$DMG" | awk '{print $1}')"
 say "$DMG — $(du -k "$DMG" | awk '{printf "%.1f MB", $1/1024}'), sha256 $SHA"
@@ -162,6 +178,6 @@ if [ "$DRY" = 1 ]; then
 else
   python3 -I scripts/public.py cask-set "$VERSION" "$SHA" || fail 6 "could not write the Homebrew cask"
   python3 -I scripts/public.py registry-set "$VERSION" "$MCPB_SHA" || fail 6 "could not write server.json"
-  say "next: commit packaging/; publishing (export, tap, GitHub release, registry) waits for the owner's word"
+  say "next: commit packaging/; publishing (export, tap, GitHub release with $(basename "$DMG").sig beside the .dmg, registry) waits for the owner's word"
 fi
 exit 0

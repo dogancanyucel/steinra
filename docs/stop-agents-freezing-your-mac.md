@@ -61,9 +61,9 @@ with a Cancel button. Nothing asks you first; that is the point, and the notific
 
 ## 4. Watch and steer
 
-**My jobs** in Steinra lists everything that is working: renders, commands from Terminal and agents, Claude Code
-sessions, and the jobs waiting at the gate with their place in line. You can pause, resume, stop, cancel a waiting
-job, or put jobs in a run order.
+**My jobs** in Steinra shows everything that is working, one card for each Claude Code chat: its renders and commands,
+and its jobs waiting at the gate with their place in line. Once a job has run three times under one name, its row says
+when it should end. You can pause, resume, stop, cancel a waiting job, or put jobs in a run order.
 
 If memory pressure still turns red — a running job kept growing — Steinra eases off: the least needed job is slowed,
 and paused if red lasts 30 seconds, one step at a time. The job you need most and Claude Code sessions are never
@@ -71,7 +71,7 @@ touched, and every step is undone once memory has been calm for 30 seconds. You 
 
 ## What Steinra never does
 
-Its own code makes no network connections; only Homebrew goes online, when you press a button on the Update apps
-page. It never closes or deletes anything without your click, never touches macOS's own
+It sends nothing it measures anywhere. By itself it goes online only for its own updates from GitHub, which you can turn
+off in Settings; Homebrew goes online when you press a button on the Update apps page. It never closes or deletes anything without your click, never touches macOS's own
 processes, and never asks for an administrator password on its own. The code is open: see the
 [repository](https://github.com/dogancanyucel/steinra).

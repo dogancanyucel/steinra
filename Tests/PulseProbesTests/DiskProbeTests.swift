@@ -1,6 +1,7 @@
 import Foundation
 import Synchronization
 import Testing
+import TestSupport
 @testable import PulseCore
 @testable import PulseProbes
 
@@ -12,9 +13,10 @@ import Testing
         var all: [String] { calls.withLock { $0 } }
     }
 
+    let made = TestFolder("pulse-disk")
     let home: String
     init() throws {
-        home = FileManager.default.temporaryDirectory.appendingPathComponent("pulse-disk-\(UUID().uuidString)").path
+        home = made.path
         let fm = FileManager.default
         for d in ["/Library/Developer/Xcode/DerivedData/Pulse-abcdefghijklmnopqrstuvwxyzab", "/Library/Caches/pip/http",
                   "/Library/Caches/pip/wheels", "/Desktop/Projects/Film/renders/shot1", "/Desktop/Projects/Film/renders/shot2",
@@ -77,7 +79,7 @@ import Testing
         row.paths.append(unreal + "/5.8/Saved/Config/MacEditor")
         let out = DiskProbe.remove([row], home: home, actions: recorder(log))
         #expect(log.all == ["trash " + unreal + "/5.8/Saved/Crashes/CrashReport-UE-a", "trash " + unreal + "/5.8/Saved/Crashes/CrashReport-UE-b"])
-        #expect(out.failed.first?.problems == [.outsideTheSafeFolders(unreal + "/5.8/Saved/Config/MacEditor")])
+        #expect(out.partly.first?.problems == [.outsideTheSafeFolders(unreal + "/5.8/Saved/Config/MacEditor")])
     }
 
     /// The hub's shared layout as huggingface_hub writes it (measured on the owner's Mac 2026-11-21): a model's
@@ -117,6 +119,14 @@ import Testing
         let out = DiskProbe.remove([qwen], home: home, actions: recorder(log))
         #expect(log.all == qwen.paths.map { "trash " + $0 }, "the shared files pass the guard and reach the Trash")
         #expect(out.done == [qwen.id])
+        // T206: a model downloaded since the scan links to the same weights: they stay, for it and for the files' own row.
+        let unused = DiskItem(category: .huggingFace, target: hub + "/blobs", label: .huggingFaceUnused(1), paths: [weights], bytes: 1, ticked: true, use: DiskUse(.noModelUsesThem, now: Date()))
+        #expect(DiskProbe.remove([unused], home: home, actions: recorder(Log())).failed.first?.problems == [.touchedSinceTheScan(unused.target)])
+        try fm.createDirectory(atPath: hub + "/models--c--d/blobs", withIntermediateDirectories: true)
+        try fm.createSymbolicLink(atPath: hub + "/models--c--d/blobs/w", withDestinationPath: "../../blobs/bb/bb5f")
+        let later = Log()
+        #expect(DiskProbe.remove([qwen], home: home, actions: recorder(later)).failed.first?.problems == [.touchedSinceTheScan(qwen.target)] && later.all.isEmpty)
+        #expect(DiskProbe.remove([gpt2], home: home, actions: recorder(later)).done == [gpt2.id], "it takes nothing that is shared")
     }
 
     @Test func hubFilesNoModelUsesAreOneRowAndAFreshDownloadIsLeftAlone() throws {
@@ -186,8 +196,9 @@ import Testing
                                             .opened(touched(URL(fileURLWithPath: "half.zip"))!)])
     }
 
-    @Test func anOldFileGoesOnlyThroughItsOwnGuardAndOnlyIfStillUntouched() {
+    @Test func anOldFileGoesOnlyThroughItsOwnGuardAndOnlyIfStillUntouched() throws {
         let log = Log()
+        try write("/Downloads/old.iso")
         func old(_ rel: String) -> DiskItem {
             DiskItem(category: .oldFiles, target: home + rel, label: "x", paths: [home + rel], bytes: 600_000_000, ticked: true,
                      use: DiskUse(.opened(Date(timeIntervalSince1970: 1_700_000_000)), now: Date()))
@@ -252,14 +263,145 @@ import Testing
         #expect(out.erased == 0)
     }
 
+    /// A row that says what it can: what went is counted, and the row reads as partly done, although a path was refused.
     @Test func emptyingTheTrashErasesOnlyItsChildren() {
         let log = Log()
         let item = DiskItem(category: .trash, target: home + "/.Trash", label: "Trash",
                             paths: [home + "/.Trash/old", home + "/.Trash", home + "/Documents/thesis"], bytes: 9, ticked: true)
         let out = DiskProbe.remove([item], home: home, actions: recorder(log))
         #expect(log.all == ["erase " + home + "/.Trash/old"])
-        #expect(out.done.isEmpty, "a refused path fails the item, so its size is never reported as freed")
-        #expect(out.erased == 0)
+        #expect(out.done.isEmpty && out.failed.isEmpty && out.partly.count == 1)
+    }
+
+    private func write(_ rel: String, _ bytes: Int = 100_000) throws {
+        try FileManager.default.createDirectory(atPath: ((home + rel) as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        #expect(FileManager.default.createFile(atPath: home + rel, contents: Data(count: bytes)))
+    }
+    /// The recorder, with a Trash that really takes and an eraser that really erases.
+    private func real(_ log: Log) -> DiskProbe.Actions {
+        var a = recorder(log)
+        let trash = home + "/.Trash/"
+        a.moveToTrash = { log.add("trash " + $0); try FileManager.default.moveItem(atPath: $0, toPath: trash + ($0 as NSString).lastPathComponent) }
+        a.erase = { log.add("erase " + $0); try FileManager.default.removeItem(atPath: $0) }
+        return a
+    }
+
+    /// T206: the Trash was erased by the names of the scan, after the other rows had moved into it: he had emptied it in Finder,
+    /// pip's "http" took the free name, and the same press erased it for good.
+    @Test func whatTheCleanUpMovesToTheTrashIsNeverErasedWithIt() throws {
+        let fm = FileManager.default, log = Log()
+        try write("/.Trash/http/last month")
+        let trash = try #require(DiskProbe.scan(.trash, home: home).items.first), pip = try #require(DiskProbe.scan(.pip, home: home).items.first)
+        #expect(trash.paths.count == 2 && trash.numbers?.count == 2)
+        for p in trash.paths { try fm.removeItem(atPath: p) }
+        let out = DiskProbe.remove([pip, trash], home: home, actions: real(log))
+        #expect(fm.fileExists(atPath: home + "/.Trash/http/blob") && fm.fileExists(atPath: home + "/.Trash/wheels"))
+        #expect(out.done.count == 2 && out.erased == 0 && !log.all.contains { $0.hasPrefix("erase") })
+        // Later: another file under a name the list has. Only the listed one goes.
+        let next = try #require(DiskProbe.scan(.trash, home: home).items.first)
+        try fm.removeItem(atPath: home + "/.Trash/http")
+        try write("/.Trash/http")
+        _ = DiskProbe.remove([next], home: home, actions: real(log))
+        #expect(fm.fileExists(atPath: home + "/.Trash/http") && !fm.fileExists(atPath: home + "/.Trash/wheels"))
+    }
+
+    /// T206: one thing that would not go made the whole row read "Not removed", with nothing freed, though the rest was gone.
+    @Test func whatWentIsCountedWhenARestStays() throws {
+        let fm = FileManager.default, log = Log()
+        for f in ["/.Trash/a", "/.Trash/b", "/.Trash/locked/in/file", "/.Trash/locked/free/file"] { try write(f) }
+        try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: home + "/.Trash/locked/in")
+        defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: home + "/.Trash/locked/in") }
+        let trash = try #require(DiskProbe.scan(.trash, home: home).items.first), before = try #require(trash.bytes)
+        let out = DiskProbe.remove([trash], home: home, actions: real(log))
+        #expect(out.partly.count == 1 && out.failed.isEmpty && out.done.isEmpty)
+        let left = Uninstaller.size(of: home + "/.Trash/locked")
+        #expect(left >= 100_000 && out.erased == before - left && out.erased >= 200_000)
+    }
+
+    /// T206: the list may be days old. An app opened since, a simulator started since and an archive made since stay.
+    @Test func whatIsUsedSinceTheScanStays() throws {
+        let log = Log(), old = DiskUse(.used(Date().addingTimeInterval(-40 * 86_400)), now: Date())
+        var a = recorder(log)
+        a.processes = { [AIModels.RunningCommand(path: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", args: [])] }
+        let udid = "11111111-1111-1111-1111-111111111111"
+        a.bootedSimulators = { [udid] }
+        try write("/Library/Caches/Google/Chrome/blob")
+        let google = DiskItem(category: .libraryCaches, target: home + "/Library/Caches/Google", label: "Google", paths: [home + "/Library/Caches/Google/Chrome"], bytes: 1, ticked: true, use: old)
+        let phone = DiskItem(category: .simulators, target: udid, label: .simulator(name: "iPhone 18", runtime: "iOS 27.2", runtimeMissing: false), paths: [], bytes: 3, ticked: true, use: old)
+        let day = home + "/Library/Developer/Xcode/Archives/2026-12-22"
+        try write("/Library/Developer/Xcode/Archives/2026-12-22/New.xcarchive/Info.plist")
+        let empty = DiskItem(category: .archives, target: day, label: .emptyArchiveDay("2026-12-22"), paths: [day], bytes: 0, ticked: true)
+        let out = DiskProbe.remove([google, phone, empty], home: home, actions: a)
+        #expect(log.all.isEmpty && out.done.isEmpty)
+        #expect(out.failed.map(\.problems) == [[.refused(.appRunning("Google Chrome"))], [.refused(.appRunning("iPhone 18"))], [.touchedSinceTheScan(day)]])
+        // The scan had said so and he answered the question about it: it goes.
+        var asked = google
+        asked.use = DiskUse(.running("Google Chrome"), now: Date())
+        #expect(DiskProbe.remove([asked], home: home, actions: a).done == [asked.id])
+        // Used three days ago is in use as well, but nobody told him that it runs now: a simulator goes for good.
+        for used in [DiskUseFact.used(Date().addingTimeInterval(-3 * 86_400)), .started(Date().addingTimeInterval(-3 * 86_400))] {
+            var (cache, device) = (google, phone)
+            (cache.use, device.use) = (DiskUse(used, now: Date()), DiskUse(used, now: Date()))
+            #expect(cache.use.state == .inUse)
+            #expect(DiskProbe.remove([cache, device], home: home, actions: a).failed.map(\.problems) == [[.refused(.appRunning("Google Chrome"))], [.refused(.appRunning("iPhone 18"))]])
+        }
+        a.processes = { nil }
+        #expect(DiskProbe.remove([google], home: home, actions: a).failed.first?.problems == [.refused(.processesUnread)])
+    }
+
+    /// A model's folder that would not move kept its place while its weights went to the Trash.
+    @Test func aModelWhoseFolderStaysKeepsItsWeights() {
+        let hub = home + "/.cache/huggingface/hub", log = Log()
+        var a = recorder(log)
+        a.moveToTrash = { if $0.hasSuffix("models--a--b") { throw CocoaError(.fileWriteNoPermission) }; log.add("trash " + $0) }
+        let model = DiskItem(category: .huggingFace, target: hub + "/models--a--b", label: "a/b", paths: [hub + "/models--a--b", hub + "/blobs/aa/weights"], bytes: 9, ticked: true)
+        let out = DiskProbe.remove([model], home: home, actions: a)
+        #expect(log.all.isEmpty && out.failed.count == 1)
+    }
+
+    /// Nested FINISHED folders were two rows, counted twice, and the inner one was "refused"; a project with one was offered whole.
+    @Test func aRenderInsideAnotherIsOneRowAndAProjectIsNone() throws {
+        let film = "/Desktop/Projects/Film/renders", log = Log()
+        try write(film + "/FINISHED")
+        try write("/Desktop/Projects/Group/site/.git/HEAD")
+        try write("/Desktop/Projects/Group/site/FINISHED")
+        #expect(DiskProbe.scan(.renders, home: home).items.map(\.target) == [home + film])
+        #expect(!DiskProbe.Actions.mac.hasFinishedFile(home + "/Desktop/Projects/Group/site") && DiskProbe.Actions.mac.hasFinishedFile(home + film))
+        let rows = [film, film + "/shot1"].map { DiskItem(category: .renders, target: home + $0, label: .plain($0), paths: [home + $0], bytes: 1, ticked: true) }
+        let out = DiskProbe.remove(rows, home: home, actions: real(log))
+        #expect(out.done.count == 2 && out.failed.isEmpty, "the inner one went with the outer")
+    }
+
+    @Test func aFolderOfHisThatIsGoneIsNotSaidToBeRemoved() throws {
+        let log = Log(), here = home + "/Downloads"
+        func row(_ p: String) -> DiskItem { DiskItem(category: .ownFolders, target: p, label: .plain(p), paths: [], bytes: nil, ticked: true) }
+        #expect(DiskProbe.remove([row(home + "/Gone")], home: home, actions: recorder(log)).failed.first?.problems == [.refused(.gone)])
+        try FileManager.default.createDirectory(atPath: here, withIntermediateDirectories: true)
+        #expect(DiskProbe.remove([row(here)], home: home, actions: recorder(log)).done.count == 1, "an empty one is done with")
+        try write("/Downloads/new")
+        #expect(DiskProbe.remove([row(here)], home: home, actions: recorder(log)).failed.count == 1)
+    }
+
+    /// A file of one of Your folders is that section's: listed in both, it was counted twice.
+    @Test func anOldFileInAFolderOfHisIsCountedOnce() throws {
+        for f in ["/Downloads/big", "/Movies/big"] { try write(f) }
+        func listed(_ own: [String]) -> [String] {
+            DiskProbe.oldFiles(.quick, home: home, own: own, minimum: 50_000, touched: { _ in .distantPast }).items.map { String($0.target.dropFirst(home.count)) }.sorted()
+        }
+        #expect(listed([]) == ["/Downloads/big", "/Movies/big"] && listed([home + "/Downloads"]) == ["/Movies/big"])
+    }
+
+    /// macOS had dropped the snapshot by itself, and the page asked for his password for it; closed once, the question came again for
+    /// the next one.
+    @Test func aSnapshotAlreadyGoneAsksNoPasswordAndARefusedOneIsNotAskedAgain() {
+        let log = Log(), dates = ["2026-11-12-010203", "2026-11-13-010203"]
+        let rows = dates.map { DiskItem(category: .snapshots, target: $0, label: .snapshot($0), paths: [], bytes: nil, ticked: true) }
+        var a = recorder(log, tmutilExit: 1)
+        a.snapshots = { [] }
+        #expect(DiskProbe.remove(rows, home: home, actions: a).done.count == 2 && !log.all.contains { $0.hasPrefix("admin") })
+        a.snapshots = { dates }
+        a.admin = { log.add("admin " + $0); throw Refusal.cancelled }
+        #expect(DiskProbe.remove(rows, home: home, actions: a).failed.count == 2 && log.all.count { $0.hasPrefix("admin") } == 1)
     }
 
     @Test func simulatorAndSnapshotIdsAreCheckedBeforeAnyCommandRuns() {
@@ -385,7 +527,7 @@ import Testing
     }
 
     /// A path gone between the scan and the click (Homebrew's own cleanup, a parent render folder moved first) is not a
-    /// failure; an item whose every path was gone frees nothing, so it adds no bytes. Any other error still fails.
+    /// failure; what was gone adds no bytes (T242: a part of a row neither). Any other error still fails.
     @Test func aPathAlreadyGoneIsNotAFailureAndFreesNothing() {
         let log = Log()
         let pip = home + "/Library/Caches/pip"
@@ -403,9 +545,9 @@ import Testing
             DiskItem(category: .trash, target: home + "/.Trash", label: "Trash", paths: [home + "/.Trash/old"], bytes: 4, ticked: true),
         ]
         let out = DiskProbe.remove(items, home: home, actions: actions)
-        #expect(out.done == ["pip:a", "pip:b", "trash:" + home + "/.Trash"])
+        #expect(out.done == ["trash:" + home + "/.Trash", "pip:a", "pip:b"], "the Trash first")
         #expect(out.failed.map(\.label) == ["locked"])
-        #expect(out.movedToTrash == 10)
+        #expect(out.movedToTrash == Uninstaller.size(of: pip + "/http"), "not the ten the row had said with both")
         #expect(out.erased == 0)
     }
 

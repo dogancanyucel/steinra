@@ -8,43 +8,8 @@ enum AIModelProbe {
     /// - ollamaModels: what `OLLAMA_MODELS` holds (`ollamaVariable`), read by the caller, so a scan of a made-up home
     ///   never lists the real Mac's store (the laptop's 2b89a96c).
     static func scan(home: String, now: Date, processes: [AIModels.RunningCommand]?, ollamaModels: [String] = []) -> DiskGroup {
-        var models: [AIModels.Model] = []
-        var unread = false
         let log = ollamaLogs(home: home)
-        let stores = self.stores(home: home, ollamaModels: ollamaModels, ollamaLog: log)
-        for store in stores.ollama {
-            if let manifests = ollamaManifests(store + "/manifests") {
-                models += AIModels.ollamaModels(root: store, manifests: manifests)
-                    .map { AIModels.named($0, store: store, stores: stores, home: home) }
-            } else { unread = true }
-        }
-        let d = AIModels.docker(home: home)
-        if let data = FileManager.default.contents(atPath: d + "/models.json") {
-            if let index = AIModels.dockerIndex(data) {
-                models += AIModels.dockerModels(root: d, index: index, bundleExists: { FileManager.default.fileExists(atPath: $0) })
-            } else { unread = true }
-        }
-        // LM Studio: <root>/<publisher>/<model>/, every file in it the model's; a folder with no weights is no model
-        // (a folder the owner points LM Studio at may hold other things two levels down).
-        for root in stores.lmStudio {
-            guard let publishers = DiskProbe.children(root) else { unread = true; continue }
-            for publisher in publishers where isFolder(publisher) {
-                guard let folders = DiskProbe.children(publisher) else { unread = true; continue }
-                for m in folders where isFolder(m) {
-                    let inside = filesIn(m)
-                    guard AIModels.isLMStudioModel(inside) else { continue }
-                    let model = AIModels.Model(app: .lmStudio, name: name(publisher) + "/" + name(m), target: m,
-                                               files: inside, paths: [m])
-                    models.append(AIModels.named(model, store: root, stores: stores, home: home))
-                }
-            }
-        }
-        for (app, root) in [(AIModelApp.gpt4All, AIModels.gpt4All(home: home)), (.whisper, AIModels.whisper(home: home))] {
-            guard let kids = DiskProbe.children(root) else { unread = true; continue }
-            for f in kids where AIModels.isModelFile(name(f), app: app) && !isFolder(f) {
-                models.append(AIModels.Model(app: app, name: name(f), target: f, files: [f], paths: [f]))
-            }
-        }
+        let (models, unread) = models(home: home, stores: stores(home: home, ollamaModels: ollamaModels, ollamaLog: log))
         let loads = AIModels.ollamaLoads(log)
         let items = models.map { m -> DiskItem in
             // Only Ollama writes down when it loaded a model; the others' use stays unknown (file dates cannot tell,
@@ -57,7 +22,49 @@ enum AIModelProbe {
                             bytes: m.paths.reduce(0) { $0 + Uninstaller.size(of: $1) },
                             ticked: DiskUseRules.ticked(.aiModels, use), use: use)
         }
-        return DiskGroup(category: .aiModels, items: items, note: unread ? .folderUnread : nil)
+        return DiskGroup(category: .aiModels, items: items, note: unread.isEmpty ? nil : .folderUnread)
+    }
+
+    /// The models in the stores as their own indexes say now, and whether something of them could not be read. Asked again
+    /// right before a model goes: another one may use its files by then (`ollama cp`).
+    static func models(home: String, stores: AIModels.Stores) -> (models: [AIModels.Model], unread: Set<String>) {
+        var models: [AIModels.Model] = []
+        var unread = Set<String>()   // the stores' folders: an Ollama store on another disk says nothing of the first one's
+        for store in stores.ollama {
+            // Whose file a blob is, only all the manifests together say: with one unread, no model of the store is listed.
+            if let manifests = ollamaManifests(store + "/manifests"), manifests.values.allSatisfy({ AIModels.ollamaManifest($0) != nil }) {
+                models += AIModels.ollamaModels(root: store, manifests: manifests)
+                    .map { AIModels.named($0, store: store, stores: stores, home: home) }
+            } else { unread.insert(store) }
+        }
+        let d = AIModels.docker(home: home)
+        if let data = FileManager.default.contents(atPath: d + "/models.json") {
+            if let index = AIModels.dockerIndex(data) {
+                models += AIModels.dockerModels(root: d, index: index, bundleExists: { FileManager.default.fileExists(atPath: $0) })
+            } else { unread.insert(d) }
+        }
+        // LM Studio: <root>/<publisher>/<model>/, every file in it the model's; a folder with no weights right in it is no
+        // model (a folder the owner points LM Studio at may hold other things two levels down).
+        for root in stores.lmStudio {
+            guard let publishers = DiskProbe.children(root) else { unread.insert(root); continue }
+            for publisher in publishers where isFolder(publisher) {
+                guard let folders = DiskProbe.children(publisher) else { unread.insert(root); continue }
+                for m in folders where isFolder(m) {
+                    let inside = filesIn(m)
+                    guard AIModels.isLMStudioModel(inside, in: m) else { continue }
+                    let model = AIModels.Model(app: .lmStudio, name: name(publisher) + "/" + name(m), target: m,
+                                               files: inside, paths: [m])
+                    models.append(AIModels.named(model, store: root, stores: stores, home: home))
+                }
+            }
+        }
+        for (app, root) in [(AIModelApp.gpt4All, AIModels.gpt4All(home: home)), (.whisper, AIModels.whisper(home: home))] {
+            guard let kids = DiskProbe.children(root) else { unread.insert(root); continue }
+            for f in kids where AIModels.isModelFile(name(f), app: app) && !isFolder(f) {
+                models.append(AIModels.Model(app: app, name: name(f), target: f, files: [f], paths: [f]))
+            }
+        }
+        return (models, unread)
     }
 
     /// Where Ollama and LM Studio keep models now (T124). Ollama: `OLLAMA_MODELS` and every folder its kept server logs
@@ -95,7 +102,7 @@ enum AIModelProbe {
     }
 
     /// Ollama's manifests, `<host>/<namespace>/<model>/<tag>` under `dir` → contents; [:] when Ollama never ran here,
-    /// nil when the folder is there but cannot be listed.
+    /// nil when the folder is there but cannot be listed, or a manifest in it cannot be read.
     static func ollamaManifests(_ dir: String) -> [String: Data]? {
         guard FileManager.default.fileExists(atPath: dir) else { return [:] }
         guard let e = FileManager.default.enumerator(atPath: dir) else { return nil }
@@ -106,20 +113,59 @@ enum AIModelProbe {
             // never read beside gemma4:e4b), and it changes `level` and the attributes, so both are read first.
             let regular = e.fileAttributes?[.type] as? FileAttributeType == .typeRegular, level = e.level
             if level >= 4, !regular { e.skipDescendants() }
-            guard level == 4, regular,
-                  let data = FileManager.default.contents(atPath: dir + "/" + rel), data.count < 1_000_000 else { continue }
+            guard level == 4, regular, !(rel as NSString).lastPathComponent.hasPrefix(".") else { continue }
+            guard let data = FileManager.default.contents(atPath: dir + "/" + rel), data.count < 1_000_000 else { return nil }
             out[rel] = data
         }
         return out
     }
 
-    /// Ollama's server logs, the current one and the ones it rotated (server-1.log … server-5.log, ~0.3 MB on this Mac).
+    /// What Ollama's server logs say of its stores and its blobs: the current log and the ones it rotated (server-1.log …
+    /// server-5.log, ~0.3 MB on this Mac).
     static func ollamaLogs(home: String) -> String {
         let dir = home + "/.ollama/logs"
         return (DiskProbe.children(dir) ?? []).filter {
             let n = ($0 as NSString).lastPathComponent
             return n.hasPrefix("server") && n.hasSuffix(".log")
-        }.compactMap { try? String(contentsOfFile: $0, encoding: .utf8) }.joined(separator: "\n")
+        }.map { lines(of: $0, naming: ["sha256-", "OLLAMA_MODELS:"]) }.joined(separator: "\n")
+    }
+
+    /// How much of a log is held at once.
+    static let logPiece = 1 << 20
+
+    /// The lines of a file that hold one of `marks`, read a piece at a time: a server left in debug writes gigabytes, and
+    /// each log was held whole (T196). Neither end of it can stand for the rest: the store is named on the first lines, a
+    /// blob's last load is anywhere. "" for a file that cannot be read.
+    static func lines(of path: String, naming marks: [String]) -> String {
+        guard let file = FileHandle(forReadingAtPath: path) else { return "" }
+        defer { try? file.close() }
+        let marks = marks.map { Data($0.utf8) }, newline = UInt8(ascii: "\n")
+        var kept: [String] = [], rest = Data()
+        func take(_ text: Data) {
+            guard marks.contains(where: { text.range(of: $0) != nil }) else { return }
+            for line in text.split(separator: newline) where marks.contains(where: { line.range(of: $0) != nil }) {
+                kept.append(String(decoding: line, as: UTF8.self))
+            }
+        }
+        /// One more piece; false at the end.
+        func more() -> Bool {
+            guard let piece = try? file.read(upToCount: logPiece), !piece.isEmpty else { return false }
+            rest.append(piece)
+            guard let end = rest.lastIndex(of: newline) else {
+                // No line of a log is this long: a file that is something else is not gathered whole after all.
+                guard rest.count > 4 * logPiece else { return true }
+                rest = Data()
+                return false
+            }
+            take(rest[...end])
+            rest = Data(rest[rest.index(after: end)...])
+            return true
+        }
+        // The pieces FileHandle gives are let go with the pool: without one of its own a 302 MB log stood in memory whole (307 MB
+        // against 6, measured 2026-12-22).
+        while autoreleasepool(invoking: more) {}
+        take(rest)
+        return kept.joined(separator: "\n")
     }
 
     static func filesIn(_ folder: String) -> [String] {

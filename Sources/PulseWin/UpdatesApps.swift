@@ -23,22 +23,27 @@ nonisolated(unsafe) var drawnApps: [WinAppUpdate] = []
 func installDrawnApp(_ index: Int) {
     guard !updatesActivity.appInstallWaits, index < drawnApps.count, let mainWindow else { return }
     let app = drawnApps[index]
+    var unseen: [String] = []
     if let folder = app.folder {
         // No process list from Windows (T108): the confirmation still comes, and an installer that finds its program
         // open asks to close it or fails with its own message, which the result line shows.
         let programs = RunningPrograms.read() ?? []
         let open = WinApps.running(in: folder, programs, othersInside: app.othersInside)
-        if !open.isEmpty {
-            let paths = Set(open.map(\.path))
-            appStillOpen = WinFreeUp.rows(programs, windowsFolder: windowsFolder, ownName: ownName)
-                .first { paths.contains($0.program.path) && $0.canQuit }
-            updNews = (tf(.updAppOpenWindows, ["program": app.name]), false)
+        // The last read may be hours old, and an agent have begun since.
+        readJobs()
+        let running = WinFreeUp.rows(open, windowsFolder: windowsFolder, ownName: ownName), sessions = sessionHostPIDs()
+        let found = WinApps.open(running, sessions: sessions, jobs: jobHostPIDs())
+        if case .inBackground(let rows) = found {
+            unseen = rows.map { labelledText($0.program.name, ($0.note ?? .noWindow).text) }
+        } else {
+            appStillOpen = if case .quitHere(let row) = found { row } else { nil }
+            updNews = (tf(.updAppOpenWindows, ["program": app.name]) + (WinApps.holdsSession(running, sessions) ? " " + t(.updAppHasSessionWindows) : ""), false)
             InvalidateRect(mainWindow, nil, false)
             return
         }
     }
     guard confirm(title: tf(.updAppConfirmTitleWindows, ["program": app.name, "version": app.available]),
-                  body: t(.updAppConfirmBodyWindows) + "\n" + t(.commonWindowsMayAsk), action: t(.updInstallWindows)) else { return }
+                  body: (unseen + [t(.updAppConfirmBodyWindows), t(.commonWindowsMayAsk)]).joined(separator: "\n"), action: t(.updInstallWindows)) else { return }
     appInstalling = app
     appStillOpen = nil
     updNews = (tf(.updAppInstallingWindows, ["program": app.name]), false)
@@ -67,17 +72,19 @@ func takeAppInstall(_ app: WinAppUpdate, _ install: WingetApps.Install) {
     case .finished(.inUse): text = tf(.updAppInUseWindows, name)
     case .finished(.notOffered): text = tf(.updAppNotOfferedWindows, name)
     case .finished(.failed(let code)): text = tf(.updAppFailedWindows, ["program": app.name, "code": updateErrorText(code)])
-    case .couldNotStart, .timedOut: text = tf(.updAppNoAnswerWindows, name)
+    // Nothing was begun: "did not finish updating" would send him to look for half an update.
+    case .couldNotStart where WingetApps.exe() == nil: text = t(.updWingetMissingWindows)
+    case .couldNotStart: text = Refusal.couldNotStart(tool: "winget").text  // not words: a tool's name
+    case .timedOut: text = tf(.updAppNoAnswerWindows, name)
     }
     updNews = (text, false)
     if done, case .apps(let rows)? = appsList { appsList = .apps(rows.filter { $0.id != app.id }) }
 }
 
 func quitAppStillOpen() {
-    guard let row = appStillOpen else { return }
+    guard let row = appStillOpen, quit(row) else { return }
     appStillOpen = nil
     updNews = nil
-    quit(row)
 }
 
 // MARK: - Drawing

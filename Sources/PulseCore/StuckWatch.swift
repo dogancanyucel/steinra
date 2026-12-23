@@ -15,6 +15,10 @@ public struct StuckFinding: Sendable, Equatable {
     /// Its average share of one core since `since`, in percent of one core (98 = 98 % of a core).
     public var percent: Int
     public var since: Date
+
+    public init(key: String, process: JobKey, name: String, percent: Int, since: Date) {
+        (self.key, self.process, self.name, self.percent, self.since) = (key, process, name, percent, since)
+    }
 }
 
 public struct StuckWatch: Sendable {
@@ -23,8 +27,8 @@ public struct StuckWatch: Sendable {
     /// Half a core, held for 15 minutes: a reporter at work sends its report in seconds and ends.
     public static let busyShare = 0.5
     public static let minutes = 15
-    /// Two reads further apart than this (the Mac slept, Steinra was quit) say nothing about the time between: the
-    /// stretch starts again.
+    /// Two reads further apart than this (the Mac slept, Steinra was quit), or a second one dated before the first (the
+    /// clock was set back), say nothing about the time between: the stretch starts again.
     public static let maxGap: TimeInterval = 300
 
     struct Track: Sendable {
@@ -56,13 +60,13 @@ public struct StuckWatch: Sendable {
     /// list has its parent pid with a start no later than its own (a parent pid taken by a newer process is not its
     /// program). Executable names ignore case on Windows; the name shown keeps the reporter's own spelling.
     public mutating func observe(_ rows: [WinProcess], at now: Date) -> [StuckFinding] {
-        let starts = Dictionary(rows.map { ($0.pid, $0.started) }, uniquingKeysWith: { a, _ in a })
+        let byPID = Dictionary(rows.map { ($0.pid, $0) }, uniquingKeysWith: { a, _ in a })
         return step(rows.compactMap { r in
             var name = String(r.path.split(whereSeparator: { $0 == "\\" || $0 == "/" }).last ?? "")
             if name.lowercased().hasSuffix(".exe") { name.removeLast(4) }
             guard Self.reporters.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) else { return nil }
             // A start Windows did not give: the parent is taken as alive (a quiet miss over a false notice).
-            if let parentStart = starts[r.ppid], (parentStart ?? .distantPast) <= (r.started ?? .distantFuture) { return nil }
+            guard WinWork.parent(of: r, in: byPID) == nil else { return nil }
             return (name, JobKey(pid: r.pid, started: r.started), r.cpuNanos)
         }, at: now)
     }
@@ -74,7 +78,7 @@ public struct StuckWatch: Sendable {
             let key = "stuck:\(process.pid):\(Int(process.started))"
             var t = tracks[key] ?? Track(name: name, process: process, lastNanos: cpuNanos, lastTime: now)
             let gap = now.timeIntervalSince(t.lastTime)
-            if gap > Self.maxGap || cpuNanos < t.lastNanos {
+            if gap < 0 || gap > Self.maxGap || cpuNanos < t.lastNanos {
                 t.since = nil
             } else if gap > 0 {
                 let share = Double(cpuNanos - t.lastNanos) / 1e9 / gap

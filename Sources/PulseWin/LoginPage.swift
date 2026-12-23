@@ -62,7 +62,7 @@ func takeLoginNews() {
 /// The open program a row's Quit now acts on, as Free up memory's rows know it (only programs a normal quit reaches).
 func loginRunning(_ item: WinStartupItem) -> WinFreeUp.Row? {
     guard let program = WinStartup.running(item, among: rows.map(\.program), windowsFolder: windowsFolder) else { return nil }
-    return rows.first { $0.program == program }
+    return WinFreeUp.rows([program], windowsFolder: windowsFolder, ownName: ownName).first
 }
 
 /// What the 5 s program walk can change on this page: which rows are open and can be quit, and the quit's message.
@@ -132,7 +132,7 @@ func drawLogin(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     // only when none does (it ended).
     let items = loginItems ?? []
     let answer = pageMessagePage == .login ? pageMessage : nil
-    let carriers = answer == nil ? [] : WinFreeUp.answerRows(quitName: quitName, shown: items.map { loginRunning($0)?.program.name ?? "" })
+    let carriers = answer == nil ? [] : WinFreeUp.answerRows(asked: quitPIDs, shown: items.map { loginRunning($0)?.program.pids ?? [] })
     var forceAt = forceOffer == nil ? nil : carriers.first
     let quitNews = carriers.isEmpty ? answer : nil
     // Reachable ids: group(0) is the unread line below, `.message` the note under the list.

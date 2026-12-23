@@ -23,7 +23,11 @@ public enum WinToast {
     /// Windows' generic toast: a bold title and the body under it, in the app's language (`lang` lets Windows pick the
     /// script's font and direction); a click hands Steinra `launch(page)`.
     public static func xml(title: String, body: String, language: String, opens page: RailPage) -> String {
-        "<toast launch=\"\(escaped(launch(page)))\"><visual lang=\"\(escaped(language))\">"  // not words: toast markup
+        xml(title: title, body: body, language: language, launch: launch(page))
+    }
+
+    public static func xml(title: String, body: String, language: String, launch: String) -> String {
+        "<toast launch=\"\(escaped(launch))\"><visual lang=\"\(escaped(language))\">"  // not words: toast markup
             + "<binding template=\"ToastGeneric\"><text>\(escaped(title))</text><text>\(escaped(body))</text></binding>"
             + "</visual></toast>"
     }
@@ -57,19 +61,21 @@ public enum WinToast {
     }
 
     /// Text made safe inside XML: an app or job name with `&` or `<` would otherwise break the whole toast, which
-    /// Windows then drops without a word.
+    /// Windows then drops without a word. A character XML allows in no form (U+0000-U+001F but tab and line ends, U+FFFE,
+    /// U+FFFF) becomes a space for the same reason (T202, G5-7).
     public static func escaped(_ text: String) -> String {
-        var out = ""
-        for c in text {
+        var out = String.UnicodeScalarView()
+        for c in text.unicodeScalars {
             switch c {
-            case "&": out += "&amp;"
-            case "<": out += "&lt;"
-            case ">": out += "&gt;"
-            case "\"": out += "&quot;"
-            case "'": out += "&apos;"
-            default: out.append(c)
+            case "&": out.append(contentsOf: "&amp;".unicodeScalars)
+            case "<": out.append(contentsOf: "&lt;".unicodeScalars)
+            case ">": out.append(contentsOf: "&gt;".unicodeScalars)
+            case "\"": out.append(contentsOf: "&quot;".unicodeScalars)
+            case "'": out.append(contentsOf: "&apos;".unicodeScalars)
+            case "\t", "\n", "\r": out.append(c)
+            default: out.append(c.value < 0x20 || c.value == 0xFFFE || c.value == 0xFFFF ? " " : c)
             }
         }
-        return out
+        return String(out)
     }
 }

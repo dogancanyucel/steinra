@@ -23,13 +23,17 @@ struct GamerSection: View {
     static let saved = StoredJSON<GamerPick.Saved>(url: StoredJSON<GamerPick.Saved>.supportURL("gamer.json"), fresh: .none)
     @State private var ticked: Set<String> = []
     @State private var pauseJobs = false
-    @State private var confirm = false
+    /// The apps named when Quit ticked was pressed, waiting for his yes: the lists are read again every 5 s, under the open
+    /// question too, and it quit what was ticked by then (T196).
+    @State private var asking: [Candidate]?
     @State private var result: String?
 
     var body: some View {
         let control = jobs.control
         let work = control.listed.filter { $0.kind.joinsOrder }
-        let lists = GamerPick.lists(jobs.running)
+        // render-run's own renders have no row in the work list.
+        let renders = control.renders.compactMap { control.target(render: $0) }.filter(\.pausable)
+        let lists = GamerPick.lists(jobs.running, hosts: jobs.hosts)
         let chosen = GamerPick.chosen(lists, ticked: ticked)
         VStack(alignment: .leading, spacing: 6) {
             Text(t(.gamerOnNote)).font(.system(size: 11)).foregroundStyle(theme.text).fixedSize(horizontal: false, vertical: true)
@@ -39,11 +43,15 @@ struct GamerSection: View {
             PageScroll {
                 VStack(alignment: .leading, spacing: 6) {
                     heading(PulseSection.jobs.title)
-                    if work.isEmpty {
+                    if work.isEmpty, renders.isEmpty {
                         Text(t(.gamerNoJobs)).font(.system(size: 11)).foregroundStyle(theme.dim)
                     }
                     ForEach(work) { GamerJobRow(target: control.target($0), control: control) }
-                    if jobs.lastRead == nil {
+                    ForEach(renders, id: \.key) { GamerJobRow(target: $0, control: control) }
+                    if jobs.lastRead == nil, jobs.unread {
+                        Text(t(.refusalProcessesUnread)).font(.system(size: 11)).foregroundStyle(theme.dim)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else if jobs.lastRead == nil {
                         ProgressView().controlSize(.small).frame(maxWidth: .infinity)
                     } else {
                         if !lists.apps.isEmpty { heading(t(.gamerApps)); ForEach(lists.apps) { tick($0) } }
@@ -70,8 +78,10 @@ struct GamerSection: View {
                     .toggleStyle(.checkbox).controlSize(.small)
                     Spacer(minLength: 4)
                     PillButton(title: t(.gamerSave)) {
-                        try? Self.saved.save(GamerPick.Saved(ids: ticked.sorted(), pauseJobs: pauseJobs))
-                        result = t(.gamerSaved)
+                        do {
+                            try Self.saved.save(GamerPick.Saved(ids: ticked.sorted(), pauseJobs: pauseJobs))
+                            result = t(.gamerSaved)
+                        } catch { result = Refusal(error).text }
                     }
                 }
                 // Tick all (owner, 2026-12-06): every line of both lists at once — the game too, so the confirmation stays.
@@ -80,7 +90,7 @@ struct GamerSection: View {
                     let allTicked = !all.isEmpty && all.isSubset(of: ticked)
                     PillButton(title: t(allTicked ? .diskUntickAll : .diskTickAll)) { ticked = allTicked ? [] : all }
                         .disabled(all.isEmpty)
-                    Button { confirm = true } label: {
+                    Button { asking = chosen } label: {
                         Text(tf(.gamerQuitTicked, ["count": numberText(chosen.count)]))
                             .font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(.white)
                             .lineLimit(2).minimumScaleFactor(0.7)
@@ -103,17 +113,19 @@ struct GamerSection: View {
             ticked = Set(s.ids)
             pauseJobs = s.pauseJobs
         }
-        .confirmationDialog(tf(.gamerQuitTicked, ["count": numberText(chosen.count)]), isPresented: $confirm,
-                            titleVisibility: .visible) {
+        .confirmationDialog(tf(.gamerQuitTicked, ["count": numberText(asking?.count ?? 0)]),
+                            isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), titleVisibility: .visible) {
             Button(t(.commonQuit), role: .destructive) {
-                for c in chosen { JobsProbe.quit(c) }
-                result = tf(.panelAskedToQuit, ["count": numberText(chosen.count),
-                                                "size": Format.bytes(chosen.reduce(0) { $0 + $1.bytes })])
+                let asked = asking ?? []
+                for c in asked { JobsProbe.quit(c) }
+                result = tf(.panelAskedToQuit, ["count": numberText(asked.count),
+                                                "size": Format.bytes(asked.reduce(0) { $0 + $1.bytes })])
                 ticked = []
             }
             Button(t(.commonCancel), role: .cancel) {}
         } message: {
-            Text(t(.jobsQuitBody))
+            // Named: the ticks scroll out of sight, and a saved choice ticks lines he did not just press.
+            Text((asking ?? []).map(\.title).joined(separator: "\n") + "\n\n" + t(.jobsQuitBody))
         }
     }
 

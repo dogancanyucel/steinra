@@ -182,10 +182,16 @@ import Testing
     }
 
     @Test func anLMStudioFolderIsAModelOnlyWithWeightsInIt() {
-        #expect(AIModels.isLMStudioModel(["D:\\M\\pub\\phi\\phi-4.Q4_K_M.gguf"]))
-        #expect(AIModels.isLMStudioModel(["/m/pub/qwen-mlx/model.safetensors", "/m/pub/qwen-mlx/config.json"]))
-        #expect(!AIModels.isLMStudioModel(["D:\\Photos\\2024\\May\\a.jpg", "D:\\Photos\\2024\\May\\gguf"]))
-        #expect(!AIModels.isLMStudioModel([]))
+        #expect(AIModels.isLMStudioModel(["D:\\M\\pub\\phi\\phi-4.Q4_K_M.gguf"], in: "D:\\M\\pub\\phi"))
+        #expect(AIModels.isLMStudioModel(["/m/pub/qwen-mlx/model.safetensors", "/m/pub/qwen-mlx/config.json"], in: "/m/pub/qwen-mlx"))
+        #expect(!AIModels.isLMStudioModel(["D:\\Photos\\2024\\May\\a.jpg", "D:\\Photos\\2024\\May\\gguf"], in: "D:\\Photos\\2024\\May"))
+        #expect(!AIModels.isLMStudioModel([], in: "/m/pub/empty"))
+        // T196: LM Studio keeps a model's weights right in its folder. Deeper ones are something else's: a project under a
+        // folder the owner pointed LM Studio at was offered whole.
+        #expect(!AIModels.isLMStudioModel(["/Users/me/Projects/game/tools/assets/voice.gguf", "/Users/me/Projects/game/tools/main.py"],
+                                          in: "/Users/me/Projects/game/tools"))
+        #expect(!AIModels.isLMStudioModel(["D:\\Projects\\game\\tools\\assets\\voice.gguf"], in: "D:\\Projects\\game\\tools"))
+        #expect(AIModels.isLMStudioModel(["/m/pub/qwen/1_Pooling/config.json", "/m/pub/qwen/model.safetensors"], in: "/m/pub/qwen"))
     }
 
     @Test func aModelIsNeverTickedForTheOwnerWhateverItsUse() {

@@ -208,6 +208,31 @@ import Testing
         #expect(WinApps.running(in: "c:\\program files\\git", programs, othersInside: []).count == 1)
     }
 
+    /// T223: "Quit it first" with no Quit to press kept a program without a window from ever being updated; Claude is his to quit.
+    @Test func anUpdateWaitsOnlyForAProgramSomeoneCanQuit() {
+        func rows(_ programs: [(name: String, window: Bool)]) -> [WinFreeUp.Row] {
+            WinFreeUp.rows(programs.map { WinProgram(name: $0.name, path: "D:\\Apps\\" + $0.name, pids: [1], bytes: 0, hasWindow: $0.window, isForeground: false) },
+                           windowsFolder: "C:\\Windows", ownName: "Steinra.exe")
+        }
+        let docker = rows([("com.docker.backend.exe", false), ("Docker Desktop.exe", true)])
+        func open(_ rows: [WinFreeUp.Row], sessions: Set<UInt32>? = [], jobs: Set<UInt32>? = []) -> WinApps.Open { WinApps.open(rows, sessions: sessions, jobs: jobs) }
+        #expect(open(docker) == .quitHere(docker[1]))
+        #expect(open(rows([("ollama.exe", false)])) == .inBackground(rows([("ollama.exe", false)])))
+        #expect(open([]) == .inBackground([]))
+        #expect(open(rows([("claude.exe", true)])) == .quitFirst && open(rows([("claude.exe", false)])) == .quitFirst)
+        #expect(open(rows([("helper.exe", false), ("claude.exe", false)])) == .quitFirst, "an update may end the agents' sessions")
+        // G3-2: npm's Claude Code is node.exe, a render's python.exe has no window either.
+        let node = rows([("node.exe", false)])
+        #expect(node[0].note == .noWindow && open(node, sessions: [1, 9], jobs: [1, 9]) == .quitFirst, "an update of Node.js ends the session in it")
+        #expect(WinApps.holdsSession(node, [1, 9]) && WinApps.holdsSession(docker, [1]), "said of one with a window too: its Quit ends the session")
+        #expect(!WinApps.holdsSession(node, [9]) && !WinApps.holdsSession(node, nil) && !WinApps.holdsSession([], [1]))
+        func notes(_ found: WinApps.Open) -> [WinFreeUp.Note?]? { if case .inBackground(let rows) = found { rows.map(\.note) } else { nil } }
+        #expect(notes(open(node, sessions: [9], jobs: [1, 9])) == [.mayRunAJob], "the question says so")
+        #expect(notes(open(node, sessions: [9], jobs: [9])) == [.noWindow])
+        #expect(notes(open(node, sessions: nil, jobs: nil)) == [.mayRunAJob], "not read is not no job")
+        #expect(open(docker, sessions: [1], jobs: [1]) == .quitHere(docker[1]), "one with a window is quit first in any case")
+    }
+
     /// T110: Rockstar's launcher names `D:\SteamLibrary`, where Steam's games have their own folders (laptop 2026-12-05):
     /// a running game is the game's, not Rockstar's, so Rockstar's update never offers to quit it.
     @Test func aProgramInAnotherProgramsFolderInsideIsNotThisApps() throws {

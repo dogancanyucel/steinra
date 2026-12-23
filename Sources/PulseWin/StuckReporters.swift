@@ -50,7 +50,7 @@ func observeStuck(_ processes: [WinProcess], at: Date) {
         rungStuck = rung
     }
     var changed = before != stuckReporters
-    if let said = stuckNewsAt, at.timeIntervalSince(said) > 60, pageMessagePage == .overview {
+    if let said = stuckNewsAt, !said.isWithin(60, of: at), pageMessagePage == .overview {
         pageMessage = nil
         stuckNewsAt = nil
         changed = true

@@ -1,7 +1,7 @@
 import Foundation
 
 // M5 alerts (PLAN.md): memory pressure red for more than 30 s, startup disk under 15 % free, a heavy job over its budget
-// (memory taken > its need, or running longer than 1.5 × its ledger median). Pure rules; the app delivers them.
+// (memory taken > its need, or running longer than 1.5 × the middle of its earlier runs). Pure rules; the app delivers them.
 
 public enum AlertKind: String, Codable, Sendable, CaseIterable {
     case pressure, disk, jobMemory, jobTime
@@ -51,8 +51,8 @@ public enum AlertFacts: Codable, Sendable, Equatable {
     /// The reporter's executable name, its share of one core in percent, and the minutes it has held it.
     case stuckReporter(app: String, percent: Int, minutes: Int)
     /// T133: the job's name as its agent gave it, the free memory it starts at, the free memory now, and how long it
-    /// has waited.
-    case memoryWait(job: String, startsAt: UInt64, free: UInt64, waitedSeconds: Int)
+    /// has waited. `promised` as in `GateWait.memory`: `free` is what Windows can still promise.
+    case memoryWait(job: String, startsAt: UInt64, free: UInt64, waitedSeconds: Int, promised: Bool? = nil)
 }
 
 /// An app group and what it holds — "Browsers 6.2 GB" in the pressure alert.
@@ -69,11 +69,17 @@ public struct RunningJob: Sendable, Equatable {
     /// What the job holds now (heavy-run writes it into its reservation); nil when no reservation was found.
     public var usedGB: Double?
     public var started: Date?
-    /// Median duration of the name's successful runs; nil when it never finished before — then no time alert.
-    public var typicalSeconds: Double?
+    /// How long the earlier runs of its name took (`PastRuns.of`): none when there are too few to go by.
+    public var runs: [Double]
+    /// Their middle; nil without any — then no time alert.
+    public var typicalSeconds: Double? { PastRuns.middle(runs) }
+    /// heavy-run's own process, and whose it is (`JobOwners`); nil when nobody can say.
+    public var pid: Int32 = 0
+    public var agent: String?
 
-    public init(name: String, needGB: Double, usedGB: Double?, started: Date?, typicalSeconds: Double?) {
-        self.name = name; self.needGB = needGB; self.usedGB = usedGB; self.started = started; self.typicalSeconds = typicalSeconds
+    public init(name: String, needGB: Double, usedGB: Double?, started: Date?, runs: [Double], pid: Int32 = 0, agent: String? = nil) {
+        self.name = name; self.needGB = needGB; self.usedGB = usedGB; self.started = started; self.runs = runs
+        self.pid = pid; self.agent = agent
     }
 }
 
@@ -92,18 +98,27 @@ public struct AlertInput: Sendable {
     }
 }
 
-/// Fires an alert when its condition **starts**, and never the same key twice within an hour. Edge-triggered on purpose:
-/// a disk that stays at 12 % free for a week would otherwise ring every hour (the plan's "at most once per hour" is a
-/// ceiling, not a repeat). A condition that clears and returns after the hour fires again.
+/// Rings once for each time a condition holds, and never the same key twice within an hour: a disk that stays at 12 % free for
+/// a week rings once (the plan's "at most once per hour" is a ceiling, not a repeat). A condition that clears and comes back
+/// within the hour rings when the hour is up, if it still holds then: dropped for good, red memory that came back after ten
+/// calm minutes and stayed for six hours never rang (T206).
 public struct AlertEngine: Sendable {
     public static let redSeconds: TimeInterval = 30
     public static let diskFreeFraction = 0.15
     public static let jobTimeFactor = 1.5
     public static let cooldown: TimeInterval = 3600
+    /// Two looks further apart than this had a sleep between them (they come every 2 to 5 s): that time is neither red nor
+    /// running time. A lid closed for the night read as "red for 8 hours" and as a job that ran too long (T206).
+    public static let maxGap: TimeInterval = 60
 
     private var redSince: Date?
-    /// Keys whose condition was true at the last evaluation — an alert fires only on the false → true step.
-    private var active: Set<String> = []
+    private var firstLook: Date?, lastLook: Date?
+    /// The sleeps seen: when each ended and how long it was, for jobs that began before them.
+    private var sleeps: [(end: Date, seconds: TimeInterval)] = []
+    /// When each condition that holds now began to hold.
+    private var began: [String: Date] = [:]
+    /// Keys told of since their condition began to hold; the others still owe a ring.
+    private var told: Set<String> = []
     private var lastFired: [String: Date] = [:]
     /// The kinds whose condition holds at the last evaluation, fired or not (a cooldown silences the notification, not
     /// the condition). The menu bar warning reads this, so it and the alerts share one rule (T24).
@@ -116,10 +131,17 @@ public struct AlertEngine: Sendable {
 
     public mutating func evaluate(_ input: AlertInput, now: Date) -> [Alert] {
         var conditions: [(key: String, kind: AlertKind, facts: AlertFacts)] = []
+        if let last = lastLook, now.timeIntervalSince(last) > Self.maxGap {
+            // Told before the sleep and red at the first look after it: one red, told once.
+            redSince = told.contains("pressure") && input.pressure == .critical ? now - Self.redSeconds : nil
+            sleeps = sleeps.suffix(200) + [(now, now.timeIntervalSince(last))]
+        }
+        lastLook = now
 
         // Unknown is not red: a failed read neither starts nor continues a red streak.
+        // A start later than now: the clock was set back, and the streak counts from here.
         if input.pressure == .critical {
-            if redSince == nil { redSince = now }
+            redSince = min(redSince ?? now, now)
         } else {
             redSince = nil
         }
@@ -137,11 +159,12 @@ public struct AlertEngine: Sendable {
         }
 
         if let job = input.job {
-            if let used = job.usedGB, used > job.needGB {
+            // A lock that names no memory (0) sets no line to pass.
+            if let used = job.usedGB, job.needGB > 0, used > job.needGB {
                 conditions.append(("jobMemory:" + job.name, .jobMemory, .jobMemory(job: job.name, usedGB: used, needGB: job.needGB)))
             }
             if let started = job.started, let typical = job.typicalSeconds, typical > 0 {
-                let elapsed = now.timeIntervalSince(started)
+                let elapsed = now.timeIntervalSince(started) - sleeps.filter { $0.end > started && $0.end <= now }.reduce(0) { $0 + min($1.seconds, $1.end.timeIntervalSince(started)) }
                 if elapsed > typical * Self.jobTimeFactor {
                     conditions.append(("jobTime:" + job.name, .jobTime,
                                        .jobTime(job: job.name, elapsedSeconds: elapsed, typicalSeconds: typical)))
@@ -149,12 +172,24 @@ public struct AlertEngine: Sendable {
             }
         }
 
-        let nowActive = Set(conditions.map(\.key))
-        defer { active = nowActive; holding = Set(conditions.map(\.kind)) }
+        let holds = Set(conditions.map(\.key)), first = firstLook ?? now
+        firstLook = first
+        began = began.filter { holds.contains($0.key) }
+        told.formIntersection(holds)
+        holding = Set(conditions.map(\.kind))
         var fired: [Alert] = []
-        for c in conditions where !active.contains(c.key) {
-            if let last = lastFired[c.key], now.timeIntervalSince(last) < Self.cooldown { continue }
+        for c in conditions {
+            // Red memory holds from the moment it turned red, not from the 30 s it takes to be told.
+            let since = began[c.key] ?? (c.kind == .pressure ? redSince ?? now : now)
+            began[c.key] = since
+            guard !told.contains(c.key) else { continue }
+            if let last = lastFired[c.key], last.isWithin(Self.cooldown, of: now) {
+                // It held at the first look already and the log has its alert: the Steinra before this one told of it.
+                if since <= first { told.insert(c.key) }
+                continue
+            }
             lastFired[c.key] = now
+            told.insert(c.key)
             fired.append(Alert(kind: c.kind, key: c.key, facts: c.facts, time: now))
         }
         return fired

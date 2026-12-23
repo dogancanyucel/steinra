@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import TestSupport
 @testable import PulseCore
 @testable import PulseGateKit
 #if os(Windows)
@@ -12,12 +13,29 @@ import WinSDK
     static let t0 = Date(timeIntervalSince1970: 1_800_000_000)
     static let gb: UInt64 = 1 << 30
 
-    let files = GateFiles(root: FileManager.default.temporaryDirectory.appendingPathComponent("gate-\(UUID().uuidString)"))
+    let folder = TestFolder("gate")
+    var files: GateFiles { GateFiles(root: folder.url) }
     let reading = GateReading(availableRAM: 24 << 30, pressure: .normal, gpuBusy: 4)
 
     func request(_ id: String, client: Int32, at offset: TimeInterval, gpu: Bool = false) -> GateRequest {
         GateRequest(id: id, name: "job-\(id)", folder: "/tmp", command: ["sleep", "1"], needRAM: 2 * Self.gb, gpu: gpu,
                     client: JobKey(pid: client, started: Self.t0), askedAt: Self.t0 + offset, via: "cli")
+    }
+
+    /// A script handed over as one argument made a request no look opens: a job that waited for ever on no list (T205).
+    @Test func aJobWithALongCommandIsAskedAndSeen() throws {
+        let files = GateFiles(root: FileManager.default.temporaryDirectory.appendingPathComponent("gate-\(UUID().uuidString)"))
+        defer { try? FileManager.default.removeItem(at: files.root) }
+        func request(_ id: String, _ command: [String], name: String = "long") -> GateRequest {
+            GateRequest(id: id, name: name, folder: "/tmp", command: command, needRAM: nil, gpu: false, client: JobKey(pid: 1, started: nil), askedAt: Date(timeIntervalSince1970: 1_800_000_000), via: "cli")
+        }
+        try files.ask(request("a", ["python3", "-c", String(repeating: "a", count: 70_000)]))
+        try files.ask(request("b", (0..<9_000).map { "file-\($0).png" }))
+        try files.ask(request("c", ["blender", "-b", "shot.blend"]))
+        let seen = files.requests()
+        #expect(Set(seen.map(\.id)) == ["a", "b", "c"])
+        #expect(seen.first { $0.id == "c" }?.command == ["blender", "-b", "shot.blend"] && seen.first { $0.id == "a" }?.command.first == "python3")
+        #expect(throws: (any Error).self, "too large even so: its agent hears of it") { try files.ask(request("d", ["x"], name: String(repeating: "n", count: 70_000))) }
     }
 
     /// T44: a timed request round-trips through its file, waits with its time as the reason, and is handed to the
@@ -60,7 +78,7 @@ import WinSDK
         #expect(state.running.first?.folder == "/tmp", "the folder it was asked from (owner 2026-12-13)")
         // It fits and starts at the next look; its row says what it asked and the free memory it starts at (T36).
         #expect(state.waiting == [GateState.Waiting(id: "bb", name: "job-bb", place: 1, wait: nil, need: 2 * Self.gb,
-                                                    startsAt: 2 * Self.gb + Gate.margin, folder: "/tmp")])
+                                                    startsAt: 2 * Self.gb + Gate.margin, folder: "/tmp", client: files.request("bb")?.client.pid)])
         #expect(state.isFresh(now: Self.t0 + 3))
     }
 
@@ -75,7 +93,7 @@ import WinSDK
         let look = GateDesk.look(files: files, reading: idle, now: Self.t0 + 2, paused: []) { _ in true }
         #expect(look.granted == ["aa"], "idle: its own 2 GB is free (setup)")
         let row = try #require(look.state.waiting.first)
-        guard case .memory(_, _, let startsAt?) = row.wait else { Issue.record("bb waits for memory: \(String(describing: row.wait))"); return }
+        guard case .memory(_, _, let startsAt?, _) = row.wait else { Issue.record("bb waits for memory: \(String(describing: row.wait))"); return }
         #expect(startsAt == 2 * Self.gb + Gate.margin, "aa still loads: the margin holds (setup)")
         #expect(row.startsAt == startsAt)
     }
@@ -88,6 +106,35 @@ import WinSDK
         #expect(look.dropped == ["aa"])
         #expect(files.request("aa") == nil)
         #expect(files.grant("aa") == nil)
+    }
+
+    /// T205: a client that was killed leaves its job running (it is on purpose no kill-on-close job). The job keeps its place while it runs,
+    /// or the next render started beside it.
+    @Test func aJobWhoseClientWasKilledKeepsItsPlaceUntilItEnds() throws {
+        var r = request("aa", client: 101, at: 0, gpu: true)
+        r.child = JobKey(pid: 201, started: Self.t0)
+        try files.ask(r)
+        _ = GateDesk.look(files: files, reading: reading, now: Self.t0, paused: []) { _ in true }
+        var look = GateDesk.look(files: files, reading: reading, now: Self.t0 + 5, paused: []) { $0.pid != 101 }
+        #expect(look.dropped.isEmpty && look.state.running.map(\.id) == ["aa"])
+        look = GateDesk.look(files: files, reading: reading, now: Self.t0 + 10, paused: []) { ![101, 201].contains($0.pid) }
+        #expect(look.dropped == ["aa"] && files.request("aa") == nil)
+    }
+
+    /// T205: a file that makes no request is not waited for at every look, a quarter of a second each on the window's thread; changed, it is
+    /// read again.
+    @Test func aBrokenRequestIsWaitedForOnce() throws {
+        try FileManager.default.createDirectory(at: files.requestsDir, withIntermediateDirectories: true)
+        let url = files.requestsDir.appendingPathComponent("bad.json")
+        try Data("{".utf8).write(to: url)
+        #expect(files.requests().isEmpty)
+        let began = Date()
+        for _ in 0..<4 { #expect(files.requests().isEmpty) }
+        #expect(Date().timeIntervalSince(began) < 0.5, "four looks waited 1 s for it")
+        try FileManager.default.removeItem(at: url)
+        try files.ask(request("bad", client: 1, at: 0))
+        try FileManager.default.setAttributes([.modificationDate: Date() + 5], ofItemAtPath: url.path)
+        #expect(files.requests().map(\.id) == ["bad"])
     }
 
     @Test func aGrantWithoutItsRequestIsRemoved() throws {
@@ -167,6 +214,55 @@ import WinSDK
 
     // MARK: - The owner's Cancel (2026-11-17)
 
+    /// Ctrl-Z on a waiting `steinra run`: let run, it would begin at some later `fg`, whatever room there is then (T231).
+    @Test func aWaitingJobThatStandsStillKeepsItsPlaceAndIsNotLetRun() throws {
+        try files.ask(request("aa", client: 101, at: 0))
+        try files.ask(request("bb", client: 102, at: 1))
+        let stands = GateDesk.look(files: files, reading: reading, now: Self.t0 + 2, paused: [], stopped: { $0.pid == 101 }) { _ in true }
+        #expect(stands.granted == ["bb"] && files.grant("aa") == nil)
+        let row = try #require(files.state()?.waiting.first)
+        #expect(row.id == "aa" && row.place == 1 && row.wait == nil && row.isStopped == true)
+        #expect(try #require(GateText.statusReply(files.state(), json: false, now: Self.t0 + 3).text.split(separator: "\n").last).contains("#1 job-aa — asks 2.0 GB, starts at " + GateText.gb(2 * Self.gb + Gate.margin) + " free — its steinra run is stopped (Ctrl-Z)"))
+        #expect(try #require(files.state()).waitsForRoom == false, "it stands: the process list is not read for it, and an update need not wait (T233)")
+        let goesOn = GateDesk.look(files: files, reading: reading, now: Self.t0 + 200, paused: []) { _ in true }
+        #expect(goesOn.granted == ["aa"])
+    }
+
+    /// Its owner's Quit ends no timed job before its time, standing or not (T233).
+    @Test func aTimedJobThatStandsStillStaysTimed() throws {
+        var later = request("aa", client: 101, at: 0)
+        later.startAfter = Self.t0 + 3_600
+        try files.ask(later)
+        let state = GateDesk.look(files: files, reading: reading, now: Self.t0 + 2, paused: [], stopped: { _ in true }) { _ in true }.state
+        #expect(state.waiting.first?.isStopped == true && state.waiting.first?.wait == .timed(at: later.dueAt) && state.endedByOwnerQuit(cancelled: []) == 0)
+        // It does not start when it goes on, but at its time (T235).
+        #expect(GateText.describe(try #require(state.waiting.first)) == "its steinra run is stopped (Ctrl-Z) — timed: starts at \(GateClock.local(later.dueAt)) or later, once that goes on (fg)")
+    }
+
+    /// Nor does another wait for it: the first in line short of memory holds the small jobs behind it, unless it stands still.
+    @Test func nobodyIsHeldForAJobThatStandsStill() throws {
+        var big = request("aa", client: 101, at: 0)
+        big.needRAM = 8 * Self.gb
+        try files.ask(big)
+        try files.ask(request("bb", client: 102, at: 1))
+        let short = GateReading(availableRAM: 7 * Self.gb + Gate.margin, pressure: .normal, gpuBusy: 0, totalRAM: 32 * Self.gb)
+        let held = GateDesk.look(files: files, reading: short, now: Self.t0 + 2, paused: []) { _ in true }
+        let near = try #require(held.nearLine, "the first is 1 GB short, bb would take 2 (setup)")
+        #expect(held.granted.isEmpty && near.first == "aa")
+        let free = GateDesk.look(files: files, reading: short, now: Self.t0 + 4, paused: [], nearLine: near, stopped: { $0.pid == 101 }) { _ in true }
+        #expect(free.granted == ["bb"])
+    }
+
+    /// The others run slowed only while the project he put first has work: a job of its own that stands still is none.
+    @Test func aJobThatStandsStillIsNoWorkOfTheFirstProject() throws {
+        try files.ask(request("aa", client: 101, at: 0))
+        let project = FirstProject(folder: "/Users/me/film", now: Self.t0), full = GateReading(availableRAM: 1 * Self.gb, pressure: .normal, gpuBusy: 0)
+        for stands in [false, true] {
+            let look = GateDesk.look(files: files, reading: full, now: Self.t0 + 2, paused: [], first: project, place: { _ in "/Users/me/film" }, stopped: { _ in stands }) { _ in true }
+            #expect(look.granted.isEmpty && look.firstHasWork == !stands)
+        }
+    }
+
     @Test func aCancelledJobIsNeverGrantedAndLeavesTheWaitingList() throws {
         try files.ask(request("aa", client: 101, at: 0))
         try files.ask(request("bb", client: 102, at: 1))
@@ -226,7 +322,7 @@ import WinSDK
                           now: Self.t0 + 1, paused: []) { _ in true }
         #expect(files.state()?.closedBy == .owner)
         // Another gate folder in the same process is not held by this one's mark.
-        let other = GateFiles(root: FileManager.default.temporaryDirectory.appendingPathComponent("gate-\(UUID().uuidString)"))
+        let other = GateFiles(root: files.root.appendingPathComponent("other"))
         try other.publish(GateState(time: Self.t0, availableRAM: nil, pressure: .normal, gpuBusy: nil, waiting: [], running: []))
         #expect(other.state() != nil)
     }
@@ -234,7 +330,7 @@ import WinSDK
     /// My jobs' Cancel builds on the newest state on disk; after a quit that one carries the closing mark, which must
     /// not be written again by the running Steinra — the other waits would read it as the owner's Quit and end.
     @Test func aCancelBuildingOnAClosedStateWritesItAsRunning() throws {
-        let closedOnDisk = GateFiles(root: FileManager.default.temporaryDirectory.appendingPathComponent("gate-\(UUID().uuidString)"))
+        let closedOnDisk = GateFiles(root: files.root.appendingPathComponent("closed"))
         try closedOnDisk.ask(request("aa", client: 101, at: 0))
         try closedOnDisk.ask(request("bb", client: 102, at: 1))
         var last = GateState(time: Self.t0, availableRAM: nil, pressure: .normal, gpuBusy: nil,
@@ -294,6 +390,10 @@ import WinSDK
     @Test func doneFilesAreKeptAWeek() throws {
         try files.finish(.init(id: "old", exitCode: 0, endedAt: Self.t0))
         try files.finish(.init(id: "new", exitCode: 3, endedAt: Self.t0 + GateFiles.keepDone))
+        // By the file's date first (T205: 1,431 records took 10.8 s to open on the laptop), so each file is as old as its record.
+        for (id, at) in [("old", Self.t0), ("new", Self.t0 + GateFiles.keepDone)] {
+            try FileManager.default.setAttributes([.modificationDate: at], ofItemAtPath: files.doneDir.appendingPathComponent(id + ".json").path)
+        }
         files.pruneDone(now: Self.t0 + GateFiles.keepDone + 1)
         #expect(files.done("old") == nil)
         #expect(files.done("new")?.exitCode == 3)
@@ -337,6 +437,136 @@ import WinSDK
         #expect(files.stage("../held", now: made) == .unknown)
     }
 
+    /// T228 (laptop 2026-12-23): a build asking 4 GB started with 6 GB of memory free while Windows had about 5 left to promise; four minutes later 0.3 GB were, and
+    /// its compiler could not go on. It waits for both, a job still loading counts against both, and `steinra status` prints both.
+    @Test func aJobWaitsWhileWindowsCannotPromiseItsMemory() throws {
+        try files.ask(request("build", client: 101, at: 0))
+        let need = try #require(files.request("build")).need, starts = Gate.wanted(need: need, totalRAM: nil, idle: false)
+        func look(promise: UInt64?, at: TimeInterval) -> GateDesk.Look {
+            GateDesk.look(files: files, reading: GateReading(availableRAM: starts + Self.gb, pressure: .normal, gpuBusy: 90, commitFree: promise), now: Self.t0 + at, paused: []) { _ in true }
+        }
+        let short = look(promise: starts - 1, at: 2)
+        #expect(short.granted.isEmpty && short.state.waiting.first?.wait == .memory(need: need, available: starts - 1, startsAt: starts, promised: true))
+        // T223, J7: that amount is not free memory, on the job's own line either.
+        let line = "starts at " + GateText.gb(starts) + " left to commit \u{2014} " + GateText.gb(starts - 1) + " left to commit, short of its start"
+        #expect(GateText.status(short.state, running: true, now: Self.t0).contains(line), "\(GateText.status(short.state, running: true, now: Self.t0))")
+        let said = GateText.gb(starts + Self.gb) + " free, " + GateText.gb(starts - 1) + " left to commit"
+        #expect(files.state()?.commitFree == starts - 1 && GateText.status(short.state, running: true, now: Self.t0).contains("memory: " + said + " \u{B7} pressure normal"))
+        #expect(look(promise: starts, at: 4).granted == ["build"], "both are there")
+        let loading = [Gate.Loading(need: Self.gb, gpu: false)]
+        func room(_ promise: UInt64?) -> GateWait? { Gate.room(need: need, gpu: false, reading: GateReading(availableRAM: 90 * Self.gb, pressure: .normal, gpuBusy: nil, commitFree: promise), loading: loading) }
+        #expect(room(starts) != nil && room(starts + Self.gb) == nil && room(nil) == nil, "the Mac has no such limit")
+        // Free memory is the smaller one: said as before, and no word of the other in the file an older `steinra` reads.
+        let free = Gate.room(need: need, gpu: false, reading: GateReading(availableRAM: starts - 1, pressure: .normal, gpuBusy: nil, commitFree: starts + Self.gb), loading: [])
+        #expect(free == .memory(need: need, available: starts - 1, startsAt: starts) && GateText.describe(free).hasPrefix(GateText.gb(starts - 1) + " free, short of its start"))
+        #expect(!String(decoding: try JSONEncoder().encode(free), as: UTF8.self).contains("promised"))
+        // A state written before the field: nothing is said of it.
+        let old = GateState(time: Self.t0, availableRAM: 8 << 30, pressure: .normal, gpuBusy: 12, waiting: [], running: [])
+        #expect(GateText.status(old, running: true, now: Self.t0).contains("memory: 8.0 GB free \u{B7} pressure normal"))
+    }
+
+    /// T209: the project he put first is found by the folder its jobs were asked from, and `steinra status` says it to the agents that wait.
+    @Test func theFirstProjectsJobGoesAheadAndTheStateSaysSo() throws {
+        try files.ask(request("other", client: 101, at: 0))
+        var mine = request("mine", client: 102, at: 1)
+        mine.folder = "/work/game/tools"
+        try files.ask(mine)
+        let project = FirstProject(folder: "/work/game", now: Self.t0)
+        func look(_ project: FirstProject?, celsius: Double? = nil, at: TimeInterval = 2) -> GateDesk.Look {
+            GateDesk.look(files: files, reading: GateReading(availableRAM: 24 * Self.gb, pressure: .normal, gpuBusy: 0, hottestSoC: celsius), now: Self.t0 + at, paused: [], first: project) { _ in true }
+        }
+        let hot = look(project, celsius: 101)
+        #expect(hot.firstHasWork && hot.firstWaitsForHeat && hot.granted.isEmpty && hot.state.waiting.first?.id == "mine")
+        let cool = look(project)
+        #expect(cool.granted == ["mine"] && cool.firstHasWork && !cool.firstWaitsForHeat)
+        #expect(files.state()?.firstProject == "/work/game" && GateText.status(cool.state, running: true, now: Self.t0).contains("\nfirst: /work/game until \(GateClock.local(project.until)) — "))
+        // Over: as if he had put none.
+        let over = look(project, at: FirstProject.lasts + 1)
+        #expect(!over.firstHasWork && over.state.firstProject == nil && !GateText.status(over.state, running: true, now: Self.t0).contains("first:"))
+        #expect(!look(nil).firstHasWork)
+        // One he paused and one timed for later are no work: the others stayed slowed for nothing, up to four hours.
+        let paused = GateDesk.look(files: files, reading: GateReading(availableRAM: 0, pressure: .normal, gpuBusy: 0), now: Self.t0 + 3, paused: ["mine"], first: project) { _ in true }
+        #expect(paused.state.running.contains { $0.id == "mine" && $0.paused } && !paused.firstHasWork)
+        files.withdraw("mine")
+        var later = request("later", client: 103, at: 2)
+        (later.folder, later.startAfter) = ("/work/game", Self.t0 + 3600)
+        try files.ask(later)
+        #expect(!look(project, at: 4).firstHasWork)
+    }
+
+    /// T221: an agent of the first project that asks from its scratch folder waited behind the others.
+    @Test func aJobAskedFromATemporaryFolderIsItsSessions() throws {
+        try files.ask(request("other", client: 101, at: 0))
+        try files.ask(request("mine", client: 102, at: 1))
+        let look = GateDesk.look(files: files, reading: GateReading(availableRAM: 24 * Self.gb, pressure: .normal, gpuBusy: 0), now: Self.t0 + 2, paused: [],
+                                 first: FirstProject(folder: "/work/game", now: Self.t0), place: { $0.id == "mine" ? "/work/game" : $0.folder }) { _ in true }
+        #expect(look.granted == ["mine"] && look.firstHasWork)
+        #expect(look.state.waiting.map(\.folder) == ["/tmp"] && look.state.waiting.map(\.client) == [101], "what the state says of a job stays what was asked")
+    }
+
+    /// T208: an agent whose job waits for heat is told who uses the processor; nothing is read for a job that waits for memory.
+    @Test func aWaitForHeatNamesWhoUsesTheProcessor() throws {
+        try files.ask(request("aa", client: 101, at: 0))
+        func look(_ celsius: Double, free: UInt64 = 24) -> GateState {
+            GateDesk.look(files: files, reading: GateReading(availableRAM: free * Self.gb, pressure: .normal, gpuBusy: 0, hottestSoC: celsius), now: Self.t0 + 1, paused: [],
+                          heatMakers: { [HeatMaker(name: "xctest", count: 8, percent: 744, folder: "/work/Cairn")] }) { _ in true }.state
+        }
+        let hot = look(101), said = "processor used most by"
+        #expect(hot.heatMakers?.first?.name == "xctest" && files.state()?.heatMakers == hot.heatMakers)
+        #expect(GateText.status(hot, running: true, now: Self.t0).contains("\n\(said): xctest ×8 744 % (from /work/Cairn)\n"))
+        let waits = GateText.describe(try #require(hot.waiting.first).wait, in: hot)
+        #expect(waits.hasSuffix("starts once it is under 99 °C; \(said) xctest ×8 744 % (from /work/Cairn)"), "\(waits)")
+        #expect(GateText.describe(.memory(need: 1, available: 1, startsAt: 2), in: hot) == GateText.describe(.memory(need: 1, available: 1, startsAt: 2)))
+        let short = look(60, free: 0)
+        #expect(short.waiting.count == 1 && short.heatMakers == nil && !GateText.status(short, running: true, now: Self.t0).contains(said))
+    }
+
+    /// T207: a job nobody is left to write the end of read as "starting" for two minutes; what is known of it is said at once.
+    @Test func aJobWhoseClientIsGoneLeavesARecordWhenItEnds() throws {
+        for id in ["ran", "waits"] {
+            try files.ask(request(id, client: id == "ran" ? 101 : 102, at: 0))
+            try log(id, madeAt: Date())
+        }
+        var ran = try #require(files.request("ran"))
+        ran.child = JobKey(pid: 103, started: Self.t0)
+        try files.ask(ran)
+        try files.write(grant: GateGrant(id: "ran", grantedAt: Self.t0))
+        let look = GateDesk.look(files: files, reading: reading, now: Date(), paused: []) { $0.pid == 103 }
+        #expect(look.running.map(\.request.id) == ["ran"] && look.dropped == ["waits"], "its client is gone, the job runs")
+        #expect(files.stage("waits", now: Date()) == .ended(try #require(files.done("waits"))) && files.done("waits")?.waitEnd == .stoppedWhileWaiting)
+        _ = GateDesk.look(files: files, reading: reading, now: Date(), paused: []) { _ in false }
+        #expect(files.stage("ran", now: Date()) == .endedWithoutRecord && files.done("ran")?.exitCode == nil && files.done("ran") != nil)
+        // A record its client did write is not written over.
+        try files.ask(request("wrote", client: 104, at: 0))
+        try files.finish(.init(id: "wrote", exitCode: 3, endedAt: Self.t0))
+        files.dropOrphan(try #require(files.request("wrote")), now: Date())
+        #expect(files.done("wrote")?.exitCode == 3 && files.request("wrote") == nil)
+    }
+
+    /// T207: after a restart of the computer, with Steinra not open yet, job_status told of a dead pid that "the job goes on".
+    @Test func aJobThatIsGoneIsNotToldAsRunningWhileSteinraIsClosed() throws {
+        var r = request("aa", client: 101, at: 0)
+        r.child = JobKey(pid: 103, started: Self.t0)
+        try files.ask(r)
+        #expect(files.stage("aa", now: Self.t0 + 60) { $0.pid == 103 } == .runningUnseen(pid: 103))
+        #expect(files.stage("aa", now: Self.t0 + 60) { _ in false } == .endedWithoutRecord)
+        try files.ask(request("bb", client: 102, at: 0))
+        #expect(files.stage("bb", now: Self.t0 + 60) { $0.pid == 102 } == .steinraNotAnswering)
+        #expect(files.stage("bb", now: Self.t0 + 60) { _ in false } == .endedWithoutRecord)
+    }
+
+    /// T207: a run killed before it could read the stop left for it: nothing else ever removed that file.
+    @Test func aStopNobodyReadGoesAfterAWeek() throws {
+        for id in ["old", "new"] {
+            try files.ask(request(id, client: 101, at: 0))
+            try files.askToStop(id)
+        }
+        try FileManager.default.setAttributes([.modificationDate: Self.t0], ofItemAtPath: files.stopsDir.appendingPathComponent("old.json").path)
+        try FileManager.default.setAttributes([.modificationDate: Self.t0 + 10], ofItemAtPath: files.stopsDir.appendingPathComponent("new.json").path)
+        files.pruneDone(now: Self.t0 + GateFiles.keepDone + 5)
+        #expect(!files.stopAsked("old") && files.stopAsked("new"))
+    }
+
     @Test func endLeavesTheDoneRecordAndRemovesTheRequest() throws {
         try files.ask(request("aa", client: 101, at: 0))
         try log("aa", madeAt: Self.t0)
@@ -354,6 +584,11 @@ import WinSDK
         #expect(j.id == "aa")
         #expect(files.stage("bb", now: Self.t0 + 3) == .waiting(try #require(look.state.waiting.first)))
         #expect(files.stage("bb", now: Self.t0 + 2 + GateState.staleAfter) == .steinraNotAnswering)
+        // T205: Steinra closed over a running job: "waiting" made its agent start the render again.
+        #expect(files.stage("aa", now: Self.t0 + 2 + GateState.staleAfter) == .runningUnseen(pid: files.request("aa")?.child?.pid))
+        // Its request there but unread, and a log of long ago: it did not end without a record.
+        try Data("{".utf8).write(to: files.requestsDir.appendingPathComponent("bb.json"))
+        #expect(files.stage("bb", now: Self.t0 + 3) == .asked(name: "bb"))
     }
 
     @Test func aLogWithoutADoneRecordIsPrunedAfterAWeekToo() throws {
@@ -366,5 +601,34 @@ import WinSDK
         files.pruneDone(now: now)
         let left = try FileManager.default.contentsOfDirectory(atPath: files.logsDir.path).sorted()
         #expect(left == ["asked.log", "young.log"])
+    }
+
+    /// T196: a request is a file any program can write; only a child its client started is the conductor's to pause.
+    @Test func onlyAChildItsClientStartedIsTheConductorsToPause() {
+        func running(_ id: String, client: Int32, child: Int32?) -> Gate.Running {
+            let born = Date(timeIntervalSince1970: 1)
+            return Gate.Running(request: GateRequest(id: id, name: id, folder: "/", command: ["x"], needRAM: nil, gpu: false,
+                                                     client: JobKey(pid: client, started: born), askedAt: born,
+                                                     child: child.map { JobKey(pid: $0, started: born) }, via: "cli"), grantedAt: born)
+        }
+        let parents: [Int32: Int32] = [101: 100, 300: 1]
+        let jobs = [running("own", client: 100, child: 101), running("finder", client: 200, child: 300), running("none", client: 400, child: nil),
+                    running("gone", client: 500, child: 501)]
+        #expect(GateDesk.children(jobs) { parents[$0] }.map(\.pid) == [101])
+    }
+
+    /// T196: a request held at one look was left out of what is asked, and the owner's Cancel on it was forgotten.
+    @Test func aRequestHeldAtALookIsStillAsked() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("gate-held-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let files = GateFiles(root: root)
+        try FileManager.default.createDirectory(at: files.requestsDir, withIntermediateDirectories: true)
+        try Data("{".utf8).write(to: files.requestsDir.appendingPathComponent("bb.json"))
+        let look = GateDesk.look(files: files, reading: GateReading(availableRAM: 0, pressure: .normal, gpuBusy: 0), now: Date(), paused: []) { _ in true }
+        #expect(look.asked == ["bb"])
+        var cancels = GateCancels()
+        _ = cancels.ask(.init(id: "bb", name: "job"))
+        cancels.lookApplied(asked: look.asked)
+        #expect(cancels.ids == ["bb"])
     }
 }

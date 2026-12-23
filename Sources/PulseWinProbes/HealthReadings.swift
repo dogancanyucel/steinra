@@ -120,15 +120,18 @@ public enum HealthReadings {
 
     // MARK: Backup
 
-    /// Windows Backup's OneDrive folders and File History's settings. A OneDrive account is a subkey of the user's
-    /// OneDrive key with its folder in `UserFolder`; File History keeps `Config1.xml` in the user's local app data once
-    /// it is set up (not seen on the laptop, where neither is set up, 2026-11-28).
-    public static func backup() -> WinHealth.Backup? {
-        let accounts = #"Software\Microsoft\OneDrive\Accounts"#  // not words: a registry key
-        guard let names = Registry.subkeys(HKEY_CURRENT_USER, accounts) else { return nil }
-        let roots = names.compactMap { name in
+    /// The folder of each OneDrive account of this user as it is now: a subkey each of the user's OneDrive key, its folder in `UserFolder`. nil when the
+    /// accounts cannot be listed.
+    static func oneDriveFolders(accounts: String = #"Software\Microsoft\OneDrive\Accounts"#) -> [String]? {  // not words: a registry key
+        Registry.subkeys(HKEY_CURRENT_USER, accounts)?.compactMap { name in
             Registry.values(HKEY_CURRENT_USER, accounts + "\\" + name)?.first { $0.name == "UserFolder" }?.text  // not words: a value's name
         }
+    }
+
+    /// Windows Backup's OneDrive folders and File History's settings. File History keeps `Config1.xml` in the user's local app data once
+    /// it is set up (not seen on the laptop, where neither is set up, 2026-11-28).
+    public static func backup() -> WinHealth.Backup? {
+        guard let roots = oneDriveFolders() else { return nil }
         var ids = [FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Pictures]
         let folders = ids.indices.compactMap { knownFolder(&ids[$0]) }
         guard folders.count == WinHealth.backupFolders else { return nil }
@@ -163,16 +166,16 @@ public enum HealthReadings {
               // OperationResultCode: 2 succeeded, 3 succeeded with errors (some updates unread); others failed.
               let code = result.int("ResultCode"), code == 2 || code == 3,
               let found = result.object("Updates"), let count = found.int("Count") else { return nil }
-        var list: [WinHealth.Update] = []
+        var list: [WinHealth.Update] = [], partly = code == 3
         for index in 0..<count {
-            guard let update = found.item(index), let title = update.string("Title") else { continue }
+            guard let update = found.item(index), let title = update.string("Title") else { partly = true; continue }
             var categories: [String] = []
             if let all = update.object("Categories"), let n = all.int("Count") {
                 categories = (0..<n).compactMap { all.item($0)?.string("CategoryID") }
             }
             list.append(WinHealth.Update(title: title, automatic: update.bool("AutoSelectOnWebSites") ?? false, categories: categories))
         }
-        return WinHealth.updates(list, checked: checked, restart: restart)
+        return WinHealth.updates(list, checked: checked, restart: restart, partly: partly)
     }
 
     // MARK: Open at login

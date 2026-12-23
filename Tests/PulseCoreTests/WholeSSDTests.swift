@@ -57,6 +57,10 @@ import Testing
         for p in ["/Users/me/Library", "/Users/me/Desktop", "/Users/me/Documents", "/Users/me/Downloads", "/Users/me/Pictures",
                   "/Users/me/Movies", "/Users/me/Music", "/private/var/folders"] { #expect(closed.contains(p), "\(p)") }
         #expect(SSDRules.closed(home: home, fullDiskAccess: true).isEmpty)
+        // What he already said yes to is no unknown (T206); his Library stays closed whatever he answered.
+        let some = SSDRules.closed(home: home, fullDiskAccess: false, granted: ["Desktop", "Documents", "Downloads"])
+        #expect(some == ["/Users/me/Library", "/Users/me/Pictures", "/Users/me/Movies", "/Users/me/Music", "/private/var/folders"])
+        #expect(SSDRules.closedFolders(granted: ["Desktop"]) == ["Library", "Documents", "Downloads", "Pictures", "Movies", "Music"])
         // Cloud folders are never opened, access or not.
         #expect(SSDRules.cloud(home: home) == ["/Users/me/Library/CloudStorage", "/Users/me/Library/Mobile Documents"])
     }
@@ -109,6 +113,22 @@ import Testing
         #expect(s.first { $0.group == .home }!.bytes == nil)
         let lib = s.first { $0.group == .library }!.lines
         #expect(lib.map(\.row) == [.library("Caches"), .otherLibrary])
+    }
+
+    /// T206: /private/tmp was measured and /private/var/folders closed. The row read "Needs Full Disk Access" with no size while the
+    /// remainder left its 75 GB out as measured, and the parts came to 920 of 995 GB.
+    @Test func aRowMeasuredInPartIsAFloorAndTheSumStillHolds() throws {
+        let v = SSDVolume(capacity: 100 * gb, free: 20 * gb, dataUsed: 70 * gb, swapUsed: 2 * gb, purgeable: nil)
+        let m = SSDMeasure(bytes: [.applications: 10 * gb, .system(.tempFiles): 7 * gb], needsAccess: [.home("Desktop"), .system(.tempFiles)])
+        let s = SSDRules.sections(volume: v, measure: m, home: home)
+        let temp = try #require(s.flatMap(\.lines).first { $0.row == .system(.tempFiles) })
+        #expect(temp.bytes == 7 * gb && temp.state == .partly)
+        let rows = s.flatMap(\.lines).compactMap(\.bytes).reduce(0, +)
+        #expect(rows + SSDRules.remainder(volume: v, measure: m) + v.free == v.capacity)
+        // Nothing of it measured: no size, never "0 bytes".
+        let none = SSDRules.sections(volume: v, measure: SSDMeasure(bytes: [.system(.tempFiles): 0], needsAccess: [.system(.tempFiles)]), home: home)
+        let shut = try #require(none.flatMap(\.lines).first { $0.row == .system(.tempFiles) })
+        #expect(shut.bytes == nil && shut.state == .needsAccess)
     }
 
     @Test func aClosedLibraryShowsAsOneHomeRowAndNoLibrarySection() {

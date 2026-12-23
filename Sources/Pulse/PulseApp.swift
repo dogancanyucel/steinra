@@ -47,6 +47,8 @@ final class DockDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if WorkControl.shared.ownsFiles { KeepUpWatcher.start() }
+        // Opened by an update that found no Dock icon (T35, T204).
+        if CommandLine.arguments.contains(UpdateInstall.noDock) { NSApp.setActivationPolicy(.accessory) }
         // Foundation caches the system time zone until told (probe 2026-12-13: TZ changed in-process, TimeZone.current
         // kept Europe/Warsaw until the reset), so after a zone change the minute files, History's days and every shown
         // time stayed in the old zone until a restart (T124, the laptop's 916a4b5). macOS posts this name, as root, on
@@ -67,6 +69,17 @@ final class DockDelegate: NSObject, NSApplicationDelegate {
             Task { @MainActor in DockDelegate.letConfirmationsClose() }
         }
     }
+
+    /// For an update (T204), as a script's close: his own pauses stay and the gate's waits hold, for the new copy a moment later.
+    @MainActor static func closeForUpdate() {
+        quitForReal = true
+        closedByScript = true
+        closedBy = .backSoon
+        terminate()
+    }
+
+    /// The close came to nothing: left as they were, his next ⌘Q quit Steinra for good, marked as a script's (T224).
+    @MainActor static func staysOpen() { (quitForReal, closedByScript) = (false, false) }
 
     /// Quits even with a confirmation open.
     @MainActor static func terminate() {
@@ -155,6 +168,7 @@ struct PulseApp: App {
         m.start(askForNotifications: FirstRun.asksForNotificationsAtLaunch(firstRun))
         // T81: a crash since the last launch shows as the Crashes dot; read off the main thread, no timer.
         MainActor.assumeIsolated { CrashWatch.shared.refresh() }
+        MainActor.assumeIsolated { SelfUpdater.shared.start(arguments: CommandLine.arguments) }
         if CommandLine.arguments.contains("--order-selftest") { Task { exit(await OrderSelftest.run()) } }
     }
 

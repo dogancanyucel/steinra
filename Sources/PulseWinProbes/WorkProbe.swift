@@ -61,6 +61,7 @@ public enum WorkProbe {
         guard answered else { return nil }
         memo.endRead()
         paths.withLock { $0 = memo }
+        readOrders(&out)
         return out
     }
 
@@ -82,7 +83,37 @@ public enum WorkProbe {
                                   started: date(fromFileTime: Int64(Int(bitPattern: field(Layout.createTime))))))
             return true
         }
-        return answered ? out : nil
+        guard answered else { return nil }
+        readOrders(&out)
+        return out
+    }
+
+    /// The start numbers (`WinProcess.order`), kept from read to read: a process keeps its own for life, so each is asked for once. Asked only of
+    /// a pair that looked wrong by the clock (T205), a stranger that looked right after the clock had gone back was taken for the parent (T223).
+    private static let orders = Mutex<[JobKey: UInt64]>([:])
+    static func readOrders(_ list: inout [WinProcess]) {
+        let known = orders.withLock { $0 }, now = number(&list, known: known) { order(of: $0) }
+        orders.withLock { $0 = now }
+    }
+
+    /// Fills the numbers in from the ones known, asking for the rest; gives back what the next read knows.
+    static func number(_ list: inout [WinProcess], known: [JobKey: UInt64], ask: (Int32) -> UInt64?) -> [JobKey: UInt64] {
+        var now: [JobKey: UInt64] = [:]
+        for i in list.indices {
+            let key = JobKey(pid: list[i].pid, started: list[i].started)
+            guard let number = known[key] ?? ask(list[i].pid) else { continue }
+            list[i].order = number
+            now[key] = number
+        }
+        return now
+    }
+
+    /// ProcessSequenceNumber (class 92; every process of the session answered without admin and in the order of its start, 2026-12-22).
+    static func order(of pid: Int32) -> UInt64? {
+        guard let nt = NtDll.shared, let process = OpenProcess(DWORD(PROCESS_QUERY_LIMITED_INFORMATION), false, DWORD(bitPattern: pid)) else { return nil }
+        defer { CloseHandle(process) }
+        var number: UInt64 = 0, got: ULONG = 0
+        return nt.queryProcess(process, 92, &number, ULONG(MemoryLayout<UInt64>.size), &got) == 0 && number > 0 ? number : nil
     }
 
     /// Of `pids`, the ones that may still run now: some thread runnable or none suspended yet (`WinThreads.judge`'s
@@ -141,7 +172,7 @@ public enum WorkProbe {
     }
 
     static func imagePath(_ pid: Int32) -> String {
-        guard let process = OpenProcess(DWORD(PROCESS_QUERY_LIMITED_INFORMATION), false, DWORD(pid)) else { return "" }
+        guard let process = OpenProcess(DWORD(PROCESS_QUERY_LIMITED_INFORMATION), false, DWORD(bitPattern: pid)) else { return "" }
         defer { CloseHandle(process) }
         return RunningPrograms.imagePath(process)
     }
@@ -151,15 +182,42 @@ public enum WorkProbe {
         ticks > 0 ? Date(timeIntervalSince1970: Double(ticks - 116_444_736_000_000_000) / 10_000_000) : nil
     }
 
-    /// The process's current folder, from its PEB (ProcessParameters at +0x20, CurrentDirectory's UNICODE_STRING at
-    /// +0x38): readable for this user's processes without admin (measured). nil when Windows refuses.
+    /// The process's current folder, from its PEB (CurrentDirectory's UNICODE_STRING in its parameters): readable for
+    /// this user's processes without admin (measured). nil when Windows refuses.
     public static func folder(_ pid: Int32) -> String? {
         parameters(pid, access: 0) { _, at, readMemory in
-            guard let header = readMemory(at + 0x38, 16) else { return nil }
+            guard let place = at.field(at.currentDirectory), let header = readMemory(place, at.pointer * 2) else { return nil }
             let length = Int(UInt16(header[0]) | UInt16(header[1]) << 8)
-            guard length > 0, length < 65_536, let text = readMemory(word(header, 8), length) else { return nil }
+            guard length > 0, length < 65_536, let text = readMemory(at.word(header, at.pointer), length) else { return nil }
             return text.withUnsafeBytes { String(decoding: $0.bindMemory(to: UInt16.self), as: UTF16.self) }
         } ?? nil
+    }
+
+    /// What a process says itself of who started it (`StartedBy`, T229): its environment lies beside its folder. The chat's ids alone are taken out of it, and kept
+    /// while the process lives, for they never change. nil when Windows refuses, or nothing of an environment is there.
+    public static func startedBy(_ key: JobKey) -> StartedBy? {
+        if let known = said.withLock({ $0[key] }) { return known }
+        guard let read = environment(key.pid).flatMap({ StartedBy(environment: $0) }) else { return nil }
+        said.withLock { if $0.count > 512 { $0 = [:] }; $0[key] = read }
+        return read
+    }
+    private static let said = Mutex<[JobKey: StartedBy]>([:])
+
+    /// "NAME=value" each, as they stand in the process now.
+    static func environment(_ pid: Int32) -> [String]? {
+        parameters(pid, access: 0) { _, at, readMemory -> [String]? in
+            func pointer(_ offset: UInt) -> UInt? { at.field(offset).flatMap { readMemory($0, at.pointer) }.map { at.word($0, 0) } }
+            guard let start = pointer(at.environment), start != 0, let size = pointer(at.environmentSize), size >= 4, size < 1 << 22,
+                  let block = readMemory(start, Int(size) & ~1) else { return nil }
+            return lines(block)
+        } ?? nil
+    }
+
+    /// Up to the empty one that ends them: what lies behind it is left over from before a variable was taken out.
+    static func lines(_ block: [UInt8]) -> [String] {
+        block.withUnsafeBytes { raw in
+            raw.bindMemory(to: UInt16.self).split(separator: 0, omittingEmptySubsequences: false).prefix { !$0.isEmpty }.map { String(decoding: $0, as: UTF16.self) }
+        }
     }
 
     /// Whether the process reads its input from a pipe (the Mac's `ProcessProbe.readsPipe`, T183): `x | tail -1` in Git
@@ -169,7 +227,8 @@ public enum WorkProbe {
     /// for the reader's pending read and hung the probe (GetNamedPipeServerProcessId on a `findstr` in a cmd pipeline).
     public static func readsPipe(_ pid: Int32) -> Bool {
         parameters(pid, access: DWORD(PROCESS_DUP_HANDLE)) { process, at, readMemory in
-            guard let input = readMemory(at + 0x20, 8).map({ word($0, 0) }), input != 0 else { return false }
+            guard let place = at.field(at.standardInput), let input = readMemory(place, at.pointer).map({ at.word($0, 0) }),
+                  input != 0 else { return false }
             var mine: HANDLE?
             guard DuplicateHandle(process, HANDLE(bitPattern: input), GetCurrentProcess(), &mine, 0, false,
                                   DWORD(DUPLICATE_SAME_ACCESS)), let mine else { return false }
@@ -199,24 +258,54 @@ public enum WorkProbe {
         }
     }
 
-    /// Opens the process for reading its memory (plus `access`), finds its RTL_USER_PROCESS_PARAMETERS through the PEB
-    /// (ProcessParameters at +0x20) and hands `body` the process, that address and a memory reader; nil when Windows
-    /// refuses (another user's process, or one that ended).
+    /// Where a process's RTL_USER_PROCESS_PARAMETERS sit and how they are laid out: 8-byte pointers for a 64-bit
+    /// program, 4-byte ones for a 32-bit program (WOW64), whose own copy hangs off its 32-bit PEB.
+    struct Parameters {
+        let address: UInt
+        /// 8 or 4.
+        let pointer: Int
+        var standardInput: UInt { pointer == 8 ? 0x20 : 0x18 }
+        var currentDirectory: UInt { pointer == 8 ? 0x38 : 0x24 }
+        /// The environment's address, and its size in bytes.
+        var environment: UInt { pointer == 8 ? 0x80 : 0x48 }
+        var environmentSize: UInt { pointer == 8 ? 0x3F0 : 0x290 }
+        /// The address of the field at `offset`; nil past user-mode memory. `address` comes from the process's own PEB,
+        /// which it can write: a plain `+` on 0xFFFF_FFFF_FFFF_FFF0 trapped and ended Steinra on every read (T202).
+        func field(_ offset: UInt) -> UInt? {
+            let (sum, overflow) = address.addingReportingOverflow(offset)
+            return overflow || sum > (pointer == 8 ? 0x7FFF_FFFF_FFFF : 0xFFFF_FFFF) ? nil : sum
+        }
+        func word(_ bytes: [UInt8], _ at: Int) -> UInt {
+            pointer == 8 ? WorkProbe.word(bytes, at) : UInt(bytes.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: at, as: UInt32.self) })
+        }
+    }
+
+    /// Opens the process for reading its memory (plus `access`), finds its parameters through its PEB
+    /// (ProcessParameters at +0x20, or at +0x10 of a 32-bit program's 32-bit PEB) and hands `body` the process, them and
+    /// a memory reader; nil when Windows refuses (another user's process, or one that ended). A 32-bit program's 64-bit
+    /// PEB holds a copy Windows set up before it ran: Windows' `py.exe` launcher read `C:\WINDOWS\` there while it worked
+    /// in a session's folder, so its job lost its session (measured 2026-12-20, T188).
     private static func parameters<T>(_ pid: Int32, access: DWORD,
-                                      _ body: (HANDLE, UInt, (UInt, Int) -> [UInt8]?) -> T) -> T? {
+                                      _ body: (HANDLE, Parameters, (UInt, Int) -> [UInt8]?) -> T) -> T? {
         guard let nt = NtDll.shared,
-              let process = OpenProcess(DWORD(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ) | access, false, DWORD(pid)) else { return nil }
+              let process = OpenProcess(DWORD(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ) | access, false, DWORD(bitPattern: pid)) else { return nil }
         defer { CloseHandle(process) }
-        var basic = [UInt](repeating: 0, count: 6)  // PROCESS_BASIC_INFORMATION: PebBaseAddress is the second field
-        guard nt.queryProcess(process, 0, &basic, ULONG(basic.count * 8), nil) == 0, basic[1] != 0 else { return nil }
         func readMemory(_ address: UInt, _ count: Int) -> [UInt8]? {
             var bytes = [UInt8](repeating: 0, count: count)
             var done: SIZE_T = 0
             guard ReadProcessMemory(process, UnsafeRawPointer(bitPattern: address), &bytes, SIZE_T(count), &done), done == count else { return nil }
             return bytes
         }
+        var peb32: UInt = 0  // ProcessWow64Information (26): the 32-bit PEB's address, 0 for a 64-bit program
+        if nt.queryProcess(process, 26, &peb32, ULONG(MemoryLayout<UInt>.size), nil) == 0, peb32 != 0 {
+            guard let at = readMemory(peb32 + 0x10, 4) else { return nil }
+            let narrow = Parameters(address: 0, pointer: 4)
+            return body(process, Parameters(address: narrow.word(at, 0), pointer: 4), readMemory)
+        }
+        var basic = [UInt](repeating: 0, count: 6)  // PROCESS_BASIC_INFORMATION: PebBaseAddress is the second field
+        guard nt.queryProcess(process, 0, &basic, ULONG(basic.count * 8), nil) == 0, basic[1] != 0 else { return nil }
         guard let peb = readMemory(basic[1] + 0x20, 8) else { return nil }
-        return body(process, word(peb, 0), readMemory)
+        return body(process, Parameters(address: word(peb, 0), pointer: 8), readMemory)
     }
 
     private static func word(_ bytes: [UInt8], _ at: Int) -> UInt {
@@ -227,7 +316,7 @@ public enum WorkProbe {
     /// ProcessCommandLineInformation (60) answers with a UNICODE_STRING followed by its text.
     public static func arguments(_ pid: Int32) -> [String]? {
         guard let nt = NtDll.shared,
-              let process = OpenProcess(DWORD(PROCESS_QUERY_LIMITED_INFORMATION), false, DWORD(pid)) else { return nil }
+              let process = OpenProcess(DWORD(PROCESS_QUERY_LIMITED_INFORMATION), false, DWORD(bitPattern: pid)) else { return nil }
         defer { CloseHandle(process) }
         var needed: ULONG = 0
         _ = nt.queryProcess(process, 60, nil, 0, &needed)
@@ -307,7 +396,7 @@ public enum WorkProbe {
         guard let nt = NtDll.shared else { return 0 }
         var done = 0
         for member in job.flatMap(jobMembers) ?? [pid] {
-            guard let process = OpenProcess(DWORD(PROCESS_SUSPEND_RESUME), false, DWORD(member)) else { continue }
+            guard let process = OpenProcess(DWORD(PROCESS_SUSPEND_RESUME), false, DWORD(bitPattern: member)) else { continue }
             if nt.resume(process) == 0 { done += 1 }
             CloseHandle(process)
         }
@@ -353,6 +442,11 @@ public enum WorkProbe {
         }
     }
 
+    /// Back to full speed where it runs idle now: a slowed job's heirs (`JobHands.free`), none of which Steinra slowed itself.
+    public static func free(_ list: [SlowedProcess]) {
+        unslow(list.filter { slowState($0.key)?.priority == UInt32(IDLE_PRIORITY_CLASS) })
+    }
+
     /// Back to full speed: the priority class it had, and EcoQoS handed back to Windows' own choice.
     public static func unslow(_ list: [SlowedProcess]) {
         for slowed in list {
@@ -361,6 +455,15 @@ public enum WorkProbe {
             _ = setEcoQoS(handle, on: nil)
             CloseHandle(handle)
         }
+    }
+
+    /// The ones of these that run at idle priority now (`JobHands.idle`).
+    public static func idle(_ keys: [JobKey]) -> [JobKey] { keys.filter { slowState($0)?.priority == UInt32(IDLE_PRIORITY_CLASS) } }
+
+    /// His Desktop, Documents and Downloads, wherever they lie and whatever they are called (`FirstProject.choices`).
+    public static func personalFolders() -> [String] {
+        var ids = [FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads]
+        return ids.indices.compactMap { HealthReadings.knownFolder(&ids[$0]) }
     }
 
     /// The priority class and whether EcoQoS is on, read back from Windows; nil when it refuses.
@@ -394,6 +497,35 @@ public enum WorkProbe {
         return done
     }
 
+    /// Ends a job and everything under it, and gives back what still runs a second later, outermost first. One that ended by itself between
+    /// the read and the end counted as one that would not, and a job that was gone was told as running on (T217).
+    /// nil: Windows gave no list, or the job is not in it.
+    /// - never: Steinra itself, which a job's own `steinra run` may have opened: ended with the job, what it holds paused stood still (T223).
+    public static func endTree(_ key: JobKey, wait: TimeInterval = 1, never: Set<Int32> = OneSteinra.running()) -> [WinProcess]? {
+        guard let list = read(), list.contains(where: { $0.pid == key.pid && isSame($0, key) }) else { return nil }
+        let tree = Set(WinWork.tree(of: key.pid, in: list, never: never)), job = list.filter { tree.contains($0.pid) }
+        let left = endAll(job.reversed(), wait: wait)
+        return left.filter { $0.pid == key.pid } + left.filter { $0.pid != key.pid }
+    }
+
+    /// Ends these, given leaves first, and gives back what still runs a moment later: TerminateProcess returns before the process is gone, and
+    /// one that left by itself between the read and the end is no refusal (T217; My jobs' own Stop counted those as out of reach: T223).
+    public static func endAll(_ processes: [WinProcess], wait: TimeInterval = 1) -> [WinProcess] {
+        end(processes)
+        return settled(within: wait) { processes.filter(isRunning) }
+    }
+
+    /// Asks what is left every 20 ms, until nothing is or the time is up.
+    static func settled<T>(within seconds: Double, _ left: () -> [T]) -> [T] {
+        let start = GetTickCount64(), limit = ULONGLONG(seconds * 1000)
+        while true {
+            let now = left()
+            if now.isEmpty || GetTickCount64() - start >= limit { return now }
+            Sleep(20)
+        }
+    }
+    private static func isSame(_ p: WinProcess, _ key: JobKey) -> Bool { abs((p.started?.timeIntervalSince1970 ?? 0) - key.started) < 0.001 }
+
     /// Ends the one process with this pid and start (a stuck crash reporter after the owner's yes, T145); false when it
     /// is gone, its pid now belongs to a newer process, or Windows refuses.
     public static func end(_ key: JobKey) -> Bool { end([process(key)]) == 1 }
@@ -418,6 +550,11 @@ public enum WorkProbe {
         return TopWindows.read().contains { set.contains($0.pid) }
     }
 
+    /// The processes with a window of their own on the taskbar. A console's window belongs to its console: Windows names the program in it.
+    public static func windowOwners() -> Set<Int32> {
+        Set(TopWindows.read().filter { TopWindows.className($0.handle) != "ConsoleWindowClass" }.map { Int32(bitPattern: $0.pid) })  // not words: a window class
+    }
+
     /// Whether the process is still running (it may have ended between the read and now).
     public static func isRunning(_ p: WinProcess) -> Bool {
         guard let process = openSame(p, access: DWORD(PROCESS_QUERY_LIMITED_INFORMATION)) else { return false }
@@ -428,7 +565,8 @@ public enum WorkProbe {
 
     /// A handle to the process only if it is the one read: same pid and same start time (to the millisecond).
     static func openSame(_ p: WinProcess, access: DWORD) -> HANDLE? {
-        guard let process = OpenProcess(access, false, DWORD(p.pid)) else { return nil }
+        // `bitPattern`: a pid is read from files any program can write, and a negative one ended Steinra at every look (T205).
+        guard let process = OpenProcess(access, false, DWORD(bitPattern: p.pid)) else { return nil }
         guard let expected = p.started, let now = started(process),
               abs(now.timeIntervalSince(expected)) < 0.001 else { CloseHandle(process); return nil }
         return process
@@ -444,7 +582,7 @@ public enum WorkProbe {
     /// The gate's key for a process (its client, its job): pid and start time, the Mac's `ProcessProbe.started`.
     /// A process that ended or that Windows will not open gives a key without a start time, which matches nothing.
     public static func key(_ pid: Int32) -> JobKey {
-        guard let process = OpenProcess(DWORD(PROCESS_QUERY_LIMITED_INFORMATION), false, DWORD(pid)) else {
+        guard let process = OpenProcess(DWORD(PROCESS_QUERY_LIMITED_INFORMATION), false, DWORD(bitPattern: pid)) else {
             return JobKey(pid: pid, started: nil)
         }
         defer { CloseHandle(process) }
@@ -452,5 +590,19 @@ public enum WorkProbe {
     }
 
     /// Whether the key's process still runs: same pid, same start time, not exited.
-    public static func alive(_ key: JobKey) -> Bool { key.started > 0 && isRunning(process(key)) }
+    /// One Windows will not open for this user (a client in an administrator's terminal) is asked of the system's list: taken for gone, its
+    /// job left the line at the first look (T205).
+    public static func alive(_ key: JobKey) -> Bool {
+        guard key.pid > 0, key.started > 0 else { return false }
+        if isRunning(process(key)) { return true }
+        if let open = OpenProcess(DWORD(PROCESS_QUERY_LIMITED_INFORMATION), false, DWORD(bitPattern: key.pid)) {
+            CloseHandle(open)
+            return false
+        }
+        return GetLastError() == DWORD(ERROR_ACCESS_DENIED) && isListed(key, in: links() ?? [])
+    }
+
+    static func isListed(_ key: JobKey, in list: [WinProcess]) -> Bool {
+        list.contains { $0.pid == key.pid && abs(($0.started?.timeIntervalSince1970 ?? 0) - key.started) < 0.001 }
+    }
 }

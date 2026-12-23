@@ -67,7 +67,9 @@ struct DiskView: View {
             // section it cannot fill through the picker.
             let args = CommandLine.arguments
             if let i = args.firstIndex(of: "--own-folder"), i + 1 < args.count, groups.isEmpty, scanning == nil {
-                page.addFolders([args[i + 1]], record: monitor.store, scan: !args.contains("--scan"))
+                let whole: @MainActor () -> Void = { page.scanAll(record: monitor.store, thenDeep: args.contains("--deep")) }
+                page.addFolders([args[i + 1]], record: monitor.store, then: args.contains("--scan") ? whole : nil)
+                return
             }
             guard groups.isEmpty, scanning == nil, CommandLine.arguments.contains("--scan") else { return }
             page.scanAll(record: monitor.store, thenDeep: CommandLine.arguments.contains("--deep"))
@@ -115,8 +117,8 @@ struct DiskView: View {
             VStack(alignment: .leading, spacing: 2) {
                 let v = SSDStore.shared.volume
                 // The SSD's own bar: used against its size.
-                sideRow(.wholeSSD, symbol: "internaldrive", title: t(.ssdTitle), bytes: v.map { Format.diskBytes($0.capacity - $0.free) },
-                        fraction: v.map { $0.capacity == 0 ? 0 : Double($0.capacity - $0.free) / Double($0.capacity) }, ticks: 0)
+                sideRow(.wholeSSD, symbol: "internaldrive", title: t(.ssdTitle), bytes: v.map { Format.diskBytes($0.used) },
+                        fraction: v.map { $0.capacity == 0 ? 0 : Double($0.used) / Double($0.capacity) }, ticks: 0)
                 if !chosen.isEmpty {
                     sideRow(.selected, symbol: "checkmark.circle", title: t(.diskSelected),
                             bytes: DiskWords.total(chosen.map(\.bytes)), fraction: nil, ticks: chosen.count)
@@ -458,6 +460,9 @@ extension DiskCategory {
 final class DiskStore {
     static let shared = DiskStore()
     private(set) var groups: [DiskCategory: DiskGroup] = [:]
+    /// Each category as it was last read: one that could not be read since says nothing about his ticks.
+    @ObservationIgnored private var lastRead: [DiskCategory: DiskGroup] = [:]
+    @ObservationIgnored private var readAt: [DiskCategory: Date] = [:]
     var ticked: Set<String> = []
     private(set) var scanning: DiskCategory?
     private(set) var removing = false
@@ -496,8 +501,9 @@ final class DiskStore {
                 let g = await Task.detached(priority: .userInitiated) {
                     c == .oldFiles ? DiskProbe.oldFiles(depth) : DiskProbe.scan(c)
                 }.value
-                ticked = DiskRules.ticks(ticked, rescanned: g, seenBefore: Set(groups[c]?.items.map(\.id) ?? []))
-                groups[c] = g
+                ticked = DiskRules.ticks(ticked, rescanned: g, before: lastRead[c])
+                if !g.saysNothing { lastRead[c] = g }
+                (groups[c], readAt[c]) = (g, Date())
             }
             scanning = nil
             // A full scan is kept for the weekly report (sizes per category, and what is ticked by default). A partial
@@ -523,11 +529,26 @@ final class DiskStore {
     }
 
     /// T137: adds each folder the rules allow, says which were not added and why, then reads Your folders again.
-    func addFolders(_ paths: [String], record: ActivityStore, scan rescan: Bool = true) {
+    /// - then: what runs in place of that look.
+    func addFolders(_ paths: [String], record: ActivityStore, then: (@MainActor () -> Void)? = nil) {
         guard !removing, scanning == nil else { return }
-        let refused = paths.compactMap { OwnFolderList.add($0) }
-        message = refused.isEmpty ? nil : refused.map(\.text).joined(separator: "\n")
-        if rescan { scan([.ownFolders], record: record, keepMessage: true) }
+        scanning = .ownFolders
+        Task {
+            // Off the window's thread, once for all of them: what the other sections hold is read for it, Ollama's logs too.
+            let (refused, own) = await Task.detached(priority: .userInitiated) {
+                let offered = OwnFolderList.offeredElsewhere()
+                return (paths.compactMap { OwnFolderList.add($0, offered: offered) }, OwnFolderList.ownPlaces())
+            }.value
+            scanning = nil
+            message = refused.isEmpty ? nil : refused.map(\.text).joined(separator: "\n")
+            // A large old file inside one of them belongs to that folder's row now: counted twice until the next scan (T206).
+            if let listed = groups[.oldFiles]?.items {
+                let kept = OldFiles.outside(own, listed)
+                groups[.oldFiles]?.items = kept
+                ticked.subtract(Set(listed.map(\.id)).subtracting(kept.map(\.id)))
+            }
+            if let then { then() } else { scan([.ownFolders], record: record, keepMessage: true) }
+        }
     }
 
     /// T137: takes a folder off Your folders; nothing on the disk changes.
@@ -541,14 +562,17 @@ final class DiskStore {
     func remove(_ items: [DiskItem], record: ActivityStore) {
         guard !removing, scanning == nil else { return }
         removing = true
+        let readAt = readAt
         Task {
-            let out = await Task.detached(priority: .userInitiated) { DiskProbe.remove(items) }.value
+            let out = await Task.detached(priority: .userInitiated) { DiskProbe.remove(items, readAt: readAt) }.value
             removing = false
             var parts: [String] = []
             if out.movedToTrash > 0 { parts.append(tf(.diskResultMoved, ["size": Format.diskBytes(out.movedToTrash)])) }
             if out.erased > 0 { parts.append(tf(.diskResultFreed, ["size": Format.diskBytes(out.erased)])) }
             if !out.done.isEmpty && out.movedToTrash == 0 && out.erased == 0 { parts.append(labelledText(t(.diskResultRemoved), numberText(out.done.count))) }
-            if !out.failed.isEmpty { parts.append(t(.diskResultNotRemoved) + "\n" + out.failed.map(\.text).joined(separator: "\n")) }
+            for (heading, stayed) in [(StringKey.diskResultPartly, out.partly), (.diskResultNotRemoved, out.failed)] where !stayed.isEmpty {
+                parts.append(t(heading) + "\n" + stayed.map(\.text).joined(separator: "\n"))
+            }
             message = parts.joined(separator: "\n")
             ticked.subtract(out.done)
             // The Trash grew with what was just moved; rescan it with the touched categories.

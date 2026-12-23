@@ -56,6 +56,11 @@ public enum GroupHistory {
         /// Minutes with groups read — the card says how much of the range it is made of.
         public var recordedMinutes: Int
         public var isEmpty: Bool { recordedMinutes == 0 }
+
+        /// The time axis's ticks, none past now: the last bar ends with its day or hour, and the axis named tomorrow (T206).
+        public func ticks(calendar: Calendar = .current) -> [Double] {
+            ChartAxis.times(from: from.timeIntervalSince1970, to: to.timeIntervalSince1970, count: span == .month ? 5 : span == .week ? 7 : 6, calendar: calendar)
+        }
     }
 
     static let shownGB = 0.01

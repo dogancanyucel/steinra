@@ -9,12 +9,12 @@ import PulseGateKit
 let usage = GateText.usage
 let files = GateFiles()
 var arguments = Array(CommandLine.arguments.dropFirst())
-guard let verb = arguments.first else { FileHandle.standardError.write(Data((usage + "\n").utf8)); exit(64) }
+guard let verb = arguments.first else { GateOutput.error(usage); exit(64) }
 arguments.removeFirst()
 
 switch verb {
 case "run":
-    guard let options = RunOptions(arguments) else { FileHandle.standardError.write(Data((usage + "\n").utf8)); exit(64) }
+    guard let options = RunOptions(arguments) else { GateOutput.error(usage); exit(64) }
     exit(WinGateRun(files: files, options: options).run())
 case "status":
     let reply = GateText.statusReply(files.state(), json: arguments.contains("--json"))
@@ -27,6 +27,6 @@ case "-h", "--help", "help":
     print(usage)
     exit(0)
 default:
-    FileHandle.standardError.write(Data((usage + "\n").utf8))
+    GateOutput.error(usage)
     exit(64)
 }

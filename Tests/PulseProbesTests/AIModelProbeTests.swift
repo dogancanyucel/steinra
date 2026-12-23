@@ -1,6 +1,7 @@
 import Foundation
 import Synchronization
 import Testing
+import TestSupport
 @testable import PulseCore
 @testable import PulseProbes
 
@@ -13,6 +14,7 @@ import Testing
         var all: [String] { calls.withLock { $0 } }
     }
 
+    let made = TestFolder("pulse-ai")
     let home: String
     let hex = (a: String(repeating: "a", count: 64), b: String(repeating: "b", count: 64), c: String(repeating: "c", count: 64),
                d: String(repeating: "d", count: 64))
@@ -20,7 +22,7 @@ import Testing
     var docker: String { AIModels.docker(home: home) }
 
     init() throws {
-        home = FileManager.default.temporaryDirectory.appendingPathComponent("pulse-ai-\(UUID().uuidString)").path
+        home = made.path
         let fm = FileManager.default
         func write(_ rel: String, _ data: Data) throws {
             try fm.createDirectory(atPath: (rel as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
@@ -138,6 +140,9 @@ import Testing
         try write(home + "/.lmstudio/settings.json", Data(#"{"downloadsFolder":"\#(lm)","hfToken":"never read"}"#.utf8))
         try write(lm + "/pub2/Real/model.gguf", Data(count: 500))
         try write(lm + "/pub2/Empty/readme.txt", Data(count: 5))
+        // The owner's own project under the folder LM Studio was pointed at, weights deep inside it (T196).
+        try write(lm + "/Game/tools/assets/voice.gguf", Data(count: 500))
+        try write(lm + "/Game/tools/main.py", Data(count: 5))
 
         func text(_ l: DiskLabel) -> String { if case .plain(let t) = l { t } else { "" } }
         let g = AIModelProbe.scan(home: home, now: Date(), processes: [], ollamaModels: [byVariable])
@@ -145,6 +150,7 @@ import Testing
         #expect(labels.isSuperset(of: ["Ollama · qwen3:8b (\(byVariable))", "Ollama · qwen3:8b (\(byLog))",
                                        "LM Studio · pub2/Real (\(lm))"]))
         #expect(!labels.contains { $0.contains("Empty") }, "no weights, no model")
+        #expect(!labels.contains { $0.contains("Game") }, "a project with weights deep inside it is no model of LM Studio's")
         #expect(!AIModelProbe.scan(home: home, now: Date(), processes: []).items.contains { text($0.label).contains(byVariable) },
                 "the variable is the caller's")
 
@@ -158,5 +164,92 @@ import Testing
         let out = DiskProbe.remove([qwen], home: home, actions: a)
         #expect(out.done == [qwen.id])
         #expect(log.all == qwen.paths.map { "trash " + $0 })
+    }
+
+    /// T196: every kept log was held whole in memory, whatever its size: a server left in debug writes gigabytes. Only the
+    /// lines asked about - a blob's load, the store's folder on the log's first lines - are kept, read a piece at a time.
+    @Test func aLongLogIsReadPieceByPieceAndSaysTheSame() throws {
+        defer { try? FileManager.default.removeItem(atPath: home) }
+        var whole = "time=2026-11-01T09:00:00.000+01:00 level=INFO msg=\"server config\" env=\"map[OLLAMA_MODELS:/Volumes/Big/ollama OLLAMA_NOHISTORY:false]\"\n"
+        var n = 0
+        while whole.utf8.count < 3 * AIModelProbe.logPiece {
+            n += 1
+            // Of no even length, so the pieces end inside lines and inside "é".
+            whole += n % 97 == 0 ? "time=2026-12-01T09:00:00.000+01:00 level=INFO model=/é/sha256-\(String(format: "%064x", n))\n"
+                                 : "time=2026-12-01T09:00:00.000+01:00 level=DEBUG msg=\"vérifié \(n)\"\n"
+        }
+        whole += "time=2026-12-02T09:00:00.000+01:00 level=INFO model=/x/sha256-\(hex.b)"  // the line still being written
+        #expect(FileManager.default.createFile(atPath: home + "/.ollama/logs/server.log", contents: Data(whole.utf8)))
+        let read = AIModelProbe.ollamaLogs(home: home), loads = AIModels.ollamaLoads(read), asWhole = AIModels.ollamaLoads(whole)
+        #expect(asWhole.count == n / 97 + 1 && asWhole.allSatisfy { loads[$0.key] == $0.value })
+        #expect(loads[hex.a] != nil, "the other kept log")
+        #expect(AIModels.ollamaLoggedStores(read) == ["/Volumes/Big/ollama"])
+        #expect(read.utf8.count < whole.utf8.count / 20, "\(read.utf8.count) of \(whole.utf8.count) bytes kept")
+        // Each piece is let go as the next is read: a 302 MB log stood in memory whole, 307 MB against 6 (measured 2026-12-22).
+        let source = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/PulseProbes/AIModelProbe.swift"), encoding: .utf8)
+        #expect(source.contains("while autoreleasepool(invoking: more) {}"))
+    }
+
+    /// T206: `ollama cp gemma4:26b mine` after the scan makes a second model of the same weights: removing the first took them away
+    /// from it. A manifest that cannot be understood may name any file: no model of its store is listed.
+    @Test func aModelAnotherOneSharesSinceTheScanStays() throws {
+        let library = ollama + "/manifests/registry.ollama.ai/library", log = Log(), fm = FileManager.default
+        let gemma = try #require(AIModelProbe.scan(home: home, now: Date(), processes: []).items.first { $0.label == "Ollama · gemma4:26b" })
+        for name in ["mine", "a-first"] {
+            try fm.createDirectory(atPath: library + "/" + name, withIntermediateDirectories: true)
+            try fm.copyItem(atPath: library + "/gemma4/26b", toPath: library + "/" + name + "/latest")
+            #expect(DiskProbe.remove([gemma], home: home, actions: actions(log)).failed.first?.problems == [.touchedSinceTheScan(gemma.target)], "\(name)")
+            try fm.removeItem(atPath: library + "/" + name)
+        }
+        #expect(log.all.isEmpty)
+        fm.createFile(atPath: library + "/gemma4/.DS_Store", contents: Data("x".utf8))
+        #expect(AIModelProbe.scan(home: home, now: Date(), processes: []).items.contains(gemma), "the Finder's own file is no manifest")
+        fm.createFile(atPath: library + "/gemma4/odd", contents: Data("not json".utf8))
+        let g = AIModelProbe.scan(home: home, now: Date(), processes: [])
+        #expect(g.note == .folderUnread && !g.items.contains { "\($0.label)".contains("Ollama") } && g.items.contains { $0.label == "Whisper · base.pt" })
+    }
+
+    /// T206: two models that share a licence file: with the first gone the second is its only owner, and was refused as "changed since the
+    /// scan". And a manifest that cannot be read at the press lists nothing: whose the files are nobody can say.
+    @Test func twoTickedModelsThatShareAFileBothGo() throws {
+        let log = Log(), trash = home + "/Trash", scanned = AIModelProbe.scan(home: home, now: Date(), processes: []).items
+        try FileManager.default.createDirectory(atPath: trash, withIntermediateDirectories: true)
+        let pair = try ["Ollama · gemma4:26b", "Ollama · llama3.2:3b", "Ollama · llama3.2:1b"].map { name in try #require(scanned.first { $0.label == .plain(name) }, "\(scanned.map(\.label))") }
+        #expect(!pair.flatMap(\.paths).contains { $0.hasSuffix(hex.c) }, "the file all three share is nobody's own")
+        var real = actions(log)
+        real.moveToTrash = { path in
+            log.add("trash " + path)
+            try FileManager.default.moveItem(atPath: path, toPath: trash + "/\(UUID().uuidString)")
+        }
+        let odd = ollama + "/manifests/registry.ollama.ai/library/gemma4/odd"
+        FileManager.default.createFile(atPath: odd, contents: Data("not json".utf8))
+        #expect(DiskProbe.remove([pair[0]], home: home, actions: real).failed.first?.problems == [.touchedSinceTheScan(pair[0].target)] && log.all.isEmpty)
+        try FileManager.default.removeItem(atPath: odd)
+        #expect(DiskProbe.remove(pair, home: home, actions: real).done == pair.map(\.id))
+        #expect(!FileManager.default.fileExists(atPath: ollama + "/blobs/sha256-" + hex.c), "with its last user the shared file goes too: no row would list it")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: ollama + "/blobs").isEmpty)
+    }
+
+    /// T206: a store that cannot be read whole says nothing of another store: the first one's models could never go.
+    @Test func anUnreadStoreHoldsOnlyItsOwnModels() throws {
+        let second = home + "/Elsewhere/ollama", broken = second + "/manifests/registry.ollama.ai/library/x/odd"
+        try FileManager.default.createDirectory(atPath: (broken as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: broken, contents: Data("not json".utf8))
+        let gemma = try #require(AIModelProbe.scan(home: home, now: Date(), processes: []).items.first { $0.label == "Ollama · gemma4:26b" })
+        let read = AIModelProbe.models(home: home, stores: AIModelProbe.stores(home: home, ollamaModels: [second], ollamaLog: ""))
+        #expect(read.unread.contains(second) && !read.unread.contains(ollama), "\(read.unread)")
+        var a = actions(Log())
+        a.aiStores = { AIModelProbe.stores(home: $0, ollamaModels: [second], ollamaLog: "") }
+        #expect(DiskProbe.remove([gemma], home: home, actions: a).done == [gemma.id])
+    }
+
+    /// GPT4All and LM Studio load a model into themselves: no argument names it.
+    @Test func aModelsOwnAppHoldsItWhileItRuns() {
+        for (app, bundle) in [(AIModelApp.gpt4All, "/Applications/gpt4all/bin/gpt4all.app"), (.lmStudio, "/Applications/LM Studio.app"), (.docker, "/Applications/Docker.app")] {
+            let model = AIModels.Model(app: app, name: "m", target: "/m", files: ["/m"], paths: ["/m"])
+            #expect(AIModels.holder(model, processes: [AIModels.RunningCommand(path: bundle + "/Contents/MacOS/x", args: [])]) == app.name)
+            #expect(AIModels.holder(model, processes: [AIModels.RunningCommand(path: "/Applications/Other.app/Contents/MacOS/x", args: [])]) == nil)
+        }
     }
 }

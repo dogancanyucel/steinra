@@ -112,10 +112,9 @@ MACOS_NAMES = {
     "diskNoteTrashPrivate": ["Empty Trash"],
     "diskFactInTheTrash": ["Trash"],
     "diskRefusedLibrary": ["Library"],
-    # T138's whole-SSD view: the privacy setting, the folders it opens, Storage settings' System Data.
+    # T138's whole-SSD view: the privacy setting, Storage settings' System Data. The folders it opens come from Finder ({folders}).
     "ssdAccessOffTitle": ["Full Disk Access"],
-    "ssdAccessOffBody": ["Library", "Desktop", "Documents", "Downloads", "Pictures", "Movies", "Music",
-                         "System Settings", "Privacy & Security", "Full Disk Access"],
+    "ssdAccessOffBody": ["System Settings", "Privacy & Security", "Full Disk Access"],
     "ssdAccessOpen": ["Full Disk Access"],
     "ssdAccessOn": ["Full Disk Access"],
     "ssdNeedsAccess": ["Full Disk Access"],
@@ -249,7 +248,7 @@ def macos_faults(code, own, partial=False):
     return out
 
 
-def check(code, path=None):
+def check(code, path=None, quiet=False):
     english = load("en")
     with open(path or os.path.join(STRINGS, code + ".json"), encoding="utf-8") as f:
         own = json.load(f)
@@ -311,6 +310,10 @@ def check(code, path=None):
         if code == "so" and SOMALI_WRONG_WORD.search(sentence):
             faults.append(f"{key}: \"{SOMALI_WRONG_WORD.search(sentence).group(0)}\" — Steinra's Somali speaks to one reader, "
                           f"writes \"xidh\" (never the south's \"xir\") and a straight ' inside a word")
+        # Albanian "në" (into, in) takes the accusative: the Recycle Bin is "Koshin e riciklimit" there, never the
+        # title's "Koshi i riciklimit" pasted in (T179, 2026-12-20: three sentences, one shipped since T178).
+        if code == "sq" and re.search(r"\bnë Koshi i\b", sentence):
+            faults.append(f"{key}: \"në Koshi i riciklimit\" — after \"në\" write \"Koshin e riciklimit\"")
         if code == "so" and SOMALI_GLUED.search(sentence):
             faults.append(f"{key}: an article glued to an argument guesses its gender and sound — put a noun before it: {sentence}")
         # Taiwan writes the ellipsis as "⋯" (U+22EF): macOS 113 against 0 "…", iOS 3,835 against 7 (T66, 2026-11-22).
@@ -369,14 +372,17 @@ def check(code, path=None):
                 faults.append(f"{key}: French spacing — U+00A0 before ':' and inside « », U+202F before ; ? !")
     faults += macos_faults(code, own, partial)
     share = len(same) / max(len(english), 1)
-    print(f"check {code}: {len(own)} sentences, {len(same)} identical to English ({share:.0%}): {same[:40]}")
+    # A look at every language names only what is wrong: with each one's loan words it printed 60 KB (2026-12-22).
+    if not quiet:
+        print(f"check {code}: {len(own)} sentences, {len(same)} identical to English ({share:.0%}): {same[:40]}")
     if share > 0.12 and code != "en" and not partial:
         faults.append(f"{share:.0%} identical to English — over 12 %, likely untranslated")
     for f in faults:
-        print("FAULT", f)
+        print("FAULT", code + ":", f)
     if faults:
         sys.exit(1)
-    print(f"check {code}: OK")
+    if not quiet:
+        print(f"check {code}: OK")
 
 
 def merge(path):
@@ -408,7 +414,7 @@ def merge(path):
             with open(trial, "w", encoding="utf-8", newline="\n") as f:
                 f.write(text)
             try:
-                check(code, trial)
+                check(code, trial, quiet=True)
             except SystemExit as stop:
                 if stop.code:
                     failed.append(code)
@@ -469,7 +475,7 @@ def reword(path):
             with open(trial, "w", encoding="utf-8", newline="\n") as f:
                 f.write(text)
             try:
-                check(code, trial)
+                check(code, trial, quiet=True)
             except SystemExit as stop:
                 if stop.code:
                     failed.append(code)
@@ -618,7 +624,7 @@ if __name__ == "__main__":
         failed = []
         for code in offered()[1:]:
             try:
-                check(code)
+                check(code, quiet=True)
             except SystemExit as stop:
                 if stop.code:
                     failed.append(code)

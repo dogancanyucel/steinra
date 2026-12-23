@@ -30,24 +30,28 @@ public struct WinGonePiece: Sendable, Equatable, Hashable, Identifiable {
     public var value: String?
     /// The program file a registration starts, as Windows keeps it; nil for folders and keys.
     public var program: String?
+    /// He ticked it himself, on a row that started unticked and said why. A folder the look had ticked goes only while all that the look stood on can still be
+    /// read; his own tick stands when a part of it never can, a task Windows calls corrupt for one (T223).
+    public var byHand: Bool
     public var id: String { kind.rawValue + ":" + path.lowercased() + (value.map { "|" + $0.lowercased() } ?? "") }
     /// The line the page writes for the elevated copy: the id with its path and value as Windows spells them, so a key
-    /// the copy writes back from its `.reg` file keeps its own case (T83: the copy rebuilds folders and keys from it).
-    public var requestLine: String { kind.rawValue + ":" + path + (value.map { "|" + $0 } ?? "") }
+    /// the copy writes back from its `.reg` file keeps its own case (T83: the copy rebuilds folders and keys from it), `*` in front of one he ticked himself.
+    public var requestLine: String { (byHand ? "*" : "") + kind.rawValue + ":" + path + (value.map { "|" + $0 } ?? "") }
 
     /// A request line read back; nil for an unknown kind, an empty path or a line break inside. Only a Run value
     /// carries a value, after the first `|` (a task path or a drive path never holds one).
-    public static func parse(_ line: String) -> WinGonePiece? {
+    public static func parse(_ text: String) -> WinGonePiece? {
+        let byHand = text.hasPrefix("*"), line = byHand ? text.dropFirst() : text[...]
         guard let colon = line.firstIndex(of: ":"), let kind = Kind(rawValue: String(line[..<colon])),
               !line.contains(where: \.isNewline) else { return nil }
         var path = String(line[line.index(after: colon)...]), value: String?
         if kind == .runValue, let bar = path.firstIndex(of: "|") {
             value = String(path[path.index(after: bar)...]); path = String(path[..<bar])
         }
-        return path.isEmpty ? nil : WinGonePiece(kind: kind, path: path, value: value)
+        return path.isEmpty ? nil : WinGonePiece(kind: kind, path: path, value: value, byHand: byHand)
     }
-    public init(kind: Kind, path: String, value: String? = nil, program: String? = nil) {
-        self.kind = kind; self.path = path; self.value = value; self.program = program
+    public init(kind: Kind, path: String, value: String? = nil, program: String? = nil, byHand: Bool = false) {
+        self.kind = kind; self.path = path; self.value = value; self.program = program; self.byHand = byHand
     }
 }
 
@@ -62,6 +66,8 @@ public struct WinGoneFound: Sendable, Equatable, Identifiable {
     public var holdsPrograms: Bool
     /// A game's saves are inside (`WinGoneRules.savesFolders`).
     public var holdsSaves: Bool
+    /// Local History is inside, the old versions of the owner's own files that the JetBrains programs and Android Studio keep.
+    public var holdsHistory: Bool
     /// Running programs, by file name, that have a file inside open.
     public var openIn: [String]
     /// Windows gave no process list, so `openIn` is unknown, not empty (T108).
@@ -70,13 +76,15 @@ public struct WinGoneFound: Sendable, Equatable, Identifiable {
     public var startedBy: String?
     /// A registration's program lies on a drive that is not connected: its letter (`E:`).
     public var driveMissing: String?
+    /// Not all of the folder could be read, so what it holds is not known (T223).
+    public var unread: Bool
     public var id: String { piece.id }
     public init(piece: WinGonePiece, bytes: UInt64? = nil, lastWritten: Date? = nil, holdsPrograms: Bool = false,
-                holdsSaves: Bool = false, openIn: [String] = [], openUnread: Bool = false, startedBy: String? = nil,
-                driveMissing: String? = nil) {
+                holdsSaves: Bool = false, holdsHistory: Bool = false, openIn: [String] = [], openUnread: Bool = false, startedBy: String? = nil,
+                driveMissing: String? = nil, unread: Bool = false) {
         self.piece = piece; self.bytes = bytes; self.lastWritten = lastWritten; self.holdsPrograms = holdsPrograms
-        self.holdsSaves = holdsSaves; self.openIn = openIn; self.openUnread = openUnread; self.startedBy = startedBy
-        self.driveMissing = driveMissing
+        self.holdsSaves = holdsSaves; self.holdsHistory = holdsHistory; self.openIn = openIn; self.openUnread = openUnread; self.startedBy = startedBy
+        self.driveMissing = driveMissing; self.unread = unread
     }
 }
 
@@ -100,6 +108,10 @@ public struct WinGoneGroup: Sendable, Equatable, Identifiable {
         case holdsPrograms
         /// A game's saves are inside.
         case holdsSaves
+        /// The old versions of his own files are inside: nothing makes them again (T211, the Mac's T206).
+        case holdsHistory
+        /// Parts of it could not be read: a program or his files may be in them. It stood as nobody's, ticked (T223).
+        case unread
         /// The program file the registration starts is gone.
         case programGone
         /// No installed program owns it and nothing above holds.
@@ -114,7 +126,7 @@ public struct WinGoneGroup: Sendable, Equatable, Identifiable {
     public var section: Orphan.Section {
         switch reason {
         case .running, .started: .inUse
-        case .openUnread, .driveMissing, .vendorInstalled, .recentlyWritten, .holdsPrograms, .holdsSaves: .check
+        case .openUnread, .driveMissing, .vendorInstalled, .recentlyWritten, .holdsPrograms, .holdsSaves, .holdsHistory, .unread: .check
         case .programGone, .nothingOwns: .unused
         }
     }
@@ -122,6 +134,14 @@ public struct WinGoneGroup: Sendable, Equatable, Identifiable {
     public var tickedByDefault: Bool { section == .unused }
     public var bytes: UInt64 { pieces.compactMap(\.bytes).reduce(0, +) }
     public init(name: String, pieces: [WinGoneFound], reason: Reason) { self.name = name; self.pieces = pieces; self.reason = reason }
+
+    /// The ticks on a list read again (the Mac's `OrphanRules.ticks`, T213): a group new to the page takes the scan's, his own stay where a
+    /// tick may stand, and one only the scan had set goes when the scan would not set it any more, "Check first" by now.
+    /// - seen: every group the page has shown; - before: the list as it was.
+    public static func ticks(_ ticked: Set<String>, seen: Set<String>, before: [WinGoneGroup], now: [WinGoneGroup]) -> Set<String> {
+        let setByTheScan = Set(before.filter(\.tickedByDefault).map(\.id))
+        return Set(now.filter { g in g.canTick && (seen.contains(g.id) ? ticked.contains(g.id) && (g.tickedByDefault || !setByTheScan.contains(g.id)) : g.tickedByDefault) }.map(\.id))
+    }
 }
 
 /// What installed programs own: the names and makers they go by and the folders they live in.
@@ -137,9 +157,15 @@ public struct WinGoneOwners: Sendable, Equatable {
     public var words: [String: String]
     /// The installed program's name by each lowercased folder of `folders`: T97's large files say whose a file is.
     public var folderApps: [String: String]
+    /// The installed program's name by each lowercased folder it is known by (`WinUninstallRules.homes`): what a file is said to belong to. `folders` holds more, for
+    /// what may not go.
+    public var homes: [String: String] = [:]
+    /// False when one of Windows' lists could not be read: whose a folder is cannot be told then, so none is offered (T223).
+    public var isWhole: Bool
     public init(names: [String: String], vendors: [String: String], folders: [String], words: [String: String] = [:],
-                folderApps: [String: String] = [:]) {
+                folderApps: [String: String] = [:], isWhole: Bool = true) {
         self.names = names; self.vendors = vendors; self.folders = folders; self.words = words; self.folderApps = folderApps
+        self.isWhole = isWhole
     }
 }
 
@@ -160,9 +186,10 @@ public enum WinGoneRules {
 
     /// What every installed program owns. `packages`: this user's Store package family names
     /// (`Microsoft.WindowsTerminal_8wekyb3d8bbwe`), whose data and helper folders carry the package's own name.
-    public static func owners(_ entries: [WinInstalled], packages: [String]) -> WinGoneOwners {
+    /// `long`: as `WinUninstallRules.ownFolders` takes it.
+    public static func owners(_ entries: [WinInstalled], packages: [String], isWhole: Bool = true, long: (String) -> String = { $0 }) -> WinGoneOwners {
         var names: [String: String] = [:], vendors: [String: String] = [:], folders: [String] = [], words: [String: String] = [:]
-        var folderApps: [String: String] = [:]
+        var folderApps: [String: String] = [:], homes: [String: String] = [:]
         var owner = ""
         func add(_ n: String) {
             let k = normalized(n)
@@ -180,12 +207,11 @@ public enum WinGoneRules {
                 let k = normalized(v)
                 if vendors[k] == nil { vendors[k] = e.name }
             }
-            if let f = WinUninstallRules.installFolder(e) { folders.append(f); folderApps[f.lowercased()] = folderApps[f.lowercased()] ?? e.name }
-            if let file = WinUninstallRules.launch(e.uninstallCommand ?? "")?.file, WinDiskRules.isPlainPath(file),
-               let folder = parent(file), !isShared(folder) {
+            for folder in WinUninstallRules.ownFolders(e, long: long) {
                 folders.append(folder)
                 folderApps[folder.lowercased()] = folderApps[folder.lowercased()] ?? e.name
             }
+            for folder in WinUninstallRules.homes(e, long: long) { homes[folder.lowercased()] = homes[folder.lowercased()] ?? e.name }
         }
         for family in packages {
             let name = String(family.split(separator: "_").first ?? "")
@@ -193,7 +219,9 @@ public enum WinGoneRules {
             add(name)
             if let last = name.split(separator: ".").last { add(String(last)) }
         }
-        return WinGoneOwners(names: names, vendors: vendors, folders: folders, words: words, folderApps: folderApps)
+        var out = WinGoneOwners(names: names, vendors: vendors, folders: folders, words: words, folderApps: folderApps, isWhole: isWhole)
+        out.homes = homes
+        return out
     }
 
     /// `Git_is1` (Inno Setup's suffix) -> `Git`.
@@ -209,12 +237,27 @@ public enum WinGoneRules {
         return parts.count > 2 ? parts.dropLast().joined(separator: "\\") : nil
     }
 
-    /// An uninstaller that lives in a shared place (`C:\WINDOWS\...`, `ProgramData\Package Cache\...`) says nothing
+    /// An uninstaller that lives in a shared place (`C:\WINDOWS\...`, `ProgramData\Package Cache\...`, right in `C:\Program Files`) says nothing
     /// about which top-level folder its program owns.
     static func isShared(_ folder: String) -> Bool {
         let f = folder.lowercased()
         return f.contains("\\windows\\") || f.hasSuffix("\\windows") || f.contains("\\package cache")  // not words: folder and key names
-            || f.contains("\\installshield installation information")  // not words: folder and key names
+            || f.contains("\\installshield installation information") || isInstallRoot(folder)  // not words: folder and key names
+    }
+
+    /// A folder many programs are put into side by side: Program Files and its Common Files, ProgramData, a profile, its AppData places and the folders people
+    /// unzip into. As one entry's folder it made every file below it that program's (T223).
+    static func isInstallRoot(_ folder: String) -> Bool {
+        let parts = folder.lowercased().split(separator: "\\").dropFirst().map(String.init)
+        switch parts.first {
+        case nil, "programdata": return parts.count <= 1  // not words: a folder name
+        case "program files", "program files (x86)": return parts.count == 1 || parts.count == 2 && parts[1] == "common files"  // not words: folder names
+        case "users":  // not words: a folder name
+            guard parts.count > 2 else { return true }
+            if parts[2] == "appdata" { return parts.count <= 4 || parts.count == 5 && ["programs", "temp"].contains(parts[4]) }  // not words: folder names
+            return parts.count == 3 && (WinOwnFolders.personalTops.contains(parts[2]) || parts[2] == "downloads" || parts[2].hasPrefix("onedrive"))  // not words: folder names
+        default: return false
+        }
     }
 
     /// Windows' own and shared folder names in the six places: never a program's leftover, whatever owns them.
@@ -229,10 +272,13 @@ public enum WinGoneRules {
         "packagemanagement", "windows kits", "iis", "iis express", "msecache", "installshield installation information",  // not words: folder and key names
         "cef", "squirreltemp", "bin", "fonts", "programdata", "regid.1991-06.com.microsoft", "ssl", "wer", "default",
         "windowsholographicdevices", "microsoft help", "microsoft sdks", "microsoft visual studio", "elevateddiagnostics",  // not words: folder and key names
-        "device stage", "identitycrl", "peernetworking", "nuget", "npm-cache", "pip", "uv", "matplotlib", "pypoetry",  // not words: folder and key names
+        "device stage", "identitycrl", "peernetworking", "nuget", "npm", "npm-cache", "pip", "uv", "matplotlib", "pypoetry",  // not words: folder and key names
         "ms-playwright", "ms-playwright-go", "xdg.config", "jedi", "pylint", "node-gyp", "yarn", "pnpm", "gradle",
         "dbg", "sym", "symbols", "intel", "nvidia", "amd", "nvidia corporation", "realtek", "lenovo", "dell",  // not words: folder and key names
         "hp", "asus", "packagestaging", "deliveryoptimization", "llvm", "clang", "common",
+        // Tools a package manager installed for the owner, whose folder no Uninstall entry names (T202, G1-12: Roaming\npm,
+        // every globally installed npm tool, was offered ticked after a month without a change).
+        "nvm", "fnm", "volta", "bun", "deno", "python", "composer", "pipx", "conda",
         // Written by every Unreal Engine game and by the editor, which the Epic launcher installs without an Uninstall
         // entry of its own (laptop 2026-12-05: Roaming\Unreal Engine, the editor's settings, was offered ticked).
         "unreal engine", "unrealengine", "unrealenginelauncher", "unrealbuildtool", "crashreportclient", "live++",  // not words: folder and key names
@@ -275,6 +321,7 @@ public enum WinGoneRules {
     /// `ownership` with the program's name: `sure` for a program that lives in the folder or goes by its name, not
     /// sure for a maker's or a word's match. An empty name is owned by nobody known (`app` ""), never offered.
     public static func owner(_ path: String, owners: WinGoneOwners) -> (app: String, sure: Bool)? {
+        guard owners.isWhole else { return ("", true) }
         if let folder = owners.folders.first(where: { $0.lowercased() == path.lowercased() || WinUninstallRules.within($0, path) }) {
             return (owners.folderApps[folder.lowercased()] ?? "", true)
         }
@@ -350,6 +397,8 @@ public enum WinGoneRules {
         }
         if pieces.contains(where: \.holdsPrograms) { return .holdsPrograms }
         if pieces.contains(where: \.holdsSaves) { return .holdsSaves }
+        if pieces.contains(where: \.holdsHistory) { return .holdsHistory }
+        if pieces.contains(where: \.unread) { return .unread }
         let registered: Set<WinGonePiece.Kind> = [.runValue, .shortcut, .task, .service]
         return pieces.contains { registered.contains($0.piece.kind) } ? .programGone : .nothingOwns
     }
@@ -403,21 +452,13 @@ public enum WinGoneRules {
             && !path.contains(where: { "/:*?\"<>|".contains($0) })
     }
 
-    /// The program a Run value starts as its data reads now: REG_SZ (1) or REG_EXPAND_SZ (2) as UTF-16LE, the second
-    /// expanded, then split as the startup list splits it (`WinStartup.program`); nil for any other type.
-    public static func runProgram(type: UInt32, bytes: [UInt8], expand: (String) -> String) -> String? {
+    /// The command line a Run value holds as its data reads now: REG_SZ (1) or REG_EXPAND_SZ (2) as UTF-16LE, the second expanded; nil for any other type
+    /// or an empty one. The whole line, for the removal to read as the startup list read it: cut to one program by its text, one that is there was not seen (T223).
+    public static func runCommand(type: UInt32, bytes: [UInt8], expand: (String) -> String) -> String? {
         guard type == 1 || type == 2 else { return nil }
         let units = stride(from: 0, to: bytes.count - 1, by: 2).map { UInt16(bytes[$0]) | UInt16(bytes[$0 + 1]) << 8 }
         let text = String(decoding: units.prefix { $0 != 0 }, as: UTF16.self)
-        return WinStartup.program(fromCommand: type == 2 ? expand(text) : text)
-    }
-
-    /// The program a task starts as its XML reads now: its first Command with quotes dropped and environment names
-    /// expanded, as Background items reads a task's action. nil when it starts no program.
-    public static func taskProgram(xml: String, expand: (String) -> String) -> String? {
-        guard let program = WinStartup.taskCommand(xml: xml)?.program.replacingOccurrences(of: "\"", with: "") else { return nil }
-        let expanded = expand(program).trimmingCharacters(in: .whitespaces)
-        return expanded.isEmpty ? nil : expanded
+        return text.isEmpty ? nil : type == 2 ? expand(text) : text
     }
 
     /// Whether a registration whose program is gone may be offered: its program is a plain drive path outside
@@ -435,16 +476,18 @@ public enum WinGoneRules {
     public static let requestName = "leftovers-request.txt"  // not words: a file's name
     public static let reportName = "leftovers-report.txt"  // not words: a file's name
 
-    /// `--remove-leftovers <request> --leftovers-report <report>`.
-    public static func elevatedArguments(request: String, report: String) -> [String] {
-        ["--remove-leftovers", request, "--leftovers-report", report]  // not words: flags
+    /// `--remove-leftovers <request> --leftovers-report <report> --request-sha256 <hex> --report-id <id>`.
+    public static func elevatedArguments(request: String, report: String, sha: String, reportID: String) -> [String] {
+        ["--remove-leftovers", request, "--leftovers-report", report] + ElevatedFiles.tie(sha: sha, reportID: reportID)  // not words: flags
     }
 
     /// The elevated copy's two files read back from its command line; nil unless both are absolute paths ending in
     /// their fixed names in the same folder - such a run removes nothing.
-    public static func elevatedFiles(_ arguments: [String]) -> (request: String, report: String)? {
+    public static func elevatedFiles(_ arguments: [String]) -> ElevatedFiles.Handoff? {
         ElevatedFiles.read(arguments, request: ("--remove-leftovers", requestName), report: ("--leftovers-report", reportName))  // not words: flags
     }
+
+    private static func plain(_ name: String) -> String { name.filter { $0 != "\t" && !$0.isNewline } }
 
     /// One outcome per line: `ok`, or why not, a tab, then the id. Unknown words read back as `other`.
     public static func encode(_ outcomes: [(id: String, why: Refusal?)]) -> String {
@@ -459,8 +502,18 @@ public enum WinGoneRules {
             case .fileStillInPlace?: word = "still"
             case .held(let hold)? where hold.openUnread: word = "unread=\(hold.restartDeletes)"
             case .held(let hold)?: word = "held=\(hold.restartDeletes)=" + hold.openIn.joined(separator: "|")
-            case .stillInstalled(let name)?: word = "owned=" + name.filter { $0 != "\t" && !$0.isNewline }
-            default: word = "other"
+            case .stillInstalled(let name)?: word = "owned=" + plain(name)
+            // These came back as "Steinra", the row's whole reason (T223).
+            case .unsafeLabel?: word = "unsafe"
+            case .couldNotStart(let tool)?: word = "nostart=" + plain(tool)
+            case .timedOut(let tool, let seconds)?: word = "timeout=\(seconds)=" + plain(tool)
+            case .exitedSilently(let tool, let code)?: word = "exited=\(code)=" + plain(tool)
+            case .outputUnread(let tool)?: word = "noanswer=" + plain(tool)
+            case .diskFull?: word = "full"
+            case .readOnly?: word = "readonly"
+            case .processesUnread?: word = "processes"
+            // None of these comes from a removal here. Named, not left to a `default`: a refusal added later does not build until it has its word.
+            case .toolSaid?, .protectedApp?, .appRunning?, .adminPartNotDone?, .automationNotAllowed?, .systemEventsWaiting?: word = "other"
             }
             return word + "\t" + o.id + "\n"
         }.joined()
@@ -481,6 +534,14 @@ public enum WinGoneRules {
             case "cancelled": out[id] = .cancelled
             case "still": out[id] = .fileStillInPlace("")
             case "system" where parts.count == 2: out[id] = .systemCode(Int(parts[1]) ?? 0)
+            case "unsafe": out[id] = .unsafeLabel
+            case "nostart" where parts.count >= 2: out[id] = .couldNotStart(tool: String(word.dropFirst("nostart=".count)))
+            case "timeout" where parts.count == 3: out[id] = .timedOut(tool: parts[2], seconds: Int(parts[1]) ?? 0)
+            case "exited" where parts.count == 3: out[id] = .exitedSilently(tool: parts[2], code: Int32(parts[1]) ?? 0)
+            case "noanswer" where parts.count >= 2: out[id] = .outputUnread(tool: String(word.dropFirst("noanswer=".count)))
+            case "full": out[id] = .diskFull
+            case "readonly": out[id] = .readOnly
+            case "processes": out[id] = .processesUnread
             case "owned" where parts.count >= 2: out[id] = .stillInstalled(String(word.dropFirst("owned=".count)))
             case "unread" where parts.count == 2:
                 out[id] = .held(WinPieceHold(restartDeletes: Int(parts[1]) ?? 0, openIn: [], openUnread: true))
@@ -495,7 +556,9 @@ public enum WinGoneRules {
 
     /// The ids the elevated copy acts on: those asked for that its own scan offers and can tick. The copy trusts
     /// nothing it is told beyond the ids (DECISIONS "T96").
-    public static func confirmed(asked: Set<String>, scan: [WinGoneGroup]) -> [WinGoneFound] {
-        scan.filter(\.canTick).flatMap(\.pieces).filter { asked.contains($0.id) }
+    /// - byHand: the ones he ticked himself. A folder the page's scan had ticked goes only while this scan ticks its row too: a maker's program installed since made
+    ///   it "Check first", and that he could have ticked it then was taken for his tick (T223).
+    public static func confirmed(asked: Set<String>, byHand: Set<String>, scan: [WinGoneGroup]) -> [WinGoneFound] {
+        scan.filter(\.canTick).flatMap { g in g.pieces.filter { asked.contains($0.id) && ($0.piece.kind != .folder || g.tickedByDefault || byHand.contains($0.id)) } }
     }
 }

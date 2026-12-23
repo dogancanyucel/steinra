@@ -52,7 +52,8 @@ import Testing
     }
 
     @Test func theMonthWordsAreDateComponentsFormattersInEveryLanguage() {
-        for language in Language.offered {
+        // Where Apple's own are English (Latin), `CLDRFixTests` holds Steinra's.
+        for language in Language.offered where CLDRFixes.months[language.rawValue] == nil {
             let f = DateComponentsFormatter()
             var c = Calendar(identifier: .gregorian)
             c.locale = language.locale

@@ -57,6 +57,18 @@ import Testing
         #expect(s.recordedMinutes == 2)
     }
 
+    /// T206: the last bar ends with its day, and at 16:00 on 22 December the axis ended in "Dec 23".
+    @Test func theAxisNamesNoDayOrHourToCome() {
+        for span in GroupSpan.allCases {
+            let s = GroupHistory.summary(GroupHistory.hours([rec(hourStart, ["apps": 1])], calendar: Self.utc), span: span, now: now, calendar: Self.utc)
+            let ticks = s.ticks(calendar: Self.utc), step = span == .day ? 21_600.0 : span == .week ? 86_400 : 604_800
+            #expect(!ticks.isEmpty && ticks.allSatisfy { $0 <= now.timeIntervalSince1970 }, "\(span)")
+            #expect(zip(ticks, ticks.dropFirst()).allSatisfy { $1 - $0 == step }, "\(span): the steps it had")
+        }
+        let week = GroupHistory.summary([], span: .week, now: now, calendar: Self.utc).ticks(calendar: Self.utc)
+        #expect(week.count == 7 && week.last == hourStart - 8 * 3600, "today's midnight is the last")
+    }
+
     @Test func hoursOutsideTheRangeAreIgnored() {
         let old = rec(hourStart - 40 * 86_400, ["apps": 50])
         let s = GroupHistory.summary(GroupHistory.hours([old, rec(hourStart, ["apps": 1])], calendar: Self.utc),

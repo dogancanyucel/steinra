@@ -13,14 +13,16 @@ public enum GateWords {
         #else
         case .heat(let c): tf(.gateWaitHeat, ["temperature": Format.celsius(c)])
         #endif
-        case .memory(let need, let available, let startsAt):
-            tf(.gateWaitMemory, ["need": Format.bytes(startsAt ?? need), "free": Format.bytes(available)])
+        case .memory(let need, let available, let startsAt, let promised):
+            tf(promised == true ? .gateWaitCommitWindows : .gateWaitMemory, ["need": Format.bytes(startsAt ?? need), "free": Format.bytes(available)])
         case .gpuBusy(let percent, _): tf(.gateWaitGPU, ["percent": Format.percent(percent)])
         case .gpuJobStarting: t(.gateWaitStarting)
         case .unread: t(.pressureUnknown)
         // The place shows on the row; the English reason is in `steinra status` (no new sentence for 97 languages).
         case .timed(let at): tf(.gateWaitTimed, ["time": Format.moment(at)])
         case .gamerMode: t(.gamerTitle)
+        // Held for a job of the owner's first project that waits for no memory: nothing is short (T209).
+        case .nearLine(let first, 0): tf(.gateWaitFirst, ["job": first])
         case .nearLine(let first, let gap): tf(.gateWaitNearLine, ["job": first, "gap": Format.bytes(gap)])
         }
     }

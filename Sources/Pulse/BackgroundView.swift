@@ -29,7 +29,7 @@ final class BackgroundStore {
     func quit(_ app: RunningApp) {
         message = quits.asked(app).text
         Task {
-            let outcome = await ProcessControl.quitAndWait(bundleID: app.bundleID)
+            let outcome = await ProcessControl.quitAndWait(appPath: app.path)
             message = quits.settled(app, outcome).text
         }
     }
@@ -155,7 +155,7 @@ struct BackgroundView: View {
                     PillButton(title: t(.commonRefresh)) { store.refresh() }.keyboardShortcut("r")
                 }
                 TileRow {
-                    StatTile(value: numberText(all.filter { if case .running = $0.state { return true }; return false }.count), label: t(.bgTileRunning), color: Neon.cyan)
+                    StatTile(value: all.contains { $0.state == .unknown } ? "—" : numberText(all.filter(\.state.isRunning).count), label: t(.bgTileRunning), color: Neon.cyan)
                     StatTile(value: all.contains { $0.disabled == nil } ? "—" : numberText(all.filter { $0.disabled == true }.count), label: t(.bgTileDisabled), color: theme.dim)
                     StatTile(value: numberText(all.filter { !$0.item.domain.isApple }.count), label: t(.bgFilterThirdParty), color: Neon.amber)
                     StatTile(value: numberText(all.filter { $0.item.domain.isApple }.count), label: t(.bgFilterApple), color: Color(red: 0.55, green: 0.45, blue: 1.0))
@@ -170,7 +170,7 @@ struct BackgroundView: View {
                         .padding(12).frame(maxWidth: .infinity, alignment: .leading).pulseSurface(theme, radius: 12)
                 }
                 ForEach(store.quits.apps, id: \.self) { app in
-                    StillRunningCard(app: app, text: tf(.bgStillRunning, ["app": app.name]),
+                    StillRunningCard(app: app, text: tf(.bgStillRunning, ["app": app.name]), place: store.quits.place(of: app),
                                      quitting: store.quits.isQuitting(app)) { store.quit(app) }
                 }
                 if filter != .thirdParty {
@@ -270,8 +270,9 @@ struct BackgroundView: View {
 
     private func row(_ e: BackgroundProbe.Entry) -> some View {
         let (vendor, name) = Self.split(e.item.label)
-        let actions = BackgroundPolicy.actions(for: e.item, disabled: e.disabled)
-            .filter { !($0 == .stop && e.state == .notLoaded) }  // nothing to stop when launchd has not loaded it
+        let actions = BackgroundPolicy.actions(for: e.item, disabled: e.disabled, offByMacOS: e.offByMacOS)
+            // Nothing to stop when launchd has not loaded it, nothing to switch on when its program is gone.
+            .filter { !($0 == .stop && e.state == .notLoaded) && !($0 == .enable && e.programGone) }
         let on = store.ticked.contains(e.item.id)
         return RowCard {
             HStack(spacing: 12) {
@@ -292,12 +293,16 @@ struct BackgroundView: View {
                     }
                     Text(e.item.program ?? e.item.plistPath).font(.system(size: 11)).foregroundStyle(theme.dim)
                         .lineLimit(1).truncationMode(.middle)
+                    if e.programGone { GoneNote() }
                 }
                 Spacer(minLength: 8)
                 if let fp = e.footprint { Text(Format.bytes(fp)).font(.system(size: 11, weight: .medium)).monospacedDigit().foregroundStyle(theme.dim) }
                 stateChip(e)
-                if actions.isEmpty {
-                    Text(t(.bgProtected)).font(.system(size: 11)).foregroundStyle(theme.dim).help(t(.bgProtectedHelp))
+                // Disabled is for the next start: launchd does not stop what runs.
+                if e.disabled == true, e.state.isRunning { StateChip(text: t(.commonRunning), color: Neon.cyan) }
+                if actions.isEmpty, !e.offByMacOS {
+                    Text(t(.bgProtected)).font(.system(size: 11)).foregroundStyle(theme.dim)
+                        .help(t(BackgroundPolicy.isSafeLabel(e.item.label) ? .bgProtectedHelp : .refusalUnsafeLabel))
                 }
                 ForEach(actions, id: \.self) { a in
                     PillButton(title: a.title, kind: a == .remove ? .destructive : .plain) { pending = (a, e.item) }
@@ -313,8 +318,15 @@ struct BackgroundView: View {
         case .running: return StateChip(text: t(.commonRunning), color: Neon.cyan)
         case .loaded: return StateChip(text: t(.bgStateLoaded), color: Color(red: 0.55, green: 0.45, blue: 1.0))
         case .notLoaded: return StateChip(text: t(.bgStateNotLoaded), color: theme.dim)
-        case .unknown: return StateChip(text: t(e.item.domain.isDaemon ? .bgStateDaemon : .bgStateUnknown), color: Neon.amber)
+        case .unknown: return StateChip(text: t(.bgStateUnknown), color: Neon.amber)
         }
+    }
+}
+
+/// Under a row whose program is no longer on the Mac (Background items, Open at login).
+struct GoneNote: View {
+    var body: some View {
+        Text(t(.loginMissing)).font(.system(size: 11, weight: .medium)).foregroundStyle(Neon.amber).fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -323,6 +335,7 @@ struct BackgroundView: View {
 struct StillRunningCard: View {
     let app: RunningApp
     let text: String
+    let place: String?
     let quitting: Bool
     let quit: () -> Void
     @Environment(\.pulseTheme) private var theme
@@ -332,7 +345,10 @@ struct StillRunningCard: View {
             HStack(spacing: 10) {
                 Image(nsImage: FileIcons.icon(app.path)).resizable().frame(width: 24, height: 24)
                     .accessibilityHidden(true)
-                Text(text).font(.system(size: 12)).foregroundStyle(theme.text)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(text).font(.system(size: 12)).foregroundStyle(theme.text)
+                    if let place { Text((place as NSString).abbreviatingWithTildeInPath).font(.system(size: 11)).foregroundStyle(theme.dim).lineLimit(1).truncationMode(.middle) }
+                }
                 Spacer()
                 if quitting { ProgressView().controlSize(.small) }
                 PillButton(title: tf(.commonQuitApp, ["app": app.name]), kind: .prominent, action: quit).disabled(quitting)

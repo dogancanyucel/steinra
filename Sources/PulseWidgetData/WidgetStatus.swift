@@ -29,15 +29,33 @@ public struct WidgetStatus: Codable, Sendable, Equatable {
     public var jobLines: [String]
     /// `written` as the clock shows it in Steinra's language ("16:58").
     public var writtenText: String
+    /// The same with its day ("Dec 21, 16:58"), shown once the numbers are old: the clock alone reads as today's. nil in a
+    /// file a Steinra before T196 wrote.
+    public var writtenDayText: String?
 
     public static let maxJobLines = 3
 
+    /// Numbers this old are no longer the Mac's: Steinra, while it runs, writes every 15 minutes even when nothing changed
+    /// (`WidgetPacing.keepGap`), so an hour without it means it was quit.
+    public static let oldAfter: TimeInterval = 3600
+
+    /// Whether the numbers may no longer be the Mac's at `now`: written an hour ago or more, or dated ahead of the clock (set
+    /// back since), when their age is not known. A few seconds ahead are the clock's own corrections.
+    public func isOld(at now: Date) -> Bool {
+        let age = now.timeIntervalSince(written)
+        return age >= Self.oldAfter || age < -60
+    }
+
+    /// When the widget has to be drawn: now, and at the moment these numbers turn old, which nobody is left to announce.
+    public func drawDates(now: Date) -> [Date] { isOld(at: now) ? [now] : [now, written.addingTimeInterval(Self.oldAfter)] }
+
     public init(written: Date, pressure: Pressure, memoryTitle: String, memoryFree: String, pressureText: String,
                 memoryLine: String, diskLine: String?, slowLine: String, jobsTitle: String, jobLines: [String],
-                writtenText: String) {
+                writtenText: String, writtenDayText: String? = nil) {
         self.written = written; self.pressure = pressure; self.memoryTitle = memoryTitle; self.memoryFree = memoryFree
         self.pressureText = pressureText; self.memoryLine = memoryLine; self.diskLine = diskLine; self.slowLine = slowLine
         self.jobsTitle = jobsTitle; self.jobLines = Array(jobLines.prefix(Self.maxJobLines)); self.writtenText = writtenText
+        self.writtenDayText = writtenDayText
     }
 
     /// The app group both sides are signed with: the owner's team, then `ThisApp.bundleID` (WidgetStatusTests holds the

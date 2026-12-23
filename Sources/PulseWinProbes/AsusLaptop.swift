@@ -68,7 +68,7 @@ public enum AsusLaptop {
 
     /// The laptop's model, read once (up to eight driver calls, each well under a millisecond, and one walk of the HID
     /// device list that opens only ASUS keyboards).
-    public static func detect() -> AsusModel? {
+    public static func detect(asking: Bool = true) -> AsusModel? {
         let present = { (device: UInt32) in call(AsusACPI.dsts, device).map(AsusACPI.isPresent) ?? false }
         let modeDevice: UInt32
         if present(AsusACPI.performanceMode) { modeDevice = AsusACPI.performanceMode }
@@ -80,7 +80,7 @@ public enum AsusLaptop {
                          hasKeyboardLight: present(AsusACPI.keyboardLight),
                          hasLighting: present(AsusACPI.keyboardRGB) || present(AsusACPI.keyboardRGB2),
                          hasLightPower: present(AsusACPI.keyboardState))
-        let devices = AuraKeyboard.find()
+        let devices = AuraKeyboard.find(asking: asking)
         model.auraKeyboards = devices.keyboards
         model.auraLightDevices = devices.lightDevices
         model.auraLampArray = devices.lampArray

@@ -58,10 +58,13 @@ nonisolated(unsafe) var biggestGroup: GroupMemory?
 
 /// Every strip tick (strip.swift `refresh`), after the reading.
 func recordHistory(now: Date = Date()) {
+    // A measuring copy reads the minute as his Steinra does (its cost is measured) and writes none of it: his writes
+    // the day file, the Sunday report and the prune, once.
+    let store = measuringCopy ? nil : activityStore
     let reads = groupInbox.take()
     if let groups = reads?.groups { biggestGroup = WinHistoryRecorder.biggest(groups) }
     if let reads, let processes = reads.processes { observeStuck(processes, at: reads.readAt) }
-    if let minute = historyRecorder.add(readings, groups: reads?.groups ?? nil, battery: reads?.battery, at: now), let store = activityStore {
+    if let minute = historyRecorder.add(readings, groups: reads?.groups ?? nil, battery: reads?.battery, at: now), let store {
         Task { await store.append(minute) }
     }
     // A clock set back makes the last read lie in the future: read again rather than wait for the clock to catch up.
@@ -82,9 +85,9 @@ func recordHistory(now: Date = Date()) {
             groupInbox.finish(MinuteReads(groups: groups, battery: battery, processes: processes, readAt: Date()))
         }.start()
     }
-    saveSundayReportIfDue(now)
+    if store != nil { saveSundayReportIfDue(now) }
     // The Mac's daily prune: day files past 35 days, and the alert and scan logs' old lines.
-    if let store = activityStore, prunedAt.map({ abs(now.timeIntervalSince($0)) >= 86_400 }) ?? true {
+    if let store, prunedAt.map({ abs(now.timeIntervalSince($0)) >= 86_400 }) ?? true {
         prunedAt = now
         Task { await store.prune(now: now) }
     }

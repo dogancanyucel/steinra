@@ -19,15 +19,9 @@ enum PreviewTarget: Equatable {
     case gamerJobPause(Int), gamerJobStop(Int), gamerTick(Int)
     case gamerPauseAll, gamerSave, gamerTickAll, gamerQuit, gamerScrollUp, gamerScrollDown
 
-    static let all: [PreviewTarget] = [.mainWindow, .settings, .quit, .warningAction, .optimize, .gameMode]
-        + LabelItem.allCases.map { .chip($0) } + LaptopMode.allCases.map { .laptopMode($0) }
-        + LaptopGPU.allCases.map { .laptopGPU($0) } + LaptopScreen.allCases.map { .laptopScreen($0) }
-        + LaptopKeyboard.allCases.map { .laptopKeyboard($0) }
-        + (0..<GamerPick.shown).flatMap { [PreviewTarget.gamerJobPause($0), .gamerJobStop($0)] }
-        + (0..<2 * GamerPick.shown).map { .gamerTick($0) }
-        + [.gamerPauseAll, .gamerSave, .gamerTickAll, .gamerQuit, .gamerScrollUp, .gamerScrollDown]
-
-    /// Its reachable button's control id (Reachable.swift).
+    /// Its reachable button's control id (Reachable.swift). The job lines are as many as the jobs (T173) and the program
+    /// lines as many as the programs, so their ids sit in bands of their own above every fixed one (`GamerJobIDs`, W4,
+    /// T202).
     var id: Int32 {
         switch self {
         case .mainWindow: 100
@@ -41,15 +35,23 @@ enum PreviewTarget: Equatable {
         case .laptopGPU(let gpu): 125 + Int32(LaptopGPU.allCases.firstIndex(of: gpu) ?? 0)
         case .laptopScreen(let screen): 130 + Int32(LaptopScreen.allCases.firstIndex(of: screen) ?? 0)
         case .laptopKeyboard(let level): 135 + Int32(level.level)
-        case .gamerJobPause(let i): 150 + Int32(i)
-        case .gamerJobStop(let i): 160 + Int32(i)
-        case .gamerTick(let i): 170 + Int32(i)
+        case .gamerJobPause(let i): GamerJobIDs.pause(i)
+        case .gamerJobStop(let i): GamerJobIDs.stop(i)
+        case .gamerTick(let i): GamerJobIDs.tick(i)
         case .gamerPauseAll: 190
         case .gamerSave: 191
         case .gamerTickAll: 192
         case .gamerQuit: 193
         case .gamerScrollUp: 194
         case .gamerScrollDown: 195
+        }
+    }
+
+    /// As `MainTarget.isLook`; its Quit ends the copy alone.
+    var isLook: Bool {
+        switch self {
+        case .mainWindow, .settings, .quit, .warningAction, .optimize, .chip, .gamerTick, .gamerPauseAll, .gamerTickAll, .gamerScrollUp, .gamerScrollDown: true
+        case .gameMode, .laptopMode, .laptopGPU, .laptopScreen, .laptopKeyboard, .gamerJobPause, .gamerJobStop, .gamerSave, .gamerQuit: false
         }
     }
 
@@ -84,7 +86,7 @@ enum PreviewTarget: Equatable {
         case .gamerTick(let i):
             i < gamerShownPrograms.count
                 ? tf(gamerTicked.contains(WinGamerPick.id(gamerShownPrograms[i])) ? .diskRowSelected : .diskRowNotSelected,
-                     ["item": labelledText(gamerShownPrograms[i].name, Format.bytes(gamerShownPrograms[i].bytes))]) : ""
+                     ["item": labelledText(gamerShownPrograms[i].label, Format.bytes(gamerShownPrograms[i].bytes))]) : ""
         case .gamerPauseAll: t(.gamerPauseAll) + ", " + t(gamerPauseTicked ? .commonSelected : .commonNotSelected)
         case .gamerSave: t(.gamerSave)
         case .gamerTickAll: t(.diskTickAll)
@@ -126,7 +128,7 @@ func previewHeight() -> Double {
     let laptop = Double(rows) * row
     let base = 12 + 26 + 10 + warning + (124 * 2 + 8) + 10 + 92 + 10 + 12 + 5 + 26 + 10 + laptop + 36 + 12
     // T115: game mode's frame sits above the last row, 10 points over it.
-    return base + (gameModeOn ? gamerLayout(above: base - 48).height + 10 : 0)
+    return base + (gamerFrameShown ? gamerLayout(above: base - 48).height + 10 : 0)
 }
 
 func togglePreview() {
@@ -136,7 +138,7 @@ func togglePreview() {
     // The page file, SSD and battery are read only while the preview is open: read them now, or it opens on dashes and
     // "no battery" until the next 2 s refresh (seen 2026-11-22).
     if let meter { readings = meter.read(detailed: true) }
-    if gameModeOn { readGamer(force: true) }
+    if gamerFrameShown { readGamer(force: true) }
     placePreview(window, under: labelScreenRect(), on: strip)
     keyboardCues = false
     ShowWindow(window, SW_SHOW)
@@ -196,7 +198,7 @@ func paintPreview(_ window: HWND) {
         let memoryInk = Ink.level(r.usedFraction * 100, attention: 50, danger: 75)
         let chipText = t(.gaugeRAM) + " " + percentText(Int((r.usedFraction * 100).rounded()))
         let chipFont = f(10, FW_BOLD)
-        let chipW = textWidth(context, chipText, chipFont) / k + Double(chipText.count) * 1 + 26
+        let chipW = trackedTextWidth(context, chipText, chipFont, tracking: 1 * k) / k + 27
         let chip = box(iconX + 26 - 4 - chipW, y + 3, chipW, 20)
         canvas.fillRounded(chip, radius: 10 * k, memoryInk, alpha: 0.16)
         canvas.dot(cx: chip.x + 11 * k, cy: chip.y + chip.h / 2, radius: 3.5 * k, memoryInk)
@@ -292,7 +294,7 @@ func paintPreview(_ window: HWND) {
             func valueFits(_ labelW: Double) -> Bool {
                 textWidth(context, row.1, f(FontFit.smallest(of: 12), FW_BOLD, "Consolas")) <= line - labelW - gap
             }
-            let keepsTracking = Language.current.writesRightToLeft || valueFits(tracked)
+            let keepsTracking = captionDrawnWhole(caps) || valueFits(tracked)
             let labelW = keepsTracking ? tracked : plain
             let valueRoom = line - labelW - gap
             let valueSize = FontFit.size(12, smallest: FontFit.smallest(of: 12)) {
@@ -372,7 +374,7 @@ func paintPreview(_ window: HWND) {
         }
 
         // T115: game mode's frame, right above the button that opened it (the Mac's placement).
-        if gameModeOn {
+        if gamerFrameShown {
             gamerFrameTopShown = y
             y += paintGamerFrame(context, canvas, k: k, top: y, layout: gamerLayout(above: y), targets: &targets) + 10
         }
@@ -420,10 +422,34 @@ func paintPreview(_ window: HWND) {
         }
     }
     previewTargets = targets
-    // Each drawn button gets its reachable twin; one not drawn now (the warning row's) is hidden.
-    for target in PreviewTarget.all {
-        placeReachable(on: window, id: target.id, place: targets.first { $0.1 == target }?.0.rect) { target.name }
+    // Each drawn button gets its reachable twin, every job line's too: a fixed list of buttons, eight jobs long, left
+    // the ninth job's Pause and Stop... unpressable (W4). One drawn before and not now (the warning row's, a job that
+    // ended or scrolled away) is hidden.
+    var placed = Set<Int32>()
+    for (box, target) in targets where target.id <= GamerJobIDs.largest {
+        placeReachable(on: window, id: target.id, place: box.rect) { target.name }
+        placed.insert(target.id)
     }
+    for id in placedPreviewIDs.subtracting(placed) { placeReachable(on: window, id: id, place: nil) { "" } }
+    placedPreviewIDs = placed
+    // Tab and a screen reader follow the buttons' order among the window's children, which is the order they were made:
+    // a job's buttons, made when its line was first drawn, went after Quit ticked. Put back in drawn order, only when
+    // that order changed (the main window's rule).
+    let order = targets.map(\.1.id).filter { $0 <= GamerJobIDs.largest }
+    if order != previewTabOrder, let buttons = reachable[window] {
+        WindowOrder.arrange(order.compactMap { buttons[$0]?.button })
+        previewTabOrder = order
+    }
+}
+
+/// The preview's buttons placed by its last paint, and the order they were last arranged in.
+nonisolated(unsafe) var placedPreviewIDs = Set<Int32>()
+nonisolated(unsafe) var previewTabOrder: [Int32] = []
+
+/// The button with control id `id` as last drawn: a press reaches what was on the screen (T113 change scan of T115),
+/// and a job line's buttons exist only while it is drawn (W4).
+func previewTarget(id: Int32) -> PreviewTarget? {
+    previewTargets.first { $0.1.id == id }?.1
 }
 
 /// One of the label's values on or off, from the preview or Settings; the shared rule keeps the last one shown on.
@@ -445,6 +471,7 @@ func hidePreview(_ window: HWND) {
 
 /// A click, Space, Enter or a screen reader's Invoke on one of the preview's buttons.
 func activate(_ target: PreviewTarget) {
+    guard !measuringCopy || target.isLook else { return }
     switch target {
     case .mainWindow:
         showMain()
@@ -502,11 +529,9 @@ let previewProcedure: WNDPROC = { window, message, wParam, lParam in
         case (Int32(IDCANCEL), _):
             hidePreview(window)
         case (Int32(IDOK), _):
-            if let focused = focusedReachable(in: window), let target = PreviewTarget.all.first(where: { $0.id == focused }) {
-                activate(target)
-            }
+            if let focused = focusedReachable(in: window), let target = previewTarget(id: focused) { activate(target) }
         case (_, buttonClicked):
-            if let target = PreviewTarget.all.first(where: { $0.id == id }) { activate(target) }
+            if let target = previewTarget(id: id) { activate(target) }
         case (_, buttonGotFocus), (_, buttonLostFocus):
             InvalidateRect(window, nil, false)  // the focus ring moves
         default:
@@ -540,7 +565,7 @@ let previewProcedure: WNDPROC = { window, message, wParam, lParam in
     case UINT(WM_KEYDOWN):
         if wParam == WPARAM(VK_ESCAPE) { hidePreview(window) }
         return 0
-    case UINT(WM_MOUSEWHEEL) where gameModeOn:
+    case UINT(WM_MOUSEWHEEL) where gamerFrameShown:
         // The game frame's list, a line per notch (WHEEL_DELTA 120; a precise touchpad's smaller steps add up).
         gamerWheel += Int(Int16(truncatingIfNeeded: (wParam >> 16) & 0xFFFF))
         let notches = gamerWheel / 120

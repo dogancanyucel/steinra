@@ -23,10 +23,14 @@ import Testing
         #expect(HealthWords.backup(.last(now.addingTimeInterval(-20 * 86_400)), now: now).hasSuffix("more than 10 days ago."))
     }
 
+    /// T206: "nothing on this Mac is backed up" stood there beside another backup tool Steinra cannot see.
+    @Test func noTimeMachineIsNotNoBackup() {
+        #expect(HealthWords.backup(.notSetUp, now: Date()) == "Time Machine is not set up. Without another backup, your files exist only on this computer.")
+    }
+
     @Test func updatesNameWhatIsWaitingAndWhatIsOnlyOffered() {
         let u = HealthCheck.Updates(waiting: ["Safari", "macOS Tahoe 26.7.3"], upgrades: ["macOS 27.2.1"], checked: nil)
         #expect(HealthWords.updates(u) == "Waiting: Safari and macOS Tahoe 26.7.3\nAlso offered, not required: macOS 27.2.1")
-        #expect(HealthWords.updates(.init(waiting: [], upgrades: [], checked: nil)) == "No update is waiting.")
     }
 
     @Test func batteryGivesMacOSVerdictThenTheNumbers() {
@@ -45,16 +49,19 @@ import Testing
 
     @Test func appStoreRowSaysTheCountOrThatItWasNotRead() {
         #expect(HealthWords.appStore(nil) == "The App Store's update count could not be read.")
-        #expect(HealthWords.appStore(.init(waiting: 0, checked: nil)) == "No update is waiting.")
+        #expect(HealthWords.appStore(.init(waiting: 0, checked: nil)) == "No update is waiting.\nLast checked: —")
         #expect(HealthWords.appStore(.init(waiting: 4, checked: nil)) == "Waiting in the App Store: 4")
     }
 
-    @Test func homebrewRowListsEightNamesThenACountAndTheCommand() {
+    /// Update apps updates them, one button away (T196: the row still told the owner to run `brew upgrade` himself).
+    @Test func homebrewRowListsEightNamesThenACount() {
         let names = (1...11).map { "p\($0)" }
-        let text = HealthWords.homebrew(.outdated(names))
-        #expect(text.hasPrefix("Out of date: 11 — p1, p2, p3, p4, p5, p6, p7, and p8 +3\n"))
-        #expect(text.hasSuffix("run it yourself: brew upgrade"))
-        #expect(HealthWords.homebrew(.outdated([])) == "No update is waiting.")
+        let text = HealthWords.homebrew(.outdated(names, listed: nil))
+        #expect(text == "Out of date: 11 — p1, p2, p3, p4, p5, p6, p7, and p8 +3")
+        let day = Date(timeIntervalSince1970: 1_800_000_000)
+        #expect(HealthWords.homebrew(.outdated([], listed: day)) == "No update is waiting.\nLast checked: \(Format.day(day))")
+        #expect(HealthWords.homebrew(.outdated([], listed: nil)) == "No update is waiting.\nLast checked: —")
+        #expect(HealthWords.updates(.init(waiting: [], upgrades: [], checked: nil)) == "No update is waiting.\nLast checked: —")
         #expect(HealthWords.homebrew(.listMissing).contains("run brew update once"))
         #expect(HealthWords.homebrew(nil) == "Could not be read.")
     }
@@ -63,9 +70,9 @@ import Testing
         let current = UpdateChannels.Support(running: 26, newest: 27)
         #expect(HealthWords.support(current, upgrades: ["macOS 27.2.1"])
                 == "macOS 26 still gets security fixes: Apple usually fixes the newest macOS and the two before it.\nThis Mac can move to macOS 27.2.1.")
-        let ended = UpdateChannels.Support(running: 23, newest: 27)
+        let ended = UpdateChannels.Support(running: 14, newest: 27)
         #expect(HealthWords.support(ended, upgrades: [])
-                == "The newest is macOS 27; Apple has likely stopped security fixes for macOS 23.\nmacOS offers no newer version for this Mac; keep your browser up to date.")
+                == "The newest is macOS 27; Apple has likely stopped security fixes for macOS 14.\nmacOS offers no newer version for this Mac; keep your browser up to date.")
         #expect(HealthWords.support(current, upgrades: []).components(separatedBy: "\n").count == 1)
     }
 }

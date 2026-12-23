@@ -5,6 +5,12 @@ import Foundation
 /// is the key removed (owner, 2026-11-12: to the bin where Windows allows it). This file writes the text; the probe
 /// reads the values and writes the file.
 public enum WinRegFile {
+    /// A value or key name a `.reg` file can hold: none below U+0020. A line break in a name, which any program running
+    /// as the owner can write, ended the copy's line and put lines of its own into it - `[HKEY_LOCAL_MACHINE\...]` that
+    /// regedit imports as administrator when the owner restores the copy - and the value could not be restored anyway;
+    /// such a key is not removed, as a key is never removed without its whole copy (T202, G1-4).
+    public static func canHold(_ name: String) -> Bool { !name.unicodeScalars.contains { $0.value < 0x20 } }
+
     public struct Value: Sendable, Equatable {
         /// Empty for the key's default value.
         public var name: String
@@ -21,8 +27,10 @@ public enum WinRegFile {
         public init(path: String, values: [Value]) { self.path = path; self.values = values }
     }
 
-    /// The whole file, parents before children as Registry Editor writes them.
-    public static func text(_ keys: [Key]) -> String {
+    /// The whole file, parents before children as Registry Editor writes them; nil when a key or a value has a name it cannot hold (`canHold`).
+    /// Asked here, no caller can leave it out: a startup entry's copy was made without it (T223).
+    public static func text(_ keys: [Key]) -> String? {
+        guard keys.allSatisfy({ canHold($0.path) && $0.values.allSatisfy { canHold($0.name) } }) else { return nil }
         var out = "Windows Registry Editor Version 5.00\r\n"  // not words: the format's own header
         for key in keys {
             out += "\r\n[" + key.path + "]\r\n"

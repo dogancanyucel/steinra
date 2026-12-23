@@ -17,6 +17,8 @@ import Testing
 
     @Test func brewRunsWithTheSwitchesThatKeepItOffline() {
         #expect(UpdatesProbe.offline["HOMEBREW_NO_AUTO_UPDATE"] == "1")
+        // T242: Homebrew deletes the version there was right after an update; something that still runs from it later finds its own files gone.
+        #expect(UpdatesProbe.environment(inUse: ["python@3.13", "uv"]) == UpdatesProbe.offline.merging(["HOMEBREW_NO_CLEANUP_FORMULAE": "python@3.13,uv"]) { a, _ in a } && UpdatesProbe.environment(inUse: []) == UpdatesProbe.offline)
     }
 
     /// The built-in newest major is a floor that ages: once this Mac runs or is offered a newer macOS, the suite says to

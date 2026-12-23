@@ -27,6 +27,22 @@ import Testing
         #expect(leak(RunningList.remainderName).titleText.hasPrefix(t(.groupKernelAndRoot)))
     }
 
+    /// T206: "com.apple.WebKit.WebContent keeps taking memory. Quitting and reopening it frees that memory" named nothing he could quit.
+    @Test func aWebPagesProcessHasWordsAndIsClosedNotQuit() {
+        let path = "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+        #expect(Grouper.leakName("/Applications/Slack.app/Contents/MacOS/Slack", shown: "Slack") == "Slack")
+        // The helper all pages share: closing one of them frees nothing of it, quitting Safari does.
+        let shared = leak(Grouper.leakName(path.replacingOccurrences(of: "WebContent", with: "GPU"), shown: Grouper.webContent))
+        #expect(shared.titleText == "Web content (Safari and other apps) keeps taking memory" && shared.bodyText.contains("Quitting and reopening it") && !shared.bodyText.contains("com.apple."))
+        for name in [Grouper.leakName(path, shown: Grouper.displayName(of: path)), "com.apple.WebKit.WebContent", "com.apple.WebKit.WebContent.EnhancedSecurity"] {   // the second: an alert kept from before
+            let a = leak(name)
+            #expect(a.titleText == "Web content (Safari and other apps) keeps taking memory" && !a.bodyText.contains("com.apple."))
+            #expect(a.bodyText.hasSuffix("Closing the web page frees that memory.") && !a.bodyText.contains("Quitting"))
+        }
+        #expect(appName("com.apple.photolibraryd") == "com.apple.photolibraryd", "only WebKit's")
+        #expect(SlowCause.cpuBusy(total: 95, top: AppCPU(name: Grouper.webContent, group: .browsers, percent: 60)).text.contains("Web content"))
+    }
+
     /// The week's list names the kind, and the menu bar warning does not light for it (a one-off notice).
     @Test func theKindHasANameAndLightsNoWarning() {
         #expect(AlertKind.leak.title == "Memory leak")

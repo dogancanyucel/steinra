@@ -39,6 +39,11 @@ public enum OldFiles {
         [home + "/Library", home + "/Desktop/Projects", home + "/Music/Music"]
     }
 
+    /// The listed files that lie in none of his own folders (Your folders), whose rows count what is in them.
+    public static func outside(_ own: [String], _ items: [DiskItem]) -> [DiskItem] {
+        items.filter { file in !own.contains { file.target.hasPrefix($0 + "/") } }
+    }
+
     /// When the file was last touched: the newest of Spotlight's last-opened date, the last read, the last change and
     /// the date it arrived in its folder. The newest, so a file never counts as old while any of them is recent —
     /// Spotlight's date is empty for most files (measured 2026-11-21: none of 20 files over 500 MB on Desktop had one),

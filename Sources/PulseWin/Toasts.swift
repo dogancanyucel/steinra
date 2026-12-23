@@ -29,8 +29,11 @@ func claimAppID() {
 
 /// Shows a toast; a click on it opens `page`. Called on the window's thread.
 func showToast(title: String, body: String, page: RailPage) {
-    lastToastResult = Toasts.show(xml: WinToast.xml(title: title, body: body, language: Language.current.rawValue,
-                                                    opens: page))
+    showToast(title: title, body: body, launch: WinToast.launch(page))
+}
+
+func showToast(title: String, body: String, launch: String) {
+    lastToastResult = Toasts.show(xml: WinToast.xml(title: title, body: body, language: Language.current.rawValue, launch: launch))
     // A toast Windows refused is not shown anywhere else; the alert itself stays on Weekly report. Said to the debugger
     // output, as the store's failures are (StoreLog), with Windows' code.
     if lastToastResult < 0 {
@@ -46,6 +49,8 @@ func notificationSetting() -> Int32? { Toasts.setting() }
 
 /// An alert from the rule: kept in the log for Weekly report, and shown as a toast, as on the Mac.
 func raise(_ alert: Alert) {
+    // A measuring copy's alerts are his Steinra's too: told once, by his, into one log.
+    guard !measuringCopy else { return }
     logAlert(alert)
     showToast(title: alert.titleText, body: alert.bodyText, page: WinToast.page(for: alert.kind))
 }

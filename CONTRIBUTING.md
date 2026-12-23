@@ -40,7 +40,8 @@ you send a change. A change of behaviour comes with its own test.
 
 ## Rules the code keeps
 
-- **No network.** `NoNetworkTests` fails if the sources use a networking API.
+- **One door to the network.** Only `Sources/PulseProbes/UpdateFetch.swift` goes online, for Steinra's own updates;
+  `NoNetworkTests` fails if any other source uses a networking API.
 - **Nothing is closed or deleted without the user's click**, force quit asks twice, deleted files go to the Trash,
   macOS's own processes are never touched.
 - **No words in the logic layers.** `PulseCore` and `PulseProbes` return facts; `PulseText` writes the words.

@@ -8,13 +8,15 @@ import WinSDK
 
 public enum PortablePrograms {
     /// Every portable program found now, by name, on a worker thread with COM set up (the task read uses it).
-    /// `installed`: the Uninstall entries Settings lists; with this user's Store packages they decide what is owned.
-    public static func find(places: WinPlaces, installed: [WinInstalled]) -> [WinInstalled] {
+    /// `installed`: every Uninstall entry of Windows'; with this user's Store packages they decide what is owned.
+    public static func find(places: WinPlaces, installed: InstalledApps.Registered) -> [WinInstalled] {
         let bases = WinPortableRules.bases(home: places.home, known: knownFolders(), drives: LargeFiles.fixedDrives())
-        let owners = WinGoneRules.owners(installed, packages: Registry.subkeys(HKEY_CURRENT_USER, GoneLeftovers.packagesKey) ?? [])
+        let owners = GoneLeftovers.owners(installed)
+        // With a part of the list unread an installed program stood here as one never installed, whose Uninstall… does not run its uninstaller (T223).
+        guard owners.isWhole else { return [] }
         // No process list from Windows (T108): a running program only adds a folder to look in, so unknown finds fewer
         // and offers nothing wrong.
-        var started: [String] = (RunningPrograms.read() ?? []).map(\.path).filter { !$0.isEmpty }
+        var started: [String] = (RunningPrograms.read() ?? []).flatMap(\.places)
         started += StartupItems.read().items.compactMap(\.program)
         started += BackgroundItems.read(windowsFolder: places.windows).items.filter { $0.kind == .task && !$0.isMicrosoft }.compactMap(\.program)
         started = started.filter { StartupItems.exists($0) }
@@ -57,9 +59,9 @@ public enum PortablePrograms {
         guard handle != INVALID_HANDLE_VALUE else { return [] }
         repeat {
             let name = DiskFolders.fileName(data)
-            if data.dwFileAttributes & DWORD(FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT) == 0,
+            if data.dwFileAttributes & DWORD(FILE_ATTRIBUTE_DIRECTORY) == 0, !DiskFolders.isLink(data),
                name.lowercased().hasSuffix(".exe") { out.append(folder + "\\" + name) }
-        } while FindNextFileW(handle, &data)
+        } while FindNextFileW(handle, &data)  // cut short: fewer are listed
         FindClose(handle)
         return out
     }

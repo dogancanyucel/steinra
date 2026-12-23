@@ -20,14 +20,15 @@ public struct MemoryWaitNotices: Sendable, Equatable {
         told.formIntersection(ids)
         var out: [Alert] = []
         for w in waiting {
-            guard case .memory(let need, let available, let startsAt) = w.wait else { continue }
-            let start = since[w.id] ?? now
+            guard case .memory(let need, let available, let startsAt, let promised) = w.wait else { continue }
+            // Later than now: the clock was set back, and the wait counts from here.
+            let start = min(since[w.id] ?? now, now)
             since[w.id] = start
             guard now.timeIntervalSince(start) >= Self.after, !told.contains(w.id) else { continue }
             told.insert(w.id)
             out.append(Alert(kind: .memoryWait, key: "memwait-" + w.id,
                              facts: .memoryWait(job: w.name, startsAt: startsAt ?? need, free: available,
-                                                waitedSeconds: Int(now.timeIntervalSince(start))),
+                                                waitedSeconds: Int(now.timeIntervalSince(start)), promised: promised),
                              time: now))
         }
         return out

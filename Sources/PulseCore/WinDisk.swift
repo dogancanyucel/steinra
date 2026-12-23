@@ -6,35 +6,57 @@ import Foundation
 /// caches and build leftovers, never project files, to the Recycle Bin where Windows allows it, nothing without a
 /// confirmation. What exists on the laptop and why each tick: PLAN.md "T51 Clean up disk on Windows".
 public enum WinDiskCategory: String, Sendable, CaseIterable, Identifiable {
-    case temp, npm, uv, pip, huggingFace
+    /// T178 (the Mac's T137): the folders the owner added himself (`WinOwnFolders`), one row each; first, since he
+    /// asked for them by name. Shown only once a folder is added.
+    case ownFolders
+    case temp, npm, uv, pip
+    /// T176 (the Mac's T135): the download and build caches of developer tools and the Epic Games Launcher's vault, one
+    /// row per folder named by its tool (`WinDiskRules.devCacheRoots`).
+    case devCaches
+    case huggingFace
     /// The models Ollama, Docker, LM Studio, GPT4All and Whisper downloaded, one row per model (T103, `WinAIModels`).
     case aiModels
-    case crashDumps, steamWebCache, nvidiaShaders, unrealDDC
+    /// T179 (the Mac's T140): the emulators (AVDs) Android Studio made in `%USERPROFILE%\.android\avd`, one row each,
+    /// each with its installed apps and sign-ins; deleted for good, never ticked by a scan (owner 2026-12-15).
+    case androidEmulators
+    /// T176 (the Mac's T135): the Android versions Android Studio downloaded for its emulators, one row per image, in
+    /// use while an emulator (AVD) names it.
+    case androidImages
+    /// T176 (the Mac's T135): the Unreal Engine versions the Epic Games Launcher installed, one row per version, in use
+    /// while a project names it; removed with the Launcher's own record of it (`DiskFolders.removeEngine`).
+    case unrealEngines
+    case crashDumps
+    /// T176 (the Mac's T129): Unreal's crash reports, one row per crash folder - each engine version's and the Epic
+    /// Games Launcher's (16 reports, 19 MB on the laptop, 2026-12-20).
+    case crashReports
+    case steamWebCache, nvidiaShaders, unrealDDC
     /// T97: files of 500 MB or more (`WinLargeFiles`); the owner's own files and programs' files, never ticked.
     case largeFiles
     case recycleBin
     public var id: String { rawValue }
 
-    /// Ticked when the loss is only time; unticked when getting it back is long (shaders, models) or it is for good.
+    /// Ticked when not in use (`WinDiskRules.ticked`); never ticked when getting it back is long (shaders, models) or it
+    /// is for good. An engine version and an emulator image follow the Mac's T135 (owner 2026-12-15): ticked only when
+    /// the use rules say unused - no project or emulator names it, its data not written for weeks.
     public var tickedByDefault: Bool {
         switch self {
-        case .temp, .npm, .uv, .pip, .crashDumps, .steamWebCache: true
-        case .huggingFace, .aiModels, .nvidiaShaders, .unrealDDC, .largeFiles, .recycleBin: false
+        case .temp, .npm, .uv, .pip, .devCaches, .androidImages, .unrealEngines, .crashDumps, .crashReports,
+             .steamWebCache: true
+        // T178: what lies in a folder the owner added is his; nothing tells whether it is still wanted.
+        // T179: an emulator's installed apps and sign-ins do not come back.
+        case .ownFolders, .huggingFace, .aiModels, .androidEmulators, .nvidiaShaders, .unrealDDC, .largeFiles, .recycleBin: false
         }
     }
 
-    /// Emptying the Recycle Bin cannot be undone: it asks a second time.
-    public var permanent: Bool { self == .recycleBin }
+    /// The caches their program rebuilds by itself: what the weekly report's cache idea may promise
+    /// (`DiskScanRecord(windows:)`, the Mac's `DiskCategory.isRebuiltCache`). An engine version or an image is a long
+    /// download, never "a cache".
+    public var isRebuiltCache: Bool { [.temp, .npm, .uv, .pip, .crashDumps, .steamWebCache].contains(self) }
 
-    /// The program whose cache it is, as `WinProgram.plainName`: while it runs, its row is unticked and the note says
-    /// so, since a cache in use is rebuilt at once or its files are locked.
-    public var program: String? {
-        switch self {
-        case .steamWebCache: "steam"
-        case .unrealDDC: "unrealeditor"
-        default: nil
-        }
-    }
+    /// Emptying the Recycle Bin and deleting an emulator cannot be undone: each asks a second time. An emulator skips the
+    /// Recycle Bin, where its tens of GB would stay on the disk until it is emptied (the Mac's T140, owner 2026-12-15).
+    public var permanent: Bool { self == .recycleBin || self == .androidEmulators }
+
 }
 
 /// Why a category is empty, or what to know before ticking in it.
@@ -42,6 +64,10 @@ public enum WinDiskNote: Sendable, Equatable {
     case nothingCached
     /// Only Temp: everything in it was changed in the last week, so it may be in use.
     case nothingOldEnough
+    /// No Unreal crash folder holds a report (T176).
+    case noCrashReports
+    /// No emulator in Android Studio's AVD folder (T179).
+    case noEmulators
     /// The program the cache belongs to is running (`WinDiskCategory.program`).
     case programOpen(String)
     /// A folder of the category exists but could not be listed: what it holds is unknown, not zero.
@@ -75,11 +101,30 @@ public struct WinDiskItem: Sendable, Equatable, Identifiable {
     public var large: WinLargeFile?
     /// Whether it is still in use, from one fact read at the scan (T103, the Mac's T73 91d20df).
     public var use: DiskUse
+    /// The folder an `.ownFolders` row is (T178), as the owner's list holds it: its paths are the children; nil for
+    /// every other row.
+    public var folder: String?
+    /// What the Recycle Bin held at the scan, by the names Windows gives its entries; nil for every other row, and when not all could be read.
+    public var inBin: Set<String>?
     public var id: String { category.rawValue + ":" + paths.joined(separator: "|") }
 
-    /// A row's lasting name for its tick: its category and its folder (a row's paths change as entries come and go).
+    /// Whether the bin may be emptied on this row's confirmation: nothing is in it that the row did not count. "No more than was asked" let a
+    /// bin go that he had emptied himself since and then put one file into: that file was gone for good (T223). Without the names, only a bin
+    /// of the very same count and size.
+    public func isStillTheBin(entries: Int, bytes now: UInt64, names: Set<String>?) -> Bool {
+        guard case .trashEntries(let asked) = label, entries <= asked, now <= bytes ?? 0 else { return false }
+        if let inBin, let names { return names.isSubset(of: inBin) }
+        return entries == asked && now == bytes
+    }
+
+    /// A row's lasting name for its tick: its category and its folder (a row's paths change as entries come and go). A row
+    /// that is one thing on the disk is named by its place: two emulators or engines may carry one name, and ticking one
+    /// ticked, and deleted, both (T202, G2-11).
     public var tickKey: String {
         if category == .recycleBin { return category.rawValue + ":bin" }
+        if [.androidEmulators, .androidImages, .unrealEngines, .aiModels].contains(category), let place = paths.first {
+            return category.rawValue + ":" + place.lowercased()
+        }
         if case .plain(let name) = label { return category.rawValue + ":" + name }
         return id
     }
@@ -89,9 +134,9 @@ public struct WinDiskItem: Sendable, Equatable, Identifiable {
     public var canTick: Bool { large.map { $0.openIn.isEmpty } ?? true }
 
     public init(category: WinDiskCategory, label: DiskLabel, paths: [String], bytes: UInt64?, ticked: Bool,
-                large: WinLargeFile? = nil, use: DiskUse = .unknown) {
+                large: WinLargeFile? = nil, use: DiskUse = .unknown, folder: String? = nil) {
         self.category = category; self.label = label; self.paths = paths; self.bytes = bytes; self.ticked = ticked
-        self.large = large; self.use = use
+        self.large = large; self.use = use; self.folder = folder
     }
 }
 
@@ -119,7 +164,7 @@ extension DiskScanRecord {
     public init(windows groups: [WinDiskGroup], isTicked: (WinDiskItem) -> Bool, at t: Double) {
         var bytes: [String: UInt64] = [:]
         for g in groups { if let b = g.bytes { bytes[g.category.rawValue] = b } }
-        let ticked = groups.flatMap(\.items).filter { $0.category.tickedByDefault && isTicked($0) }
+        let ticked = groups.flatMap(\.items).filter { $0.category.isRebuiltCache && isTicked($0) }
             .reduce(UInt64(0)) { $0 + ($1.bytes ?? 0) }
         self.init(t: t, bytes: bytes, tickedBytes: ticked)
     }
@@ -135,20 +180,27 @@ public enum WinDiskRules {
     /// Temp entries never offered, whatever their age: `claude` holds the running Claude sessions' scratchpads.
     static let tempKept: Set<String> = ["claude"]
 
-    /// The roots whose children may go. `local` is `%LOCALAPPDATA%`, `home` is `%USERPROFILE%`, both without a
-    /// trailing backslash. `aiStores`: the model stores read this time, moved ones included (T109); nil = the defaults.
-    public static func roots(local: String, home: String,
+    /// The roots whose children may go. `local` is `%LOCALAPPDATA%`, `home` is `%USERPROFILE%`, `programData` is
+    /// `%ProgramData%`, each without a trailing backslash; the Launcher's vault, the one root outside the owner's folders,
+    /// is a root only when `programData` is known. `aiStores`: the model stores read this time, moved ones included
+    /// (T109); nil = the defaults. Each engine version's crash folder is a root too, read from the path itself
+    /// (`engineCrashes`).
+    public static func roots(local: String, home: String, programData: String? = nil,
                              aiStores: WinAIModels.Stores? = nil) -> [(category: WinDiskCategory, path: String)] {
         [(.temp, local + "\\Temp"),
          (.npm, local + "\\npm-cache\\_cacache"),
          (.uv, local + "\\uv\\cache"),
          (.pip, local + "\\pip\\Cache"),
          (.huggingFace, home + "\\.cache\\huggingface\\hub"),
+         (.androidImages, androidSystemImages(local: local)),
          (.crashDumps, local + "\\CrashDumps"),
+         (.crashReports, launcherCrashes(local: local)),
          (.steamWebCache, local + "\\Steam\\htmlcache"),
          (.nvidiaShaders, local + "\\NVIDIA\\DXCache"),
          (.nvidiaShaders, local + "\\NVIDIA\\GLCache"),
-         (.unrealDDC, local + "\\UnrealEngine\\Common\\DerivedDataCache")]
+         (.unrealDDC, local + "\\UnrealEngine\\Common\\DerivedDataCache"),
+         (.unrealDDC, unrealZen(local: local))]
+            + devCacheRoots(local: local, home: home, programData: programData).map { (WinDiskCategory.devCaches, $0.path) }
             // T103: the model stores' folders; their rows are read by `AIModelFolders`, not as one cache each.
             + WinAIModels.roots(local: local, home: home, stores: aiStores).map { (WinDiskCategory.aiModels, $0) }
     }
@@ -178,9 +230,10 @@ public enum WinDiskRules {
     /// (`resolved`, what Windows reaches after links and junctions) inside the same root, so a junction in a cache
     /// pointing at Documents is refused. In Temp, never inside a kept entry. Windows compares paths without case.
     public static func isRemovable(_ path: String, resolved: String, local: String, home: String,
-                                   aiStores: WinAIModels.Stores? = nil) -> Bool {
+                                   programData: String? = nil, aiStores: WinAIModels.Stores? = nil) -> Bool {
         guard isPlainPath(path), isPlainPath(resolved) else { return false }
-        for root in roots(local: local, home: home, aiStores: aiStores) {
+        let crashes = engineCrashes(of: path, local: local).map { [(category: WinDiskCategory.crashReports, path: $0)] } ?? []
+        for root in roots(local: local, home: home, programData: programData, aiStores: aiStores) + crashes {
             guard let inside = relative(path, to: root.path), let real = relative(resolved, to: root.path) else { continue }
             if root.category == .temp {
                 let first = { (r: String) in String(r.split(separator: "\\").first ?? "").lowercased() }
@@ -208,11 +261,11 @@ public enum WinDiskRules {
         category.tickedByDefault && DiskUseRules.side(use.state) == .notInUse
     }
 
-    /// A cache root's fact: its program running (its plain name), else the newest change inside what the row offers;
-    /// nil when neither was read. The Recycle Bin's rows are already deleted (`inTheTrash`).
-    public static func useFact(_ category: WinDiskCategory, newest: Date?, running: Set<String>) -> DiskUseFact? {
+    /// A cache root's fact: one of its programs running (`holders`, by its plain name), else the newest change inside
+    /// what the row offers; nil when neither was read. The Recycle Bin's rows are already deleted (`inTheTrash`).
+    public static func useFact(_ category: WinDiskCategory, root: String = "", newest: Date?, running: Set<String>) -> DiskUseFact? {
         if category == .recycleBin { return .inTheTrash }
-        if let program = category.program, running.contains(program) { return .running(program) }
+        if let program = holders(category, root: root).first(where: running.contains) { return .running(program) }
         return newest.map(DiskUseFact.used)
     }
 
@@ -231,6 +284,67 @@ public enum WinDiskRules {
     /// the confirmation must not name what the page shows locked.
     public static func selected(_ items: [WinDiskItem], ticked: Set<String>) -> [WinDiskItem] {
         items.filter { $0.canTick && ticked.contains($0.tickKey) }
+    }
+
+    /// Whether the cache's tool hard-links its files into projects (uv by default on Windows, pnpm always): removing the
+    /// cache frees only the files no project holds (T202, G2-6).
+    public static func hardLinks(_ category: WinDiskCategory, root: String) -> Bool {
+        category == .uv || (category == .devCaches && root.lowercased().hasSuffix("\\pnpm\\store"))
+    }
+
+    /// The ticks after a clean-up: a row that went is no longer ticked; one that failed stays, to be tried again. A
+    /// Your folders row is kept even emptied, under the same key, so its tick stayed: days later a clean-up of another
+    /// row took the folder's new contents too, which the owner had not ticked (T202, G2-4).
+    public static func ticksAfterCleanUp(_ ticked: Set<String>, cleaned: [WinDiskItem], failed: Set<String>) -> Set<String> {
+        ticked.subtracting(cleaned.map(\.tickKey).filter { !failed.contains($0) })
+    }
+
+    /// The ticks after a category is scanned again (the Mac's `DiskRules.ticks`, T206). A row seen before keeps the owner's own tick
+    /// or untick; only a new one takes the scan's. A tick the scan had set goes when the scan would not set it any more (in use by
+    /// now), and the Recycle Bin keeps its tick only while it holds the same: after a clean-up it holds what was just moved there,
+    /// and the next press would have emptied that for good.
+    /// - seen: each row as it was last read, by its `tickKey`.
+    public static func ticks(_ ticked: Set<String>, rescanned g: WinDiskGroup, seen: [String: WinDiskItem]) -> Set<String> {
+        var out = ticked
+        for i in g.items {
+            guard let was = seen[i.tickKey] else { if i.ticked { out.insert(i.tickKey) }; continue }
+            let changed = i.category == .recycleBin && (was.label != i.label || was.bytes != i.bytes)
+            if changed || (was.ticked && !i.ticked) { out.remove(i.tickKey) }
+        }
+        return out
+    }
+
+    /// The rows as each was last read, after a category is scanned again: one that is gone is a new row when it comes back (the Mac's `ticks(before:)`). Kept for
+    /// as long as Steinra ran, a cache cleaned once was never ticked by itself again (T223, B11). A category that could not be read says nothing of what is gone.
+    public static func seen(_ before: [String: WinDiskItem], rescanned g: WinDiskGroup) -> [String: WinDiskItem] {
+        var out = g.note?.unread == true ? before : before.filter { $0.value.category != g.category }
+        for item in g.items { out[item.tickKey] = item }
+        return out
+    }
+
+    /// `DiskUseRules.lastChange`, one rule for both systems.
+    public static func lastChange(_ newest: Date?, unread: Bool, now: Date) -> Date? { DiskUseRules.lastChange(newest, unread: unread, now: now) }
+
+    /// The rows as each was last read, after a clean-up: one that went is a new row when it is back (T223, B11). What stayed is the old one still: a bin that was
+    /// not emptied loses its tick by what it held, or the next press took for good what this one has just moved into it.
+    public static func seenAfterCleanUp(_ seen: [String: WinDiskItem], cleaned: [WinDiskItem], failed: Set<String>) -> [String: WinDiskItem] {
+        let went = Set(cleaned.map(\.tickKey)).subtracting(failed)
+        return seen.filter { !went.contains($0.key) }
+    }
+
+    /// `DiskUseRules.isUsedSince`, one rule for both systems.
+    public static func isUsedSince(_ said: DiskUseFact?, now: DiskUseFact?) -> Bool { DiskUseRules.isUsedSince(said, now: now) }
+
+    /// The large files that lie in none of his own folders (Your folders), whose rows count what is in them (the Mac's `OldFiles.outside`).
+    public static func outside(_ own: [String], _ items: [WinDiskItem]) -> [WinDiskItem] {
+        items.filter { file in !own.contains { folder in file.paths.contains { relative($0, to: folder.hasSuffix("\\") ? String(folder.dropLast()) : folder) != nil } } }
+    }
+
+    /// The rows Clean up selected asks about a second time (T177, the Mac's T136: rows in use may go too, after a
+    /// question naming why each is in use). An unknown use is not asked: it is never ticked by itself and its row
+    /// already says it could not be read.
+    public static func inUse(_ items: [WinDiskItem]) -> [WinDiskItem] {
+        items.filter { DiskUseRules.side($0.use.state) == .inUse }
     }
 
     /// The sizes on each side of the page's split (an unknown size stays unknown).

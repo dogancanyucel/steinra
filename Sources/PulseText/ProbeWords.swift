@@ -14,12 +14,12 @@ extension Refusal {
         case .notPermitted: tf(Refusal.onWindows ? .refusalNotPermittedWindows : .refusalNotPermitted, ["app": ThisApp.name])
         case .diskFull: t(.refusalDiskFull)
         case .readOnly: t(.refusalReadOnly)
-        case .systemCode(let code): tf(Refusal.onWindows ? .refusalSystemCodeWindows : .refusalSystemCode, ["code": String(code)])
+        case .systemCode(let code): tf(Refusal.onWindows ? .refusalSystemCodeWindows : .refusalSystemCode, ["code": Refusal.codeText(code)])
         case .couldNotStart(let tool): tf(.refusalCouldNotStart, ["app": ThisApp.name, "tool": tool])
         case .timedOut(let tool, let s):
             tf(.refusalTimedOut, ["tool": tool, "time": Format.duration(Double(s)), "app": ThisApp.name])
         case .outputUnread(let tool): tf(.refusalOutputUnread, ["tool": tool])
-        case .exitedSilently(let tool, let code): tf(.refusalExitedSilently, ["tool": tool, "code": String(code)])
+        case .exitedSilently(let tool, let code): tf(.refusalExitedSilently, ["tool": tool, "code": Refusal.codeText(Int(code))])
         case .toolSaid(let said): said
         case .cancelled: t(.refusalCancelled)
         // On Windows a piece Steinra's own checks refuse (T96, T83) read launchd's sentence until 2026-12-05.
@@ -27,7 +27,7 @@ extension Refusal {
         case .fileStillInPlace(let path): tf(.refusalFileStillInPlace, ["path": path])
         case .protectedApp(let name): tf(.refusalProtectedApp, ["name": name, "app": ThisApp.name])
         case .appRunning(let name): tf(.refusalAppRunning, ["name": name])
-        case .processesUnread: t(.refusalProcessesUnread)
+        case .processesUnread: t(Refusal.onWindows ? .refusalProcessesUnreadWindows : .refusalProcessesUnread)
         case .adminPartNotDone(let why): tf(.refusalAdminPart, ["reason": why.text])
         case .automationNotAllowed: tf(.refusalAutomation, ["app": ThisApp.name])
         case .systemEventsWaiting(let why): tf(.refusalSystemEventsWaiting, ["reason": why.text, "app": ThisApp.name])
@@ -41,6 +41,13 @@ extension Refusal {
 }
 
 extension Refusal {
+    /// An error number as Windows' own pages write it and a search finds it: "0x80073CFA", a plain one as it is. The same number comes as a negative one
+    /// too, by the call it is from: "error -2147024891" is on no page of Windows' (T223).
+    static func codeText(_ code: Int, onWindows: Bool = onWindows) -> String {
+        guard onWindows, let bits = UInt32(exactly: code) ?? Int32(exactly: code).map({ UInt32(bitPattern: $0) }), bits > 0x7FFF_FFFF else { return String(code) }
+        return "0x" + String(bits, radix: 16, uppercase: true)  // not words: a number's form
+    }
+
     /// Which system's name a refusal carries: the build's own.
     static var onWindows: Bool { HostSystem.current == .windows }
 }
@@ -105,7 +112,7 @@ extension RunningEntry {
     /// The line's name in words: an app's own name, "Claude Code — sessions: 2", a service's words, the kernel's.
     public var title: String {
         switch name {
-        case .plain(let n): n
+        case .plain(let n): appName(n)
         case .claudeCode(let count): tf(.runningClaudeCode, ["count": numberText(count)])
         case .service(let exe): tf(.serviceRestarts, ["name": SafeServices.title(exe)])
         case .kernelAndRoot: t(.groupKernelAndRoot)

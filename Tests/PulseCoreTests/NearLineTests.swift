@@ -10,7 +10,7 @@ import Testing
     static let gb: UInt64 = 1 << 30
     static let m: UInt64 = Gate.margin / gb
 
-    /// Asked an hour before `t0`, so no look below sees a request asked after it (one would read as timed).
+    /// Asked an hour before `t0`: every look below comes after the asking.
     static func request(_ id: String, at offset: TimeInterval, gb need: UInt64, gpu: Bool = false) -> GateRequest {
         GateRequest(id: id, name: id, folder: "/tmp", command: ["true"], needRAM: need * gb, gpu: gpu,
                     client: JobKey(pid: 1000, started: t0), askedAt: t0 - 3600 + offset, via: "cli")
@@ -79,7 +79,7 @@ import Testing
 
     static let memory = GateWait.memory(need: 20 * gb, available: 17 * gb, startsAt: 24 * gb)
 
-    @Test func aLongMemoryWaitIsToldOnceWithItsLineAndFreeMemory() {
+    @Test func aLongMemoryWaitIsToldOnceWithItsLineAndFreeMemory() throws {
         var notices = MemoryWaitNotices()
         #expect(notices.toTell([Self.row("a", Self.memory)], now: Self.t0).isEmpty)
         #expect(notices.toTell([Self.row("a", Self.memory)], now: Self.t0 + MemoryWaitNotices.after - 1).isEmpty)
@@ -88,6 +88,13 @@ import Testing
                                facts: .memoryWait(job: "job-a", startsAt: 24 * Self.gb, free: 17 * Self.gb, waitedSeconds: 1800),
                                time: Self.t0 + MemoryWaitNotices.after)])
         #expect(notices.toTell([Self.row("a", Self.memory)], now: Self.t0 + 7200).isEmpty, "once per job")
+        // T223, J7: which of the two amounts it waits for goes with it, and a line written before the word reads as free memory.
+        let promise = GateWait.memory(need: 4 * Self.gb, available: 2 * Self.gb, startsAt: 6 * Self.gb, promised: true)
+        _ = notices.toTell([Self.row("b", promise)], now: Self.t0)
+        let facts = AlertFacts.memoryWait(job: "job-b", startsAt: 6 * Self.gb, free: 2 * Self.gb, waitedSeconds: 1800, promised: true)
+        #expect(notices.toTell([Self.row("b", promise)], now: Self.t0 + MemoryWaitNotices.after).map(\.facts) == [facts])
+        let old = #"{"memoryWait":{"job":"a","startsAt":5,"free":3,"waitedSeconds":1800}}"#
+        #expect(try JSONDecoder().decode(AlertFacts.self, from: Data(old.utf8)) == .memoryWait(job: "a", startsAt: 5, free: 3, waitedSeconds: 1800))
     }
 
     @Test func anotherReasonKeepsTheClockButIsNotToldAndLeavingTheLineForgets() {
@@ -98,6 +105,16 @@ import Testing
         _ = notices.toTell([Self.row("b", Self.memory)], now: Self.t0)
         _ = notices.toTell([], now: Self.t0 + 10)
         #expect(notices.toTell([Self.row("b", Self.memory)], now: Self.t0 + 1800).isEmpty, "gone and back: its clock starts again")
+    }
+
+    /// T196: a clock set back held the notice until the clock was back where the wait began.
+    @Test func aClockSetBackStartsTheWaitsClockAgain() {
+        var notices = MemoryWaitNotices()
+        _ = notices.toTell([Self.row("a", Self.memory)], now: Self.t0)
+        let back = Self.t0 - 7200
+        #expect(notices.toTell([Self.row("a", Self.memory)], now: back).isEmpty)
+        #expect(notices.toTell([Self.row("a", Self.memory)], now: back + MemoryWaitNotices.after - 1).isEmpty)
+        #expect(notices.toTell([Self.row("a", Self.memory)], now: back + MemoryWaitNotices.after).map(\.key) == ["memwait-a"])
     }
 
     @Test func theNoticeIsLeftOutOfTheWeeklyCounts() {

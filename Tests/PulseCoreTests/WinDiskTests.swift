@@ -113,6 +113,20 @@ import Testing
         #expect(split[.unknown] == [nil])
     }
 
+    /// T177 (the Mac's T136): a ticked row whose program runs or that was used days ago is asked about a second time;
+    /// one unused for weeks, one of unknown use and the Recycle Bin (already deleted) are not.
+    @Test func rowsInUseAreTheOnesAskedAboutAgain() {
+        let day = 86_400.0
+        func row(_ name: String, _ c: WinDiskCategory, _ fact: DiskUseFact?) -> WinDiskItem {
+            WinDiskItem(category: c, label: .plain(name), paths: [name], bytes: 1, ticked: true, use: DiskUse(fact, now: now))
+        }
+        let steam = row("steam", .steamWebCache, .running("steam")), recent = row("pip", .pip, .used(now.addingTimeInterval(-2 * day)))
+        let old = row("npm", .npm, .used(now.addingTimeInterval(-40 * day))), unknown = row("temp", .temp, nil)
+        let bin = row("bin", .recycleBin, WinDiskRules.useFact(.recycleBin, newest: nil, running: []))
+        #expect(WinDiskRules.inUse([old, steam, unknown, recent, bin]).map(\.paths) == [["steam"], ["pip"]])
+        #expect(WinDiskRules.inUse([old, unknown, bin]).isEmpty, "nothing in use: one question, as before")
+    }
+
     @Test func onlyWhatToKnowBeforeTickingIsAWarning() {
         #expect(WinDiskNote.programOpen("steam").isWarning)
         #expect(WinDiskNote.folderUnread.isWarning && WinDiskNote.recycleBinUnread.isWarning)
@@ -139,9 +153,11 @@ import Testing
         #expect(bin.tickKey == "recycleBin:bin" && cache.tickKey == "pip:%LOCALAPPDATA%\\pip\\Cache")
     }
 
-    @Test func onlyTheRecycleBinIsPermanent() {
-        #expect(WinDiskCategory.allCases.filter(\.permanent) == [.recycleBin])
-        #expect(WinDiskRules.roots(local: local, home: home).allSatisfy { $0.category != .recycleBin })
+    /// The Recycle Bin and, since T179, Android emulators are deleted for good; neither is a cache root, so neither
+    /// can reach the mover's path guard.
+    @Test func onlyTheRecycleBinAndEmulatorsArePermanentAndNeitherIsACacheRoot() {
+        #expect(WinDiskCategory.allCases.filter(\.permanent) == [.androidEmulators, .recycleBin])
+        #expect(WinDiskRules.roots(local: local, home: home).allSatisfy { !$0.category.permanent })
     }
 
     @Test func anUnreadFolderHasNoTotal() {
@@ -171,5 +187,39 @@ import Testing
         #expect(r.bytes == ["npm": 3_000, "temp": 500, "huggingFace": 9_000, "recycleBin": 7_000])
         #expect(r.bytes["pip"] == nil)   // unread is absent, never 0
         #expect(r.tickedBytes == 3_000)
+    }
+}
+
+/// T202 (G2-4): an emptied Your folders row kept its tick across scans, so a later clean-up of another row took the
+/// folder's new contents too. A clean-up uses up the ticks of the rows that went; a row that failed keeps its tick.
+@Suite struct TicksAfterCleanUpTests {
+    @Test func aRowThatWentIsNoLongerTicked() {
+        let downloads = WinDiskItem(category: .ownFolders, label: .plain("Downloads"), paths: ["C:/x/a"], bytes: 10, ticked: false)
+        let pip = WinDiskItem(category: .temp, label: .plain("pip"), paths: ["C:/x/p"], bytes: 10, ticked: true)
+        let ticked: Set<String> = [downloads.tickKey, pip.tickKey, "other:kept"]
+        #expect(WinDiskRules.ticksAfterCleanUp(ticked, cleaned: [downloads, pip], failed: []) == ["other:kept"])
+        #expect(WinDiskRules.ticksAfterCleanUp(ticked, cleaned: [downloads, pip], failed: [pip.tickKey]) == [pip.tickKey, "other:kept"],
+                "a row that failed stays ticked, to be tried again")
+    }
+
+    /// Two emulators may carry one name: ticking one ticked, and deleted, both; one that failed held the other's tick
+    /// and its bytes out of the result (T202, G2-11).
+    @Test func twoRowsOfOneNameAreTwoRows() {
+        for category in [WinDiskCategory.androidEmulators, .androidImages, .unrealEngines, .aiModels] {
+            let one = WinDiskItem(category: category, label: .plain("Pixel 9"), paths: ["C:/avd/a"], bytes: 10, ticked: false)
+            let other = WinDiskItem(category: category, label: .plain("Pixel 9"), paths: ["C:/avd/b"], bytes: 20, ticked: false)
+            #expect(one.tickKey != other.tickKey, "\(category)")
+            #expect(WinDiskRules.ticksAfterCleanUp([one.tickKey, other.tickKey], cleaned: [one, other], failed: [one.tickKey]) == [one.tickKey])
+        }
+        // A cache's row keeps its name while its entries come and go.
+        let before = WinDiskItem(category: .pip, label: .plain("pip"), paths: ["C:/c/a"], bytes: 1, ticked: true)
+        let after = WinDiskItem(category: .pip, label: .plain("pip"), paths: ["C:/c/b"], bytes: 1, ticked: true)
+        #expect(before.tickKey == after.tickKey)
+    }
+
+    @Test func onlyCachesLinkedIntoProjectsCountTheirLinks() {
+        #expect(WinDiskRules.hardLinks(.uv, root: "C:\\L\\uv\\cache"))
+        #expect(WinDiskRules.hardLinks(.devCaches, root: "C:\\L\\pnpm\\store"))
+        #expect(!WinDiskRules.hardLinks(.devCaches, root: "C:\\H\\.gradle\\caches") && !WinDiskRules.hardLinks(.pip, root: "C:\\L\\pip\\Cache"))
     }
 }

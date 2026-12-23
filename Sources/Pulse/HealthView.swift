@@ -27,6 +27,7 @@ struct HealthView: View {
         var disk: SystemProbe.Disk?
         var smart: HealthCheck.Smart?
         var battery: BatterySnapshot?
+        var hasNoBattery = false
         var batteryNeedsService: Bool?
         var backup: HealthCheck.Backup?
         var updates: HealthCheck.Updates?
@@ -64,6 +65,7 @@ struct HealthView: View {
             .padding(24)
         }
         .onAppear { if facts.read.isEmpty { refresh() } }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in readWaiting() }
     }
 
     private func summaryLine(symbol: String, color: Color, text: String) -> some View {
@@ -78,7 +80,7 @@ struct HealthView: View {
     private var visibleRows: [Row] {
         Row.allCases.filter {
             switch $0 {
-            case .battery: !facts.read.contains(.battery) || facts.battery != nil
+            case .battery: !facts.hasNoBattery
             case .homebrew: facts.homebrew != .notInstalled
             default: true
             }
@@ -187,6 +189,17 @@ struct HealthView: View {
         }
     }
 
+    /// He installed what waits in System Settings or the App Store and came back: those rows went on naming it (T206). Two small files; the rest
+    /// of the page stands until Refresh.
+    private func readWaiting() {
+        let mine = generation
+        Task {
+            let (updates, appStore) = await Task.detached { (HealthProbe.updates(), UpdatesProbe.appStore()) }.value
+            guard mine == generation, facts.read.contains(.updates), facts.read.contains(.appStore) else { return }
+            (facts.updates, facts.appStore) = (updates, appStore)
+        }
+    }
+
     /// Every fact is read off the main thread, each on its own, and lands in its row when it arrives. A Refresh pressed
     /// while an older read runs wins: the older read's answers are dropped by `generation`.
     private func refresh() {
@@ -207,8 +220,8 @@ struct HealthView: View {
             land(.smart) { $0.smart = s }
         }
         Task {
-            let b = await Task.detached { (BatteryProbe.read(), HealthProbe.batteryNeedsService()) }.value
-            land(.battery) { $0.battery = b.0; $0.batteryNeedsService = b.1 }
+            let b = await Task.detached { (BatteryProbe.read(), HealthProbe.batteryNeedsService(), BatteryProbe.isAbsent) }.value
+            land(.battery) { $0.battery = b.0; $0.batteryNeedsService = b.1; $0.hasNoBattery = b.2 }
         }
         Task {
             let b = await Task.detached { HealthProbe.backup() }.value
@@ -230,7 +243,7 @@ struct HealthView: View {
         Task {
             // The login list asks System Events, as Open at login does (macOS asks once for permission); refused, the
             // apps count shows "—".
-            let apps = await Task.detached { try? LoginItems.read().count }.value
+            let apps = await Task.detached { (try? LoginItems.read()).map(LoginItems.startingCount) }.value
             let helpers = await Task.detached { BackgroundProbe.startingCount(BackgroundProbe.startingAtLogin(BackgroundProbe.read())) }.value
             land(.login) { $0.loginApps = apps; $0.loginHelpers = helpers }
         }

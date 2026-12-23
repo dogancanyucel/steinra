@@ -14,9 +14,10 @@ public enum GamerPick {
         public var background: [RunningEntry]
     }
 
-    /// `entries` come biggest first (`RunningList.build`); a line without a Quit is left out.
-    public static func lists(_ entries: [RunningEntry]) -> Lists {
-        let quittable = entries.filter { $0.quit != nil }
+    /// `entries` come biggest first (`RunningList.build`); a line without a Quit is left out, and one of `hosts`
+    /// (`RunningList.hosts`): its job has its own row above, with Pause and Stop.
+    public static func lists(_ entries: [RunningEntry], hosts: Set<String> = []) -> Lists {
+        let quittable = entries.filter { $0.quit != nil && !hosts.contains($0.id) }
         return Lists(apps: Array(quittable.filter { $0.kind == .app }.prefix(shown)),
                      background: Array(quittable.filter { $0.kind == .backgroundApp || $0.kind == .service }.prefix(shown)))
     }
@@ -38,10 +39,10 @@ public enum GamerPick {
     }
 
     /// The saved lines running now that Steinra may quit, biggest first — from the whole list, not only the shown eight.
-    public static func offer(_ saved: Saved, entries: [RunningEntry]) -> [RunningEntry] {
+    public static func offer(_ saved: Saved, entries: [RunningEntry], hosts: Set<String> = []) -> [RunningEntry] {
         let want = Set(saved.ids)
         return entries.filter {
-            want.contains($0.id) && $0.quit != nil && [.app, .backgroundApp, .service].contains($0.kind)
+            want.contains($0.id) && $0.quit != nil && !hosts.contains($0.id) && [.app, .backgroundApp, .service].contains($0.kind)
         }
     }
 }

@@ -77,6 +77,18 @@ import Testing
         #expect(Language.chosen(choice: nil, environment: ["STEINRA_LANGUAGE": "en"], system: ["xx"]) == .en)
     }
 
+    /// T206: a language given to Steinra in System Settings changed its menus and not its pages.
+    @Test func theLanguageMacOSKeepsForSteinraIsThePick() {
+        #expect(Language.startingPick(kept: nil, list: ["de-PL"]) == .de)
+        #expect(Language.startingPick(kept: .de, list: ["fr-FR", "de"]) == .fr, "set after Steinra wrote its own pick there")
+        #expect(Language.startingPick(kept: .fr, list: nil) == nil && Language.startingPick(kept: .fr, list: []) == nil, "he took Steinra out of that list: the Mac's again")
+        #expect(Language.startingPick(kept: .fr, list: ["xx-YY", "de"]) == .fr, "one Steinra does not speak leaves its own pick")
+        #expect(Language.startingPick(kept: nil, list: nil) == nil && Language.startingPick(kept: nil, list: ["xx"]) == nil)
+        // Steinra writes its pick there as its code: each must come back as itself at the next start.
+        let changed = Language.offered.filter { Language.startingPick(kept: $0, list: [$0.rawValue]) != $0 }
+        #expect(changed.isEmpty, "\(changed.map(\.rawValue))")
+    }
+
     /// T53: every sentence asked `chosen`, which reads the whole environment and the global defaults — 9 % of History's
     /// busy time. A thousand sentences resolve the language once; a new pick is resolved again, at once.
     @Test func sentencesDoNotResolveTheLanguageAgain() {

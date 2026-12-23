@@ -27,6 +27,9 @@ func answerText(_ text: String, _ message: UINT, _ wParam: WPARAM, _ lParam: LPA
 /// The buttons each window holds, by control id, with the name each was last given.
 nonisolated(unsafe) var reachable: [HWND: [Int32: (button: HWND, name: () -> String, place: RECT)]] = [:]
 
+/// Each window's parts in drawn order with their buttons' places: a click is the last pressable one's there (`WindowOrder.passesOn`).
+nonisolated(unsafe) var clickOrder: [HWND: [WindowOrder.Part]] = [:]
+
 /// BN_CLICKED, BN_SETFOCUS and BN_KILLFOCUS: WinUser.h macros Swift does not import.
 let buttonClicked: UINT = 0, buttonGotFocus: UINT = 6, buttonLostFocus: UINT = 7
 
@@ -43,6 +46,9 @@ let silentButton: SUBCLASSPROC = { button, message, wParam, lParam, _, _ in
         return 0
     case UINT(WM_PRINTCLIENT):
         return 0
+    case UINT(WM_NCHITTEST):
+        if let button, let parts = GetParent(button).flatMap({ clickOrder[$0] }), WindowOrder.passesOn(button, lParam, parts) { return LRESULT(HTTRANSPARENT) }
+        return DefSubclassProc(button, message, wParam, lParam)
     case UINT(WM_GETTEXT), UINT(WM_GETTEXTLENGTH):
         let name = GetParent(button).flatMap { reachable[$0]?[GetDlgCtrlID(button)]?.name() } ?? ""
         // Sent from another thread or process: UI Automation asking for a screen reader (WinButtonName, T102). Asked on

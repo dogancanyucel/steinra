@@ -3,18 +3,19 @@
 # own flags after -AppArgs (`--open-preview` measures the preview open, `--show-main` the Running page).
 # -Exe measures another build (a variant built with --scratch-path). The whole machine's CPU load is printed beside the
 # result: on a busy laptop the same build swung 0.12-0.35 % closed (2026-11-22), so compare runs taken side by side.
+# The build runs as a measuring copy (`--measuring-copy`, State.swift) beside the owner's Steinra, which keeps serving
+# agents' jobs (F4, 2026-12-20: a script that quit his left a job unable to open Steinra). The copy reads and draws as
+# his does (the gate's state only read, not served) and writes nothing, so it measures a little under his.
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\windows\measure.ps1 [-Seconds 60] [-AppArgs '--show-main'] [-Exe <path>]
 param([int]$Seconds = 60, [int]$WarmUp = 20, [string]$AppArgs = '', [string]$Exe = '')
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'common.ps1')
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $exe = if ($Exe) { $Exe } else { Join-Path $repo '.build\out\Products\Release-windows-x86_64\Steinra.exe' }
 if (-not (Test-Path $exe)) { throw "no release build: swift build -c release --product Steinra" }
-if (Get-SteinraApp) { throw 'Steinra is already running; quit it first (two strips would share the top edge)' }
 # The app's own deadline lies well past the window: each sample's Get-Counter adds about a second to its sleep, and a
 # 10 s margin ran out before the last sample of a 120 s run, which then read threads 0 and 0 MB (2026-11-28). The end
-# of this script quits it.
-$arguments = @('--exit-after', ($WarmUp + 2 * $Seconds + 60)) + ($AppArgs -split ' ' | Where-Object { $_ })
+# of this script ends it.
+$arguments = @('--measuring-copy', '--exit-after', ($WarmUp + 2 * $Seconds + 60)) + ($AppArgs -split ' ' | Where-Object { $_ })
 $process = Start-Process -FilePath $exe -ArgumentList $arguments -PassThru
 Start-Sleep -Seconds $WarmUp
 if ($process.HasExited) { throw "Steinra exited early with code $($process.ExitCode)" }
@@ -44,7 +45,6 @@ $sorted = $samples | Sort-Object
 $median = $sorted[[int](($sorted.Count - 1) / 2)]
 "private working set MB: median {0:N2} (min {1:N2}, max {2:N2}, {3} samples)" -f $median, $sorted[0], $sorted[-1], $sorted.Count
 "CPU: {0:N3} s in {1:N0} s = {2:N2} % of one core; threads {3}; working set {4:N1} MB; args '{5}'; machine load {6:N0} %" -f $cpu, $watch.Elapsed.TotalSeconds, ($cpu / $watch.Elapsed.TotalSeconds * 100), $process.Threads.Count, ($process.WorkingSet64 / 1MB), $AppArgs, (($load | Measure-Object -Average).Average)
-# Quit as the owner's Quit Steinra does (WM_CLOSE to the strip), so it wakes and speeds up every job it paused or slowed;
-# a hard Stop-Process left two jobs slowed and one paused until the next start (2026-11-28). Forced only if it hangs.
-& (Join-Path $PSScriptRoot 'quit.ps1') | Out-Null
+# A measuring copy paused or slowed nothing (a hard stop of a real Steinra once left jobs slowed, 2026-11-28), so it is
+# ended by its id: quit.ps1 finds Steinra by the strip's class, which is the owner's.
 Stop-Process -Id $process.Id -ErrorAction SilentlyContinue

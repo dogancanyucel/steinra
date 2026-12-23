@@ -5,7 +5,8 @@ import WinSDK
 
 enum Catalogs {
     /// The language catalogs: `Strings` beside the exe in an installed copy; in a build, the repository's
-    /// `Resources/Strings`, found by walking up from `.build\<config>\Steinra.exe`.
+    /// `Resources/Strings`, found by walking up from `.build\<config>\Steinra.exe` - only from a build folder: an installed
+    /// copy walked up to `C:\Resources\Strings`, which any account on the PC may make (T202, G5-9).
     static func folder() -> URL? {
         var buffer = [WCHAR](repeating: 0, count: 32_768)
         let length = GetModuleFileNameW(nil, &buffer, DWORD(buffer.count))
@@ -13,6 +14,7 @@ enum Catalogs {
         var folder = URL(fileURLWithPath: String(decoding: buffer.prefix(Int(length)), as: UTF16.self)).deletingLastPathComponent()
         let beside = folder.appendingPathComponent("Strings")
         if FileManager.default.fileExists(atPath: beside.appendingPathComponent("en.json").path) { return beside }
+        guard folder.pathComponents.contains(".build") else { return nil }  // not words: SwiftPM's folder
         for _ in 0..<6 {
             folder.deleteLastPathComponent()
             let repository = folder.appendingPathComponent("Resources/Strings")

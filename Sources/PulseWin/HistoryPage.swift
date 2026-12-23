@@ -24,25 +24,7 @@ let historyWorkMessage = UINT(WM_APP) + 15
 /// until the minute's re-read. Only a read at least as new as the one held is kept.
 nonisolated(unsafe) var groupGeneration = 0
 
-final class SummaryInbox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var summary: (generation: Int, summary: GroupHistory.Summary)?
-    private var newest = 0
-    func put(_ generation: Int, _ s: GroupHistory.Summary) {
-        lock.lock(); defer { lock.unlock() }
-        guard generation >= newest else { return }
-        newest = generation
-        summary = (generation, s)
-    }
-    func take() -> GroupHistory.Summary? {
-        lock.lock(); defer { lock.unlock() }
-        let out = summary?.summary
-        summary = nil
-        return out
-    }
-}
-
-let summaryInbox = SummaryInbox()
+let summaryInbox = NewestInbox<GroupHistory.Summary>()
 
 /// The minute log's groups over the chosen span, read off the UI thread (the store's actor). The closed days are kept
 /// folded by the store, so a read after the first decodes only today's file (the Mac's 0.39-0.42 s for 35 days, once).
@@ -60,7 +42,7 @@ func startGroupHistoryRead() {
 }
 
 func takeGroupHistory() {
-    guard let s = summaryInbox.take() else { return }
+    guard let s = summaryInbox.take()?.answer else { return }
     groupSummary = s
     if currentPage == .history, let mainWindow { InvalidateRect(mainWindow, nil, false) }
 }
@@ -130,9 +112,10 @@ extension AppGroup {
     }
 }
 
-/// A 9 pt caption's width in points with its 1.2 pt tracking between letters (`drawTracked`).
+/// A 9 pt caption's width in points with its 1.2 pt tracking between letters (`drawTracked`); none when it is drawn
+/// whole (`captionDrawnWhole`).
 func trackedWidth(_ p: Painter, _ caps: String) -> Double {
-    p.width(caps, 9, FW_SEMIBOLD) + 1.2 * Double(max(caps.count - 1, 0))
+    p.width(caps, 9, FW_SEMIBOLD) + (captionDrawnWhole(caps) ? 0 : 1.2 * Double(max(caps.count - 1, 0)))
 }
 
 func spanTitle(_ s: GroupSpan) -> String { s == .day ? Format.shortDuration(86_400) : Format.days(s.days, short: true) }
@@ -180,7 +163,8 @@ func drawHistory(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         let ring = historyRecorder.rings[metric]
         let sum = ring?.summary(since: now - span)
         let stats = sum.map { [(t(.historyMin), $0.min), (t(.historyAvg), $0.mean), (t(.historyMax), $0.max)] } ?? []
-        let value = sum.map { metric.text($0.last) } ?? "\u{2014}"
+        // Now, not the last point there is: a sensor unread for 50 minutes stood there with its old number (T213, the Mac's T206).
+        let value = metric.value(in: readings).map(metric.text) ?? "\u{2014}"
         parts.append(Drawn(box: b, target: .card(index)) {
             ([labelledText(metric.title, value)] + stats.map { labelledText($0.0, metric.text($0.1)) }).joined(separator: ", ")
         })
@@ -324,9 +308,8 @@ private func drawGroupBarsKept(_ p: Painter, _ s: GroupHistory.Summary, x: Doubl
     let end = (s.bars.last.map { max($0.end, s.to) } ?? s.to).timeIntervalSince1970
     let values = ChartAxis.values(upTo: s.bars.map { $0.meanGB.values.reduce(0, +) }.max() ?? 0, count: 3)
     let digits = ChartAxis.digits(for: values)
-    let count = s.span == .month ? 5 : s.span == .week ? 7 : 6
     let plot = drawPlotFrame(p, x: x, y: y, w: w, h: h, from: from, to: end, values: values,
-                             times: ChartAxis.times(from: from, to: end, count: count),
+                             times: s.ticks(),
                              valueText: { Format.gigabytes($0, digits: digits) },
                              timeText: { t in
                                  let date = Date(timeIntervalSince1970: t)

@@ -1,4 +1,5 @@
 import Foundation
+import PulseCore
 
 /// Settings → Language's choices (T20 on the Mac, T51 on Windows): following the system first, then every language
 /// spoken in full in the list's order, each written in its own name so whoever reads it finds it.
@@ -24,6 +25,6 @@ public enum LanguageMenu {
 
     /// How many columns of choices fit in `width` points, each at least `minimum` wide with `gap` between: at least one.
     public static func columns(width: Double, minimum: Double, gap: Double) -> Int {
-        max(1, Int(((width + gap) / (minimum + gap)).rounded(.down)))
+        wholeNumber(((width + gap) / (minimum + gap)).rounded(.down)).map { max(1, $0) } ?? 1
     }
 }

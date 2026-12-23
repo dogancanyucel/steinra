@@ -40,7 +40,7 @@ import WinSDK
         defer { try? FileManager.default.removeItem(at: dir) }
         let s = ActivityStore(base: dir, calendar: Self.utc)
         await s.append(MinuteRecord(t: now.timeIntervalSince1970 - 40 * 86_400))
-        await s.append(MinuteRecord(t: now.timeIntervalSince1970))
+        for day in 0..<36 { await s.append(MinuteRecord(t: now.timeIntervalSince1970 - Double(day) * 86_400)) }  // daily use
         let foreign = dir.appendingPathComponent("minutes/readme.txt")
         try Data("mine".utf8).write(to: foreign)
         let old = Alert(kind: .disk, key: "disk", facts: nil, time: now.addingTimeInterval(-40 * 86_400))
@@ -49,8 +49,27 @@ import WinSDK
         await s.append(new)
         await s.prune(now: now)
         let files = try FileManager.default.contentsOfDirectory(atPath: dir.appendingPathComponent("minutes").path).sorted()
-        #expect(files == ["2027-01-15.jsonl", "readme.txt"])
+        #expect(files.count == 37 && files.first == "2026-12-11.jsonl" && files.suffix(2) == ["2027-01-15.jsonl", "readme.txt"])
         #expect(await s.alerts() == [new])
+    }
+
+    /// T202 (G7-8): an alert of a kind a newer Steinra wrote stays while it is young; an old one goes, whatever its kind; a
+    /// torn line goes with the first clean-up that writes.
+    @Test func theCleanUpGoesByTimeNotByKind() async throws {
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let s = ActivityStore(base: dir, calendar: Self.utc)
+        await s.append(MinuteRecord(t: now.timeIntervalSince1970))
+        await s.append(Alert(kind: .disk, key: "disk", facts: nil, time: now))
+        let url = dir.appendingPathComponent("alerts.jsonl")
+        let t = now.timeIntervalSince1970
+        let young = "{\"key\":\"x\",\"kind\":\"notKnownYet\",\"time\":\(t - 86_400)}\n", old = "{\"key\":\"x\",\"kind\":\"notKnownYet\",\"time\":\(t - 40 * 86_400)}\n"
+        let own = try String(contentsOf: url, encoding: .utf8)
+        try (own + young + "{\"time\":18").write(to: url, atomically: true, encoding: .utf8)
+        await s.prune(now: now)
+        #expect(try String(contentsOf: url, encoding: .utf8) == own + young + "{\"time\":18", "nothing old: nothing is written")
+        try (own + old + young + "{\"time\":18").write(to: url, atomically: true, encoding: .utf8)
+        await s.prune(now: now)
+        #expect(try String(contentsOf: url, encoding: .utf8) == own + young)
     }
 
     /// T113 part 10: a laptop that changes time zone while Steinra runs names the next minute's day file in the new
@@ -99,6 +118,33 @@ import WinSDK
         #expect(await s.ticked("2027-W03").isEmpty)
     }
 
+    /// T206: Sunday's report, told of by a notification that opens the page, could be reached from no page from Monday on.
+    @Test func theLastReportBeforeThisWeekIsFound() async throws {
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let s = ActivityStore(base: dir, calendar: Self.utc)
+        #expect(await s.lastReport(before: "2027-W02") == nil, "no folder yet")
+        for week in ["2026-W09", "2026-W52", "2027-W01", "2027-W02", "2031-W07"] { _ = try await s.saveReport("# r\n", week: week) }
+        for other in ["notes.md", "2027-W01.md.bak", "2027-W01 copy.md"] { try Data().write(to: dir.appendingPathComponent("reports/" + other)) }
+        #expect(await s.lastReport(before: "2027-W02") == "2027-W01")
+        #expect(await s.lastReport(before: "2027-W01") == "2026-W52")
+        #expect(await s.lastReport(before: "2027-W03") == "2027-W02", "not the week a wrong clock left")
+        #expect(await s.lastReport(before: "2026-W09") == nil)
+    }
+
+    /// Two quick ticks saved as whole sets could land in either order, and the later lost the other's (T202, G5-2).
+    @Test func oneTickKeepsTheOthers() async throws {
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let s = ActivityStore(base: dir, calendar: Self.utc)
+        await s.setTicked(["a"], week: "2027-W01")
+        await s.setTick("b", true, week: "2027-W02")
+        await s.setTick("c", true, week: "2027-W02")
+        #expect(await s.ticked("2027-W02") == ["b", "c"])
+        await s.setTick("b", false, week: "2027-W02")
+        await s.setTick("x", false, week: "2027-W02")
+        #expect(await s.ticked("2027-W02") == ["c"])
+        #expect(await s.ticked("2027-W01") == ["a"])
+    }
+
     /// A scan line cut short (a crash mid-write) made the report say "No disk scan saved yet" (T14).
     @Test func unreadableAlertAndScanLinesAreCountedAndNamed() async throws {
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -122,6 +168,7 @@ import WinSDK
     @Test func aFailedPruneIsCounted() async throws {
         let s = ActivityStore(base: dir, calendar: Self.utc)
         await s.append(MinuteRecord(t: now.timeIntervalSince1970 - 40 * 86_400))
+        for day in 1...36 { await s.append(MinuteRecord(t: now.timeIntervalSince1970 - Double(day) * 86_400)) }  // daily use
         let minutes = dir.appendingPathComponent("minutes")
         #if os(Windows)
         // Windows keeps no POSIX modes: a file held open without delete sharing is what cannot be removed there.
@@ -135,7 +182,33 @@ import WinSDK
         }
         #endif
         #expect(await s.prune(now: now) == 1)
-        #expect(try FileManager.default.contentsOfDirectory(atPath: minutes.path).count == 1)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: minutes.path).count == 37)
+    }
+
+    /// T206: the clock two months ahead past a midnight removed every day, alert and scan for good. A flight west: the minutes
+    /// written before it are in "tomorrow's" file of the new zone and still in the week.
+    @Test func aWrongClockOrAFlightLosesNoHistory() async throws {
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let s = ActivityStore(base: dir, calendar: Self.utc)
+        let old = Alert(kind: .disk, key: "disk", facts: nil, time: now.addingTimeInterval(-20 * 86_400))
+        await s.append(old)
+        for day in 0..<30 { await s.append(MinuteRecord(t: now.timeIntervalSince1970 - Double(day) * 86_400)) }
+        for wrong in 60...62 {
+            let then = now.addingTimeInterval(Double(wrong) * 86_400)
+            await s.append(MinuteRecord(t: then.timeIntervalSince1970))
+            #expect(await s.prune(now: then) == 0)
+        }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dir.appendingPathComponent("minutes").path).count == 33)
+        #expect(await s.alerts() == [old])
+
+        var zone = Calendar(identifier: .gregorian); zone.timeZone = TimeZone(identifier: "America/New_York")!
+        let west = ActivityStore(base: dir, calendar: zone)
+        // 2027-01-15 08:00 UTC is 03:00 in New York; written at 23:59 UTC of the 14th, a minute stands in the file of the 14th there too,
+        // one written in Tokyo's zone in the file of the 15th.
+        var tokyo = Calendar(identifier: .gregorian); tokyo.timeZone = TimeZone(identifier: "Asia/Tokyo")!
+        let flown = MinuteRecord(t: now.timeIntervalSince1970 - 5 * 3600)   // 12:00 of the 15th in Tokyo, 22:00 of the 14th in New York
+        await ActivityStore(base: dir, calendar: tokyo).append(flown)
+        #expect(await west.week(ending: now.addingTimeInterval(-4 * 3600)).records.contains(flown))
     }
 
     /// A last line cut short without its newline used to swallow the next good line too (change scan T14).

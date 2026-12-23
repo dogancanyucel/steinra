@@ -6,7 +6,8 @@ import PulseText
 /// `--label-selftest <folder>`: draws the menu bar label (as usual and with a warning) and the preview's warning row with
 /// the real drawing code into PNGs, prints their widths and quits. A warning shows only while memory, disk, a job or the
 /// chip is in trouble, and the agent cannot click the menu bar (CLAUDE.md), so this is how the warning look is seen
-/// (T24) without making the Mac suffer, and each value choice (T26) is measured without changing the owner's setting.
+/// (T24) without making the Mac suffer, and each value choice (T26) is measured without changing the owner's setting. My jobs' cards too, from
+/// made-up chats, in the language `STEINRA_LANGUAGE` names (T226).
 @MainActor
 enum LabelSelftest {
     static func run(into folder: String) -> Int32 {
@@ -55,13 +56,24 @@ enum LabelSelftest {
         // T25: a render 140 of 300 frames in after 10 min, and a heavy job with no past run.
         let now = Date()
         let render = RenderState(text: "name=s12_shore\npreset=final\nengine=unreal\nframes=300\npid=1\nstart=\(now.timeIntervalSince1970 - 600)")!
-        let jobs = LongJobs.current(heavy: RunningJob(name: "trellis-hero", needGB: 18, usedGB: 12, started: now.addingTimeInterval(-300), typicalSeconds: nil),
+        let jobs = LongJobs.current(heavy: RunningJob(name: "trellis-hero", needGB: 18, usedGB: 12, started: now.addingTimeInterval(-300), runs: []),
                                     renders: [LongJob.render(render, framesDone: 140, now: now)], now: now)
         let jobRow = JobRow(jobs: jobs, now: now, open: {})
             .padding(12).frame(width: MenuPanel.width).background(Color(white: 0.13))
             .environment(\.pulseTheme, .glass).environment(\.colorScheme, .dark)
         ok = draw(jobRow, "job-row", dir) && ok
         print("job-row lines: " + jobs.map { "\($0.name) — \($0.status(at: now))" }.joined(separator: " | "))
+        // T226: My jobs' tiles and cards on made-up chats, at the window's smallest width and at the one it opens with.
+        let (cards, times) = DemoJobs.page(now: now, first: true)
+        for (name, width, theme) in [("jobs-820", 820.0, PulseTheme.graphite), ("jobs-1040", 1040.0, .graphite)] {
+            let page = VStack(alignment: .leading, spacing: 18) {
+                JobTiles(cards: cards, free: times.allDone(cards))
+                ChatCards(cards: cards, times: times, control: .shared, asking: JobAsking())
+            }
+            .padding(24).frame(width: width - 64).background(Neon.background).environment(\.pulseTheme, theme).environment(\.colorScheme, .dark)
+                .environment(\.layoutDirection, Language.current.writesRightToLeft ? .rightToLeft : .leftToRight)
+            ok = draw(page, name, dir) && ok
+        }
         return ok ? 0 : 1
     }
 

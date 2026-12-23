@@ -71,6 +71,24 @@ import Testing
         #expect(Set(WinGameMode.inherited(processes, lowered: lowered, since: since).map(\.pid)) == [2, 3])
     }
 
+    /// T223: the clock set back an hour while game mode is on: by it the child is older than the press. One that was there before is no heir.
+    @Test func aClockSetBackHidesNoChild() throws {
+        func numbered(_ pid: Int32, parent: Int32 = 0, at: Double, _ order: UInt64) -> WinProcess {
+            var p = process(pid, "C:\\a\\\(pid).exe", parent: parent, at: at)
+            p.order = order
+            return p
+        }
+        let since = t0.addingTimeInterval(4000), lowered = [SlowedProcess(key: JobKey(pid: 1, started: t0), priority: WinGameMode.normalPriority)]
+        let list = [numbered(1, at: 0, 10), numbered(2, parent: 1, at: 500, 21), numbered(3, parent: 1, at: 600, 12)]
+        #expect(WinGameMode.inherited(list, lowered: lowered, since: since).isEmpty, "set up: by the clock it is lost")
+        #expect(WinGameMode.inherited(list, lowered: lowered, since: since, order: 20).map(\.pid) == [2])
+        var state = GameModeState(since: since, lowered: lowered, order: 20)
+        #expect(state.toRaise(list).map(\.key.pid) == [1, 2] && state.windowedHeirs(list, windowed: [2, 3]).map(\.pid) == [2])
+        let noted = state.noteHeirs(list)
+        #expect(noted && state.heirs?.map(\.pid) == [2])
+        #expect(try JSONDecoder().decode(GameModeState.self, from: Data(#"{"since":0,"lowered":[],"pausedJobs":[]}"#.utf8)).order == nil, "an older game.json")
+    }
+
     /// A game a lowered launcher starts mid-game took the launcher's class: once it has a window it is found, to be raised
     /// at once; the launcher's windowless helper, and a windowed program the launcher started before game mode, are not.
     @Test func aWindowedProgramALoweredLauncherStartedIsFound() {
@@ -83,8 +101,33 @@ import Testing
             process(4, "C:\\Program Files\\Rockstar Games\\Launcher\\SocialClubHelper.exe", parent: 1, at: 50),
             process(5, "C:\\Apps\\editor.exe", at: 170),
         ]
-        #expect(WinGameMode.windowedHeirs(processes, lowered: lowered, since: since, windowed: [2, 4, 5]).map(\.pid) == [2])
-        #expect(WinGameMode.windowedHeirs(processes, lowered: [], since: since, windowed: [2, 4, 5]).isEmpty)
+        #expect(GameModeState(since: since, lowered: lowered).windowedHeirs(processes, windowed: [2, 4, 5]).map(\.pid) == [2])
+        #expect(GameModeState(since: since).windowedHeirs(processes, windowed: [2, 4, 5]).isEmpty)
+    }
+
+    /// W1 scan: a child of a lowered launcher took its below-normal class, then the launcher ended; at game mode's end
+    /// the chain `inherited` follows was gone and the child ran lowered for good. Seen once while game mode was on, it is
+    /// kept on game.json and raised at the end, and so is what it started after its parent ended; an heir that ended
+    /// leaves the list, and an older game.json without the list still reads.
+    @Test func anHeirWhoseLauncherEndedIsStillRaisedAtTheEnd() throws {
+        let since = t0.addingTimeInterval(100)
+        let lowered = [SlowedProcess(key: JobKey(pid: 1, started: t0), priority: WinGameMode.normalPriority)]
+        var state = GameModeState(since: since, lowered: lowered)
+        let launcher = process(1, "C:\\a\\launcher.exe")
+        let child = process(2, "C:\\a\\child.exe", parent: 1, at: 150)
+        let brief = process(4, "C:\\a\\brief.exe", parent: 1, at: 155)
+        let first = state.noteHeirs([launcher, child, brief])
+        #expect(first, "seen while its launcher runs")
+        let again = state.noteHeirs([launcher, child, brief])
+        #expect(!again, "nothing new: game.json not written again")
+        let grandchild = process(3, "C:\\a\\grandchild.exe", parent: 2, at: 300)
+        let later = [child, grandchild]  // the launcher and the brief helper ended
+        let changed = state.noteHeirs(later)
+        #expect(changed && Set((state.heirs ?? []).map(\.pid)) == [2, 3], "the ended helper leaves the list")
+        #expect(Set(state.toRaise(later).map(\.key.pid)) == [1, 2, 3])
+        #expect(GameModeState(since: since, lowered: lowered).toRaise(later).map(\.key.pid) == [1], "set up: unseen, it is lost")
+        let old = #"{"since":0,"lowered":[],"pausedJobs":[]}"#
+        #expect(try JSONDecoder().decode(GameModeState.self, from: Data(old.utf8)).heirs == nil)
     }
 
     /// Best performance only on mains power and never under Battery Saver; unknown power is not mains.
@@ -101,7 +144,7 @@ import Testing
     /// its write, the overlay before it is set, the lowered processes before anything after them.
     @Test func eachStepIsWrittenDownBeforeTheNext() {
         var events: [String] = []
-        var saved: GameModeState?
+        var saved: GameModeState?, savedBeforeLowering: [JobKey] = []
         let lowered = [SlowedProcess(key: JobKey(pid: 7, started: t0), priority: WinGameMode.normalPriority)]
         let hands = GameModeHands(
             overlay: { "961cc777-2547-4f9d-8174-7d86181b8a7a" },
@@ -111,12 +154,14 @@ import Testing
             },
             lower: { keys in
                 events.append("lowered, saved laptop: \(saved?.gpuEcoBefore.map(String.init) ?? "none")")
+                savedBeforeLowering = saved?.lowered.map(\.key) ?? []
                 return keys.isEmpty ? [] : lowered
             },
             save: { state in saved = state })
         let state = WinGameMode.start(at: t0, setsOverlay: true, ecoBefore: true, rateBefore: 60,
                                       lowering: [JobKey(pid: 7, started: t0)], hands: hands)
         #expect(events == ["overlay set, saved before: 961cc777-2547-4f9d-8174-7d86181b8a7a", "lowered, saved laptop: true"])
+        #expect(savedBeforeLowering == [JobKey(pid: 7, started: t0)], "the programs about to be lowered are written down first (T205)")
         #expect(saved == state && state.lowered == lowered && state.screenRateBefore == 60)
         // No overlay to set (on battery): the overlay is neither read nor written.
         events = []

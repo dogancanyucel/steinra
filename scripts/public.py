@@ -48,7 +48,8 @@ PUBLIC_ADDRESSES = {"support@stonefoldstudio.com"}
 
 # The maintainer's records: kept in this repository only.
 PRIVATE_FILES = {"AGENTS.md", "BUG_SCAN_REPORT.md", "CLAUDE.md", "DECISIONS.md", "LESSONS.md", "PLAN.md",
-                 "SCAN_PLAN.md", "TASKS.md", "contextwindows.md", "MARKETING.md", "COMPRESS-LEDGER.md", "PORTS.md"}
+                 "SCAN_PLAN.md", "TASKS.md", "contextwindows.md", "MARKETING.md", "COMPRESS-LEDGER.md", "PORTS.md",
+                 "AUDIT_ROADMAP.md"}
 # The notes written for users, by path. A new .md or .txt, in any folder, is named here or in PRIVATE_FILES before an export
 # takes it: T123's PORTS.md, on neither list, reached the 0.1.4 export (caught before the push, 2026-12-13).
 PUBLIC_RECORDS = {"README.md", "CHANGELOG.md", "CONTRIBUTING.md", "docs/stop-agents-freezing-your-mac.md"}
@@ -93,7 +94,10 @@ EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Z
 SECRET = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY|\bgh[pousr]_[A-Za-z0-9]{20,}|\bgithub_pat_\w{20,}|"
                     r"\bsk-[A-Za-z0-9][\w-]{24,}|\bAKIA[0-9A-Z]{16}\b|(?i:aws_secret_access_k(?:ey))\W{1,5}[A-Za-z0-9/+]{30,}|\bxox[abeprs]-[\w-]{10,}|"
                     r"\bxapp-[\w-]{10,}|\bAIza[\w-]{30,}|\bglpat-[\w-]{16,}|\bnpm_[A-Za-z0-9]{30,}|\beyJ[\w-]{10,}\.eyJ[\w-]{10,}|"
-                    r"\b[a-z]{4}-[a-z]{4}-[a-z]{4}-[a-z]{4}\b")
+                    r"\b[a-z]{4}-[a-z]{4}-[a-z]{4}-[a-z]{4}\b|"
+                    # T202 (G4-13): fal.ai (the owner's 3D jobs use it), Hugging Face, Stripe live, Google OAuth.
+                    r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[0-9a-f]{32}\b|\bhf_[A-Za-z0-9]{30,}|"
+                    r"\b(?:sk|rk)_live_[A-Za-z0-9]{20,}|\bGOCSPX-[\w-]{20,}|\bya29\.[\w-]{20,}")
 
 
 def addresses(text):
@@ -229,9 +233,32 @@ def report(found):
     return 1 if found else 0
 
 
-def export(target, commit):
+def export_target_refusal(target):
+    """Why `target` may not take an export, or None. The export deletes everything in it but `.git`: run on this private
+    repository, or a folder inside or above it, it deleted the working tree, the records and dist/ (T202, G4-1); in a
+    clone with uncommitted work it deleted that work; and a clone of another repository would get the commit."""
     if not os.path.isdir(os.path.join(target, ".git")):
-        sys.exit(f"public: {target} is not a git clone — clone the public repository there first (or git init)")
+        return f"{target} is not a git clone — clone the public repository there first (or git init)"
+    here, there = os.path.realpath(REPO), os.path.realpath(target)
+    if os.path.normcase(here) == os.path.normcase(there):
+        return f"{target} is this private repository itself"
+    for a, b in ((here, there), (there, here)):
+        if os.path.normcase(a).startswith(os.path.normcase(b) + os.sep):
+            return f"{target} is inside or above this private repository"
+    origin = subprocess.run(["git", "-C", target, "remote", "get-url", "origin"], capture_output=True, text=True)
+    public = RELEASES.split("/releases/")[0].split("://")[1].lower()  # github.com/<owner>/steinra
+    if origin.returncode == 0 and not origin.stdout.strip().lower().removesuffix(".git").replace(":", "/").endswith(public):
+        return f"{target}'s origin is {origin.stdout.strip()}, not the public repository"
+    status = subprocess.run(["git", "-C", target, "status", "--porcelain"], capture_output=True, text=True)
+    if status.returncode != 0 or status.stdout.strip():
+        return f"{target} has uncommitted changes the export would delete"
+    return None
+
+
+def export(target, commit):
+    refusal = export_target_refusal(target)
+    if refusal:
+        sys.exit("public: " + refusal + " — nothing copied")
     with tempfile.TemporaryDirectory() as tmp:
         tree = head_tree(os.path.join(tmp, "tree"))
         found = scan(tree)
@@ -409,7 +436,10 @@ def selftest():
               "ant": "sk" + "-ant-" + "a1" * 12, "proj": "sk" + "-proj-" + "a1" * 12, "openai": "sk" + "-" + "a1" * 18, "aws": "AKIA" + "A1" * 8,
               "awssecret": "aws_secret_access" + "_key = " + "a1" * 20, "slack": "xoxb" + "-" + "a1" * 8, "slackapp": "xapp" + "-" + "a1" * 8,
               "google": "AIza" + "a1" * 17, "gitlab": "glpat" + "-" + "a1" * 10, "npm": "npm" + "_" + "a1" * 18,
-              "jwt": "eyJ" + "a1" * 8 + ".eyJ" + "a1" * 8, "apple": "-".join(["abcd", "efgh", "ijkl", "mnop"])}
+              "jwt": "eyJ" + "a1" * 8 + ".eyJ" + "a1" * 8, "apple": "-".join(["abcd", "efgh", "ijkl", "mnop"]),
+              "fal": "0f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b" + ":" + "ab" * 16, "hf": "hf" + "_" + "a1B2" * 9,
+              "stripe": "sk" + "_live_" + "a1B2" * 6, "stripe-rk": "rk" + "_live_" + "a1B2" * 6,
+              "google-oauth": "GOCSPX" + "-" + "a1B2" * 6, "google-token": "ya29" + "." + "a1B2" * 6}
     plants.update({f"Sources/home-{k}.swift": f"// {v}" for k, v in home.items()})
     plants.update({f"Sources/token-{k}.swift": f"// {v} " for k, v in tokens.items()})
     plants.update({f"signing/x{kind}": b"\xff\xfe\x00\x01" for kind in (".key", ".der", ".cer", ".pem", ".sqlite", ".pdf", ".zip", ".jpg", "")})
@@ -447,7 +477,13 @@ def selftest():
         for rel, target in {"docs/l.png": "/Users/" + "alice/secret", "docs/folder": tmp, "docs/ok.swift": "x.swift"}.items():
             path = os.path.join(tmp, rel)
             os.makedirs(os.path.dirname(path), exist_ok=True)
-            os.symlink(target, path)
+            try:
+                os.symlink(target, path)
+            except OSError as refused:
+                # Windows makes links only with Developer Mode or the right privilege (WinError 1314), and its git checks
+                # links out as plain files anyway; the Mac's suite plants them.
+                print(f"public selftest: the link {rel} not planted, this system refuses links ({refused.winerror if hasattr(refused, 'winerror') else refused.errno})")
+                continue
             if not any(f.startswith(rel) for f in scan(tmp)):
                 failures.append(f"missed: the link {rel}")
             os.remove(path)
@@ -465,6 +501,27 @@ def selftest():
         commit(PUBLIC_AUTHOR[1], "Steinra 1.0.1")
         if len(history_faults(tmp)) != 2:
             failures.append(f"history: two faults planted, found {history_faults(tmp)}")
+    # The export's target (T202, G4-1): never this repository or a folder inside or above it, never a clone of another
+    # repository, never one with uncommitted work; a fresh clean clone of the public one takes it. Only asked, never run:
+    # the export itself deletes.
+    if not export_target_refusal(REPO) or not export_target_refusal(os.path.dirname(REPO)):
+        failures.append("export: this private repository, or the folder above it, was taken as a target")
+    with tempfile.TemporaryDirectory() as tmp:
+        quiet = {"check": True, "capture_output": True, "env": {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}}
+        subprocess.run(["git", "init", "-q", tmp], **quiet)
+        if export_target_refusal(tmp):
+            failures.append(f"export: a fresh clean clone was refused: {export_target_refusal(tmp)}")
+        subprocess.run(["git", "-C", tmp, "remote", "add", "origin", "https://github.com/dogancanyucel/steinra.git"], **quiet)
+        if export_target_refusal(tmp):
+            failures.append(f"export: the public repository's clone was refused: {export_target_refusal(tmp)}")
+        open(os.path.join(tmp, "draft.txt"), "w").write("uncommitted")
+        if not export_target_refusal(tmp):
+            failures.append("export: a clone with uncommitted work was taken; the export deletes it")
+        os.remove(os.path.join(tmp, "draft.txt"))
+        for other in ["https://github.com/dogancanyucel/Macos-Optimization.git", "git" + "@github.com:dogancanyucel/steinra-fork.git"]:
+            subprocess.run(["git", "-C", tmp, "remote", "set-url", "origin", other], **quiet)
+            if not export_target_refusal(tmp):
+                failures.append(f"export: a clone of {other} was taken")
     # This file is published too, so it must pass its own scan: the first AI-credit rule held its own words in one
     # piece and made every export refuse itself (2026-11-20).
     with tempfile.TemporaryDirectory() as tmp:

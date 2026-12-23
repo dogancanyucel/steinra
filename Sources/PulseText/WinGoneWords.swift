@@ -29,9 +29,13 @@ public enum WinGoneWords {
         case .driveMissing(let drive): tf(.lfDriveMissingWindows, ["drive": drive])
         case .vendorInstalled(let app): tf(.lfVendor, ["app": app])
         case .recentlyWritten(let days):
-            tf(.lfLastWritten, ["date": Format.day(now.addingTimeInterval(-Double(days) * 86_400))])
+            // The day it was written: counted back from now in whole days, the line moved on a day every day (T202, G8-1).
+            tf(.lfLastWritten, ["date": Format.day(group.pieces.compactMap(\.lastWritten).max()
+                                                       ?? now.addingTimeInterval(-Double(days) * 86_400))])
         case .holdsPrograms: t(.unHoldsProgramsWindows)
         case .holdsSaves: t(.lfSavesWindows)
+        case .holdsHistory: t(.lfHistoryWindows)
+        case .unread: t(.healthNotRead)
         case .programGone:
             tf(.lfProgramGoneWindows, ["program": group.pieces.compactMap(\.piece.program).first ?? group.name])
         case .nothingOwns: t(.lfNoOwnerWindows)

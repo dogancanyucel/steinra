@@ -66,8 +66,8 @@ public struct AuraDevices: Equatable, Sendable {
 }
 
 /// The ASUS keyboard interface that takes LampArray reports: its path, feature report length, report id base and lamp
-/// count, read at `find()` (one feature read). Where each lamp sits is read only at the first Gradient written to it
-/// (two feature reports a lamp; G-Helper reads them at its start on a background task) and kept while Steinra runs.
+/// count, read at `find()` (one feature read). Where each lamp sits is read once at start on a worker (`readLamps`, two
+/// feature reports a lamp, as G-Helper does) and kept while Steinra runs.
 public struct AuraLampArrayDevice: Equatable, Sendable {
     public var path: String
     public var featureLength: Int
@@ -80,19 +80,37 @@ public struct AuraLampArrayDevice: Equatable, Sendable {
         self.lampCount = lampCount
     }
 
-    /// Lamps already read, by device path. The window's thread is the only writer; the lock keeps Swift's rules.
+    /// Lamps already read, by device path. The start's worker writes them, or a Gradient that
+    /// comes first; the other waits.
     final class Kept: @unchecked Sendable {
         let lock = NSLock()
         var lamps: [String: [AuraLamp]] = [:]
+        /// What stands in for a keyboard that answered nothing, until a worker's next read.
+        var unanswered: [String: [AuraLamp]] = [:]
     }
     static let kept = Kept()
 
+    /// Whether the lamps' places are known, asked without waiting for a read under way.
+    public var isRead: Bool {
+        guard Self.kept.lock.try() else { return false }
+        defer { Self.kept.lock.unlock() }
+        return Self.kept.lamps[path] != nil
+    }
+
+    /// Reads and keeps the lamps' places, on a worker.
+    public func readLamps() {
+        guard let hid = HidAPI.shared, let handle = AuraKeyboard.open(path) else { return }
+        defer { CloseHandle(handle) }
+        _ = lamps(hid, handle, again: true)
+    }
+
     /// Where each lamp sits, read once per device: a lamp whose answer is refused or short counts as G-Helper's
     /// unread lamp (X 0, light bar).
-    func lamps(_ hid: HidAPI, _ handle: HANDLE) -> [AuraLamp] {
+    /// - again: a worker's read, which asks a keyboard once more that answered nothing before; a write, on the window's thread, never does.
+    func lamps(_ hid: HidAPI, _ handle: HANDLE, again: Bool = false) -> [AuraLamp] {
         Self.kept.lock.lock()
         defer { Self.kept.lock.unlock() }
-        if let lamps = Self.kept.lamps[path] { return lamps }
+        if let lamps = Self.kept.lamps[path] ?? (again ? nil : Self.kept.unanswered[path]) { return lamps }
         let readings: [(x: Int, key: Bool)?] = (0..<lampCount).map { lamp in
             guard AuraKeyboard.setFeature(hid, handle, AuraLampArray.lampRequest(lamp, base: base), length: featureLength),
                   let answer = AuraKeyboard.getFeature(hid, handle, AuraLampArray.lampAnswer(base: base), length: featureLength)
@@ -100,7 +118,8 @@ public struct AuraLampArrayDevice: Equatable, Sendable {
             return AuraLampArray.reading(answer: answer)
         }
         let lamps = AuraLampArray.lamps(readings)
-        Self.kept.lamps[path] = lamps
+        // A read not one lamp answered is a keyboard not ready yet: kept, every Gradient of the run was one colour (T223).
+        if readings.contains(where: { $0 != nil }) { Self.kept.lamps[path] = lamps } else { Self.kept.unanswered[path] = lamps }
         return lamps
     }
 }
@@ -155,7 +174,8 @@ public struct AuraKeyboard: Equatable, Sendable {
     /// or the device list cannot be read, since the page then only leaves the USB rows out. Each ASUS device of a
     /// keyboard or rear-light id is opened once to read its descriptor's caps (and a keyboard probed); other makers'
     /// devices are not opened.
-    public static func find() -> AuraDevices {
+    /// - asking: whether a keyboard is sent the question its colours are told by; a copy that only looks sends his devices nothing (T223, E5).
+    public static func find(asking: Bool = true) -> AuraDevices {
         guard let hid = HidAPI.shared, let setup = SetupAPI.shared else { return AuraDevices() }
         var kind = GUID()
         hid.hidGuid(&kind)
@@ -186,7 +206,7 @@ public struct AuraKeyboard: Equatable, Sendable {
                 found.lightDevices.append(AuraLightDevice(path: path, featureLength: caps.featureLength))
             }
             if AuraUSB.isKeyboard(vendor: vendor, product: product), AuraUSB.hasAuraReport(featureReportIDs: reportIDs) {
-                let answer = probe(hid, handle, outputLength: caps.outputLength, featureLength: caps.featureLength)
+                let answer = asking ? probe(hid, handle, outputLength: caps.outputLength, featureLength: caps.featureLength) : nil
                 found.keyboards.append(AuraKeyboard(path: path, outputLength: caps.outputLength, featureLength: caps.featureLength,
                                                     kind: AuraKeyboardKind(probe: answer, model: model)))
             }

@@ -23,8 +23,9 @@ import WinSDK
             ProcessSeen(name: "Code.exe", path: "", pid: 1, bytes: 100),
             ProcessSeen(name: "svchost.exe", path: "C:\\Windows\\svchost.exe", pid: 2, bytes: 5),
             ProcessSeen(name: "code.exe", path: "C:\\Code\\code.exe", pid: 3, bytes: 50),
-        ], windowOwners: [3], foreground: 3)
-        #expect(programs == [
+        ], windowOwners: [3], inUse: [3])
+        #expect(programs[0].places == ["C:\\Code\\code.exe"] && programs[0].each[1]?.hasWindow == false && programs[0].each[3]?.bytes == 50)
+        #expect(programs.map { p in var p = p; p.each = [:]; return p } == [
             WinProgram(name: "Code.exe", path: "C:\\Code\\code.exe", pids: [1, 3], bytes: 150, hasWindow: true, isForeground: true),
             WinProgram(name: "svchost.exe", path: "C:\\Windows\\svchost.exe", pids: [2], bytes: 5, hasWindow: false, isForeground: false),
         ])
@@ -47,8 +48,10 @@ import WinSDK
     }
 
     @Test func thermalZonesInKelvinOrTenths() {
-        #expect(abs(WinMeter.celsius(fromThermalZone: 359) - 85.85) < 0.001)
-        #expect(abs(WinMeter.celsius(fromThermalZone: 3590) - 85.85) < 0.001)
+        #expect(WinMeter.celsius(fromThermalZone: 359).map { abs($0 - 85.85) < 0.001 } == true)
+        #expect(WinMeter.celsius(fromThermalZone: 3590).map { abs($0 - 85.85) < 0.001 } == true)
+        // T202 (G5-5): 0 from a board without the sensor was shown as -273 °C.
+        for none: Double in [0, 1, 199, 5000, -5] { #expect(WinMeter.celsius(fromThermalZone: none) == nil, "\(none)") }
     }
 
     /// T107: the GPU's own sensor in tenths of a degree (the owner's RTX 3050 Ti answered 507 while the zone read 81 °C);
@@ -74,13 +77,24 @@ import WinSDK
         func room(_ celsius: Double?) -> GateWait? {
             Gate.room(need: 1 << 30, gpu: false,
                       reading: .windows(availableRAM: 12 << 30, pressure: .normal, gpuBusy: 10, totalRAM: 16 << 30,
-                                        renderRunning: false, cpuBusy: 10, celsius: celsius, gamerMode: false),
+                                        renderRunning: false, cpuBusy: 10, celsius: celsius, gamerMode: false, commitFree: 14 << 30),
                       loading: [])
         }
         #expect(room(WinMeter.hottest(70, Heat.hotAt)) == .heat(celsius: Heat.hotAt))
         #expect(room(WinMeter.hottest(70, Heat.hotAt - 1)) == nil)
         #expect(room(70) == nil)
         #expect(room(nil) == nil, "an unread sensor holds nothing on its own (memory still does)")
+    }
+
+    /// T228: Windows says what it can still promise with every reading, and the page hands it to the gate, which holds a job by it.
+    @Test func theGateIsToldWhatWindowsCanStillPromise() throws {
+        let r = WinMeter().read(detailed: false)
+        let promise = try #require(r.commitFree)
+        #expect(promise > 0 && promise < r.total + (1 << 40), "\(promise)")
+        let held = Gate.room(need: 4 << 30, gpu: false, reading: .windows(availableRAM: 12 << 30, pressure: .normal, gpuBusy: 10, totalRAM: 16 << 30, renderRunning: false, cpuBusy: 90,
+                                                                          celsius: 60, gamerMode: false, commitFree: 3 << 29), loading: [])
+        #expect(held == .memory(need: 4 << 30, available: 3 << 29, startsAt: 6 << 30, promised: true))
+        #expect(try MeasuringCopyTests.source("JobsControl.swift").contains("gamerMode: gameModeOn, commitFree: readings.commitFree)"))
     }
 
     /// Memory is critical under 7 % available, whatever share Task Manager calls "in use"; unread memory is unknown.
@@ -196,10 +210,18 @@ import WinSDK
         var path = [WCHAR](repeating: 0, count: 1024)
         let length = GetModuleFileNameW(nil, &path, DWORD(path.count))
         let myName = try #require(String(decoding: path.prefix(Int(length)), as: UTF16.self).split(separator: "\\").last)
-        #expect(ProgramControl.askToClose(pids: [me &+ 1_000_003], name: String(myName)) == 0, "another pid's windows were asked")
+        let started = try #require(Self.started(me))
+        func program(_ pid: UInt32, _ name: String, start: Double) -> WinProgram {
+            var p = WinProgram(name: name, path: "", pids: [pid], bytes: 0, hasWindow: true, isForeground: false)
+            p.starts = [pid: start]
+            return p
+        }
+        #expect(ProgramControl.askToClose(program(me &+ 1_000_003, String(myName), start: started)) == 0, "another pid's windows were asked")
         // The id now belongs to a program of another name (Windows reused it while the confirmation was open).
-        #expect(ProgramControl.askToClose(pids: [me], name: "not-" + myName) == 0, "a renamed id's windows were asked")
-        #expect(ProgramControl.askToClose(pids: [me], name: String(myName).uppercased()) >= 1)
+        #expect(ProgramControl.askToClose(program(me, "not-" + myName, start: started)) == 0, "a renamed id's windows were asked")
+        // T202 (G3-3): or to a new process of the same program, which started after the read.
+        #expect(ProgramControl.askToClose(program(me, String(myName), start: started - 5)) == 0, "a reused id's windows were asked")
+        #expect(ProgramControl.askToClose(program(me, String(myName).uppercased(), start: started)) >= 1)
         // My jobs' Stop checks the start time: a process read with another one is a new process on the same id.
         let read = try #require(WorkProbe.read()?.first { $0.pid == Int32(me) })
         var reused = read
@@ -216,6 +238,13 @@ import WinSDK
 
     /// Force quit ends the process only while its executable still has the program's name: an id Windows gave to a
     /// new process is left alone.
+    /// A process's start as `RunningPrograms.read` keeps it.
+    static func started(_ pid: UInt32) -> Double? {
+        guard let process = OpenProcess(DWORD(PROCESS_QUERY_LIMITED_INFORMATION), false, pid) else { return nil }
+        defer { CloseHandle(process) }
+        return WorkProbe.started(process)?.timeIntervalSince1970
+    }
+
     @Test func forceEndChecksTheNameBeforeEnding() throws {
         let child = Process()
         child.executableURL = URL(fileURLWithPath: RunningPrograms.windowsFolder() + "\\System32\\PING.EXE")
@@ -224,11 +253,58 @@ import WinSDK
         try child.run()
         defer { if child.isRunning { child.terminate() } }
         let pid = UInt32(child.processIdentifier)
-        #expect(ProgramControl.forceEnd(pids: [pid], name: "notping.exe") == 0)
+        let started = try #require(Self.started(pid))
+        func ping(_ name: String, start: Double?) -> WinProgram {
+            var p = WinProgram(name: name, path: "", pids: [pid], bytes: 0, hasWindow: false, isForeground: false)
+            if let start { p.starts = [pid: start] }
+            return p
+        }
+        #expect(ProgramControl.forceEnd(ping("notping.exe", start: started)) == (0, 0))
         #expect(child.isRunning, "a process with another name was ended")
-        #expect(ProgramControl.forceEnd(pids: [pid], name: "ping.exe") == 1)
+        // T202 (G3-3): the same program's name on an id a new process took (another start), or no start read at all.
+        #expect(ProgramControl.forceEnd(ping("ping.exe", start: started - 5)) == (0, 0))
+        #expect(ProgramControl.forceEnd(ping("ping.exe", start: nil)) == (0, 0))
+        #expect(child.isRunning, "a reused id's process was ended")
+        #expect(ProgramControl.forceEnd(ping("ping.exe", start: started)) == (1, 1))
         child.waitUntilExit()
         #expect(!child.isRunning)
+    }
+
+    /// T223: a layer over the whole screen that the mouse goes through, or that never takes the focus, is no program he works in.
+    @Test func aLayerTheMouseGoesThroughIsNotOnScreen() throws {
+        func window(_ style: Int32) throws -> HWND {
+            try #require(withWide("STATIC") { CreateWindowExW(DWORD(style), $0, nil, WS_POPUP, 0, 0, 10, 10, nil, nil, nil, nil) })
+        }
+        let plain = try window(0), through = try window(Int32(WS_EX_TRANSPARENT)), still = try window(Int32(WS_EX_NOACTIVATE)), top = try window(Int32(WS_EX_TOPMOST))
+        defer { for w in [plain, through, still, top] { DestroyWindow(w) } }
+        #expect(TopWindows.isOnScreen(plain) && TopWindows.isOnScreen(top) && !TopWindows.isOnScreen(through) && !TopWindows.isOnScreen(still))
+        #expect(TopWindows.has(top, Int32(WS_EX_TOPMOST)) && !TopWindows.has(plain, Int32(WS_EX_TOPMOST)))
+    }
+
+    /// T223: a helper that leaves by itself when the first one is ended is no refusal: counted by the ends Windows took, the program was "still open".
+    @Test func aHelperThatLeavesByItselfIsNoRefusal() throws {
+        func ping() throws -> Process {
+            let child = Process()
+            child.executableURL = URL(fileURLWithPath: RunningPrograms.windowsFolder() + "\\System32\\PING.EXE")
+            child.arguments = ["-n", "30", "127.0.0.1"]
+            child.standardOutput = FileHandle.nullDevice
+            try child.run()
+            return child
+        }
+        let first = try ping(), helper = try ping()
+        defer { for p in [first, helper] where p.isRunning { p.terminate() } }
+        let pids = [first, helper].map { UInt32($0.processIdentifier) }
+        var program = WinProgram(name: "ping.exe", path: "", pids: pids, bytes: 0, hasWindow: false, isForeground: false)
+        for pid in pids { program.starts[pid] = try #require(Self.started(pid)) }
+        #expect(ProgramControl.running(program) == pids)
+        // Both go with the first; the second's own turn finds nothing to end.
+        let end = ProgramControl.forceEnd(program, wait: 5) { _, pid in
+            guard pid == pids[0] else { return false }
+            for p in [first, helper] { p.terminate(); p.waitUntilExit() }
+            return true
+        }
+        #expect(end == (2, 2) && ProgramControl.running(program).isEmpty)
+        #expect(ProgramControl.forceEnd(program) == (0, 0))
     }
 
     @Test func theWindowsFolderIsRead() {

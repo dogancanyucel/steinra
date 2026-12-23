@@ -84,18 +84,52 @@ import Testing
         var buddhist = Calendar(identifier: .buddhist)
         buddhist.timeZone = TimeZone(identifier: "UTC")!
         #expect(MinuteLog.fileName(for: t0, calendar: buddhist) == "2027-01-15.jsonl")
-        #expect(MinuteLog.expired(["2026-12-10.jsonl", "2027-01-14.jsonl"], now: t0, calendar: buddhist) == ["2026-12-10.jsonl"])
-        #expect(MinuteLog.files(from: t0.addingTimeInterval(-86_400), to: t0, calendar: buddhist) == ["2027-01-14.jsonl", "2027-01-15.jsonl"])
+        #expect(MinuteLog.expired(Self.daily(36, to: t0) + ["2026-12-10.jsonl"], now: t0, calendar: buddhist) == ["2026-12-10.jsonl"])
+        #expect(MinuteLog.files(from: t0, to: t0, calendar: buddhist) == ["2027-01-14.jsonl", "2027-01-15.jsonl", "2027-01-16.jsonl"])
         // The report's dates on the same calendar: WeeklyReportTests.theReportsDatesAreGregorian (PulseText writes them).
+    }
+
+    /// The names of `n` days in a row, the last one `to`'s, as a Mac used every day leaves them.
+    static func daily(_ n: Int, to: Date) -> [String] {
+        (0..<n).map { MinuteLog.fileName(for: to.addingTimeInterval(-Double($0) * 86_400), calendar: utc) }
     }
 
     @Test func dayFilesAndRetention() {
         let cal = Self.utc
         #expect(MinuteLog.fileName(for: t0, calendar: cal) == "2027-01-15.jsonl")
-        let names = ["2026-12-10.jsonl", "2026-12-11.jsonl", "2027-01-15.jsonl", "notes.txt", "2026-01-01.jsonl.bad"]
+        let names = Self.daily(36, to: t0) + ["2026-12-10.jsonl", "notes.txt", "2026-01-01.jsonl.bad"]
+        #expect(names.contains("2026-12-11.jsonl"))
         // 35 days before 2027-01-15 is 2026-12-11: that day is kept, the one before goes; foreign files are never touched.
         #expect(MinuteLog.expired(names, now: t0, calendar: cal) == ["2026-12-10.jsonl"])
-        #expect(MinuteLog.files(from: t0.addingTimeInterval(-2 * 86_400), to: t0, calendar: cal)
-                == ["2027-01-13.jsonl", "2027-01-14.jsonl", "2027-01-15.jsonl"])
+        #expect(MinuteLog.keptSince(names, now: t0, calendar: cal) == t0.addingTimeInterval(-35 * 86_400 - 8 * 3600), "the oldest day kept, from its start")
+        #expect(MinuteLog.keptSince([], now: t0, calendar: cal) == t0.addingTimeInterval(-35 * 86_400))
+    }
+
+    /// T202 (G7-1): the clock set forward two months removed every day file at the next prune, for good. T206: past the first
+    /// wrong midnight it still did, since the wrong days are files too.
+    @Test(arguments: [0, 1, 2, 5]) func aClockSetForwardRemovesNoDayFile(wrongDays: Int) {
+        let cal = Self.utc, jumped = t0.addingTimeInterval(60 * 86_400), now = jumped.addingTimeInterval(Double(wrongDays) * 86_400)
+        let real = Self.daily(35 - wrongDays, to: t0), names = real + Self.daily(wrongDays + 1, to: now)
+        #expect(MinuteLog.expired(names, now: now, calendar: cal).isEmpty)
+        // Neither the alerts nor the scans of those days go.
+        let first = MinuteLog.dayStart(real.min()!, calendar: cal)!
+        #expect(MinuteLog.keptSince(names, now: now, calendar: cal) == first)
+        // Set right again, the wrong days' files cost nothing.
+        #expect(MinuteLog.expired(names, now: t0, calendar: cal).isEmpty)
+    }
+
+    /// Used daily after a real absence, the old days go once 36 newer ones are there; a Mac used once a week keeps 36 days of use.
+    @Test func afterAnAbsenceTheOldDaysGoAsNewOnesCome() {
+        let cal = Self.utc, back = t0.addingTimeInterval(60 * 86_400), later = back.addingTimeInterval(35 * 86_400)
+        let old = Self.daily(35, to: t0)
+        #expect(Set(MinuteLog.expired(old + Self.daily(36, to: later), now: later, calendar: cal)) == Set(old))
+        let weekly = (0..<50).map { MinuteLog.fileName(for: t0.addingTimeInterval(-Double($0) * 7 * 86_400), calendar: cal) }
+        #expect(MinuteLog.expired(weekly, now: t0, calendar: cal).count == 14)
+    }
+
+    /// T206: a file is named in the zone of its minute, so a flight west leaves the last hours in "tomorrow's" file.
+    @Test func theDaysAroundTheWindowAreReadToo() {
+        #expect(MinuteLog.files(from: t0.addingTimeInterval(-2 * 86_400), to: t0, calendar: Self.utc)
+                == ["2027-01-12.jsonl", "2027-01-13.jsonl", "2027-01-14.jsonl", "2027-01-15.jsonl", "2027-01-16.jsonl"])
     }
 }

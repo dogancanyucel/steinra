@@ -14,7 +14,7 @@ import PulseProbes
     }
 
     /// The privacy paragraph names the real data folder (the one every store writes through `StoredJSON.supportURL`),
-    /// so it cannot point somewhere the app does not write. "No network" is held by NoNetworkTests, not by this text.
+    /// so it cannot point somewhere the app does not write. What goes online is held by NoNetworkTests, not by this text.
     static func credits() -> NSAttributedString {
         let folder = (StoredJSON<Int>.supportURL("").path as NSString).abbreviatingWithTildeInPath
         let centred = NSMutableParagraphStyle()
@@ -23,9 +23,8 @@ import PulseProbes
         let body: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11),
                                                    .foregroundColor: NSColor.secondaryLabelColor,
                                                    .paragraphStyle: centred]
-        let text = NSMutableAttributedString(
-            string: AboutWords.privacy(folder: folder) + "\n",
-            attributes: body)
+        // The links first: the panel's credits box is as tall as nine lines, and below the paragraph they were seen only by who scrolled (T206).
+        let text = NSMutableAttributedString()
         var link = body
         link[.foregroundColor] = NSColor.linkColor
         for (i, (title, url)) in [("stonefold.studio", ThisApp.website), ("YouTube", ThisApp.youTube)].enumerated() {
@@ -33,6 +32,7 @@ import PulseProbes
             link[.link] = URL(string: url)
             text.append(NSAttributedString(string: title, attributes: link))
         }
+        text.append(NSAttributedString(string: "\n" + AboutWords.privacy(folder: folder, updatesItself: SelfUpdater.shared.place != .developmentBuild), attributes: body))
         return text
     }
 }

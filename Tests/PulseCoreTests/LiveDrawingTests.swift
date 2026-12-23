@@ -31,8 +31,8 @@ import Testing
             .appendingPathComponent("Sources/Pulse")
         for page in ["DashboardView.swift", "HistoryView.swift"] {
             let text = try String(contentsOf: pulse.appendingPathComponent(page), encoding: .utf8)
-            let calls = text.split(separator: "\n").filter { $0.contains("monitor.viewer") }
-            #expect(calls.count == 2, "\(page): one appear and one disappear")
+            let calls = text.split(separator: "\n").filter { $0.contains("monitor.viewer") || $0.contains(".showsReadings(") }
+            #expect(calls.count == 1, "\(page): asks for its readings once")
             #expect(calls.allSatisfy { $0.contains("live: false") }, "\(page) sets the 2 s pace: \(calls)")
         }
     }
@@ -59,7 +59,7 @@ import Testing
         let start = try #require(design.range(of: "struct PageScroll"))
         // The window ends at the next type declaration, not a character count.
         let rest = design[start.upperBound...]
-        let end = rest.range(of: "\nstruct ")?.lowerBound ?? rest.endIndex
+        let end = try #require(rest.range(of: "\nstruct ")).lowerBound
         #expect(rest[..<end].contains("GlassEffectContainer(spacing: 0)"), "PageScroll no longer groups the glass")
     }
 
@@ -71,13 +71,13 @@ import Testing
         let text = try String(contentsOf: pulse.appendingPathComponent("JobsView.swift"), encoding: .utf8)
         let start = try #require(text.range(of: "struct JobsView: View"))
         let rest = text[start.upperBound...]
-        let end = rest.range(of: "var body: some View")?.lowerBound ?? rest.endIndex
+        let end = try #require(rest.range(of: "var body: some View")).lowerBound
         #expect(rest[..<end].contains("JobsStore(showsFreeUp: false)"), "My jobs builds Free up memory's lists again")
         let store = try #require(text.range(of: "func refresh() async"))
         let refresh = text[store.upperBound...]
-        let stop = refresh.range(of: "\n    }\n")?.lowerBound ?? refresh.endIndex
+        let stop = try #require(refresh.range(of: "\n    }\n")).lowerBound
         let body = refresh[..<stop]
-        let guardAt = try #require(body.range(of: "guard showsFreeUp else { return }"))
+        let guardAt = try #require(body.range(of: "guard showsFreeUp else { return true }"))
         #expect(body[..<guardAt.lowerBound].contains("candidates =") == false, "the lists are built before the guard")
     }
 }

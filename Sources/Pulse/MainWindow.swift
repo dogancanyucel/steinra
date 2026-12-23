@@ -59,13 +59,15 @@ final class Navigation {
 /// Opens the one main window at a section, from anywhere (the popover, the compact panel, a launch argument).
 @MainActor
 enum MainWindowOpener {
-    static var openWindow: OpenWindowAction?
+    static var openWindow: OpenWindowAction? { didSet { if waiting { waiting = false; show(Navigation.shared.section) } } }
+    /// Asked for before the menu bar's label had handed `openWindow` over: a click on an old alert starts Steinra, and no window came (T206).
+    private static var waiting = false
 
     static func show(_ section: PulseSection) {
         Navigation.shared.section = section
         // The Dock icon comes back with the window (T35): a Quit from the Dock may have taken it away.
         if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
-        openWindow?(id: "main")
+        if let openWindow { openWindow(id: "main") } else { waiting = true }
         NSApp.activate()
     }
 
@@ -87,6 +89,7 @@ struct MainWindow: View {
     @Environment(\.pulseTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var railOpen = false
+    @State private var railHeight: CGFloat = 0
 
     static let railClosed: CGFloat = 64
     /// Open, as wide as its longest title in the language (`RailFit`). Measured once per language, not per drawing.
@@ -120,6 +123,7 @@ struct MainWindow: View {
         .modifier(GlassWindow(enabled: theme == .glass))
         .navigationTitle(nav.section.title)
         .frame(minWidth: 820, minHeight: 580)
+        .watchesWhetherSeen()
     }
 
     @ViewBuilder private var page: some View {
@@ -140,24 +144,29 @@ struct MainWindow: View {
         }
     }
 
+    /// Settings and the three links under the listed pages.
+    private static let railRows = PulseSection.allCases.count + 3
+    private var rowHeight: CGFloat { RailFit.row(height: railHeight, rows: Self.railRows) }
+
     private var rail: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: RailFit.rowGap) {
             ForEach(PulseSection.listed) { s in railPage(s) }
-            Spacer()
+            Spacer(minLength: 0)
             // T60 (owner, 2026-11-21: "why is there no language choice?"): Settings (language, appearance, menu bar) was reachable
             // only from the app menu's Settings… (⌘,), which nothing on screen pointed to.
             railPage(.settings)
             // T54 (owner, 2026-11-20): Sponsor and Updates at the bottom, then the installed version. Both open a page in
-            // the browser; Steinra itself connects to nothing, so the version sits under Updates for the user to
-            // compare with the newest release.
+            // the browser; Steinra's own look for a newer version is in Settings (T204).
             railLink("heart", t(.sidebarSponsor), URL(string: ThisApp.sponsors))
             railLink("arrow.down.circle", t(.sidebarUpdates), URL(string: ThisApp.releases))
             // T47: GitHub's issue form with the version, macOS and the chip typed in; the person sends it, not Steinra.
             railLink("ladybug", t(.sidebarReportBug), Self.bugReportURL)
             versionLine
         }
-        .padding(.horizontal, 8).padding(.top, 12).padding(.bottom, 10)
-        .frame(maxHeight: .infinity, alignment: .top)
+        .padding(.horizontal, 8).padding(.top, RailFit.top).padding(.bottom, RailFit.bottom)
+        // `minHeight: 0`: with a maximum alone the frame is as tall as its rows, and the height read here was theirs (T196).
+        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.down) } action: { railHeight = $0 }
         .background(railBackground)
         .clipped()
     }
@@ -190,7 +199,7 @@ struct MainWindow: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 12).frame(height: 36)
+        .padding(.horizontal, 12).frame(height: rowHeight)
         .background(selected ? Neon.cyan.opacity(0.14) : Color.clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .contentShape(Rectangle())
     }

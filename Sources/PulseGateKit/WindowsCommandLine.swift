@@ -8,20 +8,60 @@ public enum WindowsCommandLine {
         arguments.map(quote).joined(separator: " ")
     }
 
+    /// The line for one of Git Bash's own programs (`isMSYS`): started by a Windows program it expands `*`, `?`, `{a,b}`, `~`
+    /// and `@file` in any argument without quotes, drops a lone `'`, and inside quotes reads two backslashes as one -
+    /// `steinra run -- bash x.sh "*.md"` ran on a file's name (T202, G4-5; 15 of 15 shapes came back whole in quotes
+    /// with both characters escaped, Git 2 on the laptop, 2026-12-22). The program itself stays in Windows' form.
+    public static func joinMSYS(_ arguments: [String]) -> String {
+        (arguments.prefix(1).map(quote) + arguments.dropFirst().map(quoteMSYS)).joined(separator: " ")
+    }
+
+    /// By code unit, as `quote`: before a combining mark a quote is one Character with it, went out as it was, and ended the argument (T223, F2-6).
+    static func quoteMSYS(_ argument: String) -> String {
+        "\"" + argument.unicodeScalars.reduce(into: "") { out, c in out += c == "\\" || c == "\"" ? "\\" + String(c) : String(c) } + "\""
+    }
+
+    /// Whether `program` (looked up, or as written) is one of Git Bash's: its runtime lies beside it, or it is Git's
+    /// `bin\bash.exe` / `bin\sh.exe`, which hand their line on to `usr\bin`'s as it is. Git's own git.exe is a Windows
+    /// program.
+    public static func isMSYS(_ program: String, exists: (String) -> Bool) -> Bool {
+        let p = program.replacingOccurrences(of: "/", with: "\\")
+        guard let cut = p.lastIndex(of: "\\") else { return false }
+        let folder = String(p[..<cut]), name = p[p.index(after: cut)...].lowercased()
+        if exists(folder + "\\msys-2.0.dll") { return true }
+        return ["bash", "bash.exe", "sh", "sh.exe"].contains(name) && folder.lowercased().hasSuffix("\\bin")
+            && exists(folder.dropLast(4) + "\\usr\\bin\\msys-2.0.dll")
+    }
+
+    /// The argument a batch file may not be given, or nil: Windows runs a `.bat` or `.cmd` through cmd.exe, which reads
+    /// `&`, `|`, `<`, `>`, `^`, `%VAR%`, `!VAR!` and a quote the C runtime's rules escape (`\"`) as commands, even inside
+    /// quotes - `steinra run -- gradlew.bat "a&calc"` ran calc (T202, G4-4; the class Rust and Node closed in 2024).
+    /// Refused whole rather than escaped: cmd's own escaping differs by context, and a file or branch name holding one
+    /// of these is rare.
+    public static func batchRefusal(_ argv: [String]) -> String? {
+        guard let first = argv.first?.lowercased(), first.hasSuffix(".bat") || first.hasSuffix(".cmd") else { return nil }
+        // By code unit, as cmd reads: in Swift a lone line break is not in a string that ends in "\r\n" (one Character), nor is `&` before a
+        // combining mark an `&` (T205).
+        let bad: Set<Unicode.Scalar> = ["&", "|", "<", ">", "^", "%", "!", "\"", "\r", "\n"]
+        return argv.dropFirst().first { $0.unicodeScalars.contains(where: bad.contains) }
+    }
+
     /// The MSVC rules: no quotes unless needed; inside quotes, backslashes are literal except before a quote, where
     /// each is doubled, and the quote itself is escaped.
     public static func quote(_ argument: String) -> String {
-        if !argument.isEmpty, !argument.contains(where: { " \t\n\u{0B}\"".contains($0) }) { return argument }
+        // By code unit: a quote before a combining mark is one Character, and went unquoted (T205).
+        let special: Set<Unicode.Scalar> = [" ", "\t", "\n", "\u{0B}", "\""]
+        if !argument.isEmpty, !argument.unicodeScalars.contains(where: special.contains) { return argument }
         var out = "\""
         var slashes = 0
-        for c in argument {
+        for c in argument.unicodeScalars {
             if c == "\\" {
                 slashes += 1
             } else if c == "\"" {
                 out += String(repeating: "\\", count: slashes * 2 + 1) + "\""
                 slashes = 0
             } else {
-                out += String(repeating: "\\", count: slashes) + String(c)
+                out += String(repeating: "\\", count: slashes) + String(Character(c))
                 slashes = 0
             }
         }
@@ -29,17 +69,18 @@ public enum WindowsCommandLine {
     }
 
     /// The program a shell would run for `name`: the first match along `path` (each folder in order, the name as given
-    /// when it has an extension, else with each of `pathext`), as Git Bash and cmd look it up. Windows' own search
+    /// when it has a dot, then with each of `pathext`: `python3.11` is python3.11.exe, T205; last a script without an extension, when
+    /// `isScript` says it starts with `#!`), as Git Bash and cmd look it up. Windows' own search
     /// (CreateProcess) looks in System32 first, where `bash.exe` is WSL's: `steinra run -- bash …` from Git Bash ran
     /// WSL's bash, which could not see `C:/...` paths (seen on the laptop, 2026-11-28). nil when nothing matches, or for
     /// a name with a folder in it (that one is used as written).
-    public static func resolve(_ name: String, path: String, pathext: String, exists: (String) -> Bool) -> String? {
+    public static func resolve(_ name: String, path: String, pathext: String, isScript: (String) -> Bool = { _ in false }, exists: (String) -> Bool) -> String? {
         guard !name.contains("\\"), !name.contains("/") else { return nil }
-        let hasExtension = name.contains(".")
-        let extensions = hasExtension ? [""] : pathext.split(separator: ";").map { String($0).lowercased() }.filter { !$0.isEmpty }
+        let extensions = (name.contains(".") ? [""] : []) + pathext.split(separator: ";").map { String($0).lowercased() }.filter { !$0.isEmpty }
         for folder in path.split(separator: ";").map(String.init) where !folder.isEmpty {
             let base = folder.hasSuffix("\\") ? folder : folder + "\\"
             for ext in extensions where exists(base + name + ext) { return base + name + ext }
+            if exists(base + name), isScript(base + name) { return base + name }
         }
         return nil
     }

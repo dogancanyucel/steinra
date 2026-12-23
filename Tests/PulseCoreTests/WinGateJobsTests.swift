@@ -78,7 +78,7 @@ import Testing
 
     @Test func aSessionsPauseNeverReachesAGateClientOrItsJob() throws {
         let items = Self.rows()
-        let hands = JobHands(pause: { $0 }, resume: { _ in }, slow: { _ in [] }, unslow: { _ in }, save: { _, _ in })
+        let hands = JobHands(pause: { $0 }, resume: { _ in }, slow: { _ in [] }, unslow: { _ in }, save: { _, _ in true })
         var jobs = WinJobs(ownPID: 99, hands: hands)
         jobs.observe(processes: Self.tree, work: items, readAt: Self.t0, reading: nil)
         let session = try #require(items.first { $0.kind == .claudeSession })
@@ -137,12 +137,25 @@ import Testing
                             gateNames: [701: "122", 711: "older"], gateMembers: members)
     }
 
+    /// T205: with the memory calm and the laptop hot, the conductor eases off the job that makes the heat: the gate's render, seen at 0 %, never was it.
+    @Test func heatEasesOffTheGateJobThatMakesIt() {
+        let members: [Int32: Set<Int32>] = [701: [701, 905]]
+        let world = WinJobsTests.World(Self.brokenChain)
+        var jobs = WinJobs(ownPID: 99, hands: world.hands)
+        jobs.gateMembers = members
+        jobs.observe(processes: world.processes, work: Self.brokenRows(members: members), readAt: Self.t0, reading: nil)
+        for s in stride(from: 0.0, through: 120, by: 5) { jobs.conduct(pressure: .normal, heat: Heat.hotAt, on: true, now: Self.t0 + s) }
+        #expect(world.log.first == "slow 701,905", "\(world.log)")
+    }
+
     @Test func aGateJobOwnsItsProcessWhoseParentChainBroke() throws {
         let members: [Int32: Set<Int32>] = [701: [701, 905]]
         let rows = Self.brokenRows(members: members)
         #expect(!rows.contains { $0.pid == 905 }, "Blender is job 122's, not a render of its own")
         let job = try #require(rows.first { $0.pid == 701 })
         #expect(job.kind == .render && job.name == "122")
+        // T205: the row counts what its buttons reach, the Blender beyond the broken chain too; its shell alone read 0 % and 100 bytes.
+        #expect(job.bytes == 4000 && job.cpuPercent == 200)
         let world = WinJobsTests.World(Self.brokenChain)
         var jobs = WinJobs(ownPID: 99, hands: world.hands)
         jobs.gateMembers = members
@@ -166,6 +179,13 @@ import Testing
         jobs.observe(processes: world.processes, work: rows, readAt: Self.t0, reading: nil)
         let outer = JobKey(pid: 701, started: Self.t0 - 299)
         #expect(Set(jobs.members(of: outer).map(\.pid)) == [701, 905], "no client, no inner job")
+        #expect(rows.first { $0.pid == 701 }?.bytes == 4000 && rows.first { $0.pid == 802 }?.bytes == 100, "nor counted in the outer row")
+        // T205: an inner job's render does not make the script around it a second one.
+        let inner = Self.brokenChain.filter { $0.pid != 905 } + [Self.p(801, 701, Self.steinra, 0, 100, 200, false), Self.p(802, 801, WinWorkTests.bash, 0, 100, 199, false),
+                                                                Self.p(803, 802, WinWorkTests.blender, 4_000_000_000, 100, 198, false)]
+        let kinds = WinWork.find(inner, previous: Dictionary(uniqueKeysWithValues: inner.map { ($0.pid, 0) }), interval: 2, now: Self.t0, cwd: { _ in nil },
+                                 gateNames: [701: "122", 802: "inner"], gateMembers: [701: [701, 801, 802, 803], 802: [802, 803]])
+        #expect(kinds.first { $0.pid == 701 }?.kind == .command && kinds.first { $0.pid == 802 }?.kind == .render)
     }
 
     /// T173: a nested `steinra run` puts its job's processes in both job objects; each belongs to the innermost job,

@@ -23,7 +23,12 @@ nonisolated(unsafe) var pageMessage: String?
 nonisolated(unsafe) var pageMessagePage: RailPage?
 /// The program the answer is about while its rows can still show it (asked, still open, came back); nil once it
 /// ended, so a copy opened later never reads "quit" beside it (T51-msg).
-nonisolated(unsafe) var quitName: String?
+nonisolated(unsafe) var quitName: String? {
+    // Its processes go with it: Windows gives a number out again, and another program's row said that this one was quit (T223, G3-5).
+    didSet { if quitName == nil { quitPIDs = [] } }
+}
+/// Its processes, those of the copy that came back too: two programs of one name are two rows on Open at login (T223).
+nonisolated(unsafe) var quitPIDs: Set<UInt32> = []
 
 /// The answer's words and colour beside a row that carries it: amber while the program stays open.
 func quitAnswerInk() -> UInt32 { forceOffer == nil ? Rog.charge : Ink.amber }
@@ -47,21 +52,16 @@ let ownName: String = {
     return path.split(separator: "\\").last.map(String.init) ?? "Steinra.exe"
 }()
 
-/// The processes running now under a program's name.
-func pids(named name: String, in programs: [WinProgram]) -> [UInt32] {
-    programs.first { $0.name.lowercased() == name.lowercased() }?.pids ?? []
-}
-
 /// Reads how the confirmed quit ended: gone and came back are told at once, still open only after the grace.
 func settleQuit(_ programs: [WinProgram]) {
-    if let offer = forceOffer, Set(pids(named: offer.name, in: programs)).isDisjoint(with: offer.pids) {
+    if let offer = forceOffer, Set(WinFreeUp.runningNow(offer, in: programs)).isDisjoint(with: offer.pids) {
         // It ended by itself (a save prompt answered), or the owner closed it: "still open" is no longer true.
         forceOffer = nil
         pageMessage = tf(.quitDone, ["app": offer.name])
         quitName = nil
     }
     guard let waiting = asked else { return }
-    let now = pids(named: waiting.program.name, in: programs)
+    let now = WinFreeUp.runningNow(waiting.program, in: programs)
     let outcome = WinFreeUp.outcome(asked: waiting.program.pids, runningNow: now)
     if outcome == .stillOpen && GetTickCount() &- waiting.askedAt < quitGraceMilliseconds { return }
     asked = nil
@@ -71,7 +71,9 @@ func settleQuit(_ programs: [WinProgram]) {
     case .gone:
         pageMessage = tf(.quitDone, ["app": name])
         quitName = nil
-    case .cameBack: pageMessage = tf(.quitCameBack, ["app": name])
+    case .cameBack:
+        pageMessage = tf(.quitCameBack, ["app": name])
+        quitPIDs = Set(now)  // other processes, the same row
     case .stillOpen:
         pageMessage = tf(.quitStillOpen, ["app": name])
         var still = waiting.program
@@ -85,6 +87,8 @@ func settleQuit(_ programs: [WinProgram]) {
 /// Windows' task dialog with the catalog's words on both buttons; Cancel is the default, Esc cancels. `parent` nil: the
 /// dialog stands alone in the screen's middle (a quit from the preview, with the main window hidden).
 func confirm(title: String, body: String, action: String, parent: HWND? = mainWindow) -> Bool {
+    questionsOpen += 1  // the timers run on under the dialog: no update installs itself meanwhile (T204)
+    defer { questionsOpen -= 1 }
     let actionID: Int32 = 1001
     return withWide(ThisApp.name) { caption in withWide(title) { instruction in withWide(body) { content in
         withWide(action) { actionText in withWide(t(.commonCancel)) { cancelText in
@@ -119,31 +123,39 @@ func quitSuggestion(_ index: Int) {
     quit(drawnSuggestions[index])
 }
 
-func quit(_ row: WinFreeUp.Row) {
-    guard asked == nil, row.canQuit else { return }
+/// False when nothing was asked: he said no, or another Quit is still out.
+@discardableResult
+func quit(_ row: WinFreeUp.Row) -> Bool {
+    guard asked == nil, row.canQuit else { return false }
     let name = row.program.name
-    guard confirm(title: tf(.jobsQuitTitle, ["app": name]), body: t(.jobsQuitBody), action: t(.commonQuit)) else { return }
-    ProgramControl.askToClose(pids: row.program.pids, name: name)
+    guard confirm(title: tf(.jobsQuitTitle, ["app": name]), body: t(.jobsQuitBody), action: t(.commonQuit)) else { return false }
+    ProgramControl.askToClose(row.program)
     asked = AskedQuit(program: row.program, askedAt: GetTickCount())
     forceOffer = nil
     pageMessage = tf(.quitAsking, ["app": name])
     pageMessagePage = currentPage
     quitName = name
+    quitPIDs = Set(row.program.pids)
     SetTimer(mainWindow, quitTimer, quitPaceMilliseconds, nil)
     if let mainWindow { InvalidateRect(mainWindow, nil, false) }
+    return true
 }
 
 func forceQuitOffered() {
     guard let offer = forceOffer else { return }
     guard confirm(title: tf(.forceQuitTitle, ["job": offer.name]), body: t(.forceQuitBody),
                   action: t(.forceQuitButton)) else { return }
-    if ProgramControl.forceEnd(pids: offer.pids, name: offer.name) > 0 {
-        forceOffer = nil
-        pageMessage = tf(.jobForceQuitDone, ["job": offer.name])
-        quitName = nil
-    } else {
+    let end = ProgramControl.forceEnd(offer)
+    switch WinFreeUp.forced(ran: end.ran, ended: end.ended) {
+    case .done: pageMessage = tf(.jobForceQuitDone, ["job": offer.name])
+    // It closed by itself while the question stood.
+    case .wasGone: pageMessage = tf(.quitDone, ["app": offer.name])
+    case .stillOpen:
         pageMessage = tf(.quitStillOpen, ["app": offer.name])
+        return refreshMain()
     }
+    forceOffer = nil
+    quitName = nil
     refreshMain()
 }
 
@@ -162,11 +174,14 @@ func drawFreeUp(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     y += p.wrapped(tf(.optSubtitleWindows, ["app": ThisApp.name]), x: pad, y: y, w: inner, 12, FW_NORMAL, Ink.dim) + 18
 
     // Four tiles, the Mac's StatTiles: used, free now, the page file (Windows' swap) and what the suggestions free.
+    // `--fit-check` measures the widest a size gets, not what this PC happens to use: a cut in Georgian showed only when 1,000 MB were in
+    // use (2026-12-22).
+    let size = { (b: UInt64) in Format.bytes(arguments.contains("--fit-check") ? 1_072_693_248 : b) }
     let tiles: [(String, String, UInt32)] = [
-        (r.total > 0 ? Format.bytes(r.used) : dash, t(.optTileUsed), Ink.red),
-        (r.total > 0 ? Format.bytes(r.free) : dash, t(.optTileFree), Ink.green),
-        (r.pageFileUsed.map { Format.bytes($0) } ?? dash, t(.panelPageFile), Ink.amber),
-        (Format.bytes(WinFreeUp.freedBytes(rows)), t(.optTileCouldFree), Rog.warm),
+        (r.total > 0 ? size(r.used) : dash, t(.optTileUsed), Ink.red),
+        (r.total > 0 ? size(r.free) : dash, t(.optTileFree), Ink.green),
+        (r.pageFileUsed.map(size) ?? dash, t(.panelPageFile), Ink.amber),
+        (rows.isEmpty || jobItems == nil ? dash : size(WinFreeUp.freedBytes(rows)), t(.optTileCouldFree), Rog.warm),
     ]
     y += p.tiles(tiles, x: pad, y: y, w: inner, parts: &parts) + 18
 
@@ -206,7 +221,8 @@ func drawFreeUp(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     // Suggested: the biggest idle programs, each with its Quit.
     y += p.eyebrow(t(.optSuggested), x: pad, y: y, room: inner) + 10
     drawnSuggestions = suggestions
-    if suggestions.isEmpty {
+    // Before the first list of programs nothing is known, so nothing is claimed; the heading below says it is being read.
+    if suggestions.isEmpty, !rows.isEmpty, jobItems != nil {
         y += p.state(tf(.jobsNothingToClose, ["size": Format.bytes(300 << 20)]), x: pad, y: y, w: inner) + 10
     }
     for (index, row) in suggestions.enumerated() {

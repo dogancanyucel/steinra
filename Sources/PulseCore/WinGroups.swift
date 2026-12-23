@@ -2,6 +2,8 @@
 /// from Windows' facts - a program's executable name and folder - since `Grouper` reads macOS's `.app` bundles. No
 /// program lands in `.xcode` (its words name Xcode) or `.electron` (telling an Electron app needs its files read).
 public enum WinGroups {
+    /// The groups a Windows minute can hold.
+    public static let recorded = AppGroup.allCases.filter { $0 != .xcode && $0 != .electron }
     static let browsers: Set<String> = ["chrome", "msedge", "msedgewebview2", "firefox", "brave", "opera", "vivaldi", "arc"]  // not words: programs' names
     static let pythonAI: Set<String> = ["ollama", "ollama app", "llama-server", "llama-cli", "lms", "whisper", "whisper-cli", "uv"]  // not words: programs' names
 

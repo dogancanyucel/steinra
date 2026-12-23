@@ -54,6 +54,15 @@ import Testing
         }
     }
 
+    /// Finder learns of a disk a moment after `hdiutil attach`: asked at once it said "no such disk", and the first run for 0.1.6 stopped
+    /// there, after Apple had taken the app (2026-12-23).
+    @Test func theReleaseWaitsUntilFinderKnowsItsDisk() throws {
+        let script = try String(contentsOf: Self.repo.appendingPathComponent("scripts/release.sh"), encoding: .utf8)
+        let layout = try #require(script.components(separatedBy: "<<'APPLESCRIPT'").last?.components(separatedBy: "\nAPPLESCRIPT\n").first)
+        let wait = try #require(layout.range(of: "if exists disk volName then exit repeat")), use = try #require(layout.range(of: "tell disk volName"))
+        #expect(wait.lowerBound < use.lowerBound && layout[..<wait.lowerBound].contains("repeat 150 times"))
+    }
+
     /// T21: the About panel and the bundle's copyright line name one maker. bundle.sh reads it from ThisApp like the
     /// name, so the two cannot drift (BRAND.md decides the wording; a second typed copy would miss the next change).
     @Test func theCopyrightTakesTheMakerFromThisApp() throws {

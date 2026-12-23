@@ -54,7 +54,10 @@ public final class ProcessProbe: Sendable {
             // of every Terminal tab (and of screen) read as having none, and no job under it was listed (T149, 2026-12-19).
             let short = hasBSD ? nil : Self.shortBSD(pid)
             // The start tells one process from a newer one with its pid; without it the path is asked every time.
-            let path = (hasBSD ? memo.path(pid: pid, started: Self.started(bsd), name: Self.name(bsd)) { askPath(pid) } : askPath(pid)) ?? "pid \(pid)"
+            let path = (hasBSD ? memo.path(pid: pid, started: Self.started(bsd), name: Self.name(bsd)) { askPath(pid) } : askPath(pid))
+                // Its program's file is gone, as after an update of Steinra: the kernel still has the name. Without it a `steinra run`
+                // from before stood on My jobs as the job "pid 4711", and paused there it froze its own grant (T205).
+                ?? Self.program(pid) ?? "pid \(pid)"
             let ticks = ok ? info.ri_user_time + info.ri_system_time : 0
             rows.append(ProcessRow(pid: pid, path: path, uid: hasBSD ? bsd.pbi_uid : short?.pbsi_uid ?? 0, footprint: ok ? info.ri_phys_footprint : 0,
                                    ppid: hasBSD ? Int32(bitPattern: bsd.pbi_ppid) : Int32(bitPattern: short?.pbsi_ppid ?? 0),
@@ -90,9 +93,21 @@ public final class ProcessProbe: Sendable {
         return length > 0 ? String(decoding: buffer.prefix(Int(length)).map { UInt8(bitPattern: $0) }, as: UTF8.self) : nil
     }
 
+    /// What a process runs: its executable's path, or its name alone once that file is gone. macOS gives no path then
+    /// (measured 2026-12-22), and a `steinra run` may wait on while an update takes the copy it was started from away.
+    static func program(_ pid: Int32) -> String? {
+        if let path = path(pid) { return path }
+        var buffer = [CChar](repeating: 0, count: 256)
+        let length = proc_name(pid, &buffer, UInt32(buffer.count))
+        return length > 0 ? String(decoding: buffer.prefix(Int(length)).map { UInt8(bitPattern: $0) }, as: UTF8.self) : nil
+    }
+
     static func started(_ bsd: proc_bsdinfo) -> Date {
         Date(timeIntervalSince1970: Double(bsd.pbi_start_tvsec) + Double(bsd.pbi_start_tvusec) / 1e6)
     }
+
+    /// Whether the process stands still now (Ctrl-Z, a pause): asked of the kernel, not of the last list, which may be hours old.
+    public static func isStopped(_ pid: Int32) -> Bool { bsd(pid)?.pbi_status == UInt32(SSTOP) }
 
     /// Whether the process a key names still runs: its pid is there with the same start, not a newer process that took
     /// the pid. The one check for the gate, My jobs' buttons and MCP's cancel_job.
@@ -118,7 +133,21 @@ public final class ProcessProbe: Sendable {
 
     /// A process's arguments (argv, without the environment); nil when they cannot be read (another user's process,
     /// or it exited). Asked only for an interpreter that started a command, to name the agent by its script.
-    public static func arguments(_ pid: Int32) -> [String]? {
+    public static func arguments(_ pid: Int32) -> [String]? { strings(pid)?.arguments }
+
+    /// What a process says itself of who started it (`StartedBy`); nil when macOS does not show its environment. The chat's ids alone are taken out of
+    /// that, and kept while Steinra runs: a process has the same one all its life. 0.15 ms each (2026-12-23), a few jobs a read.
+    public static func startedBy(_ key: JobKey) -> StartedBy? {
+        if let known = said.withLock({ $0[key] }) { return known }
+        // Hidden now is not hidden for good: a shell becomes the program it runs (`exec`).
+        guard let read = strings(key.pid).flatMap({ StartedBy(environment: $0.environment()) }) else { return nil }
+        said.withLock { if $0.count > 256 { $0 = [:] }; $0[key] = read }
+        return read
+    }
+    private static let said = Mutex<[JobKey: StartedBy]>([:])
+
+    /// What a process was started with. - environment: read from the same bytes, only when it is asked for.
+    private static func strings(_ pid: Int32) -> (arguments: [String], environment: () -> [String])? {
         var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
         var size = 0
         guard sysctl(&mib, 3, nil, &size, nil, 0) == 0, size > MemoryLayout<Int32>.size else { return nil }
@@ -136,7 +165,20 @@ public final class ProcessProbe: Sendable {
             args.append(String(decoding: buffer[start..<i], as: UTF8.self))
             i += 1
         }
-        return args.count == argc ? args : nil
+        guard args.count == argc else { return nil }
+        let end = i, bytes = buffer, count = size
+        return (args, {
+            var out: [String] = [], i = end
+            // A program that names itself leaves its arguments' room empty behind them.
+            while i < count, bytes[i] == 0 { i += 1 }
+            while i < count, bytes[i] != 0 {
+                let start = i
+                while i < count, bytes[i] != 0 { i += 1 }
+                out.append(String(decoding: bytes[start..<i], as: UTF8.self))
+                i += 1
+            }
+            return out
+        })
     }
 
     /// The pipes a process reads and writes. Two jobs of one script (`a & b`) share shell and process group as a
@@ -152,6 +194,36 @@ public final class ProcessProbe: Sendable {
         guard proc_pidfdinfo(pid, fd, PROC_PIDFDPIPEINFO, &info, size) == size else { return nil }
         return (info.pipeinfo.pipe_handle, info.pipeinfo.pipe_peerhandle)
     }
+
+    /// Whether a process's input is a terminal (Terminal's, tmux's): someone types into it. False when it cannot be read.
+    public static func atTerminal(_ pid: Int32) -> Bool {
+        var info = vnode_fdinfowithpath()
+        let size = Int32(MemoryLayout<vnode_fdinfowithpath>.size)
+        guard proc_pidfdinfo(pid, 0, PROC_PIDFDVNODEPATHINFO, &info, size) == size else { return false }
+        return withUnsafeBytes(of: info.pvip.vip_path) { $0.starts(with: "/dev/tty".utf8) }
+    }
+
+    /// Whether a process stands in front of its terminal and that gives it every key as it is pressed, not whole lines: somebody talks to it (an agent, an
+    /// editor, a prompt that waits for y). Told by the terminal's own settings, asked by its name as `stty -f` asks: nothing is read from it (T236).
+    public static func readsKeys(_ pid: Int32) -> Bool {
+        guard let own = bsd(pid), own.e_tpgid > 0, own.e_tpgid == own.pbi_pgid, let name = terminalName(own.e_tdev) else { return false }
+        let terminal = open(name, O_RDONLY | O_NOCTTY | O_NONBLOCK)
+        guard terminal >= 0 else { return false }
+        defer { close(terminal) }
+        var settings = termios()
+        return tcgetattr(terminal, &settings) == 0 && settings.c_lflag & tcflag_t(ICANON) == 0
+    }
+
+    /// "/dev/ttys003". macOS goes through all of /dev for it, 0.9 ms (2026-12-23), and a terminal keeps its name: asked once each.
+    private static func terminalName(_ device: UInt32) -> String? {
+        if let known = terminals.withLock({ $0[device] }) { return known }
+        var name = [CChar](repeating: 0, count: 64)
+        guard devname_r(dev_t(bitPattern: device), S_IFCHR, &name, Int32(name.count)) != nil else { return nil }
+        let path = "/dev/" + String(decoding: name.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+        terminals.withLock { $0[device] = path }
+        return path
+    }
+    private static let terminals = Mutex<[UInt32: String]>([:])
 
     public func isElectron(appPath: String) -> Bool {
         if let v = electronCache.withLock({ $0[appPath] }) { return v }

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import PulseCore
 
@@ -18,11 +19,17 @@ struct PlotFrame<Marks: View>: View {
     let timeText: (Double) -> String
     @ViewBuilder let marks: (CGSize) -> Marks
 
-    private let labelWidth: CGFloat = 44, labelGap: CGFloat = 6, timeHeight: CGFloat = 16
+    private let labelGap: CGFloat = 6, timeHeight: CGFloat = 16
+    /// As wide as the widest value label, as Windows draws it: a unit spelled out was cut (Georgian's "20 გიგაბაიტი" takes 67 pt, T206).
+    private var labelWidth: CGFloat {
+        let font = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular)
+        return max(44, (values.map { (valueText($0) as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0).rounded(.up) + 2)
+    }
     /// A time label's box (wider than any label) and how near an end its tick may sit before the label turns to it.
     private let labelBox: CGFloat = 120, edgeRoom: CGFloat = 30
 
     var body: some View {
+        let labelWidth = labelWidth
         GeometryReader { geo in
             let plot = CGSize(width: max(geo.size.width - labelWidth - labelGap, 1), height: max(geo.size.height - timeHeight, 1))
             let top = max(values.last ?? 1, 0.0001)

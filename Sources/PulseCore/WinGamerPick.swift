@@ -16,10 +16,23 @@ public enum WinGamerPick {
     /// A program's line across runs: its path without case, never a process id (`GamerPick.Saved.ids`).
     public static func id(_ p: WinProgram) -> String { p.path.lowercased() }
 
-    /// - rows: Free up memory's rows, biggest first.
-    public static func lists(_ rows: [WinFreeUp.Row]) -> Lists {
-        Lists(apps: Array(rows.filter(\.canQuit).map(\.program).prefix(GamerPick.shown)),
-              background: Array(rows.filter { isBackground($0) }.map(\.program).prefix(GamerPick.shown)))
+    /// The programs' lines: a file name two makers use is two of them, each with its size and its tick. One line for both stood under the first one's
+    /// path: ticked by his saved choice, Quit ticked ended the other maker's too, and with that one first his own had no line at all (T223).
+    private static func lines(_ rows: [WinFreeUp.Row], windowsFolder: String, ownName: String) -> [WinFreeUp.Row] {
+        WinFreeUp.rows(rows.flatMap(\.program.byPlace), windowsFolder: windowsFolder, ownName: ownName)
+    }
+
+    /// The biggest first.
+    /// - jobPIDs: every process of every My jobs row (sessions too): a program holding one is a job's, listed with its
+    ///   Pause and Stop, never offered for Quit or Force Quit (T202, G3-2: a render's ffmpeg or Git Bash's bash, not on
+    ///   the name list, was offered, and Force Quit ended every process of that name).
+    ///   nil: they could not be read, so nothing is offered (T223).
+    public static func lists(_ rows: [WinFreeUp.Row], jobPIDs: Set<UInt32>?, windowsFolder: String, ownName: String) -> Lists {
+        guard let jobPIDs else { return Lists(apps: [], background: []) }
+        let free = lines(rows, windowsFolder: windowsFolder, ownName: ownName).filter { jobPIDs.isDisjoint(with: $0.program.pids) }
+            .sorted { a, b in (b.program.bytes, a.program.name, a.program.path) < (a.program.bytes, b.program.name, b.program.path) }
+        return Lists(apps: Array(free.filter(\.canQuit).map(\.program).prefix(GamerPick.shown)),
+                     background: Array(free.filter { isBackground($0) }.map(\.program).prefix(GamerPick.shown)))
     }
 
     /// A windowless program the owner may end from the frame: not Windows' own, Steinra, Claude or a nameless one
@@ -40,10 +53,18 @@ public enum WinGamerPick {
     }
 
     /// The saved lines running now, from every program (not only the shown eight), each in the list it belongs to now:
-    /// a saved app that runs windowless today is offered as background, so it gets the second confirmation.
-    public static func offer(_ saved: GamerPick.Saved, rows: [WinFreeUp.Row]) -> (apps: [WinProgram], background: [WinProgram]) {
+    /// a saved app that runs windowless today is offered as background, so it gets the second confirmation. Of a file name two makers use, only
+    /// the processes that run from the saved place: told by the first one's path, the other maker's were ended too, or his own not offered (T223).
+    public static func offer(_ saved: GamerPick.Saved, rows: [WinFreeUp.Row], jobPIDs: Set<UInt32>?, windowsFolder: String, ownName: String)
+        -> (apps: [WinProgram], background: [WinProgram]) {
+        guard let jobPIDs else { return ([], []) }
         let want = Set(saved.ids)
-        let mine = rows.filter { want.contains(id($0.program)) }
+        let mine = lines(rows, windowsFolder: windowsFolder, ownName: ownName).filter { want.contains(id($0.program)) && jobPIDs.isDisjoint(with: $0.program.pids) }
         return (mine.filter(\.canQuit).map(\.program), mine.filter { isBackground($0) }.map(\.program))
     }
+
+    /// What a quit from the frame came to for one program.
+    public enum Answer: Sendable, Equatable { case asked, gone, open }
+    public static func answer(windowsAsked: Int, stillRuns: Bool) -> Answer { windowsAsked > 0 ? .asked : stillRuns ? .open : .gone }
+    public static func answer(_ end: WinFreeUp.Forced) -> Answer { end == .stillOpen ? .open : .gone }
 }

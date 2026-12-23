@@ -57,14 +57,27 @@ public struct WinBackgroundItem: Sendable, Equatable, Identifiable {
     public var isUserService: Bool
     /// A service Windows is stopping now (SERVICE_STOP_PENDING): its chip says so, and it has no Stop.
     public var stopping: Bool
+    /// What it starts, for Uninstall apps' leftovers; nil on the page, which does not ask a task for it.
+    public var starts: Starts?
+
+    /// Whether what an item runs is there, and every word it is registered with.
+    public struct Starts: Sendable, Equatable {
+        /// The program to name: the one that is there, of a task that runs several.
+        public var program: String?
+        /// False only when nothing it runs is there for sure; nil when that cannot be told.
+        public var found: Bool?
+        /// Its command lines, their arguments and the folders they work in, a line each: what else it uses is named there.
+        public var words: String
+        public init(program: String?, found: Bool?, words: String) { self.program = program; self.found = found; self.words = words }
+    }
 
     public var id: String { kind.rawValue + ":" + key }
 
     public init(kind: WinBackgroundKind, key: String, name: String, program: String?, isMicrosoft: Bool, running: Bool,
-                start: WinServiceStart?, enabled: Bool, canStop: Bool, isUserService: Bool = false, stopping: Bool = false) {
+                start: WinServiceStart?, enabled: Bool, canStop: Bool, isUserService: Bool = false, stopping: Bool = false, starts: Starts? = nil) {
         self.kind = kind; self.key = key; self.name = name; self.program = program; self.isMicrosoft = isMicrosoft
         self.running = running; self.start = start; self.enabled = enabled; self.canStop = canStop
-        self.isUserService = isUserService; self.stopping = stopping
+        self.isUserService = isUserService; self.stopping = stopping; self.starts = starts
     }
 }
 
@@ -82,16 +95,25 @@ public enum WinBackground {
         "audioendpointbuilder", "themes", "staterepository", "appxsvc", "clipsvc", "trustedinstaller", "wuauserv",
         "msiserver", "seclogon", "sgrmbroker", "wlansvc", "netprofm", "nlasvc", "winhttpautoproxysvc", "tokenbroker",
         "camsvc", "textinputmanagementservice", "dispbrokerdesktopsvc", "deviceinstall", "dsmsvc", "bthserv",
+        // What the way back needs (T213): Windows' permission prompt, through which Enable itself runs, the PIN, the Microsoft account
+        // and the smart card he signs in with, and what Wi-Fi depends on. Each of the first two could be stopped and disabled here.
+        "appinfo", "wcmsvc", "ngcsvc", "ngcctnrsvc", "wlidsvc", "scardsvr",
     ]
+
+    /// Services Windows ships disabled that open the PC to the network. Their Enable is offered only for one Steinra itself disabled:
+    /// one press would have started what he never had on, after a question that says nothing of it (T213, the Mac's T206).
+    static let opensToNetwork: Set<String> = ["remoteregistry", "remoteaccess"]
 
     /// What the owner may do to an item. Stop while it runs and says it can stop; Disable while it may start, Enable
     /// while it may not. None for the untouchable services, per-user service copies, and anything Steinra could not
     /// put safely on a command line.
-    public static func actions(for item: WinBackgroundItem) -> [WinBackgroundAction] {
-        guard isProtected(item) == false else { return [] }
+    /// - before: the start type a service had when Steinra disabled it; nil when Steinra did not. One Steinra disabled before it stood on
+    ///   the list of the untouchable has its way back, and no other button: it would have stayed off for good (T214, the Mac's T206).
+    public static func actions(for item: WinBackgroundItem, before: WinServiceStart? = nil) -> [WinBackgroundAction] {
+        guard !isProtected(item) else { return untouchable.contains(item.key.lowercased()) && item.kind == .service && !item.enabled && before != nil ? [.enable] : [] }
         var out: [WinBackgroundAction] = []
         if item.running && item.canStop { out.append(.stop) }
-        out.append(item.enabled ? .disable : .enable)
+        if item.enabled { out.append(.disable) } else if item.kind == .task || before != nil || !opensToNetwork.contains(item.key.lowercased()) { out.append(.enable) }
         return out
     }
 
@@ -99,12 +121,15 @@ public enum WinBackground {
         switch item.kind {
         case .service: untouchable.contains(item.key.lowercased()) || item.isUserService || !isSafeServiceName(item.key)
                 || item.start == .boot || item.start == .system
-        case .task: !isSafeTaskPath(item.key)
+        // Its Stop ended Steinra while it drew the page, with what My jobs held paused left so, and Tick all took its start at sign-in away; Open at
+        // login has its switch (T223).
+        case .task: !isSafeTaskPath(item.key) || item.key.lowercased() == "\\" + WinStartup.steinraTaskName.lowercased()
         }
     }
 
-    /// Two confirmations for Microsoft's own, as for Apple's on the Mac.
-    public static func needsSecondConfirmation(_ item: WinBackgroundItem) -> Bool { item.isMicrosoft }
+    /// Two confirmations for Microsoft's own, as for Apple's on the Mac, but not for Enable, which gives a feature back: its second
+    /// question said that this can break the feature "until you Enable it again" (T213).
+    public static func needsSecondConfirmation(_ item: WinBackgroundItem, _ action: WinBackgroundAction) -> Bool { item.isMicrosoft && action != .enable }
 
     /// A service key name goes on an elevated sc.exe line; only the characters services are named with pass (letters,
     /// digits, space, `._-{}()@#$+`; Intel names two "Intel(R) ..."), so a crafted name cannot carry a second command.
@@ -130,7 +155,7 @@ public enum WinBackground {
     /// item is protected or the action does not apply.
     public static func elevated(_ action: WinBackgroundAction, _ item: WinBackgroundItem,
                                 before: WinServiceStart?) -> (tool: String, arguments: [String])? {
-        guard actions(for: item).contains(action) else { return nil }
+        guard actions(for: item, before: before).contains(action) else { return nil }
         switch (item.kind, action) {
         case (.service, .stop): return ("sc.exe", ["stop", item.key])
         case (.service, .disable): return ("sc.exe", ["config", item.key, "start=", "disabled"])
@@ -189,15 +214,15 @@ public enum WinBackground {
     /// A per-user service copy: SERVICE_USER_SERVICE (0x40) with SERVICE_USERSERVICE_INSTANCE (0x80).
     public static func isUserServiceInstance(type: UInt32) -> Bool { type & 0xC0 == 0xC0 }
 
-    /// The program a service's image path runs: `\SystemRoot\` and `system32\` forms read from the Windows folder,
-    /// `\??\` dropped; then the command's program as Open at login reads one.
-    public static func program(imagePath: String, windowsFolder: String) -> String? {
+    /// A service's or a driver's image path as the command line Open at login reads: `\SystemRoot\` and `system32\` forms taken from the Windows folder,
+    /// `\??\` dropped.
+    public static func commandLine(imagePath: String, windowsFolder: String) -> String {
         var text = imagePath.trimmingCharacters(in: .whitespaces)
         if text.hasPrefix("\\??\\") { text.removeFirst(4) }
         let lower = text.lowercased()
         if lower.hasPrefix("\\systemroot\\") { text = windowsFolder + text.dropFirst("\\SystemRoot".count) }
         else if lower.hasPrefix("system32\\") || lower.hasPrefix("syswow64\\") { text = windowsFolder + "\\" + text }
-        return WinStartup.program(fromCommand: text)
+        return text
     }
 
     /// The task's own name: its path's last part.
@@ -220,15 +245,27 @@ public enum WinBackground {
         }
     }
 
-    /// The open program a stopped item belongs to: one running from the same vendor folder — the first folder below
+    /// The open programs a stopped item belongs to: those running from the same vendor folder — the first folder below
     /// Program Files, Program Files (x86), ProgramData, or the user's AppData\Local, Roaming or Programs — never one in
-    /// Windows' folder. Stopping a helper does not close its app (the Mac's Docker lesson, 2026-11-12).
-    public static func related(_ item: WinBackgroundItem, among programs: [WinProgram], windowsFolder: String) -> WinProgram? {
-        guard let program = item.program, let vendor = vendorFolder(program) else { return nil }
-        return programs.first { p in
-            !WinFreeUp.isInside(p.path.lowercased(), folder: windowsFolder) && vendorFolder(p.path) == vendor
+    /// Windows' folder. Stopping a helper does not close its app (the Mac's Docker lesson, 2026-11-12). All of them: the first alone was Docker's
+    /// backend, which has no window to close, so the card this is for never came (T223).
+    public static func related(_ item: WinBackgroundItem, among programs: [WinProgram], windowsFolder: String) -> [WinProgram] {
+        guard let program = item.program, let vendor = vendorFolder(program) else { return [] }
+        return programs.compactMap { p in
+            p.part { !WinFreeUp.isInside($0.lowercased(), folder: windowsFolder) && vendorFolder($0) == vendor }
         }
     }
+
+    /// The one of them the page offers a Quit for: the first a normal quit reaches.
+    public static func stillOpen(_ item: WinBackgroundItem, among programs: [WinProgram], windowsFolder: String, ownName: String) -> WinFreeUp.Row? {
+        WinFreeUp.rows(related(item, among: programs, windowsFolder: windowsFolder), windowsFolder: windowsFolder, ownName: ownName).first(where: \.canQuit)
+    }
+
+    /// Folders of the install roots that many makers share: the one below says whose a program is. By these every Store app was one maker's, and
+    /// the card offered to quit another's (T223).
+    /// Deeper ones too: by the first folder alone every program winget unpacked was Microsoft's, `Local\Microsoft\WinGet\Packages\<maker>` (T223, G3-4).
+    static let sharedFolders: [[String]] = [["microsoft", "winget", "packages"], ["winget", "packages"], ["windowsapps"], ["common files"], ["packages"],  // not words: folder names
+                                            ["package cache"], ["temp"]]  // not words: folder names
 
     /// "c:\program files\docker\docker\x.exe" -> "c:\program files\docker"; nil outside the known install roots.
     public static func vendorFolder(_ path: String) -> String? {
@@ -238,7 +275,8 @@ public enum WinBackground {
                                  ["appdata", "local", "programs"], ["appdata", "local"], ["appdata", "roaming"]]
         for root in roots {
             for start in 1..<parts.count where Array(parts[start..<min(parts.count, start + root.count)]) == root {
-                let end = start + root.count
+                var end = start + root.count
+                end += sharedFolders.first { parts[end...].starts(with: $0) }?.count ?? 0
                 guard end < parts.count - 1 else { return nil }  // the file itself sits in the root
                 return parts[...end].joined(separator: "\\")
             }
@@ -246,11 +284,37 @@ public enum WinBackground {
         return nil
     }
 
-    /// The start types Steinra saw before it disabled services, kept in `%LOCALAPPDATA%\Steinra` so Enable can put
-    /// each back. A file that is missing or broken reads as empty: Enable then sets Manual.
-    public static func decodeBefore(_ data: Data?) -> [String: WinServiceStart] {
-        guard let data, let map = try? JSONDecoder().decode([String: WinServiceStart].self, from: data) else { return [:] }
-        return map
+    /// The remembered start types once Windows had surely refused to disable these: as they stood before.
+    public static func takenBack(_ map: [String: WinServiceStart], _ items: [WinBackgroundItem], before: [String: WinServiceStart]) -> [String: WinServiceStart] {
+        var out = map
+        for item in items where item.kind == .service { out[item.key] = before[item.key] }
+        return out
+    }
+
+    /// The remembered start types after a whole read of the services: an entry lives only as long as the disabling it belongs to. One whose Disable never
+    /// happened - Steinra ended while Windows asked - or whose service he enabled elsewhere stayed, and once he disabled the service himself the page offered
+    /// its Enable over his choice, Remote Registry's too (T223, G3-3). One whose start type was not read stays.
+    /// - unsure: services whose Disable gave no answer in time: it may be done after this read, and its way back was gone by then (T223).
+    public static func kept(_ map: [String: WinServiceStart], after items: [WinBackgroundItem], unsure: Set<String> = []) -> [String: WinServiceStart] {
+        let disabled = Set(items.filter { $0.kind == .service && ($0.start == .disabled || $0.start == nil) }.map(\.key))
+        return map.filter { disabled.contains($0.key) || unsure.contains($0.key) }
+    }
+
+    /// A Disable in its order: the start type it may have to give back is written down first, and nothing is disabled whose way back could not be; what
+    /// Windows surely refused takes the note back, and a Disable that may have happened keeps it.
+    public static func disabled(write: () -> Refusal?, act: () -> Refusal?, takeBack: () -> Void) -> Refusal? {
+        if let unwritten = write() { return unwritten }
+        let why = act()
+        if let why, isSurelyRefused(why) { takeBack() }
+        return why
+    }
+
+    /// Whether nothing was changed for sure: a tool that gave no answer, or none in time, may have done it.
+    public static func isSurelyRefused(_ why: Refusal) -> Bool {
+        switch why {
+        case .notPermitted, .cancelled, .gone, .unsafeLabel, .couldNotStart, .systemCode: true
+        default: false
+        }
     }
 
     /// The remembered start types after a done action: Disable keeps the start type the service had (Disabled is
@@ -267,11 +331,5 @@ public enum WinBackground {
             }
         }
         return out
-    }
-
-    public static func encodeBefore(_ map: [String: WinServiceStart]) -> Data {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        return (try? encoder.encode(map)) ?? Data("{}".utf8)
     }
 }

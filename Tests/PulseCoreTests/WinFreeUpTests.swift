@@ -14,12 +14,32 @@ import Testing
 
     func row(_ name: String, in rows: [WinFreeUp.Row]) -> WinFreeUp.Row? { rows.first { $0.program.name == name } }
 
+    /// T205: a Force Quit is done only when all of it ended; one that closed by itself while the question stood has quit.
+    @Test func aForceQuitSaysWhatCameOfIt() {
+        #expect(WinFreeUp.forced(ran: 2, ended: 2) == .done && WinFreeUp.forced(ran: 2, ended: 1) == .stillOpen)
+        #expect(WinFreeUp.forced(ran: 1, ended: 0) == .stillOpen && WinFreeUp.forced(ran: 0, ended: 0) == .wasGone)
+    }
+
     @Test func anIdleBigProgramWithAWindowIsSuggestedAndQuittable() {
         let rows = WinFreeUp.rows([program("chrome.exe", "C:\\Program Files\\Google\\Chrome\\chrome.exe", bytes: 2 * gb)],
                                   windowsFolder: windows, ownName: "Steinra.exe")
         #expect(rows.count == 1)
         #expect(rows[0].canQuit && rows[0].note == .suggested)
         #expect(WinFreeUp.freedBytes(rows) == 2 * gb)
+    }
+
+    /// T203 (the Mac's a0b6a4d3): a terminal or an editor over a job or a session was suggested; by name when known, and by
+    /// the processes the jobs run under whatever it is called.
+    @Test func aProgramAJobRunsInIsNeverSuggested() {
+        let some = program("NewTerm.exe", "C:\\Tools\\NewTerm.exe", bytes: 2 * gb, pids: [10, 11])
+        let free = WinFreeUp.rows([some], windowsFolder: windows, ownName: "Steinra.exe")
+        #expect(free[0].note == .suggested, "the setup: without a job in it, it is suggested")
+        let held = WinFreeUp.rows([some], windowsFolder: windows, ownName: "Steinra.exe", hosts: [11, 99])
+        #expect(held[0].canQuit && held[0].note == .mayRunAJob && WinFreeUp.freedBytes(held) == 0)
+        for name in ["Cursor.exe", "wezterm-gui.exe", "rider64.exe"] {
+            let row = WinFreeUp.rows([program(name, "C:\\Tools\\" + name, bytes: 2 * gb)], windowsFolder: windows, ownName: "Steinra.exe")[0]
+            #expect(row.canQuit && row.note == .mayRunAJob, "\(name)")
+        }
     }
 
     @Test func windowsOwnProgramsHaveNoQuit() {
@@ -129,6 +149,30 @@ import Testing
         #expect(groups[0].items[0].processCount == 2)
     }
 
+    /// T223: two lists of terminals; Rio stood on My jobs' alone and was suggested with vim in it.
+    @Test func everyTerminalMyJobsKnowsMayRunAJob() {
+        let names = WinWork.terminals.filter { $0 != "explorer.exe" }.sorted()
+        let rows = WinFreeUp.rows(names.map { program($0, "D:\\T\\" + $0, 900 << 20) }, windowsFolder: windows, ownName: "Steinra.exe")
+        #expect(rows.count > 8 && rows.allSatisfy { $0.canQuit && $0.note == .mayRunAJob }, "\(rows.filter { $0.note != .mayRunAJob }.map(\.program.name))")
+    }
+
+    /// T223: what the jobs run in could not be read: nothing is suggested, every Quit stays.
+    @Test func nothingIsSuggestedWhileTheJobsAreUnknown() {
+        let reader = [program("reader.exe", "D:\\E\\reader.exe", 900 << 20)]
+        #expect(WinFreeUp.rows(reader, windowsFolder: windows, ownName: "Steinra.exe").first?.note == .suggested, "set up")
+        let unknown = WinFreeUp.rows(reader, windowsFolder: windows, ownName: "Steinra.exe", hosts: nil)
+        #expect(unknown.first?.note == nil && unknown.first?.canQuit == true)
+    }
+
+    /// T223: a name with one process in Windows' folder is Windows' own, whichever is listed first.
+    @Test func aNameWindowsUsesTooIsNeverQuit() {
+        var ssh = program("ssh.exe", "C:\\Program Files\\Git\\usr\\bin\\ssh.exe", 20 << 20)
+        ssh.pids = [1, 2]
+        ssh.each = [1: .init(path: ssh.path, bytes: 1, hasWindow: true), 2: .init(path: windows + "\\System32\\OpenSSH\\ssh.exe", bytes: 1, hasWindow: false)]
+        let row = WinFreeUp.rows([ssh], windowsFolder: windows, ownName: "Steinra.exe")[0]
+        #expect(!row.canQuit && row.note == .partOfWindows)
+    }
+
     /// T51-msg: a Quit's answer sits beside the program's rows on screen (a suggestion and its running row both), and
     /// goes to the page top only when no row on screen is that program.
     @Test func aQuitsAnswerShowsBesideItsRowsElseAtTheTop() {
@@ -138,6 +182,8 @@ import Testing
         // It ended, or its row is folded away: no row carries it.
         #expect(WinFreeUp.answerRows(quitName: "slack.exe", shown: shown).isEmpty)
         #expect(WinFreeUp.answerRows(quitName: nil, shown: shown).isEmpty)
+        // T223: VendorA's and VendorB's Launcher.exe are two rows of Open at login; B was asked.
+        #expect(WinFreeUp.answerRows(asked: [20, 21], shown: [[10], [21, 22], []]) == [1] && WinFreeUp.answerRows(asked: [20], shown: [[10], [30]]).isEmpty)
         #expect(WinFreeUp.answerRows(quitName: "", shown: [""]).isEmpty)
     }
 

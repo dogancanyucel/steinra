@@ -53,13 +53,13 @@ public enum GPUHolders {
     public static func wanted(waiting: [GateRequest], reasons: [String: GateWait], now: Date) -> Bool {
         waiting.contains { r in
             guard r.gpu, case .gpuBusy = reasons[r.id] else { return false }
-            return now.timeIntervalSince(r.dueAt) >= askAfter
+            return !r.dueAt.isWithin(askAfter, of: now)
         }
     }
 
     /// "Blender 82 % (pid 4120), WindowServer 6 % (pid 168)" — for `steinra status` and a waiting client's line.
     public static func line(_ holders: [GPUHolder]) -> String {
-        holders.map { "\($0.name) \(Int($0.percent.rounded())) % (pid \($0.pid))" }.joined(separator: ", ")  // not words: read by agents
+        holders.map { "\($0.name) \(wholeNumber($0.percent).map(String.init) ?? "?") % (pid \($0.pid))" }.joined(separator: ", ")  // not words: read by agents
     }
 }
 
@@ -74,8 +74,8 @@ public enum GPUUse {
     /// load beside Unreal, Claude's window and WindowServer got 20–32 % of it, 0.4–0.64 s every 2 s (measured
     /// 2026-12-06), so 3 s is seen in 10–15 s where 10 s took 30–50 s and the live check missed it.
     public static let seenAfter: UInt64 = 3 * 1_000_000_000
-    /// Parent steps walked from a GPU user to the job's own process (`steinra run` → heavy-run → python is two).
-    static let maxDepth = 12
+    /// Parent steps walked from a GPU user to the job's own process, as far as every walk up a tree goes: 10 levels were seen (T223).
+    static let maxDepth = ActiveWork.depth
 
     /// The jobs among `jobs` (id → the job's own process) whose processes, together, have used `seenAfter` of GPU time.
     /// `parent` gives a process's parent pid (nil or 0 when gone). A process that closed its GPU connection took its

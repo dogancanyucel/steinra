@@ -72,6 +72,8 @@ final class Monitor {
     @ObservationIgnored private var lastGroupRead: Date = .distantPast
     @ObservationIgnored private var lastPrune: Date = .distantPast
     @ObservationIgnored private var reportInFlight = false
+    /// When Sunday's report could not be saved: tried again five minutes later, not at every look (`WeeklyReport.mayTryAgain`).
+    @ObservationIgnored private var reportFailedAt: Date?
     static let log = Logger(subsystem: ThisApp.bundleID, category: "alerts")
 
     init() {
@@ -91,8 +93,14 @@ final class Monitor {
 
     func start(askForNotifications: Bool) {
         notifier.start(ask: askForNotifications)
+        FrontApp.startWatching()
         // T44: a timed job an agent set is told like an alert — a notification, and a line on the Weekly report page.
-        GateKeeper.shared.tell = { [weak self] in self?.deliver($0) }
+        GateKeeper.shared.tell = { [weak self] a in
+            // A timed job set in the last seconds of the Steinra before may have been told by it.
+            guard let self, a.kind != .timedJob || !self.alerts.contains(where: { $0.key == a.key }) else { return }
+            self.deliver(a)
+        }
+        SelfUpdater.shared.tell = { [weak self] in self?.notifier.deliverUpdate(title: $0, body: $1) }
         Task {
             let logged = await store.alerts()
             engine = AlertEngine(recent: logged)
@@ -133,8 +141,8 @@ final class Monitor {
         loop = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
-                let withGroups = self.groupViewers > 0 || Date().timeIntervalSince(self.lastGroupRead) >= 60
-                let s = await self.sampler.sample(withGroups: withGroups, visible: self.viewers > 0)
+                let withGroups = self.groupViewers > 0 || !self.lastGroupRead.isWithin(60, of: Date())
+                let s = await self.sampler.sample(withGroups: withGroups, visible: self.viewers > 0, renderFacts: WorkControl.shared.renderFacts)
                 if Task.isCancelled { return }
                 self.apply(s)
                 try? await Task.sleep(for: .seconds(self.liveViewers > 0 ? 2 : Monitor.historyStep))
@@ -153,6 +161,7 @@ final class Monitor {
         record(s)
         GateKeeper.shared.look(s)
         WidgetFeed.shared.look(s, slow: whySlow)
+        SelfUpdater.shared.step(now: s.time)
         let t = s.time.timeIntervalSince1970
         let step = HistoryStep.decide(now: t, last: lastHistory, step: Monitor.historyStep)
         guard step != .skip else { return }
@@ -185,7 +194,7 @@ final class Monitor {
         guard let minute = aggregator.add(reading) else { return }
         let store = store
         Task { await store.append(minute) }
-        if s.time.timeIntervalSince(lastPrune) >= 86_400 {
+        if !lastPrune.isWithin(86_400, of: s.time) {
             lastPrune = s.time
             Task { await store.prune(now: s.time) }
         }
@@ -218,7 +227,7 @@ final class Monitor {
         return WhySlow.diagnose(SlowInput(
             pressure: s.memory?.pressure ?? .unknown, swapUsed: s.memory?.swapUsed, hot: WarningReason.isHot(s.thermal),
             cpu: s.cpu, gpu: s.gpu, diskFree: s.disk?.free, diskTotal: s.disk?.total, biggestGroup: biggestGroup,
-            topCPU: s.cpuUse?.top, spotlightCPU: s.cpuUse?.spotlight, stuck: stuck.first))
+            topCPU: s.cpuUse?.top, seenCPU: s.cpuUse?.seen, spotlightCPU: s.cpuUse?.spotlight, stuck: stuck.first))
     }
 
     private func deliver(_ a: Alert) {
@@ -280,10 +289,14 @@ final class Monitor {
                                          scans: week.scans, badScanLines: week.badScanLines, alerts: week.alerts)
     }
 
+    /// The week whose automatic report was made last.
+    private static let reportMadeKey = "automaticReport"
+
     /// Sunday from 18:00, once per ISO week (`WeeklyReport.automaticDue`). A Mac asleep all Sunday evening gets no
     /// automatic report that week — the page makes one on demand.
     private func saveSundayReportIfDue(_ now: Date) {
-        guard !reportInFlight, let due = WeeklyReport.automaticDue(now, calendar: .current) else { return }
+        guard !reportInFlight, WeeklyReport.mayTryAgain(failedAt: reportFailedAt, now: now),
+              let due = WeeklyReport.automaticDue(now, calendar: .current, made: UserDefaults.standard.string(forKey: Self.reportMadeKey)) else { return }
         let week = WeeklyReport.weekID(now)
         reportInFlight = true
         Task {
@@ -294,8 +307,11 @@ final class Monitor {
             let ticked = await store.ticked(week)
             do {
                 _ = try await store.saveReport(r.markdown(ticked: ticked), week: week)
+                reportFailedAt = nil
+                UserDefaults.standard.set(week, forKey: Self.reportMadeKey)
                 notifier.deliverReport(week: week)
             } catch {
+                reportFailedAt = now
                 Self.log.error("weekly report not saved: \(error.localizedDescription, privacy: .public)")
             }
         }

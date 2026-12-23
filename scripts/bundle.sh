@@ -34,20 +34,26 @@ MAKER="$(sed -n 's/.*static let maker = "\(.*\)".*/\1/p' Sources/PulseCore/ThisA
 # `-Osize` (T72, 2026-11-22): the binaries 0.8 MB smaller, which keeps the bundle under its budget (15 MB since 2026-12-06, 12 MB since
 # 2026-11-27); Steinra's own idle cost measured the same (0.33 % CPU vs 0.31 % with -O, 60 s each). The bin path is
 # asked with the same flags.
+# `-internalize-at-link` (T220, 2026-12-22): the linker may drop public functions nothing here calls - Windows' rules in the app, the disk's in `steinra` -
+# which Swift marks as never to be dropped: 5.56 -> 4.82 MB and 3.05 -> 1.30 MB. No official flag: an Xcode that no longer knows it stops this script
+# with "unknown argument"; take it out then. Not for the widget, whose entry is macOS's own.
+RELEASE=(-c release --arch arm64 -Xswiftc -Osize)
+SMALL=(-Xswiftc -Xfrontend -Xswiftc -internalize-at-link)
 build() {
-  local out
-  if ! out="$(swift build -c release --arch arm64 -Xswiftc -Osize --product "$1" 2>&1)"; then
+  local out product="$1"; shift
+  if ! out="$(swift build "${RELEASE[@]}" "$@" --product "$product" 2>&1)"; then
     printf '%s\n' "$out" | grep -E "error" | grep -v "Caches/org.swift" | head -20
-    echo "bundle: $1 did not build — nothing bundled"; exit 1
+    echo "bundle: $product did not build — nothing bundled"; exit 1
   fi
   printf '%s\n' "$out" | grep -E "warning: " | grep -v "Caches/org.swift" || true
 }
-build Pulse
-build PulseGate
 build PulseWidget
-BIN="$(swift build -c release --arch arm64 -Xswiftc -Osize --show-bin-path)/Pulse"
-GATE="$(swift build -c release --arch arm64 -Xswiftc -Osize --show-bin-path)/PulseGate"
-WIDGET="$(swift build -c release --arch arm64 -Xswiftc -Osize --show-bin-path)/PulseWidget"
+build Pulse "${SMALL[@]}"
+build PulseGate "${SMALL[@]}"
+BIN_DIR="$(swift build "${RELEASE[@]}" "${SMALL[@]}" --show-bin-path)"
+BIN="$BIN_DIR/Pulse"
+GATE="$BIN_DIR/PulseGate"
+WIDGET="$BIN_DIR/PulseWidget"
 [ -x "$BIN" ] || { echo "bundle: build failed, no $BIN"; exit 1; }
 [ -x "$GATE" ] || { echo "bundle: build failed, no $GATE"; exit 1; }
 [ -x "$WIDGET" ] || { echo "bundle: build failed, no $WIDGET"; exit 1; }
@@ -55,12 +61,25 @@ WIDGET="$(swift build -c release --arch arm64 -Xswiftc -Osize --show-bin-path)/P
 APP="dist/$NAME.app"
 rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/$NAME"
-strip -x "$APP/Contents/MacOS/$NAME"   # local symbols only; keeps the binary small (budget: bundle < 15 MB)
+strip "$APP/Contents/MacOS/$NAME"   # every name of its own: nothing links against it (budget: bundle < 15 MB)
 # The `steinra` command agents reach the gate with (T27). In Helpers, not MacOS: "steinra" and "Steinra" are one name on
 # a case-insensitive disk. ~/.local/bin/steinra links here.
 mkdir -p "$APP/Contents/Helpers"
 cp "$GATE" "$APP/Contents/Helpers/steinra"
-strip -x "$APP/Contents/Helpers/steinra"
+strip "$APP/Contents/Helpers/steinra"
+# A stripped binary's crash report gives places, not names; this build's debug symbols turn them back (CLAUDE.md "Seeing
+# production"). Kept per build and never shipped: the newest five, 10 MB each; release.sh keeps a release's beside its .dmg.
+BINDIR="$(dirname "$BIN")"; SYMBOLS="$PWD/dist/symbols/$VERSION-$BUILD.zip"
+uuid() { dwarfdump --uuid "$1" 2>/dev/null | awk '{print $2; exit}'; }
+names() { local id; id="$(uuid "$1")"; [ -n "$id" ] && [ "$id" = "$(uuid "$2")" ]; }   # these symbols are that binary's
+rm -f "$SYMBOLS"
+if names "$BINDIR/Pulse.dSYM" "$APP/Contents/MacOS/$NAME" && names "$BINDIR/PulseGate.dSYM" "$APP/Contents/Helpers/steinra"; then
+  mkdir -p dist/symbols
+  (cd "$BINDIR" && zip -qr "$SYMBOLS" Pulse.dSYM PulseGate.dSYM)
+  ls -t dist/symbols/*.zip | tail -n +6 | while IFS= read -r old; do rm -f "$old"; done
+else
+  echo "bundle: no debug symbols of this build — a crash of it cannot be read"
+fi
 # The icon (owner 2026-11-27: glass, like macOS's): Resources/AppIcon.icon, written by scripts/make-icon.swift. actool
 # turns it into Assets.car (macOS 26+ draws the glass from it; read through CFBundleIconName) and AppIcon.icns, plus
 # flat pictures inside the .car for macOS 15–25 — 1.85 MB of the bundle, which the owner took with a 12 MB budget (15 MB since 2026-12-06).
@@ -167,4 +186,6 @@ codesign --force --options runtime "$TIMESTAMP" --identifier "$BUNDLE_ID.steinra
 codesign --force --options runtime "$TIMESTAMP" --entitlements "$ENT/app.entitlements" --sign "$ID" "$APP"
 codesign --verify --strict --deep "$APP"
 SIGNER="$(codesign -dvv "$APP" 2>&1 | sed -n 's/^Authority=//p' | head -1)"
-echo "bundle: $APP $VERSION ($BUILD) — $(du -sk "$APP" | awk '{printf "%.1f MB", $1/1024}'), signed ${SIGNER:-ad-hoc}"
+KB="$(du -sk "$APP" | awk '{print $1}')"; LIMIT=$((15 * 1024))
+echo "bundle: $APP $VERSION ($BUILD) — $(awk -v k="$KB" 'BEGIN {printf "%.1f MB", k/1024}'), signed ${SIGNER:-ad-hoc}"
+[ "$KB" -le "$LIMIT" ] || { echo "bundle: $((KB - LIMIT)) KB over its 15 MB budget (CLAUDE.md Budgets) — make it smaller before it is installed or released"; exit 1; }

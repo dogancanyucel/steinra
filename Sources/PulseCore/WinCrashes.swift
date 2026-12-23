@@ -87,7 +87,11 @@ public enum WinCrashes {
         for e in events where e.id == 1001 {
             guard let id = e.data["ReportId"], !id.isEmpty, let store = e.data["StorePath"], !store.isEmpty else { continue }
             let last = store.split(separator: "\\").last.map(String.init) ?? ""
-            if last.hasPrefix("AppCrash_") { folders[id.lowercased()] = last }  // not words: WER's folder prefix
+            // One plain folder name: any program can write to the Application log, and a `/` or `..` in it led Show in
+            // File Explorer out of WER's folders (T202, G5-13).
+            if last.hasPrefix("AppCrash_"), !last.contains(".."), !last.contains(where: { "/:*?\"<>|".contains($0) }) {  // not words: WER's folder prefix
+                folders[id.lowercased()] = last
+            }
         }
         return folders
     }

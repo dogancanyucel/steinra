@@ -48,9 +48,15 @@ extension WinUninstallRules {
     /// Why a machine Uninstall key is not a leftover: its uninstaller is a file that is still there, or a command
     /// Steinra cannot look for (`MsiExec.exe /X{...}`: Windows Installer keeps the product in its own records). An entry
     /// with no uninstaller, or whose uninstaller file is gone, is a leftover (nil) - Settings would list it for ever.
+    /// Gone in every reading of the line, with every ending Windows tries (`WinStartup.located(fromCommand:)`): by the text's one reading the uninstaller of
+    /// `C:\Program Files\Booking.com App\un.exe /S` and of `"C:\Foo\uninstall" /S` was gone, and the keys of an installed program were offered (T223). A line
+    /// nothing can be read from says nothing about its uninstaller: unknown is never "gone" (T202, G1-8).
+    /// - exists: false only for a path that surely holds no file; a folder in the way holds none.
     public static func uninstallKeyRefusal(uninstallCommand: String?, name: String, exists: (String) -> Bool) -> Refusal? {
-        guard let command = uninstallCommand, let file = launch(command)?.file else { return nil }
-        return WinDiskRules.isPlainPath(file) && !exists(file) ? nil : .stillInstalled(name)
+        guard let command = uninstallCommand, !command.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        guard let at = WinStartup.located(fromCommand: command, look: { exists($0) }, isFolder: { _ in false }, search: { _ in nil }),
+              at.found == false, WinDiskRules.isPlainPath(at.program) else { return .stillInstalled(name) }
+        return nil
     }
 
     /// Whether `piece` is a user entry's own Uninstall key (T51's exact piece). It is held to the machine key's rule
@@ -103,7 +109,7 @@ extension WinUninstallRules {
     /// T51 removes itself. T96's own pass then removes what needs no administrator and hands the rest to the copy.
     public static func gonePiece(_ found: WinFoundPiece) -> WinGonePiece? {
         if let registration = found.piece.registration { return registration }
-        return found.elevated && isFolderKind(found.piece.kind) ? WinGonePiece(kind: .folder, path: found.piece.path) : nil
+        return found.elevated && isFolderKind(found.piece.kind) ? WinGonePiece(kind: .folder, path: found.piece.path, byHand: !found.tickedByDefault) : nil
     }
 
     /// The folder kinds a T51 piece may be: the ones the elevated copy can take as a T96 `.folder`.

@@ -13,6 +13,8 @@ struct StatusEntry: TimelineEntry {
     let date: Date
     /// nil: Steinra never wrote one this widget can reach.
     let status: WidgetStatus?
+    /// The numbers may no longer be the Mac's at this entry's own moment (T196).
+    var isOld: Bool { status?.isOld(at: date) ?? false }
 }
 
 struct StatusProvider: TimelineProvider {
@@ -31,10 +33,12 @@ struct StatusProvider: TimelineProvider {
     }
 
     /// Steinra asks for a redraw when something the owner acts on changes (`WidgetPacing`); this is the fallback when
-    /// it is not running — macOS may wait longer, it never redraws sooner than its budget allows.
+    /// it is not running — macOS may wait longer, it never redraws sooner than its budget allows. The moment the numbers
+    /// turn old is an entry of its own, so the widget greys then even when macOS does not ask again.
     func getTimeline(in context: Context, completion: @escaping (Timeline<StatusEntry>) -> Void) {
-        completion(Timeline(entries: [StatusEntry(date: .now, status: Self.read())],
-                            policy: .after(.now.addingTimeInterval(15 * 60))))
+        let now = Date.now, status = Self.read()
+        completion(Timeline(entries: (status?.drawDates(now: now) ?? [now]).map { StatusEntry(date: $0, status: status) },
+                            policy: .after(now.addingTimeInterval(15 * 60))))
     }
 }
 
@@ -61,27 +65,36 @@ struct NoStatusView: View {
     }
 }
 
-/// When the status was written: macOS redraws on its own budget, so the time is always on the widget.
+/// When the status was written: macOS redraws on its own budget, so the time is always on the widget, with its day once the
+/// numbers are old ("16:58" beside yesterday's numbers read as today's).
 struct WrittenLine: View {
     let status: WidgetStatus
+    let isOld: Bool
     var body: some View {
-        Label(status.writtenText, systemImage: "clock").font(.caption2).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
+        Label(isOld ? status.writtenDayText ?? status.writtenText : status.writtenText, systemImage: "clock")
+            .font(.caption2).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
     }
+}
+
+extension WidgetStatus {
+    /// The dot's and the pressure's colour: a state the Mac may no longer be in is grey, as one never read.
+    func colour(isOld: Bool) -> Color { isOld ? .secondary : pressure.colour }
 }
 
 struct SmallView: View {
     let status: WidgetStatus
+    let isOld: Bool
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
-                Circle().fill(status.pressure.colour).frame(width: 8, height: 8)
+                Circle().fill(status.colour(isOld: isOld)).frame(width: 8, height: 8)
                 Text(status.memoryTitle).font(.headline)
             }
             Spacer(minLength: 0)
             Text(status.memoryFree).font(.system(size: 28, weight: .semibold, design: .rounded)).monospacedDigit()
-                .minimumScaleFactor(0.6).lineLimit(1)
-            Text(status.pressureText).font(.caption).foregroundStyle(status.pressure.colour).lineLimit(1)
-            WrittenLine(status: status)
+                .foregroundStyle(isOld ? .secondary : .primary).minimumScaleFactor(0.6).lineLimit(1)
+            Text(status.pressureText).font(.caption).foregroundStyle(status.colour(isOld: isOld)).lineLimit(1)
+            WrittenLine(status: status, isOld: isOld)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
@@ -90,24 +103,25 @@ struct SmallView: View {
 
 struct MediumView: View {
     let status: WidgetStatus
+    let isOld: Bool
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
-                    Circle().fill(status.pressure.colour).frame(width: 8, height: 8)
+                    Circle().fill(status.colour(isOld: isOld)).frame(width: 8, height: 8)
                     Text(status.memoryTitle).font(.headline)
                 }
-                Text(status.memoryLine).font(.caption).lineLimit(2)
+                Text(status.memoryLine).font(.caption).foregroundStyle(isOld ? .secondary : .primary).lineLimit(2)
                 if let disk = status.diskLine { Text(disk).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                 Text(status.slowLine).font(.caption2).foregroundStyle(.secondary).lineLimit(3)
                 Spacer(minLength: 0)
-                WrittenLine(status: status)
+                WrittenLine(status: status, isOld: isOld)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             VStack(alignment: .leading, spacing: 4) {
                 Text(status.jobsTitle).font(.headline)
                 ForEach(Array(status.jobLines.enumerated()), id: \.offset) { _, line in
-                    Text(line).font(.caption).lineLimit(2)
+                    Text(line).font(.caption).foregroundStyle(isOld ? .secondary : .primary).lineLimit(2)
                 }
                 Spacer(minLength: 0)
             }
@@ -121,7 +135,7 @@ struct MemoryWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: WidgetStatus.smallKind, provider: StatusProvider()) { entry in
             Group {
-                if let s = entry.status { SmallView(status: s) } else { NoStatusView() }
+                if let s = entry.status { SmallView(status: s, isOld: entry.isOld) } else { NoStatusView() }
             }
             .containerBackground(.fill.tertiary, for: .widget)
         }
@@ -135,7 +149,7 @@ struct MacAndJobsWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: WidgetStatus.mediumKind, provider: StatusProvider()) { entry in
             Group {
-                if let s = entry.status { MediumView(status: s) } else { NoStatusView() }
+                if let s = entry.status { MediumView(status: s, isOld: entry.isOld) } else { NoStatusView() }
             }
             .containerBackground(.fill.tertiary, for: .widget)
         }

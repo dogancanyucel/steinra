@@ -24,6 +24,15 @@ import WinSDK
         #expect(nanos == [20: 50_000, 40: 700])
     }
 
+    /// T202 (G3-6): two huge positive values on one process's engines trapped the sum; it stops at the most there is.
+    @Test func hugeValuesOnTwoEnginesSaturate() {
+        let nanos = WinGPUHolderWatch.gpuNanos([
+            ("pid_5_luid_0x00000000_0x0000ff52_phys_0_eng_0_engtype_3d", 100_000_000_000_000_000),
+            ("pid_5_luid_0x00000000_0x000102fb_phys_0_eng_0_engtype_3d", 100_000_000_000_000_000),
+        ])
+        #expect(nanos == [5: .max])
+    }
+
     /// Two reads 5 s apart name the process whose 3D time grew by 4 s (80 %) and leave out one under 2 %.
     @Test func twoReadsNameTheBusiestProcess() {
         let at = Date(timeIntervalSince1970: 1_000)
@@ -56,5 +65,16 @@ import WinSDK
         let dwm = try #require(ProcessList.read()?.first { $0.name.lowercased() == "dwm.exe" })
         #expect((total.gpuNanos[Int32(dwm.pid)] ?? 0) > 0)
         #expect(watch.holders(now: Date()) == nil)
+    }
+
+    /// T205: a read that failed is none. Kept as one without processes, the next look took everybody's GPU time since their start for the
+    /// last seconds' and told the agent that the wrong programs held the GPU.
+    @Test func aFailedReadNamesNobody() {
+        let t = Date()
+        var reads: [GPUHolders.Reading?] = [.init(at: t, gpuNanos: [4: 1_000_000_000], names: [4: "dwm.exe"]), nil,
+                                            .init(at: t + 8, gpuNanos: [4: 900_000_000_000], names: [4: "dwm.exe"]), .init(at: t + 12, gpuNanos: [4: 902_000_000_000], names: [4: "dwm.exe"])]
+        let watch = WinGPUHolderWatch { _ in reads.removeFirst() }
+        #expect(watch.holders(now: t) == nil && watch.holders(now: t + 4) == nil && watch.holders(now: t + 8) == nil)
+        #expect(watch.holders(now: t + 12)?.first?.percent == 50)
     }
 }

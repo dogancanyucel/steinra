@@ -26,6 +26,15 @@ import Testing
         #expect(OrphanRules.bundleID(entry: "com.x.My App", kind: .support) == nil)
     }
 
+    /// T206: a tick the scan had set stayed on a group that was "Check first" by the next one.
+    @Test func afterARemovalOnlyHisOwnTicksStayWhereTheScanSetsNone() {
+        func orphan(_ id: String, _ reason: Orphan.Reason) -> Orphan { Orphan(bundleID: id, pieces: [], reason: reason, lastWritten: .distantPast) }
+        let before = [orphan("a", .likely), orphan("b", .likely), orphan("c", .unproven), orphan("d", .likely)]
+        let now = [orphan("a", .likely), orphan("b", .unproven), orphan("c", .unproven), orphan("d", .recentlyWritten(days: 1)), orphan("e", .likely)]
+        #expect(OrphanRules.ticks(["a", "b", "c", "d"], before: before, now: now) == ["a", "c"])
+        #expect(OrphanRules.ticks([], before: before, now: now) == [], "a removal ticks nothing new")
+    }
+
     @Test func applesOwnNamesAreNeverOffered() {
         #expect(OrphanRules.isApple("com.apple.Safari"))
         #expect(OrphanRules.isApple(OrphanRules.bundleID(entry: "group.com.apple.notes", kind: .other)!))
@@ -59,16 +68,70 @@ import Testing
         let now = Date(timeIntervalSince1970: 2_000_000_000)
         let old = now.addingTimeInterval(-56 * 86_400), fresh = now.addingTimeInterval(-2 * 86_400)
         let vendors = ["com.docker": "Docker"]
-        #expect(OrphanRules.reason(for: "org.localsend.localsendApp", lastWritten: old, now: now, vendorApps: vendors) == .likely)
-        #expect(OrphanRules.reason(for: "com.docker.install", lastWritten: old, now: now, vendorApps: vendors)
+        #expect(OrphanRules.reason(for: "org.localsend.localsendApp", lastWritten: old, now: now, vendorApps: vendors, kinds: [.container, .preferences]) == .likely)
+        #expect(OrphanRules.reason(for: "com.docker.install", lastWritten: old, now: now, vendorApps: vendors, kinds: [.container, .preferences])
                 == .vendorInstalled(app: "Docker"))
         // Written two days ago: still in use, even with its vendor installed (SwiftPM's cache was written that day).
-        #expect(OrphanRules.reason(for: "com.docker.install", lastWritten: fresh, now: now, vendorApps: vendors)
+        #expect(OrphanRules.reason(for: "com.docker.install", lastWritten: fresh, now: now, vendorApps: vendors, kinds: [.container, .preferences])
                 == .recentlyWritten(days: 2))
-        #expect(OrphanRules.reason(for: "com.x.app", lastWritten: now.addingTimeInterval(60), now: now, vendorApps: [:])
+        #expect(OrphanRules.reason(for: "com.x.app", lastWritten: now.addingTimeInterval(60), now: now, vendorApps: [:], kinds: [.container])
                 == .recentlyWritten(days: 0))
         #expect(Orphan(bundleID: "a.b.c", pieces: [], reason: .likely, lastWritten: old).tickedByDefault)
         #expect(!Orphan(bundleID: "a.b.c", pieces: [], reason: .vendorInstalled(app: "X"), lastWritten: old).tickedByDefault)
+    }
+
+    /// T206: settings alone prove no app. The Android Emulator's, 104 days old, and DataGrip's survey note were ticked while both
+    /// programs were in use; so were a cache and a support folder a command-line tool had left.
+    @Test func whatNoAppMustHaveLeftIsNotTicked() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000), old = now.addingTimeInterval(-104 * 86_400)
+        func reason(_ id: String, _ kinds: Set<Leftover.Kind>) -> Orphan.Reason {
+            OrphanRules.reason(for: id, lastWritten: old, now: now, vendorApps: ["com.google": "Android Studio", "com.jetbrains": "DataGrip"], kinds: kinds)
+        }
+        #expect(reason("com.android.Emulator", [.preferences]) == .unproven)
+        #expect(reason("jetbrains.db.csat", [.preferences]) == .unproven)
+        #expect(reason("com.vercel.cli", [.cache, .support, .webData, .logs]) == .unproven)
+        for proof in [Leftover.Kind.container, .groupContainer, .state, .other] { #expect(reason("org.localsend.localsendApp", [.preferences, proof]) == .likely) }
+        #expect(OrphanRules.reason(for: "org.gone.app", lastWritten: .distantPast, now: now, vendorApps: [:], kinds: [.container]) == .unproven, "unread dates are not old ones")
+        #expect(OrphanRules.reason(for: "org.gone.app", lastWritten: old, isWhole: false, now: now, vendorApps: [:], kinds: [.container]) == .unproven, "a folder that could not be listed (T242)")
+        #expect(OrphanRules.reason(for: "org.gone.app", lastWritten: now, isWhole: false, now: now, vendorApps: [:], kinds: [.container]) == .recentlyWritten(days: 0))
+        let row = Orphan(bundleID: "com.android.Emulator", pieces: [], reason: .unproven, lastWritten: old)
+        #expect(!row.tickedByDefault && row.canTick && row.section == .check)
+    }
+
+    /// T237: who works in a folder, by every text that names a file; a longer name beside it is another folder.
+    @Test func whoWorksInAFolderIsToldByWhatNamesIt() {
+        let lib = "/Users/o/Library", mine = [lib + "/Containers/org.gone.app", lib + "/Application Support/org.gone.app"]
+        func user(_ running: [String: Set<String>]?, _ jobs: [String: Set<String>] = [:]) -> Orphan.Reason? { OrphanRules.Uses(running: running, jobs: jobs, home: "/Users/o").user(of: mine) }
+        #expect(user(["helper": [mine[1] + "/bin/helper"], "zsh": ["/bin/zsh"]]) == .running("helper") && user(["python3": ["/usr/bin/python3", mine[1] + "/sync.py"]]) == .running("python3"))
+        #expect(user([:], ["org.gone.helper": ["/bin/sh", "-c", "cd ~/Library/Application\\ Support/org.gone.app && ./run"]]) == .startedBy("org.gone.helper"))
+        #expect(user([:], ["x": ["$HOME/Library/Containers/org.gone.app/Data/run"]]) == .startedBy("x") && user([:], ["x": [mine[0]]]) == .startedBy("x"))
+        // As they really stand there: quoted, in another letter case, as a flag's value, and by the folder a program works in (T239).
+        for text in ["cd \"$HOME\"/Library/'Application Support'/org.gone.app; ./run", "/users/o/library/containers/ORG.gone.app/data/run", "--home=" + mine[1], "${HOME}/Library/Containers/org.gone.app", mine[0]] {
+            #expect(user(["java": [text]]) == .running("java") && user([:], ["x": [text]]) == .startedBy("x"), "\\(text)")
+        }
+        // A home whose own path has a quote in it, written out, by its short names and as a shell has it (T240).
+        let anna = "/Volumes/Anna's SSD/o", there = anna + "/Library/Containers/org.gone.app"
+        for text in [there + "/Data/run", "cd ~/Library/Containers/org.gone.app", "\"$HOME\"/Library/Containers/org.gone.app", "\"" + there + "\"", "/Volumes/Anna\\'s\\ SSD/o/Library/Containers/org.gone.app/run"] {
+            #expect(OrphanRules.Uses(running: ["helper": [text]], jobs: [:], home: anna).user(of: [there]) == .running("helper"), "\(text)")
+        }
+        #expect(OrphanRules.Uses(running: ["helper": [there + ".beta/run"]], jobs: [:], home: anna).user(of: [there]) == nil)
+        #expect(user(["a": [lib + "/Containers/org.gone.app.beta/x", lib + "/Containers/org.gone.app2"]], ["b": ["/Library/org.gone.app"]]) == nil)
+        #expect(user(nil) == .unproven, "a list that was not read is not \"nobody\"")
+        let old = Date(timeIntervalSince1970: 1_900_000_000), now = Date(timeIntervalSince1970: 2_000_000_000)
+        #expect(OrphanRules.reason(for: "org.gone.app", lastWritten: old, now: now, vendorApps: [:], kinds: [.container], user: .running("helper")) == .running("helper"))
+        #expect(OrphanRules.reason(for: "org.gone.app", lastWritten: now, now: now, vendorApps: [:], kinds: [.container], user: .running("helper")) == .recentlyWritten(days: 0))
+        let row = Orphan(bundleID: "org.gone.app", pieces: [], reason: .startedBy("x"), lastWritten: old)
+        #expect(!row.tickedByDefault && row.canTick && row.section == .check)
+    }
+
+    /// T239: he ticked it as "check first", a helper began to run there, the press was refused, and the next one moved the folder: the tick had stayed.
+    @Test func aTickGoesOnceSomethingWorksInTheFolder() {
+        func row(_ reason: Orphan.Reason) -> [Orphan] { [Orphan(bundleID: "org.gone.app", pieces: [], reason: reason, lastWritten: .distantPast)] }
+        for since in [Orphan.Reason.running("helper"), .startedBy("x")] {
+            #expect(OrphanRules.ticks(["org.gone.app"], before: row(.unproven), now: row(since)).isEmpty && OrphanRules.ticks(["org.gone.app"], before: row(.vendorInstalled(app: "X")), now: row(since)).isEmpty)
+            #expect(OrphanRules.ticks(["org.gone.app"], before: row(.running("helper")), now: row(since)) == ["org.gone.app"], "he was told, and ticked it")
+        }
+        #expect(OrphanRules.ticks(["org.gone.app"], before: row(.unproven), now: row(.unproven)) == ["org.gone.app"])
     }
 
     /// WhatsApp's signature claims `group.com.facebook.family`, Shortcuts' `group.is.workflow.shortcuts`: neither name

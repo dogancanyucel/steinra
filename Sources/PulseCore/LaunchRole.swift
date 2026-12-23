@@ -9,7 +9,7 @@ public enum LaunchRole: Equatable, Sendable {
     /// Prints an answer and quits.
     case printer
 
-    static let printing: Set<String> = ["--print-report", "--print-ssd", "--trash-pip-selftest"]
+    static let printing: Set<String> = ["--print-report", "--print-ssd"]
 
     public init(arguments: [String]) {
         self = arguments.contains(where: Self.printing.contains) ? .printer : .app

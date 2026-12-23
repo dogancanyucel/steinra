@@ -42,6 +42,8 @@ public enum WinPortableRules {
         if bases.contains(where: { $0.lowercased() == folder.lowercased() }) { return false }
         let isRoot = base.count <= 3
         if (isRoot ? rootOwn : homeOwn).contains(name) { return false }
+        // His own folders where they lie now, and OneDrive's: Pictures moved to `D:\Photos` with one .exe in it was listed as that program (T223).
+        if name == "onedrive" || name.hasPrefix("onedrive - ") || p.personal.contains(where: { WinUninstallRules.isInside($0, folder) }) { return false }
         if WinUninstallRules.within(folder, p.windows) || WinUninstallRules.isInside(p.ownFolder, folder) { return false }
         return !WinUninstallRules.protectedFolders(p).contains { $0.lowercased() == folder.lowercased() || WinUninstallRules.within($0, folder) }
     }

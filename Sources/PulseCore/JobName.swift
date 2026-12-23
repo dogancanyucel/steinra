@@ -11,6 +11,12 @@ public enum JobName {
         return line.isEmpty ? nil : String(line.prefix(limit))
     }
 
+    /// The same marks out of a folder's path, never cut: a path is read to its end, and one with a line break in it printed
+    /// lines of its own in `steinra status`, which scripts read (T196).
+    public static func oneLine(_ path: String) -> String {
+        String(String.UnicodeScalarView(path.unicodeScalars.map { turns($0) ? " " : $0 }))
+    }
+
     private static func turns(_ s: Unicode.Scalar) -> Bool {
         s.properties.generalCategory == .control || (0x202A...0x202E).contains(s.value) || (0x2066...0x2069).contains(s.value)
     }

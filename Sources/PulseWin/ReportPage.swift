@@ -16,16 +16,30 @@ nonisolated(unsafe) var weeklyReport: WeeklyReport?
 nonisolated(unsafe) var reportAlerts: [Alert] = []
 nonisolated(unsafe) var reportTicked: Set<String> = []
 nonisolated(unsafe) var reportSavedPath: String?
+/// The last week with a saved report, while this one has none: Sunday's, told of by a toast that opens this page, could be reached from
+/// no page from Monday on (T213, the Mac's T206).
+nonisolated(unsafe) var reportEarlier: ReportEarlier?
+struct ReportEarlier: Sendable { var week: String; var path: String }
+/// How many alerts the card shows until his press on the rest.
+let reportAlertsShown = 20
+nonisolated(unsafe) var reportShowsAllAlerts = false
 nonisolated(unsafe) var reportSaveError: String?
 nonisolated(unsafe) var reportLoading = false
 /// A read asked for while one runs (an alert just logged, Sunday's file, Refresh): run once more when it lands, as the
 /// Login and Background pages do - dropped, an alert logged during a read stayed off the page until the next visit.
 nonisolated(unsafe) var reportReadAgain = false
+/// How many ticks were pressed: a read begun before the last press does not know it, and its ticks are not taken
+/// (T202, G5-2: an alert logged while the owner ticked put the tick back).
+nonisolated(unsafe) var reportTickEdits = 0
+nonisolated(unsafe) var reportTickSave: Task<Void, Never>?
 /// The ideas as last drawn: a tick pressed on the screen acts on the idea it was drawn as.
 nonisolated(unsafe) var drawnIdeas: [String] = []
-/// The week whose automatic file was written this run, so Sunday evening's 2 s ticks stop asking the disk.
-nonisolated(unsafe) var autoSavedWeek: String?
+/// The week whose automatic file was made last, so Sunday evening's 2 s ticks stop asking the disk. Kept over a restart: after a flight
+/// west Sunday 18:00 comes a second time, and the report was saved and told again (T213, the Mac's T206).
+nonisolated(unsafe) var autoSavedWeek: String? = Settings.read(autoSavedKey)
+private let autoSavedKey = "automaticReport"  // not words: a setting's name
 nonisolated(unsafe) var autoSaving = false
+nonisolated(unsafe) var autoSaveFailedAt: Date?
 /// Windows' answer on Steinra's toasts as last asked (`notificationSetting`); nil until asked or when it could not be.
 nonisolated(unsafe) var reportNotifySetting: Int32?
 
@@ -44,20 +58,29 @@ func readNotificationSetting() {
 /// wParam 0: a read or a save landed; 1: an alert was logged or the week saved itself - read again if the page shows.
 let reportWorkMessage = UINT(WM_APP) + 16
 
+/// Manual saves that have ended, and when the last one failed while its line is shown.
+nonisolated(unsafe) var reportSaves = 0
+nonisolated(unsafe) var reportSaveFailedAt: Date?
+
 struct ReportLoaded: Sendable {
     var report: WeeklyReport
     var alerts: [Alert]
     var ticked: Set<String>
     var savedPath: String?
+    var earlier: ReportEarlier?
+    /// `reportTickEdits` and `reportSaves` when the read began.
+    var edits: Int, saves: Int
+    /// The week's file was written after the save that failed: its line is over.
+    var savedSince: Bool
 }
 
 final class ReportInbox: @unchecked Sendable {
     private let lock = NSLock()
     private var loaded: ReportLoaded?
-    private var saved: (path: String?, error: String?)?
+    private var saved: (path: String?, error: String?, week: String)?
     func load(_ l: ReportLoaded) { lock.lock(); loaded = l; lock.unlock() }
-    func save(_ path: String?, _ error: String?) { lock.lock(); saved = (path, error); lock.unlock() }
-    func take() -> (loaded: ReportLoaded?, saved: (path: String?, error: String?)?) {
+    func save(_ path: String?, _ error: String?, week: String) { lock.lock(); saved = (path, error, week); lock.unlock() }
+    func take() -> (loaded: ReportLoaded?, saved: (path: String?, error: String?, week: String)?) {
         lock.lock(); defer { lock.unlock() }
         let out = (loaded, saved)
         loaded = nil; saved = nil
@@ -92,13 +115,18 @@ func startReportRead() {
     reportLoading = true
     InvalidateRect(mainWindow, nil, false)
     let window = UInt(bitPattern: mainWindow)
+    let edits = reportTickEdits, saves = reportSaves, failed = reportSaveFailedAt
     Task {
         let (report, alerts) = await makeWeeklyReport(store, now: Date())
         let week = WeeklyReport.weekID(report.to)
         let ticked = await store.ticked(week)
         // The week's file, from disk: a file Sunday saved by itself shows here too (the Mac's T39 section 4).
         let path = await store.hasReport(week) ? windowsPath(await store.reportURL(week)) : nil
-        reportInbox.load(ReportLoaded(report: report, alerts: alerts, ticked: ticked, savedPath: path))
+        var earlier: ReportEarlier?
+        if path == nil, let last = await store.lastReport(before: week) { earlier = ReportEarlier(week: last, path: windowsPath(await store.reportURL(last))) }
+        var savedSince = false
+        if let failed { savedSince = await store.hasReport(week, savedSince: failed) }
+        reportInbox.load(ReportLoaded(report: report, alerts: alerts, ticked: ticked, savedPath: path, earlier: earlier, edits: edits, saves: saves, savedSince: savedSince))
         PostMessageW(HWND(bitPattern: window), reportWorkMessage, 0, 0)
     }
 }
@@ -110,14 +138,24 @@ func takeReportNews(reread: Bool) {
     }
     let news = reportInbox.take()
     if let l = news.loaded {
+        let sameWeek = weeklyReport.map { WeeklyReport.weekID($0.to) == WeeklyReport.weekID(l.report.to) } ?? false
         weeklyReport = l.report
         reportAlerts = l.alerts
-        reportTicked = l.ticked
-        reportSavedPath = l.savedPath
+        if l.edits == reportTickEdits || !sameWeek { reportTicked = l.ticked }
+        // A read begun before a save knows nothing of its file.
+        if l.saves == reportSaves || !sameWeek { (reportSavedPath, reportEarlier) = (l.savedPath, l.earlier) }
+        // Saved since, by himself or on Sunday, or another week's: "not saved" stood beside "Saved to" for good (T223).
+        if l.savedSince && l.saves == reportSaves || !sameWeek { (reportSaveError, reportSaveFailedAt) = (nil, nil) }
         reportLoading = false
         if reportReadAgain { reportReadAgain = false; if currentPage == .report { startReportRead() } }
     }
-    if let s = news.saved { reportSavedPath = s.path; reportSaveError = s.error }
+    // Another week's save says nothing on this week's page.
+    if let s = news.saved, s.week == weeklyReport.map({ WeeklyReport.weekID($0.to) }) ?? s.week {
+        // A failure leaves the file that is there on the page.
+        reportSaves += 1
+        (reportSaveError, reportSaveFailedAt) = (s.error, s.error == nil ? nil : Date())
+        if let path = s.path { (reportSavedPath, reportEarlier) = (path, nil) }
+    }
     if currentPage == .report, let mainWindow { InvalidateRect(mainWindow, nil, false) }
 }
 
@@ -150,9 +188,9 @@ func saveReportFile() {
     Task {
         do {
             let url = try await store.saveReport(md, week: week)
-            reportInbox.save(windowsPath(url), nil)
+            reportInbox.save(windowsPath(url), nil, week: week)
         } catch {
-            reportInbox.save(nil, PlainError.text(error))  // a failed save was silent on the Mac once (T39)
+            reportInbox.save(nil, PlainError.text(error), week: week)  // a failed save was silent on the Mac once (T39)
         }
         postReport(0)
     }
@@ -163,12 +201,24 @@ func showReportFile() {
     selectInExplorer(path)
 }
 
+func showEarlierReport() {
+    guard let earlier = reportEarlier else { return }
+    selectInExplorer(earlier.path)
+}
+
+func showAllAlerts() {
+    reportShowsAllAlerts = true
+    if let mainWindow { InvalidateRect(mainWindow, nil, false) }
+}
+
 func toggleDrawnIdea(_ index: Int) {
     guard index < drawnIdeas.count, let r = weeklyReport, let store = activityStore else { return }
     let id = drawnIdeas[index]
-    if reportTicked.contains(id) { reportTicked.remove(id) } else { reportTicked.insert(id) }
-    let ids = reportTicked, week = WeeklyReport.weekID(r.to)
-    Task { await store.setTicked(ids, week: week) }
+    let on = !reportTicked.contains(id), week = WeeklyReport.weekID(r.to), before = reportTickSave
+    if on { reportTicked.insert(id) } else { reportTicked.remove(id) }
+    reportTickEdits += 1
+    // In the order pressed: a tick and its undo must not land the other way round.
+    reportTickSave = Task { await before?.value; await store.setTick(id, on, week: week) }
     if let mainWindow { InvalidateRect(mainWindow, nil, false) }
 }
 
@@ -179,8 +229,10 @@ func saveSundayReportIfDue(_ now: Date) {
     let ended = reportAutoInbox.take()
     if ended.done {
         autoSaving = false
+        autoSaveFailedAt = ended.week == nil ? now : nil
         if let week = ended.week {
             autoSavedWeek = week
+            Settings.write(autoSavedKey, week)
             // The Mac's `deliverReport`: a click opens Weekly report.
             if ended.savedNow {
                 showToast(title: tf(.notifyReportTitle, ["week": week]), body: tf(.notifyReportBody, ["app": ThisApp.name]),
@@ -188,9 +240,9 @@ func saveSundayReportIfDue(_ now: Date) {
             }
         }
     }
-    guard !autoSaving, let store = activityStore, let due = WeeklyReport.automaticDue(now, calendar: .current) else { return }
+    guard !autoSaving, let store = activityStore, let due = WeeklyReport.automaticDue(now, calendar: .current, made: autoSavedWeek) else { return }
     let week = WeeklyReport.weekID(now)
-    guard autoSavedWeek != week else { return }
+    guard WeeklyReport.mayTryAgain(failedAt: autoSaveFailedAt, now: now) else { return }
     autoSaving = true
     Task {
         var saved = false, savedNow = false
@@ -202,7 +254,7 @@ func saveSundayReportIfDue(_ now: Date) {
                 saved = true
                 savedNow = true
             } catch {
-                // Said to the debugger output, as the store's own failures are (StoreLog); tried again on the next tick.
+                // Said to the debugger output, as the store's own failures are (StoreLog); tried again five minutes later.
                 let line = ThisApp.name + " report: weekly report not saved: " + PlainError.text(error) + "\n"  // not words: a debugger line, as StoreLog's
                 line.withCString(encodedAs: UTF16.self) { OutputDebugStringW($0) }
             }
@@ -246,11 +298,17 @@ private func reportLine(_ p: Painter, _ a: String, _ b: String, _ c: String, x: 
     let valueW = p.width(b, 13, FW_SEMIBOLD) + 2
     let noteW = c.isEmpty ? 0 : p.width(c, 11, FW_NORMAL) + 8
     let labelW = w - valueW - noteW - 8
-    let labelH = max(20, wrappedHeight(p.context, a, p.f(13, FW_NORMAL), width: labelW * p.k) / p.k)
+    // A word longer than the label's room (GDI breaks only at spaces) takes the largest size down to 0.7 of 13 at which
+    // it fits, as `Painter.wrapped(shrinks:)`: Georgian's "ემულატორების" ran 2 pt past 103 in the disk card's emulator
+    // images line (fit-check, 2026-12-21).
+    let size = FontFit.size(13, smallest: FontFit.smallest(of: 13)) {
+        wrappedSize(p.context, a, p.f($0, FW_NORMAL), width: labelW * p.k).w <= labelW * p.k
+    }
+    let labelH = max(20, wrappedHeight(p.context, a, p.f(size, FW_NORMAL), width: labelW * p.k) / p.k)
     if draw {
         p.text(b, p.box(x + w - valueW, y, valueW, 20), 13, FW_SEMIBOLD, Ink.white, DT_RIGHT | DT_VCENTER)
         if !c.isEmpty { p.text(c, p.box(x + w - valueW - noteW, y, noteW - 6, 20), 11, FW_NORMAL, Ink.dim, DT_RIGHT | DT_VCENTER) }
-        drawWrapped(p.context, a, p.f(13, FW_NORMAL), p.box(x, y, labelW, labelH), Ink.white)
+        drawWrapped(p.context, a, p.f(size, FW_NORMAL), p.box(x, y, labelW, labelH), Ink.white)
     }
     return labelH + 2
 }
@@ -322,8 +380,10 @@ func drawReport(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         let textX = pad + 16 + 30
         let pillW = p.width(openTitle, 12, FW_SEMIBOLD) + 28
         let textW = inner - 32 - 30 - pillW - 12
+        // The title wraps as the Mac's does: on one line Greek's ran 6 pt past its room (F2's sample report).
+        let titleH = max(20, wrappedHeight(p.context, title, p.f(14, FW_SEMIBOLD), width: textW * p.k) / p.k)
         let bodyH = wrappedHeight(p.context, body, p.f(12, FW_NORMAL), width: textW * p.k) / p.k
-        let h = 16 + 20 + 4 + bodyH + 16
+        let h = 16 + titleH + 4 + bodyH + 16
         let box = p.box(pad, y, inner, h)
         // The card first: since the ROG look (T88) it is opaque and would hide a button drawn before it.
         if p.isVisible(box) { p.card(box) }
@@ -331,31 +391,35 @@ func drawReport(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         if p.isVisible(box) {
             drawText(p.context, "\u{E7ED}", p.f(18, FW_NORMAL, Face.icons), p.box(pad + 16, y + 16, 22, 22),
                      DT_CENTER | DT_VCENTER, Ink.amber)  // not words: Segoe Fluent's bell with a slash, the Mac's bell.slash
-            p.text(title, p.box(textX, y + 16, textW, 20), 14, FW_SEMIBOLD, Ink.white)
-            p.wrapped(body, x: textX, y: y + 16 + 24, w: textW, 12, FW_NORMAL, Ink.dim)
+            p.wrapped(title, x: textX, y: y + 16, w: textW, 14, FW_SEMIBOLD, Ink.white)
+            p.wrapped(body, x: textX, y: y + 16 + titleH + 4, w: textW, 12, FW_NORMAL, Ink.dim)
         }
         parts.append(Drawn(box: p.box(pad, y, inner - pillW - 16, h), target: .message) { title + ". " + body })
         parts.append(Drawn(box: open, target: .reportNotifySettings) { openTitle })
         y += h + 18
     }
 
-    // Alerts of the last 7 days, newest first, at most 20 (the Mac's card).
-    let alerts = Array(reportAlerts.prefix(20))
+    // Alerts of the last 7 days, newest first; past twenty the rest wait for a press (the Mac's card).
+    let alerts = reportShowsAllAlerts ? reportAlerts : Array(reportAlerts.prefix(reportAlertsShown))
+    let moreAlerts = reportAlerts.count - alerts.count
     let none = tf(.reportNoAlertExplainedWindows, [
         "app": ThisApp.name, "floor": windowsFloorText, "red": Format.duration(AlertEngine.redSeconds),
         "disk": percentText(Int(AlertEngine.diskFreeFraction * 100))])
     let cardInner = inner - 32
-    var alertRows: [(title: String, body: String, time: String, colour: UInt32, h: Double)] = []
+    var alertRows: [(title: String, body: String, time: String, colour: UInt32, titleH: Double, h: Double)] = []
     for a in alerts {
         let time = Format.moment(a.time)
-        let textW = cardInner - 20 - 10 - p.width(time, 11, FW_NORMAL) - 12
-        let body = a.bodyText(.windows)
-        let h = 18 + wrappedHeight(p.context, body, p.f(12, FW_NORMAL), width: textW * p.k) / p.k + 10
-        alertRows.append((a.titleText(.windows), body, time, a.kind.colour, h))
+        let textW = cardInner - 30 - (p.width(time, 11, FW_NORMAL) + 2) - 12  // as the row is drawn
+        let title = a.titleText(.windows), body = a.bodyText(.windows)
+        // The title names the job or app, whose name can be any length, so it wraps as the Mac's does: on one line it
+        // ran past its room in 9 languages with a 23-letter name (F2's sample report).
+        let titleH = max(18, wrappedHeight(p.context, title, p.f(13, FW_SEMIBOLD), width: textW * p.k) / p.k)
+        let h = titleH + wrappedHeight(p.context, body, p.f(12, FW_NORMAL), width: textW * p.k) / p.k + 10
+        alertRows.append((title, body, time, a.kind.colour, titleH, h))
     }
     let noneH = alerts.isEmpty ? wrappedHeight(p.context, none, p.f(12, FW_NORMAL), width: cardInner * p.k) / p.k + 4 : 0
     let alertsTitleH = p.eyebrowHeight(t(.reportAlertsWeek), room: inner - 32)
-    let alertsH = 16 + alertsTitleH + 10 + noneH + alertRows.reduce(0) { $0 + $1.h } + 16
+    let alertsH = 16 + alertsTitleH + 10 + noneH + alertRows.reduce(0) { $0 + $1.h } + (moreAlerts > 0 ? 34 : 0) + 16
     let alertsBox = p.box(pad, y, inner, alertsH)
     if p.isVisible(alertsBox) {
         p.card(alertsBox)
@@ -367,8 +431,8 @@ func drawReport(_ p: Painter, width: Double) -> (Double, [Drawn]) {
             let timeW = p.width(row.time, 11, FW_NORMAL) + 2
             p.text(row.time, p.box(pad + inner - 16 - timeW, ay, timeW, 18), 11, FW_NORMAL, Ink.dim, DT_RIGHT | DT_VCENTER)
             let textX = pad + 16 + 30, textW = cardInner - 30 - timeW - 12
-            p.text(row.title, p.box(textX, ay, textW, 18), 13, FW_SEMIBOLD, Ink.white)
-            p.wrapped(row.body, x: textX, y: ay + 18, w: textW, 12, FW_NORMAL, Ink.dim)
+            p.wrapped(row.title, x: textX, y: ay, w: textW, 13, FW_SEMIBOLD, Ink.white)
+            p.wrapped(row.body, x: textX, y: ay + row.titleH, w: textW, 12, FW_NORMAL, Ink.dim)
             ay += row.h
         }
     }
@@ -376,6 +440,11 @@ func drawReport(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         ([t(.reportAlertsWeek)] + (alerts.isEmpty ? [none] : alertRows.map { $0.title + ". " + $0.body + " " + $0.time }))
             .joined(separator: ", ")
     })
+    if moreAlerts > 0 {
+        let title = "+" + numberText(moreAlerts)
+        let more = p.pill(title, x: pad + 16 + 30, y: y + alertsH - 16 - 28, kind: .plain, draw: p.isVisible(alertsBox))
+        parts.append(Drawn(box: more, target: .reportAllAlerts) { title + ", " + t(.reportAlertsWeek) })
+    }
     y += alertsH + 18
 
     // The first read takes a fraction of a second (7-8 day files); until it lands only the alerts card shows.
@@ -386,6 +455,15 @@ func drawReport(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     p.text(weekLine, p.box(pad, y, inner, 18), 12, FW_NORMAL, Ink.dim)
     parts.append(Drawn(box: p.box(pad, y, inner, 18), target: .message) { weekLine })
     y += 18 + 12
+    if let earlier = reportEarlier {
+        let line = tf(.notifyReportTitle, ["week": earlier.week]), showTitle = t(.commonShowInExplorerWindows)
+        let show = p.pill(showTitle, x: pad + inner, y: y, fromRight: true, kind: .plain)
+        let textW = show.x / p.k - p.originX - pad - 12
+        let h = max(28, p.wrapped(line, x: pad, y: y + 6, w: textW, 12, FW_NORMAL, Ink.white) + 12)
+        parts.append(Drawn(box: p.box(pad, y, textW, h), target: .message) { line })
+        parts.append(Drawn(box: show, target: .reportShowEarlier) { showTitle + ", " + line })
+        y += h + 12
+    }
 
     // Three tiles: the Mac's four less Swap, which Windows does not record. No minute read yet is "-", never
     // "0 min": nothing recorded is not a calm week.
@@ -522,11 +600,15 @@ func drawReport(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     if let path = reportSavedPath {
         let showTitle = t(.commonShowInExplorerWindows)
         let show = p.pill(showTitle, x: pad + inner, y: y, fromRight: true, kind: .plain)
-        let line = tf(.reportSavedTo, ["path": path])
-        p.text(line, p.box(pad, y, show.x / p.k - p.originX - pad - 12, 28), 11, FW_NORMAL, Ink.dim)
-        parts.append(Drawn(box: p.box(pad, y, inner - show.w / p.k - 12, 28), target: .message) { line })
+        // The folder as Windows' own dialogs name it (%LOCALAPPDATA%\…), and wrapped: on one line the whole path cut
+        // Malayalam's sentence by 51 pt (fit-check after T178).
+        let shown = DiskFolders.Places.current().map { DiskFolders.shown(path, $0) } ?? path
+        let line = tf(.reportSavedTo, ["path": shown])
+        let textW = show.x / p.k - p.originX - pad - 12
+        let h = max(28, p.wrapped(line, x: pad, y: y + 6, w: textW, 11, FW_NORMAL, Ink.dim) + 12)
+        parts.append(Drawn(box: p.box(pad, y, textW, h), target: .message) { line })
         parts.append(Drawn(box: show, target: .reportShowFile) { showTitle })
-        y += 28 + 8
+        y += h + 8
     }
     return (y + pad, parts)
 }

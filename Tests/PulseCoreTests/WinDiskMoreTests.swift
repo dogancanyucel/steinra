@@ -1,0 +1,161 @@
+import Foundation
+import Testing
+@testable import PulseCore
+
+/// T176 (the Mac's T129, T134, T135, dc90e077): Unreal's crash folders, Zen, the Launcher's vault and engine list,
+/// developer tool caches and Android images on Windows - which paths may go, who holds a row, what a scan ticks.
+@Suite struct WinDiskMoreTests {
+    let local = "C:\\Users\\me\\AppData\\Local"
+    let home = "C:\\Users\\me"
+    let programData = "C:\\ProgramData"
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    func removable(_ path: String, resolved: String? = nil, programData: String? = nil) -> Bool {
+        WinDiskRules.isRemovable(path, resolved: resolved ?? path, local: local, home: home, programData: programData)
+    }
+
+    /// T179 (the Mac's T140): only `<AVDs>\<id>.avd` and its `<id>.ini` may be deleted, compared without case.
+    @Test func onlyAnEmulatorsOwnFolderAndItsIniMayGo() throws {
+        let avds = home + "\\.android\\avd"
+        let paths = try #require(WinDiskRules.avdPaths(avds + "\\Pixel_9.avd", home: home))
+        #expect(paths.folder == avds + "\\Pixel_9.avd" && paths.ini == avds + "\\Pixel_9.ini")
+        #expect(WinDiskRules.avdPaths("C:\\USERS\\ME\\.ANDROID\\AVD\\Fold.AVD", home: home)?.ini == avds + "\\Fold.ini")
+        // `x\Pixel_9.avd` ends in .avd: only the one-level rule refuses it (its .ini would be read as `x\Pixel_9.ini`).
+        for refused in [avds + "\\Pixel_9.avd\\data", avds + "\\x\\Pixel_9.avd", avds + "\\.avd", avds + "\\.hidden.avd", avds + "\\Pixel_9",
+                        avds + "\\Pixel_9.avd.", home + "\\elsewhere\\Pixel_9.avd", "D:\\avd\\Pixel_9.avd", avds] {
+            #expect(WinDiskRules.avdPaths(refused, home: home) == nil, "\(refused) may be deleted")
+        }
+    }
+
+    @Test func anEmulatorIsFoundByItsIdInItsArgumentsWithoutCase() {
+        let sdk = local + "\\Android\\Sdk\\emulator"
+        #expect(WinDiskRules.mayBeEmulator(sdk + "\\emulator.exe"))
+        #expect(WinDiskRules.mayBeEmulator(sdk + "\\qemu\\windows-x86_64\\qemu-system-x86_64.exe"))
+        #expect(WinDiskRules.mayBeEmulator("D:\\tools\\qemu-system-aarch64.exe"))
+        #expect(!WinDiskRules.mayBeEmulator(local + "\\Programs\\Android Studio\\bin\\studio64.exe"))
+        #expect(WinDiskRules.runsEmulator("Pixel_9", args: ["emulator.exe", "-avd", "pixel_9", "-no-snapshot"]))
+        #expect(WinDiskRules.runsEmulator("Pixel_9", args: ["emulator.exe", "@Pixel_9"]))
+        #expect(!WinDiskRules.runsEmulator("Pixel_9", args: ["emulator.exe", "-avd", "Pixel_9_2"]))
+        #expect(!WinDiskRules.runsEmulator("Pixel_9", args: ["emulator.exe", "Pixel_9"]))
+    }
+
+    /// An emulator holds its installed apps and sign-ins: never ticked, whatever its use, and deleted for good.
+    @Test func anEmulatorIsNeverTickedAndGoesForGood() {
+        #expect(WinDiskCategory.androidEmulators.permanent && !WinDiskCategory.androidEmulators.tickedByDefault)
+        for fact: DiskUseFact in [.started(now.addingTimeInterval(-400 * 86_400)), .neverStarted(now.addingTimeInterval(-90 * 86_400))] {
+            #expect(!WinDiskRules.ticked(.androidEmulators, use: DiskUse(fact, now: now)))
+        }
+    }
+
+    @Test func anEngineVersionsCrashReportIsRemovableAndNothingElseOfItsFolder() {
+        let crashes = local + "\\UnrealEngine\\5.5\\Saved\\Crashes"
+        #expect(WinDiskRules.engineCrashes(of: crashes + "\\UECC-Windows-1_0000", local: local) == crashes)
+        #expect(removable(crashes + "\\UECC-Windows-1_0000"))
+        #expect(removable(crashes + "\\UECC-Windows-1_0000\\minidump.dmp"))
+        #expect(!removable(crashes))
+        #expect(!removable(local + "\\UnrealEngine\\5.5\\Saved\\Config\\x.ini"))
+        #expect(!removable(local + "\\UnrealEngine\\5.5\\Saved"))
+        // A link in the crash folder that leads to the version's settings is outside it.
+        #expect(!removable(crashes + "\\link", resolved: local + "\\UnrealEngine\\5.5\\Saved\\Config"))
+        #expect(WinDiskRules.engineCrashes(of: local + "\\Other\\x", local: local) == nil)
+        #expect(removable(local + "\\EpicGamesLauncher\\Saved\\Crashes\\UECC-Windows-2_0000"))
+    }
+
+    @Test func zenIsAnUnrealCacheHeldByItsServerAndTheEditor() {
+        let zen = local + "\\UnrealEngine\\Common\\Zen\\Data"
+        #expect(WinDiskRules.roots(local: local, home: home).contains { $0.category == .unrealDDC && $0.path == zen })
+        #expect(removable(zen + "\\cas"))
+        #expect(!removable(local + "\\UnrealEngine\\Common\\Zen\\Install\\zenserver.exe"))
+        #expect(WinDiskRules.holders(.unrealDDC, root: zen) == ["zenserver", "unrealeditor"])
+        #expect(WinDiskRules.holders(.unrealDDC, root: local + "\\UnrealEngine\\Common\\DerivedDataCache") == ["unrealeditor"])
+        #expect(WinDiskRules.useFact(.unrealDDC, root: zen, newest: now, running: ["zenserver"]) == .running("zenserver"))
+        #expect(WinDiskRules.useFact(.unrealDDC, root: zen, newest: now, running: ["chrome"]) == .used(now))
+    }
+
+    @Test func theVaultIsARootOnlyWithProgramDataAndAScanNeverTicksIt() {
+        let vault = programData + "\\Epic\\EpicGamesLauncher\\VaultCache"
+        #expect(removable(vault + "\\FabLibrary", programData: programData))
+        #expect(!removable(vault + "\\FabLibrary"))
+        #expect(!removable(programData + "\\Epic\\UnrealEngineLauncher\\LauncherInstalled.dat", programData: programData))
+        #expect(WinDiskRules.askedFirst(vault.uppercased(), programData: programData))
+        #expect(!WinDiskRules.askedFirst(home + "\\.gradle\\caches", programData: programData))
+        #expect(WinDiskRules.holders(.devCaches, root: vault) == ["epicgameslauncher"])
+        #expect(WinDiskRules.holders(.devCaches, root: home + "\\.gradle\\caches").isEmpty)
+    }
+
+    @Test func eachDeveloperToolCacheIsARootNamedByItsToolAndGosModulesAreNot() {
+        let roots = WinDiskRules.devCacheRoots(local: local, home: home, programData: programData)
+        for r in roots { #expect(removable(r.path + "\\x", programData: programData), "\(r.path)") }
+        #expect(roots.first { $0.path == home + "\\.gradle\\caches" }?.tool == "Gradle")
+        #expect(!removable(home + "\\go\\pkg\\mod\\x"))
+        #expect(!removable(home + "\\.nuget\\packages\\x"))
+        #expect(!removable(home + "\\.cargo\\bin\\cargo.exe"))
+        #expect(WinDiskRules.devCacheTools == ["Gradle", "Cargo", "Go", "Yarn", "pnpm", "node-gyp", "NuGet", "Epic Games Launcher"])
+    }
+
+    @Test func anEngineIsAUEEntryAtAPlainFolderAndItsPluginsAreNot() throws {
+        let json = """
+        {"InstallationList": [
+          {"InstallLocation": "C:\\\\Program Files\\\\Epic Games\\\\UE_5.8", "AppName": "FabPlugin_5.8"},
+          {"InstallLocation": "C:\\\\Program Files\\\\Epic Games\\\\UE_5.8", "AppName": "UE_5.8"},
+          {"InstallLocation": "C:\\\\", "AppName": "UE_5.1"},
+          {"InstallLocation": "C:\\\\Epic", "AppName": "UE_5.2"},
+          {"InstallLocation": "C:\\\\Games\\\\Fortnite", "AppName": "Fortnite"}
+        ], "Other": 1}
+        """
+        let installs = WinDiskRules.engineInstalls(launcherJSON: Data(json.utf8), home: "C:\\Users\\me")
+        #expect(installs == [DiskRules.EngineInstall(location: "C:\\Program Files\\Epic Games\\UE_5.8", version: "5.8")])
+        #expect(WinDiskRules.engineInstalls(launcherJSON: Data("not json".utf8), home: "C:\\Users\\me").isEmpty)
+
+        let without = try #require(WinDiskRules.launcherInstalled(Data(json.utf8), without: "c:\\program files\\epic games\\ue_5.8"))
+        let root = try #require(try JSONSerialization.jsonObject(with: without) as? [String: Any])
+        let left = try #require(root["InstallationList"] as? [[String: Any]]).compactMap { $0["AppName"] as? String }
+        #expect(left == ["UE_5.1", "UE_5.2", "Fortnite"])
+        #expect(root["Other"] as? Int == 1)
+    }
+
+    @Test func aProgramRunsFromAnEngineOnlyInsideItsFolder() {
+        let engine = "C:\\Program Files\\Epic Games\\UE_5.8"
+        #expect(WinDiskRules.runsFrom(engine, programPath: "c:\\program files\\epic games\\ue_5.8\\Engine\\Binaries\\Win64\\UnrealEditor.exe"))
+        #expect(!WinDiskRules.runsFrom(engine, programPath: "C:\\Program Files\\Epic Games\\UE_5.8b\\UnrealEditor.exe"))
+        #expect(!WinDiskRules.runsFrom(engine, programPath: ""))
+    }
+
+    @Test func anEmulatorsImageReadsWithWindowsSeparatorsFromEitherKind() {
+        #expect(WinDiskRules.avdImage(config: "image.sysdir.1=system-images\\android-34\\google_apis\\x86_64\\\n")
+                == "system-images\\android-34\\google_apis\\x86_64")
+        #expect(WinDiskRules.avdImage(config: "image.sysdir.1 = system-images/android-35/default/x86_64/") == "system-images\\android-35\\default\\x86_64")
+        #expect(WinDiskRules.avdImage(config: "hw.ramSize=2048") == nil)
+        #expect(WinDiskRules.avdFolder(ini: "path=C:\\Users\\me\\.android\\avd\\Pixel.avd", home: home) == "C:\\Users\\me\\.android\\avd\\Pixel.avd")
+        #expect(WinDiskRules.avdFolder(ini: "path.rel=avd/Pixel.avd", home: home) == home + "\\.android\\avd\\Pixel.avd")
+    }
+
+    @Test func anImageIsUnusedOnlyWhenEveryEmulatorWasRead() {
+        let sdk = local + "\\Android\\Sdk"
+        let image = sdk + "\\system-images\\android-34\\google_apis\\x86_64"
+        let users = WinDiskRules.imageUsers(sdk: sdk, emulators: [("Pixel 9", "system-images\\android-34\\google_apis\\x86_64"),
+                                                                ("Fold", "system-images\\android-34\\google_apis\\x86_64")])
+        #expect(WinDiskRules.imageFact(image.uppercased(), users: users, allRead: true) == .emulatorsUseIt(["Fold", "Pixel 9"]))
+        let other = sdk + "\\system-images\\android-30\\default\\x86"
+        #expect(WinDiskRules.imageFact(other, users: users, allRead: true) == .noEmulatorUsesIt)
+        #expect(WinDiskRules.imageFact(other, users: users, allRead: false) == nil)
+        #expect(removable(image))
+        #expect(!removable(sdk + "\\platform-tools\\adb.exe"))
+    }
+
+    @Test func theLaterKindsTickWhenUnusedButTheWeeklyCacheIdeaKeepsItsSix() {
+        let unused = DiskUse(.used(now.addingTimeInterval(-40 * 86_400)), now: now)
+        for c in [WinDiskCategory.devCaches, .androidImages, .unrealEngines, .crashReports] {
+            #expect(WinDiskRules.ticked(c, use: unused), "\(c)")
+            #expect(!WinDiskRules.ticked(c, use: DiskUse(.used(now), now: now)), "\(c)")
+            #expect(!c.isRebuiltCache, "\(c)")
+        }
+        #expect(!WinDiskRules.ticked(.unrealEngines, use: DiskUse(.projectsUseIt(["Sinew"]), now: now)))
+        #expect(WinDiskRules.ticked(.androidImages, use: DiskUse(.noEmulatorUsesIt, now: now)))
+        let engine = WinDiskItem(category: .unrealEngines, label: "Unreal Engine 5.8", paths: ["C:\\E\\UE_5.8"], bytes: 50, ticked: true)
+        let pip = WinDiskItem(category: .pip, label: "pip", paths: ["C:\\p\\x"], bytes: 7, ticked: true)
+        let record = DiskScanRecord(windows: [WinDiskGroup(category: .unrealEngines, items: [engine]),
+                                              WinDiskGroup(category: .pip, items: [pip])], isTicked: { _ in true }, at: 0)
+        #expect(record.tickedBytes == 7)
+    }
+}

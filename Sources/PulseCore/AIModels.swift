@@ -296,12 +296,16 @@ public enum AIModels {
         return folder
     }
 
-    /// Whether an LM Studio `<publisher>/<model>` folder is a model: it holds weights, GGUF or MLX's safetensors. A
-    /// folder the owner points LM Studio at may hold other things two levels down; those are never a row.
-    public static func isLMStudioModel(_ files: [String]) -> Bool {
+    /// Whether an LM Studio `<publisher>/<model>` folder is a model: it holds weights, GGUF or MLX's safetensors, right in
+    /// it, where LM Studio keeps them. A folder the owner points LM Studio at may hold other things two levels down; those
+    /// are never a row, a project with weights somewhere inside it neither (T196: it was offered whole).
+    /// - files: every file under `folder`, by its whole path.
+    public static func isLMStudioModel(_ files: [String], in folder: String) -> Bool {
         files.contains { f in
-            let name = f.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last.map(String.init) ?? f
-            let ext = (name as NSString).pathExtension.lowercased()  // "" for a name without a dot, as "gguf" alone
+            guard f.hasPrefix(folder) else { return false }
+            let parts = f.dropFirst(folder.count).split(whereSeparator: { $0 == "/" || $0 == "\\" })
+            guard parts.count == 1, let name = parts.first else { return false }
+            let ext = (String(name) as NSString).pathExtension.lowercased()  // "" for a name without a dot, as "gguf" alone
             return ext == "gguf" || ext == "safetensors"
         }
     }
@@ -315,10 +319,12 @@ public enum AIModels {
     }
 
     /// Who holds a model now, by its app's name: a process whose arguments name one of its files (Ollama starts llama.cpp's
-    /// `llama-server --model <blob>`, measured 2026-11-22), or, for Docker, Docker Desktop running at all — it owns models.json, which removing rewrites.
+    /// `llama-server --model <blob>`, measured 2026-11-22), or its app running at all where that app loads a model into itself, by no
+    /// argument (GPT4All, LM Studio), or owns the index that removing rewrites (Docker Desktop and models.json).
     /// nil = nothing holds it.
     public static func holder(_ m: Model, processes: [RunningCommand]) -> String? {
-        if m.app == .docker, processes.contains(where: { $0.path.contains("/Docker.app/Contents/") }) { return m.app.name }
+        let own: [AIModelApp: String] = [.docker: "/docker.app/contents/", .gpt4All: "/gpt4all.app/contents/", .lmStudio: "/lm studio.app/contents/"]  // not words: bundle names
+        if let bundle = own[m.app], processes.contains(where: { $0.path.lowercased().contains(bundle) }) { return m.app.name }
         let files = Set(m.files + m.paths)
         return processes.contains { p in p.args.contains { files.contains($0) } } ? m.app.name : nil
     }

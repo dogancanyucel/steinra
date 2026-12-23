@@ -12,6 +12,8 @@ import WinSDK
 
 nonisolated(unsafe) var goneOpen = false
 nonisolated(unsafe) var goneGroups: [WinGoneGroup]?
+/// The last scan could not read what is installed: no folder is shown, and that is not "there are none" (T223).
+nonisolated(unsafe) var goneUnread = false
 nonisolated(unsafe) var goneScanning = false
 nonisolated(unsafe) var goneMoving = false
 /// Ticked groups by id; a group seen before keeps the owner's tick when the page looks again (the Mac's rule).
@@ -23,7 +25,7 @@ nonisolated(unsafe) var drawnGone: [WinGoneGroup] = []
 let goneWorkMessage = UINT(WM_APP) + 19
 
 enum GoneNews: @unchecked Sendable {
-    case scanned([WinGoneGroup])
+    case scanned([WinGoneGroup], isWhole: Bool)
     case moved(Int, [(WinGonePiece, Refusal)])
 }
 
@@ -59,17 +61,21 @@ func startGoneScan() {
     goneScanning = true
     InvalidateRect(mainWindow, nil, false)
     let window = UInt(bitPattern: mainWindow)
-    Thread { goneInbox.post(.scanned(GoneLeftovers.scan(places: places)), to: window) }.start()
+    Thread {
+        let found = GoneLeftovers.scan(places: places)
+        goneInbox.post(.scanned(found.groups, isWhole: found.isWhole), to: window)
+    }.start()
 }
 
 func takeGoneNews() {
     for news in goneInbox.take() {
         switch news {
-        case .scanned(let groups):
+        case .scanned(let groups, let isWhole):
             goneScanning = false
+            goneUnread = !isWhole
+            goneTicked = WinGoneGroup.ticks(goneTicked, seen: goneSeen, before: goneGroups ?? [], now: groups)
+            goneSeen.formUnion(groups.map(\.id))
             goneGroups = groups
-            for g in groups where goneSeen.insert(g.id).inserted && g.tickedByDefault { goneTicked.insert(g.id) }
-            goneTicked.formIntersection(groups.filter(\.canTick).map(\.id))
         case .moved(let moved, let failures):
             goneMoving = false
             goneMessage = WinGoneWords.result(moved: moved, failures: failures)
@@ -89,15 +95,14 @@ func toggleGone(_ index: Int) {
 /// The group's first folder in File Explorer, so the owner can look before ticking (the Mac's Show in Finder).
 func showGoneFolder(_ index: Int) {
     guard index < drawnGone.count, let folder = drawnGone[index].pieces.first(where: { $0.piece.kind == .folder })?.piece.path else { return }
-    withWide("open") { verb in withWide("explorer.exe") { exe in
-        withWide("\"" + folder + "\"") { _ = ShellExecuteW(nil, verb, exe, $0, nil, SW_SHOWNORMAL) }
-    }}
+    openExplorer("\"" + folder + "\"")
 }
 
 func moveTickedGone() {
     guard !goneMoving, !goneScanning, let groups = goneGroups, let mainWindow, let places = uninstallPlaces else { return }
-    let chosen = groups.filter { $0.canTick && goneTicked.contains($0.id) }.flatMap(\.pieces)
+    let picked = groups.filter { $0.canTick && goneTicked.contains($0.id) }, chosen = picked.flatMap(\.pieces)
     guard !chosen.isEmpty else { return }
+    let pieces = picked.flatMap { g in g.pieces.map { f -> WinGonePiece in var p = f.piece; p.byHand = !g.tickedByDefault; return p } }
     let size = DiskWords.total(chosen.filter { $0.piece.kind == .folder }.map(\.bytes))
     var body = tf(.diskConfirmToRecycleBinWindows, ["size": size])
     let keyed: Set<WinGonePiece.Kind> = [.userKey, .machineKey, .runValue, .service]
@@ -116,8 +121,7 @@ func moveTickedGone() {
         // The shell's file operations and the Task Scheduler use COM, which wants its own apartment on this thread.
         CoInitializeEx(nil, DWORD(COINIT_APARTMENTTHREADED.rawValue))
         defer { CoUninitialize() }
-        let pieces = chosen.map(\.piece)
-        let own = GoneLeftovers.removeOwn(pieces, places: places)
+        let own = GoneLeftovers.removeOwn(pieces, places: places, asScanned: true)
         var failures = own.failures.map { ($0.piece, $0.why) }
         if !own.elevate.isEmpty { failures += removeElevated(own.elevate, owner: window) }
         goneInbox.post(.moved(pieces.count - failures.count, failures), to: window)
@@ -132,18 +136,20 @@ func removeElevated(_ pieces: [WinGonePiece], owner: UInt) -> [(WinGonePiece, Re
     }
     _ = withWide(folder) { CreateDirectoryW($0, nil) }  // fails harmlessly when the folder is already there
     let request = folder + "\\" + WinGoneRules.requestName, report = folder + "\\" + WinGoneRules.reportName
-    // A report left by an earlier run must never be read as this one's answer.
-    _ = withWide(report) { DeleteFileW($0) }
-    do { try (pieces.map(\.requestLine).joined(separator: "\n") + "\n").write(toFile: request, atomically: true, encoding: .utf8) } catch {
+    // A fresh empty report, so an earlier run's answer is never read as this one's; the copy writes only into it.
+    guard let reportID = ElevatedHandoff.newReport(report) else { return pieces.map { ($0, .couldNotStart(tool: ThisApp.name)) } }
+    let sha: String
+    do { sha = try ElevatedHandoff.writeRequest(pieces.map(\.requestLine).joined(separator: "\n") + "\n", to: request) } catch {
         return pieces.map { ($0, Refusal(error)) }
     }
-    let run = Elevated.run(program, WindowsCommandLine.join(WinGoneRules.elevatedArguments(request: request, report: report)),
-                           owner: owner, seconds: 600)
-    let answers = (try? String(contentsOfFile: report, encoding: .utf8)).map(WinGoneRules.decode) ?? [:]
+    let arguments = WinGoneRules.elevatedArguments(request: request, report: report, sha: sha, reportID: reportID)
+    let run = Elevated.run(program, WindowsCommandLine.join(arguments), owner: owner, seconds: 600)
+    let answers = ElevatedHandoff.readReport(report, id: reportID).map(WinGoneRules.decode) ?? [:]
     let silent: Refusal = switch run {
     case .cancelled: .cancelled
     case .timedOut: .timedOut(tool: ThisApp.name, seconds: 600)
     case .couldNotStart: .couldNotStart(tool: ThisApp.name)
+    case .unwatched: .outputUnread(tool: ThisApp.name)
     case .exited(let code): .exitedSilently(tool: ThisApp.name, code: Int32(bitPattern: code))
     }
     return pieces.compactMap { piece in
@@ -154,24 +160,24 @@ func removeElevated(_ pieces: [WinGonePiece], owner: UInt) -> [(WinGonePiece, Re
     }
 }
 
-/// `--remove-leftovers <request> --leftovers-report <report>`, run elevated: removes, writes the report, exits 0; 2 for
-/// a request it refuses (nothing removed), 1 when the report could not be written.
+/// `--remove-leftovers <request> --leftovers-report <report> --request-sha256 <hex> --report-id <id>`, run elevated:
+/// removes, writes the report, exits 0; 2 for a request it refuses (nothing removed) - one rewritten since the page wrote
+/// it included (T202) - 1 when the report could not be written.
 func runLeftoversRemoval() -> Int32 {
     guard let files = WinGoneRules.elevatedFiles(arguments), let places = InstalledApps.places(),
-          let text = try? String(contentsOfFile: files.request, encoding: .utf8) else { return 2 }
+          let text = ElevatedHandoff.readRequest(files.request, sha: files.sha) else { return 2 }
     var seen = Set<String>()
     let asked = text.split(whereSeparator: \.isNewline).compactMap { WinGonePiece.parse(String($0)) }.filter { seen.insert($0.id).inserted }
     guard !asked.isEmpty else { return 2 }
     let outcomes = withCOMApartment { GoneLeftovers.removeElevated(asked: asked, places: places) }
-    do { try WinGoneRules.encode(outcomes).write(toFile: files.report, atomically: true, encoding: .utf8) } catch { return 1 }
-    return 0
+    return ElevatedHandoff.writeReport(WinGoneRules.encode(outcomes), to: files.report, id: files.reportID) ? 0 : 1
 }
 
 /// `--gone-scan-log <file>`: the scan as lines (section, reason, size, pieces) and its time, for a check, then exit.
 func goneScanLog(_ file: String) -> Int32 {
     guard let places = InstalledApps.places() else { return 2 }
     let started = Date()
-    let groups = withCOMApartment { GoneLeftovers.scan(places: places) }
+    let groups = withCOMApartment { GoneLeftovers.scan(places: places).groups }
     var lines: [String] = []
     for g in groups {
         lines.append("\(g.section) | \(g.name) | \(g.reason) | \(g.bytes)")  // not words: a check's line
@@ -253,8 +259,8 @@ func drawGone(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         parts.append(Drawn(box: p.box(pad, y, inner, h), target: .message) { message })
         y += h + 18
     }
-    if goneGroups != nil, groups.isEmpty, !goneScanning {
-        let none = t(.lfNone)
+    if goneGroups != nil, groups.isEmpty || goneUnread, !goneScanning {
+        let none = t(goneUnread ? .healthNotRead : .lfNone)
         p.text(none, p.box(pad, y, inner, 20), 13, FW_NORMAL, Ink.dim)
         parts.append(Drawn(box: p.box(pad, y, inner, 20), target: .message) { none })
         y += 30
@@ -304,8 +310,7 @@ func drawGone(_ p: Painter, width: Double) -> (Double, [Drawn]) {
                 p.text(g.name, p.box(textX, y + 10, nameRight - textX, 22), 13, FW_SEMIBOLD, g.canTick ? Ink.white : Ink.dim, mayCut: true)
                 p.text(reason, p.box(textX, y + 30, right - textX, 16), 11, FW_SEMIBOLD, section == .unused ? Ink.dim : Ink.amber)
                 for (index, line) in lines.enumerated() {
-                    p.text(line, p.box(textX, y + 48 + 15 * Double(index), pad + inner - 14 - textX, 15), 11, FW_NORMAL, Ink.dim,
-                           DT_LEFT | DT_VCENTER | DT_PATH_ELLIPSIS, mayCut: true)
+                    p.pathText(line, p.box(textX, y + 48 + 15 * Double(index), pad + inner - 14 - textX, 15), 11, FW_NORMAL, Ink.dim)
                 }
             }
             let spoken = ([g.name, sizeText, reason].compactMap { $0 } + lines).joined(separator: ", ")

@@ -51,25 +51,28 @@ public enum HealthWords {
         guard let u else { return t(.healthUpdatesUnknown) }
         var lines = [u.waiting.isEmpty ? t(.healthUpdatesNone) : tf(.healthUpdatesWaiting, ["names": Format.list(u.waiting)])]
         if !u.upgrades.isEmpty { lines.append(tf(.healthUpdatesUpgrade, ["names": Format.list(u.upgrades)])) }
-        if let checked = u.checked { lines.append(tf(.healthUpdatesChecked, ["date": Format.day(checked)])) }
-        return lines.joined(separator: "\n")
+        return (lines + looked(u.checked, .healthUpdatesChecked, waiting: !u.waiting.isEmpty)).joined(separator: "\n")
+    }
+
+    /// The day of the last look for updates. "None waits" is worth as much as that look, so there an unknown day is said too.
+    private static func looked(_ date: Date?, _ key: StringKey, waiting: Bool) -> [String] {
+        date.map { [tf(key, ["date": Format.day($0)])] } ?? (waiting ? [] : [tf(.updateChecked, ["date": "—"])])
     }
 
     // MARK: T79 — App Store, Homebrew, macOS support
 
     public static func appStore(_ a: UpdateChannels.AppStore?) -> String {
         guard let a else { return t(.healthAppStoreUnknown) }
-        var lines = [a.waiting == 0 ? t(.healthUpdatesNone) : tf(.healthAppStoreWaiting, ["count": numberText(a.waiting)])]
-        if let checked = a.checked { lines.append(tf(.healthAppStoreChecked, ["date": Format.day(checked)])) }
-        return lines.joined(separator: "\n")
+        let line = a.waiting == 0 ? t(.healthUpdatesNone) : tf(.healthAppStoreWaiting, ["count": numberText(a.waiting)])
+        return ([line] + looked(a.checked, .healthAppStoreChecked, waiting: a.waiting > 0)).joined(separator: "\n")
     }
 
     public static func homebrew(_ h: UpdateChannels.Homebrew?) -> String {
         switch h {
-        case .outdated(let names) where names.isEmpty: return t(.healthUpdatesNone)
-        case .outdated(let names):
-            return tf(.healthBrewOutdated, ["count": numberText(names.count), "names": shortList(names)]) + "\n"
-                + tf(.healthBrewHow, ["command": UpdateChannels.upgradeCommand])
+        case .outdated(let names, let listed) where names.isEmpty: return ([t(.healthUpdatesNone)] + looked(listed, .updateChecked, waiting: false)).joined(separator: "\n")
+        // The row's button opens Update apps, which updates them.
+        case .outdated(let names, _):
+            return tf(.healthBrewOutdated, ["count": numberText(names.count), "names": shortList(names)])
         case .listMissing: return tf(.healthBrewListMissing, ["command": UpdateChannels.updateCommand])
         case .notInstalled, nil: return t(.healthNotRead)
         }

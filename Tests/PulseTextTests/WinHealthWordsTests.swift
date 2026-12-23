@@ -28,7 +28,7 @@ import Testing
     }
 
     @Test func backupNamesWhatIsKept() {
-        #expect(WinHealthWords.backup(.notSetUp) == "Windows Backup is not set up, so nothing on this PC is backed up.")
+        #expect(WinHealthWords.backup(.notSetUp) == "Windows Backup is not set up. Without another backup, your files exist only on this computer.")
         #expect(WinHealthWords.backup(.oneDrive(folders: 3)) == "OneDrive backs up your Desktop, Documents and Pictures folders.")
         #expect(WinHealthWords.backup(.oneDrive(folders: 2)) == "OneDrive backs up 2 of your Desktop, Documents and Pictures folders.")
         #expect(WinHealthWords.backup(.fileHistory).hasPrefix("File History is set up, but"))
@@ -39,6 +39,12 @@ import Testing
         let u = WinHealth.Updates(waiting: ["2026-11 Cumulative Update"], optional: ["Apple USB Driver"], checked: day, restart: true)
         #expect(WinHealthWords.updates(u) == "Restart to finish installing updates.\nWaiting: 2026-11 Cumulative Update\n"
                 + "Optional updates: Apple USB Driver\nWindows last checked on \(Format.day(day)).")
-        #expect(WinHealthWords.updates(.init(waiting: [], optional: [], checked: nil, restart: false)) == "No update is waiting.")
+        #expect(WinHealthWords.updates(.init(waiting: [], optional: [], checked: nil, restart: false)) == "No update is waiting.\nWindows last checked on \u{2014}.")
+        #expect(WinHealthWords.updates(.init(waiting: ["A"], optional: [], checked: nil, restart: false)) == "Waiting: A")
+        // "None waits" only over a whole answer (T223).
+        for (restart, partly) in [(nil, false), (false, true)] as [(Bool?, Bool)] {
+            #expect(WinHealthWords.updates(.init(waiting: [], optional: [], checked: day, restart: restart, partly: partly)) == "Could not be read.\nWindows last checked on \(Format.day(day)).")
+        }
+        #expect(WinHealthWords.updates(.init(waiting: ["A"], optional: [], checked: nil, restart: nil, partly: true)) == "Waiting: A")
     }
 }

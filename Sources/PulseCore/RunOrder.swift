@@ -69,10 +69,10 @@ public enum ProcessTree {
     /// freeze a client waiting for its grant — it would never start its job while the gate kept its memory reserved —
     /// nor stop the gate's job, which has its own row) and except `never` (Pulse itself). Only the owner's processes;
     /// the root is first.
+    /// - table: `children(rows)`, when the caller asks more than once.
     public static func members(of root: Int32, rows: [ProcessRow], myUID: UInt32, otherRoots: Set<Int32>,
-                               never: Set<Int32>) -> [ProcessRow] {
-        var children: [Int32: [ProcessRow]] = [:]
-        for r in rows where r.pid != r.ppid { children[r.ppid, default: []].append(r) }
+                               never: Set<Int32>, table: [Int32: [ProcessRow]]? = nil) -> [ProcessRow] {
+        let children = table ?? children(rows)
         guard let top = rows.first(where: { $0.pid == root }), top.uid == myUID, !never.contains(root) else { return [] }
         var out = [top], queue = [root], seen: Set<Int32> = [root]
         while let pid = queue.popLast() {
@@ -88,6 +88,79 @@ public enum ProcessTree {
 }
 
 extension ProcessTree {
+    /// Each process's children. Built once for several questions: it goes over the whole list (T205).
+    public static func children(_ rows: [ProcessRow]) -> [Int32: [ProcessRow]] {
+        Dictionary(grouping: rows.filter { $0.pid != $0.ppid }, by: \.ppid)
+    }
+
+    /// The process groups of these processes; of one that has ended, the group it led: macOS gives its number to nobody while a process is in it. After a crash of Steinra's what
+    /// such a one had started was on no list, and stayed in background mode for good (the laptop's T223; T242).
+    public static func groups(of known: Set<JobKey>, rows: [ProcessRow]) -> Set<Int32> {
+        let there = rows.filter { known.contains(JobKey($0)) }, numbers = Set(rows.map(\.pid))
+        // A list from before this login names numbers that are strangers' by now.
+        let first = rows.compactMap(\.started).min()?.timeIntervalSince1970 ?? .infinity
+        return Set(there.map(\.pgid)).union(known.filter { !numbers.contains($0.pid) && $0.started >= first }.map(\.pid)).subtracting([0])
+    }
+
+    /// What slowed jobs started that hangs under launchd now: a middle process ended before the next read (`sh -c "nohup x &"`), so it stands under
+    /// no known one, and born in background mode it ran on so for good (T221). Told by the process group it was born in; one that leads a group of
+    /// its own (`setsid`), by having come under launchd since the slowing began, which launchd's own jobs have too: those are never named.
+    /// - since: nil when unknown, after a crash.
+    public static func leftBehind(_ rows: [ProcessRow], groups: Set<Int32>, since: Date?, myUID: UInt32, launchdSays: (JobKey) -> UnderLaunchd?) -> [JobKey] {
+        rows.filter { r in
+            guard r.ppid == 1, r.uid == myUID else { return false }
+            if r.pgid != 0, groups.contains(r.pgid) { return true }
+            guard let since, let started = r.started, started >= since, let says = launchdSays(JobKey(r)) else { return false }
+            return says != .launchdJob
+        }.map(JobKey.init)
+    }
+
+    /// The root and all of the owner's that runs under it, gate clients and other rows' jobs included: what a Stop of a render-run render
+    /// ends. Its script alone ended, and the step it had queued at the gate went on.
+    public static func everything(under root: Int32, rows: [ProcessRow], myUID: UInt32, never: Set<Int32> = []) -> [ProcessRow] {
+        guard let top = rows.first(where: { $0.pid == root }), top.uid == myUID, !never.contains(root) else { return [] }
+        let children = children(rows)
+        var out = [top], at = 0, seen: Set<Int32> = [root]
+        while at < out.count {
+            out += (children[out[at].pid] ?? []).filter { $0.uid == myUID && !never.contains($0.pid) && seen.insert($0.pid).inserted }
+            at += 1
+        }
+        return out
+    }
+
+    /// The gate's clients of a job: the one that waits for it, its parent, and those under it. `members` leaves them out, since a
+    /// pause must not freeze a client that waits for its grant; but Ctrl-Z in a tab stops them with the job, and one left so never
+    /// sees its job end: the gate counted a render that was over as running, until `fg` (T206).
+    public static func clients(of root: Int32, rows: [ProcessRow], myUID: UInt32) -> [ProcessRow] {
+        let parent = rows.first { $0.pid == root }.flatMap { me in rows.first { $0.pid == me.ppid && $0.uid == myUID } }
+        return [parent].compactMap { $0 }.filter { ActiveWork.isRelay($0.path) }
+            + everything(under: root, rows: rows, myUID: myUID).dropFirst().filter { ActiveWork.isRelay($0.path) }
+    }
+
+    /// What Ctrl-Z in a tab stopped with a job: the tab's whole process group, so besides the job's own tree the script that waits for
+    /// it and the `tee` its output goes to. Left stopped, the script's next step never came and a full pipe froze the job, both under
+    /// "Resumed" (T206).
+    /// - otherRoots: the other rows' jobs, which have a Resume of their own. - never: what Steinra itself holds.
+    public static func stoppedGroup(of root: Int32, rows: [ProcessRow], myUID: UInt32, otherRoots: Set<Int32>, never: Set<Int32>) -> [ProcessRow] {
+        guard let group = rows.first(where: { $0.pid == root })?.pgid, group != 0 else { return [] }
+        let others = Set(otherRoots.flatMap { other -> [Int32] in
+            let tree = everything(under: other, rows: rows, myUID: myUID).map(\.pid)
+            return tree.contains(root) ? [other] : tree   // this job runs under that row: only the row itself is not its own
+        })
+        return rows.filter { $0.isStopped && $0.uid == myUID && $0.pgid == group && !others.contains($0.pid) && !never.contains($0.pid) }
+    }
+
+    /// The programs a job's output goes to in a tab Ctrl-Z stopped (`… | tee log`): once he ends the job they are woken, to read its end and go.
+    /// Left stopped, `tee` stood in the tab until `fg`, the job long over (T206). Not the script around them, which would run on; not `less`, which
+    /// would write over his prompt; not a `tail -f` of a file beside the job, which never ends.
+    /// - readsPipe: whether a process's input is a pipe.
+    public static func stoppedReaders(of root: Int32, rows: [ProcessRow], myUID: UInt32, otherRoots: Set<Int32>, never: Set<Int32>, readsPipe: (Int32) -> Bool) -> [ProcessRow] {
+        stoppedGroup(of: root, rows: rows, myUID: myUID, otherRoots: otherRoots, never: never).filter { row in
+            let program = ActiveWork.exe(row.path)
+            return ActiveWork.filters.contains(program) && !ActiveWork.isInteractive(program) && readsPipe(row.pid)
+        }
+    }
+
     /// The processes other rows own, which a signal to `job` must not reach: their own and their pipelines' other commands.
     /// Without those, Pause on a session froze the `tail` of a `blender … | tail` under it and stalled the render.
     public static func otherRoots(_ work: [WorkItem], wrapped: [Int32], than job: JobKey) -> Set<Int32> {
@@ -97,10 +170,12 @@ extension ProcessTree {
     /// A row's processes when the row is a pipeline (`WorkItem.pipeline`, T144): its own tree and each other command's,
     /// so Pause on `python x.py | tail -15` holds the tail too instead of leaving it waiting on a frozen writer.
     public static func members(of root: Int32, pipeline: [Int32], rows: [ProcessRow], myUID: UInt32, otherRoots: Set<Int32>,
-                               never: Set<Int32>) -> [ProcessRow] {
-        guard let first = members(of: root, rows: rows, myUID: myUID, otherRoots: otherRoots, never: never).first else { return [] }
+                               never: Set<Int32>, table: [Int32: [ProcessRow]]? = nil) -> [ProcessRow] {
+        let table = table ?? children(rows)
+        let own = members(of: root, rows: rows, myUID: myUID, otherRoots: otherRoots, never: never, table: table)
+        guard !own.isEmpty, !pipeline.isEmpty else { return own }
         var seen: Set<Int32> = []
-        return ([first.pid] + pipeline).flatMap { members(of: $0, rows: rows, myUID: myUID, otherRoots: otherRoots, never: never) }
+        return (own + pipeline.flatMap { members(of: $0, rows: rows, myUID: myUID, otherRoots: otherRoots, never: never, table: table) })
             .filter { seen.insert($0.pid).inserted }
     }
 }
@@ -116,6 +191,8 @@ public struct RunOrder: Sendable, Equatable {
         public var name: String
         /// A render: it may keep the GPU busy, so it runs only while the GPU is not. A command needs memory only.
         public var gpu: Bool
+        /// It joined by itself, and he has not moved it since.
+        public var byItself = false
         public var id: JobKey { key }
     }
 
@@ -187,6 +264,18 @@ public struct RunOrder: Sendable, Equatable {
         if entries.isEmpty { reset() }
     }
 
+    /// An agent he talks to by now leaves the order it had joined by itself, and the caller wakes it: `npx opencode-ai` was a job like any until the agent was
+    /// there, and the talk stood still with the order (T235). One he put there himself stays.
+    /// - talks: the rows he talks to (`WorkItem.isTalk`). Returns the ones let go: not by his word, so one that is a job again later joins like any (T239).
+    public mutating func letGo(_ talks: Set<JobKey>) -> [JobKey] {
+        let gone = entries.filter { $0.byItself && talks.contains($0.key) }.map(\.key)
+        for key in gone {
+            remove(key)
+            settled.remove(key)
+        }
+        return gone
+    }
+
     public mutating func leaveRunning(_ key: JobKey) {
         arriving[key] = nil
         settled.insert(key)
@@ -197,6 +286,7 @@ public struct RunOrder: Sendable, Equatable {
         guard let i = position(of: key) else { return }
         let j = i + offset
         guard entries.indices.contains(j), let first = entries.first?.key else { return }
+        entries[i].byItself = false
         entries.swapAt(i, j)
         guard let next = entries.first?.key, next != first else { return }
         // Let run long ago: its load is in the reading already.
@@ -240,7 +330,10 @@ public struct RunOrder: Sendable, Equatable {
         }
         // A moment later than now: the clock was set back. The wait it starts begins again, instead of lasting until the
         // clock is back where it was.
-        arriving = arriving.filter { living.contains($0.key) }.mapValues { min($0, now) }
+        // One that is no work of the order's now - its step went to the gate - starts its ten seconds again when it is back: with
+        // the old ones it joined at once, between two shots, and was held there (T206).
+        let listed = Set(work.map(\.key))
+        arriving = arriving.filter { living.contains($0.key) && listed.contains($0.key) }.mapValues { min($0, now) }
         roomy = roomy.filter { key, _ in entries.dropFirst().contains { $0.key == key } }.mapValues { min($0, now) }
         if movedUp != entries.first?.key || roomy.isEmpty { movedUp = nil }
         let start = min(began ?? now, now)
@@ -252,7 +345,7 @@ public struct RunOrder: Sendable, Equatable {
             if paused.contains(key) { arriving[key] = nil; continue }
             guard let seen = arriving[key] else { arriving[key] = now; continue }
             if now.timeIntervalSince(seen) >= Self.joinDelay {
-                entries.append(Entry(key: key, name: name, gpu: gpu))
+                entries.append(Entry(key: key, name: name, gpu: gpu, byItself: true))
                 arriving[key] = nil
                 joined.append(key)
             }

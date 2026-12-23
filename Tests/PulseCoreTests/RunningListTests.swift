@@ -92,6 +92,21 @@ import Testing
         #expect(cc.name == .claudeCode(sessions: 2) && cc.bytes == 500 << 20 && cc.quit == nil)
     }
 
+    /// T206: each of WebKit's helpers was a line named "com.apple.WebKit.…". A simulator's web page is the simulator's: in one line with
+    /// macOS's, whichever was read first spoke for both.
+    @Test func webKitsHelpersAreOneLineAndASimulatorsItsOwn() throws {
+        let kit = "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit."
+        let own = ["WebContent", "WebContent", "GPU", "Networking"].enumerated().map { n, part in
+            Self.row(Int32(40 + n), kit + part + ".xpc/Contents/MacOS/com.apple.WebKit." + part, mb: 100)
+        }
+        let simulator = Self.row(39, "/Library/Developer/CoreSimulator/Volumes/iOS_24A/Runtimes/iOS 27.1.simruntime/Contents/Resources/RuntimeRoot" + kit + "WebContent", mb: 700)
+        let list = RunningList.build([simulator] + own, apps: [], myUID: Self.me, unreadable: 0)
+        #expect(list.count == 2 && list.allSatisfy { $0.name == .plain(Grouper.webContent) && $0.quit == nil })
+        let line = try #require(list.first { $0.processCount == 4 })
+        #expect(line.bytes == 400 << 20 && line.kind == .macOS && line.note == .macOSRestartsIt)
+        #expect(list.first { $0.processCount == 1 }?.note == .toolOrJob)
+    }
+
     @Test func noRemainderLineWhenEverythingWasReadable() {
         #expect(!RunningList.build(Self.rows, apps: Self.apps, myUID: Self.me, unreadable: 0).contains { $0.id == "remainder" })
     }
@@ -134,5 +149,33 @@ import Testing
         let busy = try #require(RunningList.build(rows, apps: [], myUID: Self.me, unreadable: 0,
                                                   helpers: [89107: "Gradle"], idle: []).first)
         #expect(busy.quit == nil && busy.note == .buildHelper, "a build in progress is never cut")
+    }
+
+    /// T196: every terminal My jobs knows may hold jobs; only Terminal and iTerm were kept out of the suggestions.
+    @Test func everyTerminalMyJobsKnowsIsNeverSuggested() {
+        for name in ActiveWork.terminalApps {
+            let c = Candidate(name: name, appPath: "/Applications/\(name).app", bundleID: "x.\(name)", bytes: 900 << 20, isFrontmost: false)
+            #expect(FreeUpPlanner.plan([c]).suggestions.isEmpty, "\(name)")
+            let app = RunningApp(bundleID: "x.\(name)", path: c.appPath, name: name)
+            let row = RunningList.build([Self.row(1, c.appPath + "/Contents/MacOS/x", mb: 900)], apps: [app], myUID: Self.me, unreadable: 0)
+            #expect(row.first?.note == .mayRunAJob, "\(name)")
+        }
+        #expect(!RunningList.mayHoldJobs("Warpinator"))
+    }
+
+    /// T196: an editor whose terminal holds a Claude Code session, and an Unreal an agent started, end their job when quit.
+    @Test func anAppAJobRunsInOrUnderIsItsHost() {
+        func p(_ pid: Int32, _ ppid: Int32, _ path: String) -> ProcessRow { ProcessRow(pid: pid, path: path, uid: Self.me, footprint: 1, ppid: ppid) }
+        let rows = [p(10, 1, "/Applications/Cursor.app/Contents/MacOS/Cursor"), p(11, 10, "/bin/zsh"), p(12, 11, "/Users/o/.local/bin/claude"),
+                    p(20, 1, "/bin/bash"), p(21, 20, "/UE/UnrealEditor.app/Contents/MacOS/UnrealEditor"), p(30, 1, "/Applications/Slack.app/Contents/MacOS/Slack")]
+        let work = [WorkItem(kind: .claudeSession, name: "Claude Code", detail: "", cpuPercent: nil, bytes: 0, started: nil, pid: 12),
+                    WorkItem(kind: .render, name: "shot", detail: "", cpuPercent: nil, bytes: 0, started: nil, pid: 20, treePIDs: [20, 21])]
+        let hosts = RunningList.hosts(work, rows: rows)
+        #expect(hosts == ["/Applications/Cursor.app", "/UE/UnrealEditor.app"])
+        let app = RunningApp(bundleID: "c", path: "/Applications/Cursor.app", name: "Cursor")
+        let list = RunningList.build(rows, apps: [app], myUID: Self.me, unreadable: 0, hosts: hosts)
+        #expect(list.first { $0.id == app.path }?.note == .mayRunAJob)
+        #expect(GamerPick.lists(list, hosts: hosts).apps.isEmpty && GamerPick.lists(list).apps.count == 1)
+        #expect(GamerPick.offer(.init(ids: [app.path], pauseJobs: false), entries: list, hosts: hosts).isEmpty)
     }
 }

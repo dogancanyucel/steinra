@@ -13,10 +13,14 @@ public enum BackgroundItems {
         public var items: [WinBackgroundItem]
         public var servicesUnread: Refusal?
         public var tasksUnread: Refusal?
+        /// Task folders and tasks that gave no answer: the list is short by what nobody can name.
+        public var tasksMissing = 0
+        public var isWhole: Bool { servicesUnread == nil && tasksUnread == nil && tasksMissing == 0 }
     }
 
     /// Both lists, on a worker thread (COM is set up here for the Task Scheduler).
-    public static func read(windowsFolder: String) -> Read {
+    /// - starts: also what each task starts, all of its actions (`WinBackgroundItem.starts`): one more read a task, which the page has no use for.
+    public static func read(windowsFolder: String, starts: Bool = false) -> Read {
         var companies: [String: String?] = [:]
         func company(_ path: String?) -> String? {
             guard let path, !path.isEmpty else { return nil }
@@ -31,8 +35,8 @@ public enum BackgroundItems {
         case .success(let list): out.items += list
         case .failure(let why): out.servicesUnread = why
         }
-        switch tasks(windowsFolder: windowsFolder, company: company) {
-        case .success(let list): out.items += list
+        switch tasks(windowsFolder: windowsFolder, starts: starts, company: company) {
+        case .success(let list): out.items += list.items; out.tasksMissing = list.missing
         case .failure(let why): out.tasksUnread = why
         }
         out.items = WinBackground.sorted(out.items)
@@ -72,12 +76,7 @@ public enum BackgroundItems {
                 let shown = entry.lpDisplayName.map { String(decodingCString: $0, as: UTF16.self) } ?? key
                 let status = entry.ServiceStatusProcess
                 let config = configuration(manager, key)
-                var program = config.image.flatMap { WinBackground.program(imagePath: $0, windowsFolder: windowsFolder) }
-                // A shared svchost runs the service's DLL: that file says whose service it is.
-                if let p = program, p.lowercased().hasSuffix("\\svchost.exe"),
-                   let dll = Registry.text(HKEY_LOCAL_MACHINE, #"SYSTEM\CurrentControlSet\Services\"# + key + #"\Parameters"#, "ServiceDll") {
-                    program = Registry.expanded(dll)
-                }
+                let starts = Self.starts(service: key, image: config.image, windowsFolder: windowsFolder), program = starts.program
                 let state = status.dwCurrentState
                 let start = config.start
                 items.append(WinBackgroundItem(
@@ -87,10 +86,38 @@ public enum BackgroundItems {
                     start: start, enabled: start != .disabled,
                     canStop: state == DWORD(SERVICE_RUNNING) && status.dwControlsAccepted & DWORD(SERVICE_ACCEPT_STOP) != 0,
                     isUserService: WinBackground.isUserServiceInstance(type: status.dwServiceType),
-                    stopping: state == DWORD(SERVICE_STOP_PENDING)))
+                    stopping: state == DWORD(SERVICE_STOP_PENDING), starts: starts))
             }
         }
         return .success(items)
+    }
+
+    /// What a service runs: its image's program, or the DLL a shared svchost loads for it, which says whose service it is.
+    static func starts(service key: String, image: String?, windowsFolder: String) -> WinBackgroundItem.Starts {
+        let line = image.map { WinBackground.commandLine(imagePath: $0, windowsFolder: windowsFolder) }
+        let at = line.flatMap(StartupItems.starts)
+        if let host = at?.program, host.lowercased().hasSuffix("\\svchost.exe"),
+           let dll = Registry.text(HKEY_LOCAL_MACHINE, #"SYSTEM\CurrentControlSet\Services\"# + key + #"\Parameters"#, "ServiceDll") {
+            let file = Registry.expanded(dll)
+            return WinBackgroundItem.Starts(program: file, found: StartupItems.look(file), words: (line ?? "") + "\n\"" + file + "\"")
+        }
+        return WinBackgroundItem.Starts(program: at?.program, found: at?.found, words: line ?? "")
+    }
+
+    /// A service's `starts` as Windows has it now, for the last look before the service goes.
+    static func startsNow(service key: String, windowsFolder: String) -> WinBackgroundItem.Starts {
+        starts(service: key, image: Registry.text(HKEY_LOCAL_MACHINE, #"SYSTEM\CurrentControlSet\Services\"# + key, "ImagePath"), windowsFolder: windowsFolder)
+    }
+
+    /// The drivers' files as their registry keys name them; the service list leaves drivers out. nil when the keys cannot be listed.
+    static func drivers() -> [(name: String, image: String)]? {
+        let root = #"SYSTEM\CurrentControlSet\Services"#  // not words: a registry key
+        return Registry.subkeys(HKEY_LOCAL_MACHINE, root)?.compactMap { key in
+            // SERVICE_DRIVER: a kernel driver (1), a file system's (2), a recognizer (8).
+            guard let type = Registry.number(HKEY_LOCAL_MACHINE, root + "\\" + key, "Type"), type & 0xB != 0,
+                  let image = Registry.text(HKEY_LOCAL_MACHINE, root + "\\" + key, "ImagePath") else { return nil }
+            return (key, image)
+        }
     }
 
     /// A service's image path and start type: the Service Control Manager's answer, else the service's registry key,
@@ -130,29 +157,82 @@ public enum BackgroundItems {
 
     // MARK: Scheduled tasks
 
-    static func tasks(windowsFolder: String, company: (String?) -> String?) -> Result<[WinBackgroundItem], Refusal> {
-        withCOM { taskList(windowsFolder: windowsFolder, company: company) }
+    static func tasks(windowsFolder: String, starts: Bool, company: (String?) -> String?) -> Result<(items: [WinBackgroundItem], missing: Int), Refusal> {
+        withCOM { taskList(windowsFolder: windowsFolder, starts: starts, company: company) }
     }
 
-    static func taskList(windowsFolder: String, company: (String?) -> String?) -> Result<[WinBackgroundItem], Refusal> {
+    /// `missing`: the folders and tasks that gave no answer. One this account may not see at all is left out by the Task Scheduler itself, without a word.
+    static func taskList(windowsFolder: String, starts: Bool, company: (String?) -> String?) -> Result<(items: [WinBackgroundItem], missing: Int), Refusal> {
         guard let scheduler = Automation("Schedule.Service"), scheduler.perform("Connect"),  // not words: COM names
               let root = scheduler.call("GetFolder", "\\") else { return .failure(.couldNotStart(tool: "Task Scheduler")) }  // not words: the tool by its name, as "PowerShell"
-        var items: [WinBackgroundItem] = []
+        var items: [WinBackgroundItem] = [], missing = 0
         var folders = [root]
-        // Breadth first over the folders; a folder or task the owner may not read is left out by the Task Scheduler.
+        // Breadth first over the folders.
         while !folders.isEmpty {
             let folder = folders.removeFirst()
             if let list = folder.call("GetTasks", 1), let n = list.int("Count") {  // TASK_ENUM_HIDDEN: Task Scheduler's own view
                 for index in 1...max(n, 1) where n > 0 {
-                    guard let task = list.item(index), let path = task.string("Path") else { continue }
-                    items.append(item(task, path: path, windowsFolder: windowsFolder, company: company))
+                    guard let task = list.item(index), let path = task.string("Path") else { missing += 1; continue }
+                    var found = item(task, path: path, windowsFolder: windowsFolder, company: company)
+                    if starts {
+                        if let xml = task.string("Xml") { found.starts = Self.starts(taskXML: xml, windowsFolder: windowsFolder) }
+                        else if StartupItems.taskIsListed(path) { missing += 1 }
+                        else { continue }  // deleted since it was listed: it starts nothing
+                    }
+                    items.append(found)
                 }
-            }
-            if let children = folder.call("GetFolders", 0), let n = children.int("Count"), n > 0 {
-                for index in 1...n { if let child = children.item(index) { folders.append(child) } }
+            } else { missing += 1 }
+            if let children = folder.call("GetFolders", 0), let n = children.int("Count") {
+                for index in 1...max(n, 1) where n > 0 { if let child = children.item(index) { folders.append(child) } else { missing += 1 } }
+            } else { missing += 1 }
+        }
+        return .success((items, missing))
+    }
+
+    /// What a task starts, all of its actions together: there when one of them is, gone only when every one surely is.
+    static func starts(taskXML xml: String, windowsFolder: String) -> WinBackgroundItem.Starts {
+        let all = WinStartup.taskActions(xml: xml).map { action -> WinBackgroundItem.Starts in
+            switch action {
+            case .runs(let program, let arguments, let folder):
+                let name = Registry.expanded(program.replacingOccurrences(of: "\"", with: "")).trimmingCharacters(in: .whitespaces)
+                let file = name.isEmpty ? name : executable(name, windowsFolder: windowsFolder)
+                let at = name.isEmpty ? nil : WinStartup.located(file, look: StartupItems.look, search: { _ in nil })
+                return WinBackgroundItem.Starts(program: at?.program, found: at?.found, words: "\"" + file + "\" " + arguments + "\n\"" + folder + "\"")
+            case .calls(let id, let data):
+                // The class's library, or the program that serves it; a class registered nowhere here is not to be told.
+                if let library = Registry.text(HKEY_CLASSES_ROOT, #"CLSID\"# + id + #"\InprocServer32"#, "") {
+                    let file = Registry.expanded(library.replacingOccurrences(of: "\"", with: ""))
+                    return WinBackgroundItem.Starts(program: file, found: StartupItems.look(file), words: "\"" + file + "\"\n" + data)
+                }
+                let server = Registry.text(HKEY_CLASSES_ROOT, #"CLSID\"# + id + #"\LocalServer32"#, ""), at = server.flatMap(StartupItems.starts)
+                return WinBackgroundItem.Starts(program: at?.program, found: at?.found, words: (server ?? "") + "\n" + data)
             }
         }
-        return .success(items)
+        let found = all.contains { $0.found == true } ? true : all.isEmpty || all.contains { $0.found == nil } ? nil : false
+        return WinBackgroundItem.Starts(program: (all.first { $0.found == found } ?? all.first)?.program, found: found,
+                                        words: all.map(\.words).joined(separator: "\n"))
+    }
+
+    /// A task's definition as the Task Scheduler keeps it, every letter of it; nil when it holds none this account may see. schtasks writes the
+    /// console's code page into a pipe and loses what the page lacks (measured 2026-12-23: U+011F came as "g", U+0131 as "i").
+    static func taskXML(_ path: String) -> Result<String?, Refusal> {
+        withCOM { () -> Result<String?, Refusal> in
+            guard let scheduler = Automation("Schedule.Service"), scheduler.perform("Connect"),  // not words: COM names
+                  let root = scheduler.call("GetFolder", "\\") else { return .failure(.couldNotStart(tool: "Task Scheduler")) }  // not words: the tool by its name, as "PowerShell"
+            guard let task = root.call("GetTask", path) else { return noTask(root.lastError).map { .failure($0) } ?? .success(nil) }
+            guard let xml = task.string("Xml") else { return .failure(.outputUnread(tool: "Task Scheduler")) }  // not words: the tool by its name, as "PowerShell"
+            return .success(xml)
+        }
+    }
+
+    /// Why a task that did not come was not read, by the Task Scheduler's error number; nil when this account has none of that name: it is not there, or it is
+    /// another account's, which Windows does not show to this one. Any failure read as "none", and the page's counts as whole (T223, G3-7).
+    static func noTask(_ code: Int32) -> Refusal? {
+        switch UInt32(bitPattern: code) {
+        case 0x8007_0002, 0x8007_0003, 0x8007_0005: nil  // file or path not found, access denied
+        case 0: .outputUnread(tool: "Task Scheduler")  // not words: the tool by its name, as "PowerShell"
+        case let number: .systemCode(Int(number))
+        }
     }
 
     static func item(_ task: Automation, path: String, windowsFolder: String, company: (String?) -> String?) -> WinBackgroundItem {
@@ -252,6 +332,7 @@ public enum BackgroundItems {
         case .exited(let code): return tool == "sc.exe" ? refusal(code) : .exitedSilently(tool: tool, code: Int32(bitPattern: code))
         case .cancelled: return .cancelled
         case .couldNotStart: return .couldNotStart(tool: tool)
+        case .unwatched: return .outputUnread(tool: tool)
         case .timedOut: return .timedOut(tool: tool, seconds: 30)
         }
     }

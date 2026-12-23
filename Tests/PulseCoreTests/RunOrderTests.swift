@@ -43,6 +43,20 @@ import Testing
         #expect(o.entries.last?.name == "job 40")
     }
 
+    /// T206: a render-run render whose step goes to the gate leaves the order's work and comes back between two shots: with its old
+    /// ten seconds it joined at once and was held there, and its row said "joins in 0s" for the whole step.
+    @Test func workThatWasAwayStartsItsTenSecondsAgain() {
+        var o = RunOrder()
+        o.add(render, name: "Blender", gpu: false, present: [render])
+        let living: Set<JobKey> = [render, newRender]
+        _ = o.step(living: living, work: work(render, newRender), now: Self.t0 + 1, reading: nil)
+        #expect(o.joinsAt(newRender) != nil)
+        _ = o.step(living: living, work: work(render), now: Self.t0 + 3, reading: nil)
+        #expect(o.joinsAt(newRender) == nil, "at the gate: not the order's")
+        let back = o.step(living: living, work: work(render, newRender), now: Self.t0 + 61, reading: nil)
+        #expect(back.joined.isEmpty && o.joinsAt(newRender) == Self.t0 + 61 + RunOrder.joinDelay)
+    }
+
     /// T148 S1: what ran before the order is left alone also when it is first listed later (a command under ten seconds
     /// old, an editor that gets busy).
     @Test func workOlderThanTheOrderNeverJoinsByItself() {
@@ -73,6 +87,30 @@ import Testing
         var first = RunOrder()
         first.add(unread, name: "x", gpu: false, present: [unread])
         #expect(!first.isOn, "it does not start an order either")
+    }
+
+    /// T235: `npx opencode-ai` joined by itself while npm fetched it, and the talk that followed stood in the order. One he had put there or moved is his.
+    @Test func anAgentThatHadJoinedByItselfIsLetGo() {
+        func joined() -> RunOrder {
+            var o = RunOrder()
+            o.add(render, name: "Blender", gpu: false, present: [render])
+            for s in [0.0, 10] { _ = o.step(living: [render, newRender], work: work(render, newRender), now: Self.t0 + s, reading: nil) }
+            return o
+        }
+        var o = joined()
+        #expect(o.position(of: newRender) == 1, "set up")
+        #expect(o.letGo([]) == [] && o.letGo([command]) == [] && o == joined(), "nobody talks")
+        #expect(o.letGo([newRender, render]) == [newRender] && o.position(of: newRender) == nil && o.position(of: render) == 0)
+        // While he talks to it, it is no work of the order's (`ActiveWork.autoManaged`); a job again, it joins like any (T239).
+        #expect(o.step(living: [render, newRender], work: work(render), now: Self.t0 + 60, reading: nil).joined.isEmpty && o.joinsAt(newRender) == nil)
+        #expect(o.step(living: [render, newRender], work: work(render, newRender), now: Self.t0 + 700, reading: nil).joined.isEmpty)
+        #expect(o.step(living: [render, newRender], work: work(render, newRender), now: Self.t0 + 710, reading: nil).joined == [newRender])
+        var moved = joined()
+        moved.move(newRender, by: -1)
+        #expect(moved.letGo([newRender]) == [] && moved.position(of: newRender) == 0)
+        var alone = joined()
+        alone.remove(render)
+        #expect(alone.letGo([newRender]) == [newRender] && !alone.isOn, "the last one ends the order")
     }
 
     @Test func leaveRunningKeepsNewWorkOutOfTheOrder() {

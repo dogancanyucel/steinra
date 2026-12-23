@@ -43,6 +43,13 @@ import Testing
         // Documents moved to another drive is a base of its own there, never a program's folder below that drive.
         let moved = WinPortableRules.bases(home: "C:\\Users\\me", known: ["D:\\Docs"], drives: ["C:\\", "D:\\"])
         #expect(!WinPortableRules.mayBeProgramFolder("D:\\Docs", below: "D:\\", bases: moved, places: places))
+        // T223: Pictures moved to another drive, and a company's OneDrive, each with one .exe at its top.
+        var his = places
+        his.personal = ["D:\\Photos", "D:\\Mine\\Videos"]
+        for (folder, base) in [("D:\\Photos", "D:\\"), ("D:\\Mine", "D:\\"), ("C:\\Users\\me\\OneDrive - Firma", "C:\\Users\\me"), ("D:\\OneDrive", "D:\\")] {
+            #expect(!WinPortableRules.mayBeProgramFolder(folder, below: base, bases: bases, places: his), "\(folder)")
+        }
+        #expect(WinPortableRules.mayBeProgramFolder("D:\\Tools", below: "D:\\", bases: bases, places: his))
     }
 
     /// A started program belongs to the top folder below the deepest base or program place holding it.

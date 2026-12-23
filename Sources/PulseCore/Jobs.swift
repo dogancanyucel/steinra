@@ -19,9 +19,10 @@ public struct HeavyLock: Sendable, Equatable {
 
     /// - modified: the lock file's own date.
     public init?(json: [String: Any], modified: Date? = nil) {
-        guard let pid = (json["pid"] as? NSNumber)?.int32Value, let name = json["name"] as? String else { return nil }
+        guard let pid = (json["pid"] as? NSNumber)?.int32Value, let raw = json["name"] as? String else { return nil }
         self.pid = pid
-        self.name = name
+        // A file any script can write: one line, at most `JobName.limit` (T202, G7-6).
+        self.name = JobName.tidy(raw) ?? "?"
         needGB = (json["need_gb"] as? NSNumber)?.doubleValue ?? 0
         running = (json["phase"] as? String ?? "running") != "waiting"
         since = (running ? json["started"] as? String : nil) ?? json["since"] as? String ?? "?"
@@ -41,7 +42,7 @@ public struct Reservation: Sendable, Equatable {
     public init?(json: [String: Any]) {
         guard let pid = (json["pid"] as? NSNumber)?.int32Value else { return nil }
         self.pid = pid
-        name = json["name"] as? String ?? "?"
+        name = (json["name"] as? String).flatMap(JobName.tidy) ?? "?"  // a file any script can write (T202, G7-6)
         needGB = (json["need_gb"] as? NSNumber)?.doubleValue ?? 0
         usedGB = (json["used_gb"] as? NSNumber)?.doubleValue ?? 0
     }
@@ -94,12 +95,23 @@ public enum Ledger {
         return out + [field]
     }
 
-    /// Median duration of the name's successful runs, for an ETA; nil without a row.
-    public static func typicalSeconds(_ name: String, rows: [LedgerRow]) -> Double? {
-        let s = rows.filter { $0.name == name && $0.exit == 0 && $0.seconds > 0 }.map(\.seconds).suffix(5).sorted()
-        guard !s.isEmpty else { return nil }
-        return s.count % 2 == 1 ? s[s.count / 2] : (s[s.count / 2 - 1] + s[s.count / 2]) / 2
+    /// Each name's latest runs that ended well, oldest first, and those of the names that differ in a number only (`PastRuns.numbered`).
+    public static func runs(_ rows: [LedgerRow]) -> [String: [Double]] {
+        var out: [String: [Double]] = [:]
+        for r in rows where r.exit == 0 && r.seconds > 0 {
+            for key in [r.name, PastRuns.numbered(r.name)].compactMap({ $0 }) { out[key, default: []].append(r.seconds) }
+        }
+        return out.mapValues { Array($0.suffix(PastRuns.latest)) }
     }
+}
+
+/// One of render-run's renders and how far it is.
+public struct RenderRun: Sendable, Identifiable, Equatable {
+    public var state: RenderState
+    /// nil when render-run was given no output folder (HyperFrames): not counted, never 0.
+    public var framesDone: Int?
+    public var id: Int32 { state.pid }
+    public init(state: RenderState, framesDone: Int?) { self.state = state; self.framesDone = framesDone }
 }
 
 public struct RenderState: Sendable, Equatable {
@@ -239,7 +251,7 @@ public enum FreeUpPlanner {
         if c.servicePID != nil { return false }  // only services from SafeServices ever become candidates
         let id = c.bundleID.lowercased(), name = c.name.lowercased()
         return id.hasPrefix("com.apple.") || id == ThisApp.bundleID || id.contains("anthropic") || name == "claude"
-            || name.contains("blender") || name.contains("unreal") || name.contains("terminal") || name.contains("iterm")
+            || RunningList.mayHoldJobs(c.name)
     }
 
     public struct Plan: Sendable, Equatable {

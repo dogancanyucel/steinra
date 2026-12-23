@@ -27,6 +27,9 @@ try {
         $changed | ForEach-Object { "  " + $_.FullName.Substring($repo.Length + 1) }
         exit 3
     }
+    # The number the installed copy shows is this build's (install.ps1): an install waits for a gap between the agents' jobs, and a commit
+    # made meanwhile gave the older program the newer number (T223).
+    if ($code -eq 0) { git rev-list --count HEAD | Set-Content -Encoding ascii .build\out\Products\Release-windows-x86_64\build-number.txt }
     exit $code
 } finally {
     Pop-Location

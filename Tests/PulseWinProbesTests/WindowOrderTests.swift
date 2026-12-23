@@ -1,6 +1,14 @@
+import Foundation
 import Testing
 import WinSDK
 @testable import PulseWinProbes
+
+/// What a thread of its own is asked, and what it found.
+private final class Asked<T>: @unchecked Sendable {
+    let look: () -> T
+    var found: T?
+    init(_ look: @escaping () -> T) { self.look = look }
+}
 
 /// T51-tab: a button made later is put back in the drawn order, which Tab and UI Automation follow.
 @Suite struct WindowOrderTests {
@@ -24,6 +32,106 @@ import WinSDK
         #expect(GetNextDlgTabItem(parent, first, false) == late)
         WindowOrder.arrange([late, first, second])
         #expect(WindowOrder.children(of: parent) == [late, first, second])
+    }
+
+    static let heading = WindowOrder.Part(id: 1, place: RECT(left: 0, top: 0, right: 90, bottom: 40), pressable: false)
+    static let pill = WindowOrder.Part(id: 2, place: RECT(left: 60, top: 5, right: 80, bottom: 25), pressable: true)
+    static let row = WindowOrder.Part(id: 3, place: RECT(left: 0, top: 50, right: 90, bottom: 90), pressable: true)
+    static let minus = WindowOrder.Part(id: 4, place: RECT(left: 70, top: 60, right: 85, bottom: 80), pressable: true)
+
+    /// A click belongs to the last pressable part drawn there: a pill on a heading, a row's own button on the row (T223).
+    @Test func aClickIsTheLastPressablePartsThere() {
+        let parts = [Self.heading, Self.pill, Self.row, Self.minus]
+        func at(_ x: Int32, _ y: Int32) -> Int32? { WindowOrder.pressed(at: POINT(x: x, y: y), parts) }
+        #expect(at(70, 10) == 2 && at(10, 10) == nil, "the heading itself takes none")
+        #expect(at(75, 70) == 4 && at(10, 70) == 3, "the minus ticked the folder it was to take off the list")
+        #expect(at(60, 5) == 2 && at(80, 5) == nil && at(60, 25) == nil, "the edges as Windows counts them")
+    }
+
+    /// T223, W5: what Windows says of notifications, taken for what it says of a full-screen program.
+    @Test func onlyAFullScreenAnswerSpeaksOfOne() {
+        #expect([2, 3].allSatisfy { WindowOrder.fullScreenOpen(notificationState: $0, was: false) } && [5, 6].allSatisfy { !WindowOrder.fullScreenOpen(notificationState: $0, was: true) })
+        for says in [0, 1, 4, 7, 99] as [Int32] { #expect(WindowOrder.fullScreenOpen(notificationState: says, was: true) && !WindowOrder.fullScreenOpen(notificationState: says, was: false), "\(says)") }
+    }
+
+    /// What `look` finds on a desktop of its own, made for it and gone with it. On his, another program's window that stays on top, a full-screen one or the lock
+    /// screen lay over the test's windows and took the click meant for them (red three times on 2026-12-23), and they flashed on his screen. Windows lets a thread
+    /// without windows change its desktop, so `look` has a thread to itself; what it found is judged outside it, where `#expect` knows its test.
+    static func onADesktopOfItsOwn<T>(_ look: @escaping () -> T) throws -> T {
+        let asked = Asked(look), done = DispatchSemaphore(value: 0)
+        Thread {
+            let his = GetThreadDesktop(GetCurrentThreadId())
+            if let own = withWide("steinra-test-" + UUID().uuidString, { CreateDesktopW($0, nil, nil, 0, DWORD(GENERIC_ALL), nil) }) {
+                if SetThreadDesktop(own) { asked.found = asked.look() }
+                SetThreadDesktop(his)
+                CloseDesktop(own)
+            }
+            done.signal()
+        }.start()
+        done.wait()
+        return try #require(asked.found, "Windows gave no desktop")
+    }
+
+    /// The same asked of Windows itself: real buttons in drawn order, answering as Steinra's do.
+    @Test func windowsGivesTheClickToThatButton() throws {
+        let answers: SUBCLASSPROC = { button, message, wParam, lParam, _, _ in
+            if message == UINT(WM_NCHITTEST), let button, WindowOrder.passesOn(button, lParam, [WindowOrderTests.heading, WindowOrderTests.pill, WindowOrderTests.row, WindowOrderTests.minus]) {
+                return LRESULT(HTTRANSPARENT)
+            }
+            return DefSubclassProc(button, message, wParam, lParam)
+        }
+        let points: [(Int32, Int32)] = [(70, 10), (75, 70), (10, 10), (10, 70)]
+        let found = try Self.onADesktopOfItsOwn { () -> [[Int32]] in
+            guard let parent = window(100, 100) else { return [] }
+            defer { DestroyWindow(parent) }
+            let made = [Self.heading, Self.pill, Self.row, Self.minus].map { part -> HWND in
+                let one = button(parent, Int(part.id)), place = part.place
+                SetWindowPos(one, nil, place.left, place.top, place.right - place.left, place.bottom - place.top, UINT(SWP_NOZORDER | SWP_NOACTIVATE))
+                return one
+            }
+            /// Windows' own way: the top child at the point is asked, and the next one under it when that one lets the click through.
+            func clicked() -> [Int32] {
+                points.map { x, y in
+                    var point = POINT(x: x, y: y)
+                    ClientToScreen(parent, &point)
+                    return WindowFromPoint(point).map { GetDlgCtrlID($0) } ?? -1
+                }
+            }
+            let drawn = clicked()
+            for one in made { SetWindowSubclass(one, answers, 1, 0) }
+            return [drawn, clicked(), WindowOrder.children(of: parent).map { GetDlgCtrlID($0) }]
+        }
+        try #require(found.count == 3)
+        #expect(found[0] == [1, 3, 1, 3], "in drawn order the first drawn lies on top: the fault")
+        #expect(found[1] == [2, 4, 1, 3], "the pill's and the minus's clicks are theirs, the rest is where it was")
+        #expect(found[2] == [1, 2, 3, 4], "Tab and a screen reader go as drawn")
+    }
+
+    /// T223, D4: Windows calls a program that covers the strip and a layer that lets clicks through the same thing, full screen; only under the first one is it
+    /// out of sight.
+    @Test func aBarUnderAClickThroughLayerIsInSight() throws {
+        let place = RECT(left: 40, top: 40, right: 100, bottom: 60)
+        let seen = try Self.onADesktopOfItsOwn { () -> [Bool] in
+            guard let bar = window(60, 20) else { return [] }
+            defer { DestroyWindow(bar) }
+            SetWindowPos(button(bar, 1), nil, 0, 0, 60, 20, UINT(SWP_NOZORDER | SWP_NOACTIVATE))  // the label's own
+            var seen = [WindowOrder.isInSight(bar, at: place)]
+            guard let layer = window(60, 20, WS_EX_LAYERED | WS_EX_TRANSPARENT) else { return seen }
+            SetLayeredWindowAttributes(layer, 0, 5, DWORD(LWA_ALPHA))
+            seen.append(WindowOrder.isInSight(bar, at: place))
+            DestroyWindow(layer)
+            guard let film = window(60, 20) else { return seen }
+            defer { DestroyWindow(film) }
+            return seen + [WindowOrder.isInSight(bar, at: place)]
+        }
+        #expect(seen == [true, true, false], "alone, under a layer that lets clicks through (its glass would have stood still for as long as the layer did), under a film")
+    }
+
+    /// A window that stays on top and takes clicks, 40 points in from the desktop's corner.
+    func window(_ width: Int32, _ height: Int32, _ more: Int32 = 0) -> HWND? {
+        withWide("STATIC") { kind in withWide("") {
+            CreateWindowExW(DWORD(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST | more), kind, $0, DWORD(WS_POPUP) | DWORD(WS_VISIBLE) | 0x100, 40, 40, width, height, nil, nil, nil, nil)
+        }}
     }
 
     func popup(topmost: Bool) throws -> HWND {

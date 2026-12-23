@@ -21,10 +21,15 @@ public enum UpdateChannels {
         return AppStore(waiting: count, checked: prefs["LastUpdatesCheck"] as? Date)
     }
 
-    public static func status(_ a: AppStore?) -> HealthCheck.Status {
+    public static func status(_ a: AppStore?, now: Date = Date()) -> HealthCheck.Status {
         guard let a else { return .unknown }
-        return a.waiting > 0 ? .attention : .good
+        return a.waiting > 0 ? .attention : isRecent(a.checked, now: now) ? .good : .unknown
     }
+
+    /// How old a look at the updates may be to say that there are none: with the automatic check switched off, "nothing waits" was
+    /// a green row over an answer of last spring (T206).
+    public static let recentDays = 30.0
+    public static func isRecent(_ checked: Date?, now: Date) -> Bool { checked.map { now.timeIntervalSince($0) <= recentDays * 86_400 } ?? false }
 
     // MARK: Homebrew
 
@@ -33,8 +38,9 @@ public enum UpdateChannels {
         case notInstalled
         /// Homebrew's package list is not on disk: asking would make brew download it, and Steinra has no network.
         case listMissing
-        /// What `brew upgrade` would update, by name (formulae, then casks). Empty = up to date.
-        case outdated([String])
+        /// What `brew upgrade` would update, by name (formulae, then casks), and from when the list it was compared with is.
+        /// Empty = up to date with that list.
+        case outdated([String], listed: Date?)
     }
 
     /// The names in `brew outdated --json=v2`'s answer; nil when it is not that shape.
@@ -69,27 +75,66 @@ public enum UpdateChannels {
         }
     }
 
-    /// `brew info --cask --json=v2 <casks…>`'s answer as each cask's app paths (its `app` artifacts' `target`, the full
-    /// path, e.g. /Applications/DockDoor.app; measured 2026-12-05, one call for 4 casks 0.9 s); nil when not that shape.
-    public static func caskApps(infoJSON data: Data) -> [String: [String]]? {
-        guard let d = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let casks = d["casks"] as? [[String: Any]] else { return nil }
-        var apps: [String: [String]] = [:]
-        for c in casks {
-            guard let token = c["token"] as? String else { continue }
-            apps[token] = ((c["artifacts"] as? [[String: Any]]) ?? []).compactMap { a -> String? in
-                guard let names = a["app"] as? [String], let app = names.first else { return nil }
-                return a["target"] as? String ?? "/Applications/" + app  // not words: a path
-            }
-        }
-        return apps
+    /// Where a cask puts what can be open.
+    public struct CaskPlace: Sendable, Equatable {
+        /// Its apps' paths, a suite's folder; none for a command-line tool or a font.
+        public var apps: [String]
+        /// A package or an installer puts it, or a part of it, where the cask does not say. brew ends the app itself then, and a
+        /// package needs the administrator's password.
+        public var hasInstaller: Bool
+        public init(apps: [String], hasInstaller: Bool = false) { (self.apps, self.hasInstaller) = (apps, hasInstaller) }
     }
 
+    /// `brew info --cask --json=v2 <casks…>`'s answer as each cask's place (its `app` artifacts' `target`, the full path, e.g.
+    /// /Applications/DockDoor.app; measured 2026-12-05, one call for 4 casks 0.9 s); nil when not that shape. A renamed app is
+    /// written `"app": ["Telegram.app", {"target": "Telegram Desktop.app"}]`: read as a list of names it was no app at all, and brew
+    /// replaced one that was open (64 casks, T206).
+    public static func caskPlaces(infoJSON data: Data) -> [String: CaskPlace]? {
+        guard let d = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let casks = d["casks"] as? [[String: Any]] else { return nil }
+        var places: [String: CaskPlace] = [:]
+        for c in casks {
+            guard let token = c["token"] as? String else { continue }
+            let artifacts = (c["artifacts"] as? [[String: Any]]) ?? []
+            let apps = artifacts.compactMap { a -> String? in
+                // Three casks put their app in place as a plain artifact (isabelle, jameica, liclipse).
+                if a["artifact"] != nil { return (a["target"] as? String).flatMap { $0.hasSuffix(".app") ? $0 : nil } }
+                guard let name = ((a["app"] ?? a["suite"]) as? [Any])?.lazy.compactMap({ $0 as? String }).first else { return nil }
+                return a["target"] as? String ?? "/Applications/" + name  // not words: a path
+            }
+            places[token] = CaskPlace(apps: apps, hasInstaller: artifacts.contains { $0["pkg"] != nil || $0["installer"] != nil })
+        }
+        return places
+    }
+
+    /// Whether an app at `path` is one of the cask's: at the path itself, or in a suite's folder.
+    public static func holds(_ places: [String], _ path: String) -> Bool { places.contains { path == $0 || path.hasPrefix($0 + "/") } }
+
+    /// Which of the running programs run from a package: from one of its apps, also without a window, or from where Homebrew unpacked it (`Cellar/<name>`, `Caskroom/<name>`). Asked by
+    /// their windows alone, a Blender that rendered from the command line was replaced under its render, and `claude` under the chats that ran it (the laptop's 9562735b; T242).
+    /// - prefix: Homebrew's own folder. - paths: the programs, each by its real path.
+    public static func running(_ p: Package, place: CaskPlace?, prefix: String, paths: [String]) -> Set<String> {
+        // A tap's package is called "maker/tap/name"; its folder only "name".
+        let unpacked = prefix + (p.cask ? "/Caskroom/" : "/Cellar/") + String(p.name.split(separator: "/").last ?? "")  // not words: Homebrew's folders
+        return Set(paths.filter { holds((place?.apps ?? []) + [unpacked], $0) })
+    }
+
+    /// The formulae something runs from. An update clears the old files of its own package, of the outdated ones that depend on it and come along, and once a month of all: a
+    /// Python's went from under the job that ran in it, by an update of OpenSSL (T242).
+    public static func formulaeInUse(prefix: String, paths: [String]) -> [String] {
+        let cellar = prefix + "/Cellar/"  // not words: Homebrew's folder
+        return Set(paths.compactMap { $0.hasPrefix(cellar) ? $0.dropFirst(cellar.count).split(separator: "/").first.map(String.init) : nil }).sorted()
+    }
+
+    /// Steinra itself is not updated here: its row said "Quit it first", and its Quit took the page away. It updates itself (Settings).
+    public static func withoutOwn(_ packages: [Package], own: String) -> [Package] { packages.filter { !($0.apps?.contains(own) ?? false) } }
+
     /// The packages with each cask's apps filled in; a cask the answer does not name stays unknown.
-    public static func withApps(_ packages: [Package], _ apps: [String: [String]]?) -> [Package] {
+    public static func withApps(_ packages: [Package], _ places: [String: CaskPlace]?) -> [Package] {
         packages.map { p in
             var p = p
-            if p.cask { p.apps = apps?[p.name] }
+            // What only an installer puts there may be an app or a tool: unknown.
+            if p.cask { p.apps = places?[p.name].flatMap { $0.apps.isEmpty && $0.hasInstaller ? nil : $0.apps } }
             return p
         }
     }
@@ -137,9 +182,9 @@ public enum UpdateChannels {
         return stderr.contains("sudo:") ? .needsPassword : .failed(exitCode)  // not words: sudo's own prefix
     }
 
-    public static func status(_ h: Homebrew?) -> HealthCheck.Status {
+    public static func status(_ h: Homebrew?, now: Date = Date()) -> HealthCheck.Status {
         switch h {
-        case .outdated(let names): names.isEmpty ? .good : .attention
+        case .outdated(let names, let listed): !names.isEmpty ? .attention : isRecent(listed, now: now) ? .good : .unknown
         case .notInstalled: .info
         case .listMissing, nil: .unknown
         }
@@ -151,8 +196,7 @@ public enum UpdateChannels {
         relativePaths.contains { $0.hasSuffix(".jws.json") }
     }
 
-    /// The command the row's button copies; the owner runs it himself (it downloads, Steinra does not).
-    public static let upgradeCommand = "brew upgrade"  // not words: a shell command, the same in every language
+    /// The command the row names while Homebrew has no package list yet: the owner runs it once.
     public static let updateCommand = "brew update"  // not words: a shell command, the same in every language
 
     /// How many names the row lists before it gives the rest as a count.
@@ -171,8 +215,10 @@ public enum UpdateChannels {
     public struct Support: Sendable, Equatable {
         public var running: Int
         public var newest: Int
-        /// Majors behind the newest (0 = the newest).
-        public var behind: Int { newest - running }
+        /// Releases behind the newest (0 = the newest). Apple went from 15 to 26: counted by the numbers, macOS 15 was 12 behind 27,
+        /// and every Mac on it read that Apple had stopped its security fixes (T206).
+        public var behind: Int { Self.release(newest) - Self.release(running) }
+        static func release(_ major: Int) -> Int { major >= 26 ? major - 10 : major }
     }
 
     /// `offered` are the major versions macOS's own check offers this Mac (`HealthCheck.Updates.upgradeMajors`).

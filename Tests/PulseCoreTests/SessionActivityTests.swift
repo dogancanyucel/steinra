@@ -54,6 +54,37 @@ import Testing
         #expect(s[1] == .working && s[2] == nil)
     }
 
+    /// T245 (the laptop's e305402e): Claude Code writes down itself whether a chat works. Two chats in one folder are told apart by it, and one that thinks for five minutes
+    /// is no idle one.
+    @Test func whatClaudeCodeWritesDownItselfComesBeforeTheTranscripts() {
+        let two = [Self.session(1, "/p/a"), Self.session(2, "/p/a")], quiet = ["/p/a": [Self.ago(900), Self.ago(2000)]], one = ["/p/a": [Self.ago(10), Self.ago(900)]]
+        func told(_ rows: [WorkItem], busy: Set<Int32> = [], _ said: [Int32: SessionActivity.State], _ writes: [String: [Date]]) -> [Int32: SessionActivity.State] {
+            SessionActivity.states(rows, busy: busy, now: Self.now, said: { said[$0] }) { writes[$0] }
+        }
+        #expect(told(two, [1: .working, 2: .idle(since: Self.ago(900))], one) == [1: .working, 2: .idle(since: Self.ago(900))])
+        #expect(told([two[0]], [1: .working], quiet) == [1: .working] && told([two[0]], [1: .working], [:]) == [1: .working], "its transcripts are not asked")
+        #expect(told([two[0]], busy: [1], [1: .idle(since: Self.ago(5))], quiet) == [1: .working], "its own job still works")
+        // The other says neither: the one transcript that moves may be of the chat that has just finished.
+        #expect(told(two, [1: .idle(since: Self.ago(10))], one) == [1: .idle(since: Self.ago(10))])
+        #expect(told(two, [1: .working], quiet) == [1: .working, 2: .idle(since: Self.ago(900))])
+    }
+
+    @Test func aSessionsFileSaysWhetherItWorks() {
+        func state(_ json: [String: Any]) -> SessionActivity.State? { .init(sessionFile: json) }
+        #expect(state(["status": "busy", "statusUpdatedAt": 1_800_000_000_000]) == .working && state(["status": "busy"]) == .working)
+        #expect(state(["status": "idle", "statusUpdatedAt": 1_800_000_000_000]) == .idle(since: Self.now))
+        #expect(state(["status": "idle"]) == nil && state(["status": "waiting", "statusUpdatedAt": 1]) == nil && state([:]) == nil, "nobody can say")
+    }
+
+    /// A render that outlived its shell has launchd above it: the chat it names itself works, one its folder tells may not be its own.
+    @Test func aJobThatNamesItsChatMakesThatChatBusy() {
+        var job = WorkItem(kind: .render, name: "x", detail: "", cpuPercent: 90, bytes: 0, started: nil, pid: 1)
+        job.owner = JobOwner(name: "a", chat: 10)
+        #expect(SessionActivity.busySessions([job]).isEmpty)
+        job.isOwnerSure = true
+        #expect(SessionActivity.busySessions([job]) == [10])
+    }
+
     @Test func anUnreadableTranscriptFolderIsUnknownNotIdle() {
         let s = Self.states([Self.session(1, "/p/a"), Self.session(2, nil)], [:])
         #expect(s.isEmpty)
@@ -99,109 +130,9 @@ import Testing
         #expect(listed.map(\.pid) == [1])
     }
 
-    // MARK: - The tiles
-
     static func item(_ kind: WorkItem.Kind, _ pid: Int32, paused: Bool = false) -> WorkItem {
         var w = WorkItem(kind: kind, name: "x", detail: "", cpuPercent: 0, bytes: 0, started: nil, pid: pid)
         w.isPaused = paused
         return w
-    }
-
-    @Test func theTilesCountTheCommandsAndPausesListedBelowThem() {
-        // The page measured on 2026-11-16: two commands, ten sessions, nothing under heavy-run → the tiles said 0.
-        let work = [Self.item(.command, 1), Self.item(.command, 2)] + (10..<20).map { Self.item(.claudeSession, $0) }
-            + [Self.item(.claudeApp, 99)]
-        let c = JobTileCounts(reservations: [], wrapperRenders: [], pausedWrapperRenders: [], guardPaused: 0, work: work)
-        #expect(c == JobTileCounts.make(running: 2, renders: 0, paused: 0))
-    }
-
-    static func gate(_ pid: Int32?, paused: Bool = false) -> GateState.Job {
-        GateState.Job(id: "\(pid ?? -1)", name: "job", pid: pid, gpu: true, needRAM: 1 << 30, grantedAt: Date(), paused: paused)
-    }
-
-    @Test func aJobTheGateStartedForAnAgentCountsAsRunning() {
-        // Started detached (no row of its own yet), or with its process not written yet.
-        let c = JobTileCounts(reservations: [], gateRunning: [Self.gate(10), Self.gate(nil), Self.gate(11, paused: true)],
-                              wrapperRenders: [], pausedWrapperRenders: [], guardPaused: 0, work: [])
-        #expect(c.running == 2 && c.paused == 1)
-    }
-
-    @Test func oneJobSeenAsAReservationAGateJobAndACommandCountsOnce() {
-        // The page measured on 2026-11-17: `steinra run … -- heavy-run.sh run … -- prefer.py` is heavy-run's process
-        // 31369, the gate's job 31369 and a command row 31369 — "Jobs running" counted it three times.
-        let work = [Self.item(.command, 31369), Self.item(.command, 2)]
-        let c = JobTileCounts(reservations: [31369], gateRunning: [Self.gate(31369)], wrapperRenders: [],
-                              pausedWrapperRenders: [], guardPaused: 0, work: work)
-        #expect(c == JobTileCounts.make(running: 2, renders: 0, paused: 0))
-    }
-
-    @Test func aPausedGateJobCountsOnceAsPaused() {
-        let work = [Self.item(.command, 31369, paused: true)]
-        let c = JobTileCounts(reservations: [31369], gateRunning: [Self.gate(31369, paused: true)], wrapperRenders: [],
-                              pausedWrapperRenders: [], guardPaused: 0, work: work)
-        #expect(c == JobTileCounts.make(running: 0, renders: 0, paused: 1))
-    }
-
-    @Test func aReservationInsideAGateJobsTreeIsThatJob() {
-        // MCP: `zsh -lc "cd x && heavy-run.sh run …"` → heavy-run's Python 303 under the gate's zsh 302.
-        var row = Self.item(.command, 302)
-        row.treePIDs = [302, 303, 304]
-        let c = JobTileCounts(reservations: [303], gateRunning: [Self.gate(302)], wrapperRenders: [], pausedWrapperRenders: [],
-                              guardPaused: 0, work: [row])
-        #expect(c == JobTileCounts.make(running: 1, renders: 0, paused: 0))
-    }
-
-    /// T148 O5: `heavy-run … | tee log` is one job, held by whichever of its commands has the row.
-    @Test func aReservationInsideAPipelineIsThatJob() {
-        var row = Self.item(.command, 320)
-        row.pipeline = [321]
-        let c = JobTileCounts(reservations: [321], wrapperRenders: [], pausedWrapperRenders: [], guardPaused: 0, work: [row])
-        #expect(c == JobTileCounts.make(running: 1, renders: 0, paused: 0))
-    }
-
-    /// T148: a gate job whose pid the gate has not written yet already has its row, and counted twice.
-    @Test func aGateJobNotWrittenYetIsItsRow() {
-        var row = Self.item(.command, 330), other = Self.item(.render, 331)
-        row.viaGate = true; other.viaGate = true
-        func count(_ gate: [GateState.Job], _ work: [WorkItem]) -> JobTileCounts {
-            JobTileCounts(reservations: [], gateRunning: gate, wrapperRenders: [], pausedWrapperRenders: [], guardPaused: 0, work: work)
-        }
-        #expect(count([Self.gate(nil)], [row]) == .make(running: 1, renders: 0, paused: 0))
-        #expect(count([Self.gate(nil)], [other]) == .make(running: 0, renders: 1, paused: 0))
-        #expect(count([Self.gate(nil), Self.gate(331)], [other]) == .make(running: 1, renders: 1, paused: 0), "that row is the written one's")
-        #expect(count([Self.gate(nil)], []) == .make(running: 1, renders: 0, paused: 0))
-    }
-
-    @Test func aGateJobRenderRunWrapsCountsOnlyAsItsRender() {
-        let c = JobTileCounts(reservations: [], gateRunning: [Self.gate(600)], wrapperRenders: [600], pausedWrapperRenders: [],
-                              guardPaused: 0, work: [])
-        #expect(c == JobTileCounts.make(running: 0, renders: 1, paused: 0))
-    }
-
-    @Test func aGatePausedJobWithoutARowCountsAsPaused() {
-        let c = JobTileCounts(reservations: [], gateRunning: [Self.gate(700, paused: true)], wrapperRenders: [],
-                              pausedWrapperRenders: [], guardPaused: 0, work: [Self.item(.command, 1)])
-        #expect(c == JobTileCounts.make(running: 1, renders: 0, paused: 1))
-    }
-
-    @Test func aGateJobThatIsARenderCountsOnlyAsARender() {
-        let c = JobTileCounts(reservations: [], gateRunning: [Self.gate(40000)], wrapperRenders: [], pausedWrapperRenders: [],
-                              guardPaused: 0, work: [Self.item(.render, 40000)])
-        #expect(c == JobTileCounts.make(running: 0, renders: 1, paused: 0))
-    }
-
-    @Test func aJobPausedFromMyJobsCountsAsPausedNotRunning() {
-        let work = [Self.item(.command, 1, paused: true), Self.item(.command, 2), Self.item(.render, 3, paused: true),
-                    Self.item(.claudeSession, 4, paused: true)]
-        let c = JobTileCounts(reservations: [500], wrapperRenders: [600, 601], pausedWrapperRenders: [601], guardPaused: 2, work: work)
-        #expect(c == JobTileCounts.make(running: 2, renders: 3, paused: 6))
-    }
-}
-
-extension JobTileCounts {
-    static func make(running: Int, renders: Int, paused: Int) -> JobTileCounts {
-        var c = JobTileCounts(reservations: [], wrapperRenders: [], pausedWrapperRenders: [], guardPaused: 0, work: [])
-        c.running = running; c.renders = renders; c.paused = paused
-        return c
     }
 }

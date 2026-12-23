@@ -26,7 +26,13 @@ public struct Conductor: Sendable, Equatable {
         public var place: Int?
         /// CPU % over the last read (its tree's for a gate job); nil before two reads.
         public var cpu: Double?
-        public init(key: JobKey, place: Int?, cpu: Double? = nil) { self.key = key; self.place = place; self.cpu = cpu }
+        /// Of the project the owner put first (T209): eased off for red memory after every other, for heat never.
+        public var isFirst: Bool
+        /// Runs slowed already, for that project: the next step on it is the pause.
+        public var isSlowed: Bool
+        public init(key: JobKey, place: Int?, cpu: Double? = nil, isFirst: Bool = false, isSlowed: Bool = false) {
+            self.key = key; self.place = place; self.cpu = cpu; self.isFirst = isFirst; self.isSlowed = isSlowed
+        }
     }
 
     public enum Change: Sendable, Equatable {
@@ -75,9 +81,11 @@ public struct Conductor: Sendable, Equatable {
     /// Least needed first: jobs outside the order, newest started first; then the order from its bottom. The last one
     /// — the order's #1, or the oldest job when there is no order — is the most needed and is left out.
     public static func leastNeededFirst(_ jobs: [Job]) -> [JobKey] {
-        let loose = jobs.filter { $0.place == nil }.sorted { ($0.key.started, $0.key.pid) > ($1.key.started, $1.key.pid) }
-        let ordered = jobs.filter { $0.place != nil }.sorted { $0.place! > $1.place! }
-        return (loose + ordered).dropLast().map(\.key)
+        func ranked(_ jobs: [Job]) -> [Job] {
+            jobs.filter { $0.place == nil }.sorted { ($0.key.started, $0.key.pid) > ($1.key.started, $1.key.pid) }
+                + jobs.filter { $0.place != nil }.sorted { $0.place! > $1.place! }
+        }
+        return (ranked(jobs.filter { !$0.isFirst }) + ranked(jobs.filter(\.isFirst))).dropLast().map(\.key)
     }
 
     /// Below this a job adds little heat: easing it off cools nothing and only stalls its agent (T147).
@@ -86,7 +94,7 @@ public struct Conductor: Sendable, Equatable {
     /// Hot chip, normal memory: the jobs using the most CPU first, down to `heatFloor`. The order's #1 is the owner's own
     /// choice of most needed and is left out; without an order the job making the heat may be eased off, oldest or not.
     public static func hottestFirst(_ jobs: [Job]) -> [JobKey] {
-        jobs.filter { $0.place != 0 && ($0.cpu ?? 0) >= heatFloor }
+        jobs.filter { $0.place != 0 && !$0.isFirst && ($0.cpu ?? 0) >= heatFloor }
             .sorted { a, b in (a.cpu ?? 0) != (b.cpu ?? 0) ? (a.cpu ?? 0) > (b.cpu ?? 0) : a.key.pid < b.key.pid }
             .map(\.key)
     }
@@ -94,6 +102,10 @@ public struct Conductor: Sendable, Equatable {
     /// The job never left eased off: the order's #1; by age (`leastNeededFirst`'s last) only while the chip is cool, since
     /// under heat the oldest may be the one making it (T147).
     static func mostNeeded(_ jobs: [Job], byAge: Bool) -> JobKey? {
+        if jobs.contains(where: \.isFirst) {
+            let ranked = Set(leastNeededFirst(jobs))
+            return jobs.first { !ranked.contains($0.key) }?.key
+        }
         if let first = jobs.first(where: { $0.place == 0 }) { return first.key }
         guard byAge else { return nil }
         let ranked = Set(leastNeededFirst(jobs))
@@ -132,6 +144,12 @@ public struct Conductor: Sendable, Equatable {
         let signal: PressureLevel? = pressure == .critical || Heat.isHot(heat) ? .critical
             : pressure == .normal && cool ? .normal : nil
         forHeat = forHeat.filter { levels[$0] != nil }
+        // Eased off for heat before he put its project first: at full speed again at once (T209).
+        if !hold, pressure != .critical, let key = jobs.first(where: { $0.isFirst && forHeat.contains($0.key) })?.key {
+            levels[key] = nil
+            steps.removeAll { $0.key == key }
+            return .free(key)
+        }
         if !hold, let key = Self.mostNeeded(jobs, byAge: cool), levels[key] != nil,
            !forHeat.contains(key) || pressure == .critical || jobs.contains(where: { $0.key == key && $0.place == 0 }) {
             if forHeat.contains(key) { lastStep = now }
@@ -147,7 +165,7 @@ public struct Conductor: Sendable, Equatable {
             // Red memory: the least needed first, as ever. Only the chip hot: the job making the heat first (T147).
             let ranked = pressure != .critical && Heat.isHot(heat) ? Self.hottestFirst(pool) : Self.leastNeededFirst(pool)
             guard let key = ranked.first(where: { levels[$0] != .paused }) else { return nil }
-            let to: Level = levels[key] == nil ? .slowed : .paused
+            let to: Level = levels[key] == nil && jobs.first(where: { $0.key == key })?.isSlowed != true ? .slowed : .paused
             levels[key] = to
             if pressure != .critical { forHeat.insert(key) }
             steps.append((key, to))
@@ -164,7 +182,9 @@ public struct Conductor: Sendable, Equatable {
             steps.removeLast()
             lastStep = now
             if last.to == .paused {
-                levels[last.key] = .slowed
+                // One paused straight from the first project's slowing was never slowed here: left with a level and no step to undo it, it stayed
+                // slow for good after that project was first no more (T218).
+                levels[last.key] = steps.contains { $0.key == last.key } ? .slowed : nil
                 return .resume(last.key)
             }
             levels[last.key] = nil
@@ -175,12 +195,18 @@ public struct Conductor: Sendable, Equatable {
         }
     }
 
-    /// The owner acted on the job (Pause, Resume, Stop, out of the order): it leaves the conductor's hands. Returns what
+    /// Takes back what it did to a job that is none of its business now, a talk: a job again later, it is eased off like any (T240). Returns what that was, so the caller
+    /// undoes it.
+    public mutating func giveBack(_ key: JobKey) -> Level? {
+        steps.removeAll { $0.key == key }
+        return levels.removeValue(forKey: key)
+    }
+
+    /// The owner acted on the job (Pause, Resume, Stop, out of the order): it leaves the conductor's hands for good. Returns what
     /// the conductor had done to it, so the caller undoes the slowing (a pause the owner's own button handles).
     public mutating func spare(_ key: JobKey) -> Level? {
         spared.insert(key)
-        steps.removeAll { $0.key == key }
-        return levels.removeValue(forKey: key)
+        return giveBack(key)
     }
 
     /// The step just returned reached no process: it is taken back, the job left alone, and the next look may ease off

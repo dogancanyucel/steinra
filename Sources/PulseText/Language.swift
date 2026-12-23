@@ -213,6 +213,12 @@ extension Language {
         return global.isEmpty ? Locale.preferredLanguages : global
     }
 
+    /// The pick a start begins with: the language he gave Steinra in System Settings › Language & Region › Applications. Steinra writes its
+    /// own pick to that list too (`LanguageChoice.tellAppKit`), so another language there was set after it, and none there means that he
+    /// took Steinra out of the list: the Mac's again. macOS changed Steinra's menus then, and its pages went on in the old one (T206).
+    /// - kept: Steinra's own pick, for a list that begins with a language it does not speak. - list: the app's own `AppleLanguages`.
+    public static func startingPick(kept: Language?, list: [String]?) -> Language? { list?.first.flatMap { match($0) ?? kept } }
+
     /// The first of `identifiers` Steinra speaks, or English.
     static func resolve(from identifiers: [String], among spoken: [Language] = offered) -> Language {
         for identifier in identifiers {

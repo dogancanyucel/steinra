@@ -78,4 +78,15 @@ import Testing
         let row = TileRow(count: 2, width: 708)
         #expect(row.tileWidth == 348)
     }
+
+    @Test func aCauseOnOneLineKeepsTheCardItWasDrawnIn() {
+        #expect(CauseCard.textTop(caption: 14) == 33, "the sentence's old place under the caption")
+        #expect(CauseCard.height(caption: 14, text: 19) == 70)
+    }
+
+    @Test func aCauseOnThreeLinesGrowsTheCard() {
+        // The stuck reporter's sentence at 820 pt: three lines of 14 pt semibold, about 19 pt each.
+        #expect(CauseCard.height(caption: 14, text: 57) == 33 + 57 + 15)
+        #expect(CauseCard.height(caption: 28, text: 57) == 47 + 57 + 15, "a wrapped caption pushes the sentence down")
+    }
 }

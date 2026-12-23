@@ -11,6 +11,10 @@ public enum BackgroundProbe {
         /// nil when `launchctl print-disabled` could not be read: unknown, never "not disabled".
         public var disabled: Bool?
         public var footprint: UInt64?
+        /// `LaunchItem.isOffByMacOS`.
+        public var offByMacOS = false
+        /// Its program is no longer on this Mac: OneDrive's three rows offered Enable long after the app had been deleted (T206).
+        public var programGone = false
         public var id: String { item.id }
     }
 
@@ -32,23 +36,51 @@ public enum BackgroundProbe {
 
     /// How many of those will start, or nil while launchd's disabled list is unreadable: an unknown is not a count.
     public static func startingCount(_ helpers: [Entry]) -> Int? {
-        helpers.contains { $0.disabled == nil } ? nil : helpers.filter { $0.disabled == false }.count
+        helpers.contains { $0.disabled == nil } ? nil : helpers.filter { $0.disabled == false && !$0.programGone }.count
+    }
+
+    /// Whether what stands at `path` is gone. Only when the disk says so plainly: a name without a folder, a place Steinra may not look into
+    /// and a disk that is not connected say nothing.
+    static func isGone(_ path: String?) -> Bool {
+        guard let path, path.hasPrefix("/") else { return false }
+        var there = stat()
+        guard stat(path, &there) != 0, errno == ENOENT || errno == ENOTDIR else { return false }
+        // An app moved to another disk leaves a link behind: asked by where it leads, not by how it is written.
+        return !DiskUseRules.isOnAbsentDisk(leads(path), exists: { FileManager.default.fileExists(atPath: $0) })
+    }
+
+    /// Where a path leads, link by link, also when nothing stands at its end (`realpath` answers only for what is there).
+    static func leads(_ path: String) -> String {
+        var path = path
+        for _ in 0..<32 {
+            let parts = path.split(separator: "/").map(String.init)
+            var next: String?
+            for i in parts.indices {
+                let at = "/" + parts[...i].joined(separator: "/")
+                guard let to = try? FileManager.default.destinationOfSymbolicLink(atPath: at) else { continue }
+                let from = to.hasPrefix("/") ? to : (at as NSString).deletingLastPathComponent + "/" + to
+                next = ([from] + parts[(i + 1)...]).joined(separator: "/")
+                break
+            }
+            guard let next else { return path }
+            path = next
+        }
+        return path
     }
 
     public static func read(home: String = NSHomeDirectory()) -> [Entry] {
         let uid = getuid()
-        let list = run("/bin/launchctl", ["list"]).flatMap(LaunchctlOutput.parseList)
-        let disabledUser = run("/bin/launchctl", ["print-disabled", "gui/\(uid)"]).flatMap(LaunchctlOutput.parseDisabled)
-        let disabledSystem = run("/bin/launchctl", ["print-disabled", "system"]).flatMap(LaunchctlOutput.parseDisabled)
-        let all = items(home: home)
-        // Daemons run in the system domain, which `launchctl list` does not show without root: read from the processes.
-        let daemonStates = LaunchState.daemons(all.filter(\.domain.isDaemon), processes: ProcessProbe().read() ?? [])
-        return all.map { item in
-            let state = item.domain.isDaemon ? daemonStates[item.plistPath] ?? .unknown : LaunchState.agent(item.label, in: list)
+        let mine = LaunchdProbe.jobs(system: false), system = LaunchdProbe.jobs(system: true)
+        let disabledUser = run("/bin/launchctl", ["print-disabled", "gui/\(uid)"]).flatMap(LaunchctlOutput.overrides)
+        let disabledSystem = run("/bin/launchctl", ["print-disabled", "system"]).flatMap(LaunchctlOutput.overrides)
+        return items(home: home).map { item in
+            let state = LaunchState.of(item.label, in: item.domain.isDaemon ? system : mine)
             var fp: UInt64?
             if case .running(let pid) = state { fp = footprint(pid) }
-            return Entry(item: item, state: state,
-                         disabled: (item.domain.isDaemon ? disabledSystem : disabledUser)?.contains(item.label), footprint: fp)
+            let overrides = item.domain.isDaemon ? disabledSystem : disabledUser
+            // Apple's own name programs no Mac outside Apple has: those are not gone.
+            return Entry(item: item, state: state, disabled: item.isDisabled(overrides), footprint: fp, offByMacOS: item.isOffByMacOS(overrides),
+                         programGone: !item.domain.isApple && isGone(item.program))
         }
     }
 

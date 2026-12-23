@@ -17,7 +17,7 @@ import WinSDK
 
     @Test func noDemoRowReachesARealProcess() {
         let now = Date()
-        let pids = DemoJobs.work(now: now).map(\.pid) + DemoJobs.gateRunning(now: now).compactMap(\.pid)
+        let pids = DemoJobs.work(now: now).map(\.pid) + DemoJobs.gateRunning(now: now).compactMap(\.pid) + (0...12).map(DemoJobs.pid)
         #expect(pids.allSatisfy { $0 > 99_998 }, "macOS hands out at most 99,998")
         #expect(pids.allSatisfy { $0 % 4 != 0 }, "Windows hands out only multiples of 4")
         for pid in pids {
@@ -33,16 +33,16 @@ import WinSDK
     }
 
     @Test func thePictureShowsOneJobRunningAndOneWaitingForMemory() {
-        let now = Date()
-        let counts = JobTileCounts(reservations: [], gateRunning: DemoJobs.gateRunning(now: now), wrapperRenders: [],
-                                   pausedWrapperRenders: [], guardPaused: 0, work: DemoJobs.work(now: now))
+        let (page, times) = DemoJobs.page(now: Date())
+        #expect(page.cards.map(\.name) == ["editor", "my-app", "renders", "short-film", ""] && page.idle == ["notes", "website"])
         // The gate's job and its command row are one process, counted once.
-        #expect(counts == JobTileCounts(reservations: [], wrapperRenders: [], pausedWrapperRenders: [], guardPaused: 0,
-                                        work: [DemoJobs.work(now: now)[0]]))
-        #expect((counts.running, counts.renders, counts.paused) == (1, 0, 0))
+        #expect((page.running, page.waiting, page.paused) == (4, 1, 0) && page.cards.map(\.rows.count) == [1, 1, 1, 1, 2])
+        #expect(times.left(page.cards[1].rows[0]).seconds.map { abs($0 - 840) < 1 } == true && times.typical(page.cards[2].rows[0]) == 540)
+        #expect(times.allDone(page) == nil, "a command nobody has timed is among them")
+        #expect(DemoJobs.page(now: Date(), first: true).cards.cards.map(\.isFirst) == [true, false, false, false, false])
         let w = DemoJobs.waiting()
         #expect(w.map(\.name) == ["blender-shot-12"])
-        guard case .memory(let need, let available, let startsAt) = w.first?.wait else {
+        guard case .memory(let need, let available, let startsAt, _) = w.first?.wait else {
             Issue.record("waits for memory"); return
         }
         // Its need plus the system's margin: 16 GB on the Mac, 14 on Windows (Gate.margin).
@@ -58,7 +58,7 @@ import WinSDK
     @Test func noNameOfTheOwnersMac() {
         let now = Date()
         let words = DemoJobs.work(now: now).flatMap { [$0.name, $0.detail, $0.folder ?? ""] }
-            + DemoJobs.waiting().map(\.name) + DemoJobs.gateRunning(now: now).map(\.name)
+            + DemoJobs.waiting().map(\.name) + DemoJobs.gateRunning(now: now).map(\.name) + DemoJobs.page(now: now).cards.cards.map(\.name) + DemoJobs.page(now: now).cards.idle
         let home = NSHomeDirectory()
         #expect(words.allSatisfy { !$0.contains(home) && !$0.lowercased().contains("dogancan") })
         #expect(DemoJobs.work(now: now).allSatisfy { $0.folder == nil }, "no folder: a path would name a Mac")

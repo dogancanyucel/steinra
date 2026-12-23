@@ -105,9 +105,10 @@ public enum WinUpdates {
         return parts.allSatisfy { $0.allSatisfy(\.isHexDigit) }
     }
 
-    /// The elevated copy's flags: `--install-updates <id,id> --install-report <file>`.
-    public static func installArguments(ids: [String], report: String) -> [String] {
-        ["--install-updates", ids.joined(separator: ","), "--install-report", report]  // not words: flags
+    /// The elevated copy's flags: `--install-updates <id,id> --install-report <file> --report-id <id>`; the report's id
+    /// ties the copy to the empty file the page made (ElevatedFiles).
+    public static func installArguments(ids: [String], report: String, reportID: String) -> [String] {
+        ["--install-updates", ids.joined(separator: ","), "--install-report", report, ElevatedFiles.reportIDFlag, reportID]  // not words: flags
     }
 
     /// The one file the elevated copy writes, in the page's `%LOCALAPPDATA%\Steinra`.
@@ -116,17 +117,18 @@ public enum WinUpdates {
     /// The elevated copy's request read back from its command line; nil when any ID is not one, the list is empty, or
     /// the report path is not an absolute path to `reportName` - such a run installs nothing. The name is fixed so a
     /// prompt the owner approves never lets the copy overwrite another file as administrator.
-    public static func installRequest(_ arguments: [String]) -> (ids: [String], report: String)? {
+    public static func installRequest(_ arguments: [String]) -> (ids: [String], report: String, reportID: String)? {
         func value(_ flag: String) -> String? {
             guard let index = arguments.firstIndex(of: flag), index + 1 < arguments.count else { return nil }
             return arguments[index + 1]
         }
-        guard let list = value("--install-updates"), let report = value("--install-report") else { return nil }
+        guard let list = value("--install-updates"), let report = value("--install-report"),
+              let reportID = value(ElevatedFiles.reportIDFlag), ElevatedFiles.isFileID(reportID) else { return nil }
         let ids = list.split(separator: ",").map(String.init)
         guard !ids.isEmpty, ids.allSatisfy(isUpdateID) else { return nil }
         let absolute = report.count > 3 && report.dropFirst().hasPrefix(":\\") && report.first!.isLetter
         guard absolute, report.lowercased().hasSuffix("\\" + reportName), !report.contains("..") else { return nil }
-        return (ids.map { $0.lowercased() }, report)
+        return (ids.map { $0.lowercased() }, report, reportID)
     }
 
     // MARK: - The elevated copy's report

@@ -66,6 +66,9 @@ struct GlassPixels {
     /// small part of the window into a bitmap of that part's size, every shape still placed in window pixels, so the
     /// part comes out exactly as the whole-window paint draws it there.
     var left: Int32 = 0, top: Int32 = 0
+    /// The rows a shape may paint, in window pixels: a part of a page that scrolls on its own (T180, Clean up disk's
+    /// columns) draws inside its band only, so a row scrolled half out never lies over the page's header or footer.
+    var clipTop: Int32 = .min, clipBottom: Int32 = .max
     var right: Int32 { left + width }
     var bottom: Int32 { top + height }
     /// The unmirrored columns that land in the bitmap: on a mirrored window a shape's loop runs over these.
@@ -73,7 +76,7 @@ struct GlassPixels {
 
     /// Paints `colour` at `alpha` over one pixel.
     func blend(_ x: Int32, _ y: Int32, _ colour: UInt32, _ alpha: Double) {
-        guard y >= top, y < bottom, alpha > 0.002 else { return }
+        guard y >= top, y < bottom, y >= clipTop, y < clipBottom, alpha > 0.002 else { return }
         let x = paintMirror?.pixel(x) ?? x
         guard x >= left, x < right else { return }
         let a = min(alpha, 1)
@@ -86,10 +89,23 @@ struct GlassPixels {
         pixels[index] = outAlpha | channel(16, (colour >> 16) & 0xFF) | channel(8, (colour >> 8) & 0xFF) | channel(0, colour & 0xFF)
     }
 
+    /// A copy of rows `from..<to` (window pixels, kept inside the bitmap), to put back with `putBack`.
+    func rows(_ from: Int32, _ to: Int32) -> (first: Int32, pixels: [UInt32]) {
+        let y0 = max(from, top), y1 = min(to, bottom)
+        guard y0 < y1 else { return (y0, []) }
+        let start = Int((y0 - top) * width), count = Int((y1 - y0) * width)
+        return (y0, Array(UnsafeBufferPointer(start: pixels + start, count: count)))
+    }
+
+    func putBack(_ saved: (first: Int32, pixels: [UInt32])) {
+        guard !saved.pixels.isEmpty else { return }
+        saved.pixels.withUnsafeBufferPointer { (pixels + Int((saved.first - top) * width)).update(from: $0.baseAddress!, count: $0.count) }
+    }
+
     /// Makes `box` clear again, so the glass shows there (the main window's title band over scrolled content).
     func clear(_ box: Box) {
         var x0 = Int32(box.x.rounded(.down)), x1 = Int32(box.right.rounded(.up))
-        let y0 = max(Int32(box.y.rounded(.down)), top), y1 = min(Int32(box.bottom.rounded(.up)), bottom)
+        let y0 = max(Int32(box.y.rounded(.down)), top, clipTop), y1 = min(Int32(box.bottom.rounded(.up)), bottom, clipBottom)
         guard x0 < x1, y0 < y1 else { return }
         if let mirror = paintMirror { (x0, x1) = mirror.span(x0, x1 - 1); x1 += 1 }
         x0 = max(x0, left); x1 = min(x1, right)
@@ -120,7 +136,7 @@ struct GlassPixels {
     /// that is the same for every pixel done once.
     func fillSpan(y: Int32, from: Int32, through: Int32, _ colour: UInt32, _ alpha: Double) {
         let a = min(alpha, 1)
-        guard y >= top, y < bottom, a > 0.002 else { return }
+        guard y >= top, y < bottom, y >= clipTop, y < clipBottom, a > 0.002 else { return }
         var lo = from, hi = through
         guard lo <= hi else { return }
         if let mirror = paintMirror { (lo, hi) = mirror.span(lo, hi) }
@@ -190,6 +206,42 @@ struct GlassPixels {
         shadeRounded(box, radius: radius, inset: lineWidth + 1, colour) { x, y in
             let d = Self.roundedDistance(x, y, box, radius)
             return alpha * min(max(lineWidth / 2 + 0.5 - abs(d + lineWidth / 2), 0), 1)
+        }
+    }
+
+    /// A piece of frosted glass with round ends: each column in its own colour, and a light edge that fades from its top to its bottom.
+    /// - byPixel: every pixel through `blend`, the way the runs are checked against (`paintSelftest`).
+    func frost(_ box: Box, _ colour: (Int32) -> UInt32, edge: Double, lineWidth: Double, byPixel: Bool = false) {
+        let radius = box.h / 2
+        let (c0, c1) = columns
+        let x0 = max(Int32((box.x - 1).rounded(.down)), c0), x1 = min(Int32((box.right + 1).rounded(.up)), c1)
+        let y0 = max(Int32((box.y - 1).rounded(.down)), top), y1 = min(Int32((box.bottom + 1).rounded(.up)), bottom - 1)
+        guard x0 <= x1, y0 <= y1 else { return }
+        for y in y0...y1 {
+            let yc = Double(y) + 0.5, falls = edge * (1 - 0.65 * min(max((yc - box.y) / box.h, 0), 1))
+            func paint(_ x: Int32) {
+                let d = Self.roundedDistance(Double(x) + 0.5, yc, box, radius)
+                blend(x, y, colour(x), min(max(0.5 - d, 0), 1))
+                blend(x, y, Ink.white, falls * min(max(lineWidth / 2 + 0.5 - abs(d + lineWidth / 2), 0), 1))
+            }
+            // Between the round ends a row has one distance: opaque, each pixel is its column's colour and one share of white. Every pixel
+            // through `blend` twice made the strip's looks 2.6 times as dear (measured 2026-12-22, T219).
+            let lo = max(Int32((box.x + radius).rounded(.up)), x0), hi = min(Int32((box.right - radius).rounded(.down)) - 1, x1)
+            let d = Self.roundedDistance(box.x + box.w / 2, yc, box, radius)
+            guard !byPixel, lo <= hi, d <= -0.5, y >= clipTop, y < clipBottom else {
+                for x in x0...x1 { paint(x) }
+                continue
+            }
+            for x in x0..<lo { paint(x) }
+            let white = UInt32((256 * falls * min(max(lineWidth / 2 + 0.5 - abs(d + lineWidth / 2), 0), 1)).rounded()), row = Int((y - top) * width)
+            for x in lo...hi {
+                let at = paintMirror?.pixel(x) ?? x
+                guard at >= left, at < right else { continue }
+                let c = colour(x), rb = c & 0xFF_00FF, g = c & 0x00_FF00
+                let mixed = ((rb * (256 - white) + 0xFF_00FF * white) >> 8) & 0xFF_00FF | ((g * (256 - white) + 0x00_FF00 * white) >> 8) & 0x00_FF00
+                pixels[row + Int(at - left)] = 0xFF00_0000 | mixed
+            }
+            if hi < x1 { for x in (hi + 1)...x1 { paint(x) } }
         }
     }
 
@@ -369,9 +421,11 @@ func wrappedSize(_ context: HDC?, _ text: String, _ chosen: HFONT?, width: Doubl
     return (Double(measured.right - measured.left), Double(measured.bottom - measured.top))
 }
 
-/// The width `drawTracked` takes for `text`, in pixels: its letters one by one, `tracking` between them.
+/// The width `drawTracked` takes for `text`, in pixels: its letters one by one, `tracking` between them; the whole
+/// text's width when it is drawn whole (`captionDrawnWhole`).
 func trackedTextWidth(_ context: HDC?, _ text: String, _ chosen: HFONT?, tracking: Double) -> Double {
-    trackedTextWidth(text.map { textWidth(context, String($0), chosen) }, tracking: tracking)
+    if captionDrawnWhole(text) { return textWidth(context, text, chosen) }
+    return trackedTextWidth(text.map { textWidth(context, String($0), chosen) }, tracking: tracking)
 }
 
 private func trackedTextWidth(_ letters: [Double], tracking: Double) -> Double {
@@ -382,9 +436,9 @@ private func trackedTextWidth(_ letters: [Double], tracking: Double) -> Double {
 /// drawn on its own. Centred on `centreX` when given, else from `x`.
 func drawTracked(_ context: HDC?, _ text: String, _ chosen: HFONT?, x: Double, centreX: Double? = nil, y: Double,
                  h: Double, tracking: Double, room: Double? = nil, _ colour: UInt32) {
-    // Right-to-left scripts join their letters, and drawn one by one they would also stand in reverse on a mirrored
-    // page: the caption is drawn whole, untracked.
-    if Language.current.writesRightToLeft {
+    // Joined scripts (Arabic, Hindi, Thai...) lose their shaping drawn one letter at a time, and on a mirrored page the
+    // letters would stand in reverse: the caption is drawn whole, untracked, as the Mac's `captionTracking` leaves it.
+    if captionDrawnWhole(text) {
         let width = textWidth(context, text, chosen) + 2
         if let room { fitCuts?.check(text, width: width - 2, room: room, .caption) }
         let box = Box(x: centreX.map { $0 - width / 2 } ?? x, y: y, w: width, h: h)
@@ -454,8 +508,8 @@ func makeGlass(_ window: HWND) -> [String] {
 
 /// The strip's background is the desktop photo behind it, under a 4 % dark tint (owner, 2026-11-21: "the
 /// background should be the photo's colour", "let it take the background colour entirely", then "remove this colour,
-/// let it take the normal background colour, opacity level 4"); the label's text turns dark on a light photo
-/// (`labelInk`). Windows' documented backdrops (Mica, Acrylic) carry a fixed grey tint in dark mode, so this uses the accent
+/// let it take the normal background colour, opacity level 4"); the label at its end lies on frosted glass (T219,
+/// `StripGlass`). Windows' documented backdrops (Mica, Acrylic) carry a fixed grey tint in dark mode, so this uses the accent
 /// policy taskbar tools use (`SetWindowCompositionAttribute`, user32, undocumented but stable since Windows 10); if it is
 /// missing, the strip falls back to the documented Acrylic. `--accent <state> <tint %>` tries other settings. The strip
 /// is square: it runs edge to edge.
@@ -489,17 +543,16 @@ func makeWallpaperGlass(_ window: HWND) -> [String] {
     return results
 }
 
-/// The mean luminance (0-1) of what the screen shows in `area`, or nil when it cannot be read. On a clear strip the
-/// part left of the label shows the photo alone, so it is sampled there: sampling under the label would read its own text.
-func screenLuminance(_ area: RECT) -> Double? {
-    let w = area.right - area.left, h = area.bottom - area.top
-    guard w > 0, h > 0 else { return nil }
+/// What the screen shows from `left` up to `right` in row `y`, 0xRRGGBB, or nil when it cannot be read (the lock screen, a permission prompt).
+func screenRow(left: Int32, right: Int32, y: Int32) -> [UInt32]? {
+    let w = right - left
+    guard w > 0 else { return nil }
     let screen = GetDC(nil)
     defer { ReleaseDC(nil, screen) }
     var info = BITMAPINFO()
     info.bmiHeader.biSize = DWORD(MemoryLayout<BITMAPINFOHEADER>.size)
     info.bmiHeader.biWidth = w
-    info.bmiHeader.biHeight = -h
+    info.bmiHeader.biHeight = -1
     info.bmiHeader.biPlanes = 1
     info.bmiHeader.biBitCount = 32
     info.bmiHeader.biCompression = DWORD(BI_RGB)
@@ -508,14 +561,9 @@ func screenLuminance(_ area: RECT) -> Double? {
     let bitmap = CreateDIBSection(screen, &info, UINT(DIB_RGB_COLORS), &bits, nil, 0)
     let previous = SelectObject(memory, bitmap)
     defer { SelectObject(memory, previous); DeleteObject(bitmap); DeleteDC(memory) }
-    guard BitBlt(memory, 0, 0, w, h, screen, area.left, area.top, DWORD(SRCCOPY)), let bits else { return nil }
-    let pixels = bits.bindMemory(to: UInt32.self, capacity: Int(w * h))
-    var total = 0.0
-    for index in 0..<Int(w * h) {
-        let p = pixels[index]
-        total += 0.2126 * Double((p >> 16) & 0xFF) + 0.7152 * Double((p >> 8) & 0xFF) + 0.0722 * Double(p & 0xFF)
-    }
-    return total / Double(w * h) / 255
+    guard BitBlt(memory, 0, 0, w, 1, screen, left, y, DWORD(SRCCOPY)), let bits else { return nil }
+    let pixels = bits.bindMemory(to: UInt32.self, capacity: Int(w))
+    return (0..<Int(w)).map { pixels[$0] & 0xFF_FFFF }
 }
 
 /// `--paint-selftest`: paints rounded fills and borders both ways - every pixel through `shade`, and the spans of
@@ -546,6 +594,30 @@ func paintSelftest() -> Int32 {
     for index in 0..<Int(w * h) {
         for shift: UInt32 in [0, 8, 16, 24] {
             worst = max(worst, abs(Int32((a[index] >> shift) & 0xFF) - Int32((b[index] >> shift) & 0xFF)))
+        }
+    }
+    return max(worst, dockSelftest(a, b, width: w))
+}
+
+/// The strip's dock at each scale of Windows': a row's run against its pixels one by one, and the rows above and under the dock untouched, since the photo
+/// behind the strip is read there (T223, D8). 255 when one of those is not.
+func dockSelftest(_ a: UnsafeMutablePointer<UInt32>, _ b: UnsafeMutablePointer<UInt32>, width w: Int32) -> Int32 {
+    var worst: Int32 = 0
+    for scale in [1.0, 1.25, 1.5, 1.75, 2] {
+        func scaled(_ points: Int32) -> Int32 { Int32((Double(points) * scale).rounded()) }
+        let h = scaled(rowHeight) + 2 * scaled(padY), inset = scaled(dockInset), count = Int(w * h)
+        for index in 0..<count { a[index] = UInt32(truncatingIfNeeded: index &* 2_654_435_761) | 0xFF00_0000 }
+        b.update(from: a, count: count)
+        let ground = (0..<count).map { a[$0] }
+        let slow = GlassPixels(pixels: a, width: w, height: h), fast = GlassPixels(pixels: b, width: w, height: h)
+        let dock = Box(x: 12.5, y: Double(inset), w: Double(w) - 30, h: Double(h - 2 * inset))
+        let colour = { (x: Int32) in UInt32(truncatingIfNeeded: Int(x) &* 40_503) & 0xFF_FFFF }
+        slow.frost(dock, colour, edge: 0.5, lineWidth: scale, byPixel: true)
+        fast.frost(dock, colour, edge: 0.5, lineWidth: scale)
+        for index in 0..<count {
+            let row = Int32(index) / w
+            if row == 0 || row == h - 1, b[index] != ground[index] { return 255 }
+            for shift: UInt32 in [0, 8, 16] { worst = max(worst, abs(Int32((a[index] >> shift) & 0xFF) - Int32((b[index] >> shift) & 0xFF))) }
         }
     }
     return worst

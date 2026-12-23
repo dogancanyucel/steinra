@@ -7,23 +7,21 @@ public struct TimedJob: Sendable, Equatable {
     public init(id: String, name: String, at: Date) { self.id = id; self.name = name; self.at = at }
 }
 
-/// Which timed jobs the owner was told about. The first look after Steinra starts only learns the ones already set —
-/// they were told before it was quit — so a relaunch never tells them again; every one that appears later is told
-/// once. A request is written only after its client saw Steinra's first look (`Steinra.ensureRunning`), so a job set
-/// as Steinra starts is not learned silently.
+/// Which timed jobs the owner was told about: each once, and none again after a relaunch.
 public struct TimedNotices: Sendable, Equatable {
     private var known: Set<String>?
-    public init() {}
+
+    /// - last: the state on disk before this Steinra's first look. The jobs it lists were told; any other is new: one set while Steinra was
+    ///   away for a moment (an install or an update: `steinra run` queues without it for two minutes), or in the seconds between the last
+    ///   Steinra's last look and its closing mark, whose time a clock would take for told (T205). nil: a first start, which learns silently.
+    public init(last: GateState?) { known = last.map { Set($0.waiting.map(\.id) + $0.running.map(\.id)) } }
 
     /// The jobs to tell about now, from every timed request still asked (waiting or started).
     public mutating func toTell(_ timed: [TimedJob]) -> [TimedJob] {
         let ids = Set(timed.map(\.id))
-        guard let before = known else {
-            known = ids
-            return []
-        }
         // Forgetting the ones gone keeps the set as small as the line.
-        known = ids
+        defer { known = ids }
+        guard let before = known else { return [] }
         return timed.filter { !before.contains($0.id) }
     }
 

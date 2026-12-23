@@ -52,13 +52,8 @@ public enum SplendidTool {
         guard let image = Registry.values(HKEY_LOCAL_MACHINE, #"SYSTEM\CurrentControlSet\Services\ATKWMIACPIIO"#)?
             .first(where: { $0.name == "ImagePath" })?.text else { return nil }  // not words: a service entry
         let windows = environmentValue("SystemRoot") ?? #"C:\Windows"#
-        var path = image
-        if path.lowercased().hasPrefix(#"\systemroot\"#) { path = windows + path.dropFirst(#"\SystemRoot"#.count) }
-        else if path.lowercased().hasPrefix(#"system32\"#) { path = windows + #"\"# + path }
-        else if path.hasPrefix(#"\??\"#) { path = String(path.dropFirst(4)) }
-        let folder = (path as NSString).deletingLastPathComponent
-        let exe = folder + #"\"# + Splendid.exe
-        guard FileManager.default.fileExists(atPath: exe) else { return nil }
+        guard let exe = toolPath(image: image, windows: windows), FileManager.default.fileExists(atPath: exe) else { return nil }
+        let folder = (exe as NSString).deletingLastPathComponent
         let model = MachineFacts.model() ?? ""
         let vivo = Splendid.isVivo(model)
         let data = environmentValue("ProgramData") ?? #"C:\ProgramData"#
@@ -67,6 +62,17 @@ public enum SplendidTool {
         let oled = LaptopDimming.isOLED(model: model, pixelRefresh: pixelRefreshOn())
         return SplendidFacts(exe: exe, folder: folder, vivo: vivo, duo: Splendid.isDuo(model), oled: oled, amd: MachineFacts.isAMD(),
                              eReading: names.contains(Splendid.greyProfile), gamuts: LaptopGamut.offered(profileNames: names))
+    }
+
+    /// ASUS's tool beside its driver, from the service entry's `ImagePath`; nil when that gives no full path: a form not
+    /// read here would leave a relative one, which starts a tool from Steinra's current folder (T202, G6-11).
+    static func toolPath(image: String, windows: String) -> String? {
+        var path = image
+        if path.lowercased().hasPrefix(#"\systemroot\"#) { path = windows + path.dropFirst(#"\SystemRoot"#.count) }
+        else if path.lowercased().hasPrefix(#"system32\"#) { path = windows + #"\"# + path }
+        else if path.hasPrefix(#"\??\"#) { path = String(path.dropFirst(4)) }
+        let exe = (path as NSString).deletingLastPathComponent + #"\"# + Splendid.exe
+        return WinDiskRules.isPlainPath(exe) ? exe : nil
     }
 
     /// Whether ASUS's tuning would be skipped now: HDR or automatic colour management on the laptop's screen, or the

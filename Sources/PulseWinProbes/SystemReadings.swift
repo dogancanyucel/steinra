@@ -7,6 +7,8 @@ import WinSDK
 /// One reading of the machine. Facts only: the words are PulseText's, the warning rule `WinWarnings`.
 public struct WinReadings: Sendable, Equatable {
     public var used: UInt64 = 0, free: UInt64 = 0, total: UInt64 = 0
+    /// What Windows can still promise to programs (`GateReading.commitFree`); nil when it did not say.
+    public var commitFree: UInt64?
     /// nil on the first reading (the CPU share needs two) and when Windows did not answer.
     public var cpu: Double?, gpu: Double?
     /// The temperature every page, the strip and the gate's heat rule show and judge: the hottest of the sensors below
@@ -74,13 +76,14 @@ public final class WinMeter {
         status.dwLength = DWORD(MemoryLayout<MEMORYSTATUSEX>.size)
         if GlobalMemoryStatusEx(&status) {
             r.total = status.ullTotalPhys; r.free = status.ullAvailPhys; r.used = status.ullTotalPhys - status.ullAvailPhys
+            r.commitFree = status.ullAvailPageFile
         }
         r.cpu = cpuPercent()
         var pageFilePercent: Double?
         if let query, PdhCollectQueryData(query) == 0 {
             // A busy GPU has several 3D engine instances (one per process); their sum is the engine's load.
             r.gpu = pdhValues(gpuCounter).map { min($0.reduce(0, +), 100) }
-            r.zoneCelsius = pdhValues(thermalCounter)?.max().map(Self.celsius(fromThermalZone:))
+            r.zoneCelsius = pdhValues(thermalCounter)?.compactMap(Self.celsius(fromThermalZone:)).max()
             pageFilePercent = pdhValues(pageFileCounter)?.first
         }
         r.gpuCelsius = gpuSensors.hottest()
@@ -111,7 +114,11 @@ public final class WinMeter {
     }
 
     /// PDH's thermal zone value: kelvin on the owner's laptop (359 = 86 °C), tenths of a kelvin on some machines.
-    static func celsius(fromThermalZone value: Double) -> Double { value > 1000 ? value / 10 - 273.15 : value - 273.15 }
+    /// nil for a value no board has (0 on some machines and in a VM, read as -273 °C before: T202, G5-5).
+    static func celsius(fromThermalZone value: Double) -> Double? {
+        let kelvin = value > 1000 ? value / 10 : value
+        return kelvin > 200 && kelvin < 423.15 ? kelvin - 273.15 : nil
+    }
 
     /// The hottest present reading; nil only when no sensor answered. Under a GPU render the board's zone can sit below
     /// the GPU it shares a heat pipe with; under a CPU load the zone is the hotter.

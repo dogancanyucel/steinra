@@ -112,9 +112,12 @@ if ($servers) { "$($servers.Count) gate process(es) (steinra mcp, -Anyway job cl
 Remove-Item (Join-Path $target 'Strings\*.json') -ErrorAction SilentlyContinue
 Copy-Item (Join-Path $repo 'Resources\Strings\*.json') (Join-Path $target 'Strings') -Exclude 'notes.json'
 # The rail's version line (AppVersion(lines:)): the Mac's two Info.plist keys from bundle.sh's own sources, the
-# CHANGELOG's top version and the commit count.
+# CHANGELOG's top version and the commit count - as build.ps1 wrote it down for this exe, else HEAD's now.
 $version = Get-WindowsVersion (Join-Path $repo 'CHANGELOG.md')
-$build = (git -C $repo rev-list --count HEAD)
+$numbered = Join-Path (Split-Path $built) 'build-number.txt'
+$build = if ((Test-Path $numbered) -and (Get-Item $numbered).LastWriteTime -ge (Get-Item $built).LastWriteTime) {
+    (Get-Content $numbered -TotalCount 1).Trim()
+} else { git -C $repo rev-list --count HEAD }
 if (-not $version -or -not $build) { throw "no version in CHANGELOG.md or no commit count: '$version' '$build'" }
 Set-Content -Path (Join-Path $target 'version.txt') -Encoding ascii -Value "CFBundleShortVersionString=$version", "CFBundleVersion=$build"
 

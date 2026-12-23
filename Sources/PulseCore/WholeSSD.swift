@@ -158,14 +158,18 @@ public enum SSDRules {
         return out
     }
 
-    /// Folders the walk leaves closed without Full Disk Access: those macOS asks the owner about (Desktop, Documents,
-    /// Downloads, the media folders; Library holds Contacts, Calendars, Mail and other apps' data) and the temporary
-    /// folders, which hold sandboxed apps' data. Their rows read "needs Full Disk Access", never a size.
-    public static func closed(home: String, fullDiskAccess: Bool) -> Set<String> {
-        guard !fullDiskAccess else { return [] }
-        var out: Set<String> = ["/private/var/folders"]
-        for name in ["Library", "Desktop", "Documents", "Downloads", "Pictures", "Movies", "Music"] { out.insert(home + "/" + name) }
-        return out
+    /// Folders the walk leaves closed without Full Disk Access: those macOS asks the owner about (`closedFolders`; Library holds
+    /// Contacts, Calendars, Mail and other apps' data) and the temporary folders, which hold sandboxed apps' data. Their rows
+    /// read "needs Full Disk Access", never a size.
+    public static func closed(home: String, fullDiskAccess: Bool, granted: Set<String> = []) -> Set<String> {
+        fullDiskAccess ? [] : Set(closedFolders(granted: granted).map { home + "/" + $0 } + ["/private/var/folders"])
+    }
+
+    /// The home's folders that stay closed without it, in the order the page names them.
+    /// - granted: those macOS lets Steinra open already: he answered yes when a scan first opened one. The page said they were closed, and
+    ///   left their sizes unknown (T206).
+    public static func closedFolders(granted: Set<String>) -> [String] {
+        ["Library", "Desktop", "Documents", "Downloads", "Pictures", "Movies", "Music"].filter { !granted.contains($0) }
     }
 
     /// Cloud folders, never opened even with Full Disk Access: listing one makes its cloud app fetch from the network
@@ -186,7 +190,11 @@ public enum SSDRules {
     public static func sections(volume: SSDVolume, measure m: SSDMeasure, home: String,
                                 minimum: UInt64 = minimumRow) -> [SSDSection] {
         func line(_ r: SSDRow, path: String?) -> SSDLine {
-            if m.needsAccess.contains(r) { return SSDLine(row: r, bytes: nil, state: .needsAccess, path: path) }
+            // One of a row's folders closed and others measured: a floor. Shown without a size, 75 GB of temporary files stood in no row while
+            // the remainder left them out as measured: 920 of 995 GB (T206).
+            if m.needsAccess.contains(r) {
+                return (m.bytes[r] ?? 0) > 0 ? SSDLine(row: r, bytes: m.bytes[r], state: .partly, path: path) : SSDLine(row: r, bytes: nil, state: .needsAccess, path: path)
+            }
             return SSDLine(row: r, bytes: m.bytes[r] ?? 0, state: m.partly.contains(r) ? .partly : .measured, path: path)
         }
         func folded(_ rows: [(SSDRow, String)], other: SSDRow) -> [SSDLine] {

@@ -40,8 +40,9 @@ public enum WidgetWords {
     /// - memory: nil before the first reading — the widget then says "—", never "0 GB free".
     /// - diskFree: nil while the startup disk was not read.
     /// - running: the jobs running now, oldest first; waiting: how many the gate holds.
+    /// - known: both the gate and the list of processes were read; until then an empty list is "—", never "no jobs".
     public static func status(now: Date, memory: MemorySnapshot?, diskFree: UInt64?, slow: SlowCause, running: [Job],
-                              waiting: Int) -> WidgetStatus {
+                              waiting: Int, known: Bool = true) -> WidgetStatus {
         let pressure = memory?.pressure ?? .unknown
         let free = memory.flatMap { $0.total > 0 ? MenuLabel.short($0.total > $0.used ? $0.total - $0.used : 0) : nil } ?? "—"
         let pressureText = tf(.panelPressure, ["value": pressure.label])
@@ -50,12 +51,27 @@ public enum WidgetWords {
             let waitLine = tf(.widgetWaiting, ["count": numberText(waiting)])
             if lines.count == WidgetStatus.maxJobLines { lines[lines.count - 1] = waitLine } else { lines.append(waitLine) }
         }
-        if lines.isEmpty { lines = [t(.widgetNoJobs)] }
+        if lines.isEmpty { lines = [known ? t(.widgetNoJobs) : "—"] }
         return WidgetStatus(
             written: now, pressure: WidgetStatus.Pressure(pressure), memoryTitle: t(.cardMemory), memoryFree: free, pressureText: pressureText,
             memoryLine: sentencesList([tf(.widgetMemoryFree, ["size": free]), pressureText]),
             diskLine: diskFree.map { tf(.widgetDiskFree, ["size": Format.diskBytes($0)]) },
-            slowLine: slow.text, jobsTitle: t(.sectionJobs), jobLines: lines, writtenText: Format.clock(now))
+            slowLine: slow.text, jobsTitle: t(.sectionJobs), jobLines: lines, writtenText: Format.clock(now),
+            writtenDayText: Format.moment(now, from: .distantPast))
+    }
+
+    /// The jobs of the gate, the renders and heavy jobs outside it, and My jobs' own rows (a command in Terminal or an agent's), each once and
+    /// oldest first. The rows were left out, and the widget said "No jobs running" beside a page full of them (T206).
+    public static func running(gate: [GateState.Job], long: [LongJob], listed: [WorkItem], isPaused: (Int32) -> Bool) -> [Job] {
+        var out = gate.map { Job(name: $0.name, since: $0.grantedAt, paused: $0.paused) }
+        var names = Set(gate.map(\.name))
+        let pids = Set(gate.compactMap(\.pid))
+        for j in long where !names.contains(j.name) { out.append(Job(name: j.name, since: j.started, paused: j.noEstimate == .paused || isPaused(j.pid))); names.insert(j.name) }
+        // By name too: a heavy-run job stands in both lists under its reservation's.
+        for w in listed where w.kind.joinsOrder && !w.viaGate && !pids.contains(w.pid) && !names.contains(w.name) {
+            out.append(Job(name: w.name + (w.tag.isEmpty ? "" : " · " + w.tag), since: w.started, paused: w.isPaused || isPaused(w.pid)))
+        }
+        return out.sorted { ($0.since ?? .distantFuture) < ($1.since ?? .distantFuture) }
     }
 
     /// "render-shot-12 · since 16:42", "· paused" when Steinra or its owner paused it.

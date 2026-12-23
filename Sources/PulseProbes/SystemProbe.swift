@@ -7,6 +7,7 @@ import PulseCore
 /// so a store build keeps this file.
 public final class SystemProbe {
     private var lastTicks: [CPUTicks] = []
+    private var lastPercent: (value: Double?, at: ContinuousClock.Instant)?
     public let totalMemory: UInt64
     private let pageSize: UInt64
 
@@ -54,8 +55,13 @@ public final class SystemProbe {
                               freePercent: Self.sysctlInt32("kern.memorystatus_level").map(Int.init))
     }
 
-    /// Busy % since the previous call; nil on the first call.
-    public func cpuPercent() -> Double? {
+    /// The shortest time a share of the processor is taken over, in seconds.
+    public static let leastWindow = 0.5
+
+    /// Busy % since the previous call; nil on the first call. Asked again sooner than `leastWindow` it is the same answer: a page that
+    /// opens cuts a sample short, and the next one covered a few milliseconds, stood on the card for 5 s and in History for good (T206).
+    public func cpuPercent(at now: ContinuousClock.Instant = .now) -> Double? {
+        if let last = lastPercent, now - last.at < .seconds(Self.leastWindow) { return last.value }
         var cpuCount: natural_t = 0
         var info: processor_info_array_t?
         var infoCount: mach_msg_type_number_t = 0
@@ -70,8 +76,9 @@ public final class SystemProbe {
             func t(_ s: Int32) -> UInt64 { UInt64(UInt32(bitPattern: info[base + Int(s)])) }
             ticks.append(CPUTicks(user: t(CPU_STATE_USER), system: t(CPU_STATE_SYSTEM), idle: t(CPU_STATE_IDLE), nice: t(CPU_STATE_NICE)))
         }
-        defer { lastTicks = ticks }
-        return CPULoad.percent(previous: lastTicks, current: ticks)
+        let percent = CPULoad.percent(previous: lastTicks, current: ticks)
+        (lastTicks, lastPercent) = (ticks, (percent, now))
+        return percent
     }
 
     public struct GPU: Sendable { public var utilization: Double?; public var memoryInUse: UInt64? }
@@ -98,13 +105,19 @@ public final class SystemProbe {
 
     public struct Disk: Sendable { public var free: UInt64; public var total: UInt64 }
 
-    /// Free space as Finder counts it ("important usage" includes purgeable space the OS frees on demand).
+    /// Free space as Finder counts it ("important usage" includes purgeable space the OS frees on demand); where macOS does not say, what is
+    /// free now.
     public func disk() -> Disk? {
-        let keys: Set<URLResourceKey> = [.volumeAvailableCapacityForImportantUsageKey, .volumeTotalCapacityKey]
+        let keys: Set<URLResourceKey> = [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey, .volumeTotalCapacityKey]
         guard let v = try? URL(fileURLWithPath: "/").resourceValues(forKeys: keys),
-              let free = v.volumeAvailableCapacityForImportantUsage, let total = v.volumeTotalCapacity else { return nil }
-        return Disk(free: UInt64(max(0, free)), total: UInt64(total))
+              let free = Self.importantFree(v.volumeAvailableCapacityForImportantUsage) ?? v.volumeAvailableCapacity.map({ UInt64(max(0, $0)) }),
+              let total = v.volumeTotalCapacity else { return nil }
+        return Disk(free: free, total: UInt64(total))
     }
+
+    /// Free for important use as macOS answered it; nil where it does not say, which it does with a 0 (a sandboxed shell, 2026-12-15).
+    /// Taken as read, that 0 rang "Startup disk is 0% free" at once (T206).
+    static func importantFree(_ said: Int64?) -> UInt64? { said.flatMap { $0 > 0 ? UInt64($0) : nil } }
 
     public func thermalState() -> ProcessInfo.ThermalState { ProcessInfo.processInfo.thermalState }
 }

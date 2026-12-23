@@ -54,7 +54,7 @@ public struct MenuLabel: Equatable, Sendable {
     public init(usedBytes: UInt64, totalBytes: UInt64, level memoryLevel: PressureLevel, cpuPercent: Double? = nil,
                 hottest: Double? = nil, gpuPercent: Double? = nil, diskFree: UInt64? = nil,
                 warnings: [WarningReason] = [], jobLeft: String? = nil, items: LabelItems = .standard) {
-        func pct(_ p: Double?) -> String { p.map { percentText(Int(min(max($0, 0), 100).rounded())) } ?? "—" }
+        func pct(_ p: Double?) -> String { p.flatMap { wholeNumber(min(max($0, 0), 100)) }.map { percentText($0) } ?? "—" }
         let cpu = tf(.labelCPU, ["value": pct(cpuPercent)])
         let gpu = tf(.labelGPU, ["value": pct(gpuPercent)])
         let temperature = Format.celsius(hottest)

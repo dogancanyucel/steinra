@@ -86,3 +86,16 @@ import Testing
         #expect(Crashes.unseen(twice) == 1)
     }
 }
+
+/// T202 (G5-13): any program can write to the Application log. A report folder is one plain name, never a way out of
+/// Windows' own report folders.
+@Suite struct CrashFolderNameTests {
+    @Test func aFolderThatLeadsOutIsNotKept() {
+        func folders(_ store: String) -> [String: String] {
+            WinCrashes.reportFolders([WinCrashes.Event(id: 1001, time: Date(timeIntervalSince1970: 0), data: ["ReportId": "A", "StorePath": store])])
+        }
+        let wer = "\\\\?\\C:\\ProgramData\\Microsoft\\Windows\\WER\\ReportArchive\\"
+        #expect(folders(wer + "AppCrash_x.exe_1") == ["a": "AppCrash_x.exe_1"])
+        for bad in ["AppCrash_x/../../secret", "AppCrash_..", "AppCrash_x:y"] { #expect(folders(wer + bad).isEmpty, "\(bad)") }
+    }
+}

@@ -12,7 +12,7 @@ import Testing
     static func body(_ file: String, of function: String) throws -> String {
         let text = try String(contentsOf: sources.appendingPathComponent(file), encoding: .utf8)
         let start = try #require(text.range(of: "func \(function)("))
-        let end = text.range(of: "\n}", range: start.upperBound..<text.endIndex)?.lowerBound ?? text.endIndex
+        let end = try #require(text.range(of: "\n}", range: start.upperBound..<text.endIndex)).lowerBound
         return String(text[start.upperBound..<end])
     }
 

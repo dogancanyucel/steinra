@@ -3,10 +3,6 @@ import Foundation
 import PulseCore
 import PulseProbes
 
-/// The signal state a C signal handler can touch: no Swift objects, only plain integers.
-nonisolated(unsafe) var gateChild: pid_t = 0
-nonisolated(unsafe) var gateSignal: Int32 = 0
-
 enum Steinra {
     /// The state Steinra published, when it is fresh — Steinra is running.
     static func fresh(_ files: GateFiles) -> GateState? {
@@ -14,12 +10,13 @@ enum Steinra {
         return s
     }
 
-    /// Opens Steinra in the background when it is not running, and waits up to 30 s for its first look.
+    /// Opens Steinra in the background when it is not running, and waits up to 30 s for its first look. One that runs is only waited
+    /// for: right after the Mac woke its last look is old, and `open` on a running Steinra shows its window (T205).
     static func ensureRunning(_ files: GateFiles) -> Bool {
         if fresh(files) != nil { return true }
         // Through Subprocess, the one way a tool is run: `waitUntilExit` could hang this command for good, and on an
         // `open` that never started it raises instead of returning.
-        _ = Subprocess.run("/usr/bin/open", ["-g", "-b", ThisApp.bundleID], timeout: 10)
+        if !GateFiles.appRuns(ProcessProbe.shared.read(includeUnreadable: true) ?? []) { OwnApp.open() }
         for _ in 0..<60 {
             if fresh(files) != nil { return true }
             usleep(500_000)
@@ -30,7 +27,7 @@ enum Steinra {
     /// The job's process key, as Steinra checks it before every signal.
     static func key(_ pid: pid_t) -> JobKey { JobKey(pid: pid, started: ProcessProbe.started(pid)) }
 
-    static func say(_ line: String) { FileHandle.standardError.write(Data(("steinra: " + line + "\n").utf8)) }
+    static func say(_ line: String) { GateOutput.error("steinra: " + line) }
 }
 
 /// `steinra run`: ask, wait for the grant, run the command here, report how it ended.
@@ -42,11 +39,16 @@ struct GateRun {
     let options: RunOptions
 
     func run() -> Int32 {
+        // Before `end`, which would write a done record over the other job's (the laptop's 349d7398).
+        if GateClient.idTaken(options, files: files) {
+            Steinra.say("refused: the id \(options.id ?? "") is another job's")
+            return 64
+        }
         let id = options.id ?? GateFiles.newID()
         /// Every way out once the id is known writes the done record first, so MCP's job_status reads how it ended
         /// (T39: an early exit wrote none, and job_status read "starting" for ever).
-        func end(_ code: Int32, _ waitEnd: GateWaitEnd? = nil) -> Int32 {
-            files.end(.init(id: id, exitCode: code, endedAt: Date(), waitEnd: waitEnd))
+        func end(_ code: Int32, _ waitEnd: GateWaitEnd? = nil, stopped: Bool? = nil) -> Int32 {
+            files.end(.init(id: id, exitCode: code, endedAt: Date(), waitEnd: waitEnd, stopped: stopped))
             return code
         }
         let startAfter: Date?
@@ -68,45 +70,44 @@ struct GateRun {
             id: id, name: options.jobName, folder: folder,
             command: options.command, needRAM: options.ramGB.map { UInt64($0 * Double(1 << 30)) }, gpu: options.gpu,
             client: Steinra.key(getpid()), askedAt: Date(), via: options.via, startAfter: startAfter)
+        // Before the request is there for the owner to cancel: a stop that came in between was dropped.
+        let stop = GateStop()
+        // An agent that read our lines through a pipe may be gone (`steinra run … 2>&1 | head -1`): macOS ends a process that writes to nobody before
+        // the write can fail (`GateOutput`), so the word "starting" had ended the wait at its grant, and the job never ran (T224).
+        let pipes = stop.ignoresBrokenPipes()
+        /// A signal, or the stop cancel_job left while this run had not asked: it had no process to signal then, and the job ran (T207).
+        func stopped() -> Int32? { stop.signalled ?? (files.stopAsked(id) ? SIGTERM : nil) }
         do { try files.ask(request) } catch {
             Steinra.say("could not write the request: \(error.localizedDescription)")
             return end(75)
         }
-        for sig in [SIGINT, SIGTERM, SIGHUP] {
-            signal(sig) { s in
-                // SIGINT from the terminal already reaches the job (same process group); TERM and HUP are passed on.
-                // A job the conductor or the owner paused runs its handler for them only once it runs again, so it is
-                // woken too, as `ProcessControl.send(.stop)` does (T93: cancel_job left a paused render frozen).
-                if gateChild > 0 {
-                    if s != SIGINT { kill(gateChild, s) }
-                    kill(gateChild, SIGCONT)
-                } else { gateSignal = s }
-            }
-        }
-        let host = GateClientHost(ensureRunning: Steinra.ensureRunning, stopped: { gateSignal != 0 ? gateSignal : nil },
-                                  sleep: { usleep(UInt32($0 * 1_000_000)) }, say: Steinra.say)
+        let host = GateClientHost(ensureRunning: Steinra.ensureRunning, stopped: stopped,
+                                  sleep: { stop.sleep($0) }, say: Steinra.say)
         if let waitEnd = GateClient.waitForGrant(id, startAfter: startAfter, files: files, host: host) {
-            return end(gateSignal != 0 ? 128 + gateSignal : 75, waitEnd)
+            return end(stopped().map { 128 + $0 } ?? 75, waitEnd)
         }
         // A stop that came with the grant (the client slept, woke to both) starts nothing (T39: it started the job).
-        if gateSignal != 0 {
+        if let signalled = stopped() {
             let waitEnd = GateWaitEnd.afterSignal(id: id, state: files.state())
             Steinra.say(waitEnd.note)
-            return end(128 + gateSignal, waitEnd)
+            return end(128 + signalled, waitEnd)
         }
         let pid: pid_t
-        switch spawn(options.command) {
+        switch spawn(options.command, defaults: stop.taken + pipes) {
         case .success(let p): pid = p
         case .failure(let e):
             Steinra.say("could not start \(options.command[0]): \(String(cString: strerror(e.code)))")
             return end(127)
         }
-        gateChild = pid
-        // One that came during the start went to `gateSignal`, the handler not knowing the pid yet: pass it on now.
-        if gateSignal != 0 { kill(pid, gateSignal) }
+        stop.started(pid)
         request.child = Steinra.key(pid)
-        try? files.ask(request)
-        return end(waitForChild(pid))
+        // Unsaid, Steinra never learns the job's process: no Pause and no memory of its own in My jobs, and nobody knows why.
+        // The job itself runs on (the laptop's 92464422).
+        do { try files.ask(request) } catch { Steinra.say("could not tell Steinra the job's process: \(error.localizedDescription)") }
+        return withExtendedLifetime(stop) {
+            let code = waitForChild(pid)
+            return end(code, stopped: stop.passedOn ? true : nil)
+        }
     }
 
     /// Starts this same run detached, timed, with the id and the absolute time; prints where to follow it.
@@ -129,11 +130,20 @@ struct GateRun {
         }
     }
 
-    private func spawn(_ argv: [String]) -> Result<pid_t, SpawnError> {
+    /// - defaults: signals this command ignores for itself; the job answers them as it would without it.
+    private func spawn(_ argv: [String], defaults: [Int32]) -> Result<pid_t, SpawnError> {
         let cArgs = argv.map { strdup($0) } + [nil]
         defer { cArgs.forEach { free($0) } }
+        var attributes: posix_spawnattr_t?
+        posix_spawnattr_init(&attributes)
+        defer { posix_spawnattr_destroy(&attributes) }
+        var back = sigset_t()
+        sigemptyset(&back)
+        for number in defaults { sigaddset(&back, number) }
+        posix_spawnattr_setsigdefault(&attributes, &back)
+        posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETSIGDEF))
         var pid: pid_t = 0
-        let rc = posix_spawnp(&pid, argv[0], nil, nil, cArgs, environ)
+        let rc = posix_spawnp(&pid, argv[0], nil, &attributes, cArgs, environ)
         return rc == 0 ? .success(pid) : .failure(SpawnError(code: rc))
     }
 

@@ -24,40 +24,85 @@ public struct StoredJSON<Value: Codable & Sendable & Equatable>: Sendable {
 
     public init(url: URL, fresh: Value) { self.url = url; self.fresh = fresh }
 
-    public func load() -> Loaded {
-        switch WholeFile.read(url) {
+    /// `tries` > 1 asks again, `wait` seconds apart, while the read itself fails: on Windows a backup or a virus scanner
+    /// may hold the file without sharing for a moment (W9, 2026-12-20). A file that reads but does not decode is not
+    /// asked again: waiting cannot mend it.
+    public func load(tries: Int = 1, wait: TimeInterval = 0) -> Loaded {
+        switch read(tries: tries, wait: wait) {
         case .missing: return .missing
         case .unreadable: return .unreadable
         case .data(let data):
-            guard let v = try? JSONDecoder().decode(Value.self, from: data) else { return .unreadable }
+            guard let v = decoded(data) else { return .unreadable }
             return .ok(v)
         }
     }
 
+    /// The file's bytes, asked again `wait` seconds apart while the read itself fails; "held" and "broken" told apart
+    /// by this one read, never by a second one that may find the file let go (`UnreadLists`, T202).
+    func read(tries: Int = 1, wait: TimeInterval = 0) -> WholeFile {
+        var read = WholeFile.read(url)
+        for _ in 1..<max(tries, 1) where read == .unreadable {
+            Thread.sleep(forTimeInterval: wait)
+            read = WholeFile.read(url)
+        }
+        return read
+    }
+
+    func decoded(_ data: Data) -> Value? { try? JSONDecoder().decode(Value.self, from: data) }
+
     /// The value to use. An unreadable file is moved aside to `<name>.bad` (replacing an older one) before `fresh` is
     /// used, so the next save cannot overwrite what the owner might want back.
-    public func current() -> Value {
-        switch load() {
+    public func current(tries: Int = 1, wait: TimeInterval = 0) -> Value {
+        switch load(tries: tries, wait: wait) {
         case .ok(let v): return v
         case .missing: return fresh
         case .unreadable:
-            let bad = url.appendingPathExtension("bad")
-            let name = url.lastPathComponent
-            try? FileManager.default.removeItem(at: bad)
-            do { try FileManager.default.moveItem(at: url, to: bad) } catch {
-                Self.log.error("\(name) unreadable and could not be moved aside: \(error.localizedDescription)")
-            }
-            Self.log.error("\(name) was unreadable; moved to \(name).bad")
+            setAside()
             return fresh
         }
     }
 
-    /// Atomic write (a crash mid-write leaves the old file), sorted keys so the file diffs cleanly by hand.
-    public func save(_ v: Value) throws {
+    /// The value to change and save back; nil while the file cannot be read nor moved aside (held without sharing on
+    /// Windows), when nothing may be saved over it. A broken file is set aside first, as in `current`.
+    public func forUpdate(tries: Int = 1, wait: TimeInterval = 0) -> Value? {
+        switch load(tries: tries, wait: wait) {
+        case .ok(let v): return v
+        case .missing: return fresh
+        case .unreadable: return setAside() ? fresh : nil
+        }
+    }
+
+    /// Moves the file to `<name>.bad`, replacing an older one, and says whether it moved. On Windows a file held without
+    /// sharing cannot be moved, and then cannot be replaced by `save` either.
+    /// - readOnly: `AtomicFile.isReadOnly`: a copy of another build cannot read what his Steinra writes, and took his good list away (T223).
+    @discardableResult public func setAside(readOnly: Bool = AtomicFile.isReadOnly) -> Bool {
+        guard !readOnly else { return false }
+        let bad = url.appendingPathExtension("bad")
+        let name = url.lastPathComponent
+        try? FileManager.default.removeItem(at: bad)
+        do { try FileManager.default.moveItem(at: url, to: bad) } catch {
+            Self.log.error("\(name) unreadable and could not be moved aside: \(error.localizedDescription)")
+            return false
+        }
+        Self.log.error("\(name) was unreadable; moved to \(name).bad")
+        return true
+    }
+
+    /// Removes the file; one already gone is removed. Asked of the removal itself, never of `fileExists`, which on
+    /// Windows answers false for a file held open without sharing (`WholeFile`).
+    public func remove(readOnly: Bool = AtomicFile.isReadOnly) throws {
+        guard !readOnly else { throw CocoaError(.fileWriteNoPermission) }
+        do { try FileManager.default.removeItem(at: url) } catch where WholeFile.isMissing(error) {}
+    }
+
+    /// Atomic write (a crash mid-write leaves the old file), tried again while Windows holds the file a moment
+    /// (`AtomicFile`, T202), sorted keys so the file diffs cleanly by hand.
+    /// - wait: how long a held file is tried again (a test under full load gives its own release more time).
+    public func save(_ v: Value, wait: TimeInterval = AtomicFile.wait) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try enc.encode(v).write(to: url, options: .atomic)
+        try AtomicFile.replace(url, with: try enc.encode(v), wait: wait)
     }
 }
 

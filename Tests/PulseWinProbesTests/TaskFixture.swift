@@ -24,6 +24,7 @@ enum TaskFixture {
             .replacingOccurrences(of: "d+", with: "dd", options: .regularExpression)
     }
 
+    /// -1 when schtasks did not start or gave no answer in 30 s: a stuck Task Scheduler held the whole suite (T202, G8-10).
     static func schtasks(_ arguments: [String]) -> Int32 {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: RunningPrograms.windowsFolder() + "\\System32\\schtasks.exe")
@@ -31,7 +32,9 @@ enum TaskFixture {
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         guard (try? process.run()) != nil else { return -1 }
-        process.waitUntilExit()
+        let deadline = Date().addingTimeInterval(30)
+        while process.isRunning, Date() < deadline { Sleep(10) }
+        guard !process.isRunning else { process.terminate(); return -1 }
         return process.terminationStatus
     }
 }

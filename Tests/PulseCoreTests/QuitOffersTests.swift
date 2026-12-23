@@ -42,6 +42,32 @@ import Testing
         #expect(q.apps == [docker, slack])
     }
 
+    /// T242: every Unreal version has the same bundle id. Quit on the idle 5.8's card closed the 5.9 a job ran in too, and only one of the two had a card.
+    @Test func twoVersionsWithOneIDAreTwoCards() {
+        let old = RunningApp(bundleID: "com.epicgames.UnrealEditor", path: "/UE_5.8/UnrealEditor.app", name: "UnrealEditor 5.8")
+        let new = RunningApp(bundleID: old.bundleID, path: "/UE_5.9/UnrealEditor.app", name: "UnrealEditor 5.9")
+        var q = QuitOffers()
+        q.offer([old, new])
+        #expect(q.apps == [old, new])
+        _ = q.asked(old)
+        #expect(q.isQuitting(old) && !q.isQuitting(new))
+        q.keepOnly(running: [old])
+        #expect(q.apps == [old], "the other one was quit by hand")
+        q.offer([new])
+        _ = q.settled(old, .gone)
+        #expect(q.apps == [new] && q.quitting.isEmpty)
+    }
+
+    /// Both cards read "UnrealEditor": which one a Quit closes stood on neither.
+    @Test func twoCardsOfOneNameSayWhereEachLies() {
+        let old = RunningApp(bundleID: "com.epicgames.UnrealEditor", path: "/UE_5.8/UnrealEditor.app", name: "UnrealEditor"), new = RunningApp(bundleID: old.bundleID, path: "/UE_5.9/UnrealEditor.app", name: "UnrealEditor")
+        var q = QuitOffers()
+        q.offer([old, docker])
+        #expect(q.place(of: old) == nil && q.place(of: docker) == nil)
+        q.offer([new])
+        #expect(q.place(of: old) == old.path && q.place(of: new) == new.path && q.place(of: docker) == nil)
+    }
+
     @Test func aRefreshDropsTheCardOfAnAppAlreadyGone() {
         var q = QuitOffers()
         q.offer([docker, slack])

@@ -18,9 +18,9 @@ public enum SSDProbe {
         guard statfs(SSDRules.dataRoot, &s) == 0, let data = spaceUsed(SSDRules.dataRoot) else { return nil }
         let b = UInt64(s.f_bsize)
         let free = UInt64(s.f_bavail) * b
-        // Free for important use counts what macOS would purge; it reads 0 where macOS does not say (a sandboxed shell).
-        let important = (try? URL(fileURLWithPath: "/").resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
-            .volumeAvailableCapacityForImportantUsage.map { UInt64(max(0, $0)) } ?? 0
+        // Free for important use counts what macOS would purge.
+        let important = SystemProbe.importantFree((try? URL(fileURLWithPath: "/").resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
+            .volumeAvailableCapacityForImportantUsage) ?? 0
         return SSDVolume(capacity: UInt64(s.f_blocks) * b, free: free, dataUsed: data,
                          swapUsed: spaceUsed("/System/Volumes/VM") ?? 0, purgeable: important > free ? important - free : nil)
     }
@@ -45,20 +45,37 @@ public enum SSDProbe {
         return errno == EPERM || errno == EACCES ? false : nil
     }
 
+    /// The home's folders a program may read only after macOS has asked him.
+    static let guardedFolders = ["Desktop", "Documents", "Downloads"]  // not words: folders' names on disk
+
+    /// The home's folders macOS lets Steinra open although Full Disk Access is off (`SSDRules.closedFolders`). Asked this way macOS answers
+    /// without a question to the owner; the call is private, as the sensors' are, and where it is missing no folder counts as open.
+    public static func grantedFolders(preflight: (String) -> Int32? = askTCC) -> Set<String> {
+        Set(guardedFolders.filter { preflight("kTCCServiceSystemPolicy\($0)Folder") == 0 })
+    }
+
+    /// `TCCAccessPreflight`: 0 allowed, 1 refused, 2 never asked.
+    public static func askTCC(_ service: String) -> Int32? {
+        typealias Preflight = @convention(c) (CFString, CFDictionary?) -> Int32
+        guard let framework = dlopen("/System/Library/PrivateFrameworks/TCC.framework/TCC", RTLD_LAZY), let symbol = dlsym(framework, "TCCAccessPreflight") else { return nil }
+        return unsafeBitCast(symbol, to: Preflight.self)(service as CFString, nil)
+    }
+
     /// The opening of System Settings › Privacy & Security › Full Disk Access.
     public static let fullDiskAccessSettings = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!
 
     /// Walks the data volume with `width` threads and counts each file's allocated size toward its row (`SSDRules.row`);
     /// a hard-linked file counts once. Stays on the data volume (simulator runtimes and other mounted images are their
     /// own volumes). `progress` gets the files counted so far, from any thread, about once a second.
+    /// - granted: `grantedFolders`.
     /// `root`: the volume's folder; tests pass a made-up tree, whose paths then read as the data volume's.
-    public static func measure(home: String = NSHomeDirectory(), fullDiskAccess: Bool, width: Int = 8,
+    public static func measure(home: String = NSHomeDirectory(), fullDiskAccess: Bool, granted: Set<String> = [], width: Int = 8,
                                root: String = SSDRules.dataRoot,
                                progress: @escaping @Sendable (Int) -> Void = { _ in }) -> SSDMeasure {
         let start = Date()
         var rs = stat()
         guard lstat(root, &rs) == 0 else { return SSDMeasure(bytes: [:]) }
-        let walk = Walk(root: root, dev: rs.st_dev, home: home, closed: SSDRules.closed(home: home, fullDiskAccess: fullDiskAccess),
+        let walk = Walk(root: root, dev: rs.st_dev, home: home, closed: SSDRules.closed(home: home, fullDiskAccess: fullDiskAccess, granted: granted),
                         cloud: SSDRules.cloud(home: home),
                         decisions: SSDRules.decisionFolders(home: home), progress: progress)
         walk.queue = [("/", .system(.otherSystem))]

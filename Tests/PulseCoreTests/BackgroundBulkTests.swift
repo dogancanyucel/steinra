@@ -33,8 +33,8 @@ import Testing
         let (command, refused) = BackgroundBulk.adminCommand([a, bad, b], uid: 501,
                                                              destinations: ["/Users/x/.Trash/a 1", "/Users/x/.Trash/bad 1", "/Users/x/.Trash/b 1"])
         #expect(refused == [bad])
-        #expect(command == "'/bin/launchctl' 'bootout' 'system/com.docker.vmnetd' ; /bin/mv -n '/Library/LaunchDaemons/com.docker.vmnetd.plist' '/Users/x/.Trash/a 1'"
-                + " ; '/bin/launchctl' 'bootout' 'gui/501/com.microsoft.update.agent' ; /bin/mv -n '/Library/LaunchAgents/com.microsoft.update.agent.plist' '/Users/x/.Trash/b 1'",
+        #expect(command == "'/bin/launchctl' 'bootout' 'system/com.docker.vmnetd' ; /bin/mv -n -h '/Library/LaunchDaemons/com.docker.vmnetd.plist' '/Users/x/.Trash/a 1'"
+                + " ; '/bin/launchctl' 'bootout' 'gui/501/com.microsoft.update.agent' ; /bin/mv -n -h '/Library/LaunchAgents/com.microsoft.update.agent.plist' '/Users/x/.Trash/b 1'",
                 "each item's own Trash name; one failed bootout does not stop the rest")
         #expect(BackgroundBulk.adminCommand([bad], uid: 501, destinations: ["/t"]).command == nil)
     }

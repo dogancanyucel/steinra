@@ -94,10 +94,16 @@ import Testing
         // Definitions and optional drivers alone need nothing.
         let quiet = WinHealth.updates(Array(found.prefix(2)), checked: day, restart: false)
         #expect(quiet.waiting.isEmpty)
-        #expect(WinHealth.status(quiet) == .good)
-        // A pending restart needs attention even with nothing waiting; an unread restart is not one.
+        #expect(WinHealth.status(quiet, now: day.addingTimeInterval(29 * 86_400)) == .good)
+        #expect(WinHealth.status(quiet, now: day.addingTimeInterval(31 * 86_400)) == .unknown, "an old answer says nothing about today")
+        #expect(WinHealth.status(u, now: day.addingTimeInterval(400 * 86_400)) == .attention)
+        // A pending restart needs attention even with nothing waiting; an unread one is neither that nor "all is well" (T223).
         #expect(WinHealth.status(WinHealth.updates([], checked: day, restart: true)) == .attention)
-        #expect(WinHealth.status(WinHealth.updates([], checked: nil, restart: nil)) == .good)
+        #expect(WinHealth.status(WinHealth.updates([], checked: nil, restart: false)) == .unknown, "Windows never looked")
+        #expect(WinHealth.status(WinHealth.updates([], checked: day, restart: false), now: day) == .good)
+        #expect(WinHealth.status(WinHealth.updates([], checked: day, restart: nil), now: day) == .unknown)
+        #expect(WinHealth.status(WinHealth.updates([], checked: day, restart: false, partly: true), now: day) == .unknown, "some of the updates unread")
+        #expect(WinHealth.status(WinHealth.updates(found, checked: day, restart: nil, partly: true), now: day) == .attention, "what was read waits")
         #expect(WinHealth.status(nil as WinHealth.Updates?) == .unknown)
     }
 
@@ -107,5 +113,15 @@ import Testing
         #expect(date == Date(timeIntervalSince1970: 1_735_732_800))
         #expect(WinHealth.date(oleAutomation: 0) == nil)
         #expect(WinHealth.date(oleAutomation: .nan) == nil)
+    }
+}
+
+/// T202 (G5-6): the temperature bit of the NVMe warning byte is no fault; any other bit is, with or without it.
+@Suite struct WarmDiskTests {
+    @Test func aWarmDiskIsNotFailing() {
+        #expect(WinHealth.disk(nvmeLog: [0x02, 0, 0, 0, 0, 8])?.smart == .verified)
+        for fault: UInt8 in [0x01, 0x04, 0x08, 0x10, 0x20, 0x06] {
+            #expect(WinHealth.disk(nvmeLog: [fault, 0, 0, 0, 0, 8])?.smart == .failing, "\(fault)")
+        }
     }
 }

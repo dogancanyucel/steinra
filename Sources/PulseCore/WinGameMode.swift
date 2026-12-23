@@ -11,7 +11,7 @@ public enum WinGameMode {
     /// Windows' "Best performance" power mode overlay (Settings > Power mode), the one Turbo sets.
     public static let bestPerformance = LaptopMode.turbo.overlay
     /// NORMAL_PRIORITY_CLASS and BELOW_NORMAL_PRIORITY_CLASS (winbase.h).
-    public static let normalPriority: UInt32 = 0x20, belowNormalPriority: UInt32 = 0x4000
+    public static let normalPriority: UInt32 = 0x20, belowNormalPriority: UInt32 = 0x4000, idlePriority: UInt32 = 0x40
 
     /// Programs that stay at their own priority: voice, capture, overlay and audio programs (a lowered one stutters
     /// in the owner's call or recording), and game launchers and anti-cheat - Windows gives a below-normal or idle
@@ -59,35 +59,32 @@ public enum WinGameMode {
     }
 
     /// Processes a lowered one started while game mode was on: they took its below-normal class from Windows, and
-    /// undoing only the parent would leave them lowered for good. Followed down the tree; a parent counts only when it
-    /// started no later than the child, since Windows reuses an ended process's id.
-    public static func inherited(_ processes: [WinProcess], lowered: [SlowedProcess], since: Date) -> [JobKey] {
+    /// undoing only the parent would leave them lowered for good. Followed down the tree by `WinWork.parent`, since Windows reuses an ended
+    /// process's id.
+    /// - order: `GameModeState.order`. Born since is told by Windows' numbers where they are known: with the clock set back meanwhile a child is
+    ///   older than the press, and it stayed lowered for its whole life (T223).
+    public static func inherited(_ processes: [WinProcess], lowered: [SlowedProcess], since: Date, order: UInt64? = nil) -> [JobKey] {
         var parents = Set(lowered.map(\.key))
         var found: [JobKey] = []
-        let started = Dictionary(processes.compactMap { p in p.started.map { (p.pid, $0) } }, uniquingKeysWith: { a, _ in a })
+        let byPID = Dictionary(processes.map { ($0.pid, $0) }, uniquingKeysWith: { a, _ in a })
+        let new = processes.filter { p in
+            guard let born = p.started else { return false }
+            if let order, let mine = p.order { return mine > order }
+            return born >= since
+        }
         var changed = true
         while changed {
             changed = false
-            for p in processes {
-                guard let born = p.started, born >= since else { continue }
-                let key = JobKey(pid: p.pid, started: born)
-                guard !parents.contains(key), let parentStart = started[p.ppid], parentStart <= born,
-                      parents.contains(JobKey(pid: p.ppid, started: parentStart)) else { continue }
+            for p in new {
+                let key = JobKey(pid: p.pid, started: p.started)
+                guard !parents.contains(key), let up = WinWork.parent(of: p, in: byPID),
+                      parents.contains(JobKey(pid: up.pid, started: up.started)) else { continue }
                 parents.insert(key)
                 found.append(key)
                 changed = true
             }
         }
         return found
-    }
-
-    /// The windowed ones among `inherited`: a game a lowered launcher started while game mode was on (a launcher not in
-    /// `keepNormal`, such as Rockstar's, already running in the tray when game mode went on) took its below-normal class
-    /// and would run lowered for the whole game. A program with a window on the taskbar is the owner's, as at the press;
-    /// its windowless helpers stay lowered with the launcher until game mode ends.
-    public static func windowedHeirs(_ processes: [WinProcess], lowered: [SlowedProcess], since: Date,
-                                     windowed: Set<Int32>) -> [JobKey] {
-        inherited(processes, lowered: lowered, since: since).filter { windowed.contains($0.pid) }
     }
 
     /// Whether Windows' power mode overlay goes to Best performance: on mains power only (Turbo's rule: on battery it
@@ -100,6 +97,8 @@ public enum WinGameMode {
 /// still leaves a list Steinra's next start undoes.
 public struct GameModeState: Codable, Equatable, Sendable {
     public var since: Date
+    /// Windows' number of the newest process at the press (`WinProcess.order`); nil in an older game.json.
+    public var order: UInt64?
     /// Windows' power mode overlay before; nil when it was not read or game mode did not set one.
     public var overlayBefore: String?
     /// The internal screen's refresh rate before; nil when game mode did not change it.
@@ -110,10 +109,53 @@ public struct GameModeState: Codable, Equatable, Sendable {
     public var lowered: [SlowedProcess]
     /// My jobs' renders and commands game mode paused.
     public var pausedJobs: [JobKey]
+    /// Processes born of a lowered one while it was on, kept as they are seen (`noteHeirs`): its end raises one whose
+    /// parent ended first, when the chain `WinGameMode.inherited` follows is gone (W1 scan). nil in an older game.json.
+    public var heirs: [JobKey]?
+
+    /// What `inherited` follows down from: the lowered processes and the heirs already seen.
+    var parents: [SlowedProcess] {
+        lowered + (heirs ?? []).map { SlowedProcess(key: $0, priority: WinGameMode.normalPriority) }
+    }
+
+    /// Keeps the heirs alive in this reading and adds the new ones: one that ended needs no raise, and `inherited` finds
+    /// a child only under a parent in the reading, so the list stays as long as what runs. True when it changed
+    /// (game.json to be written).
+    public mutating func noteHeirs(_ processes: [WinProcess]) -> Bool {
+        let alive = Set(processes.map { JobKey(pid: $0.pid, started: $0.started) })
+        let kept = (heirs ?? []).filter(alive.contains)
+        let known = Set(kept)
+        let new = WinGameMode.inherited(processes, lowered: parents, since: since, order: order).filter { !known.contains($0) }
+        let next = kept + new
+        guard next != (heirs ?? []) else { return false }
+        heirs = next
+        return true
+    }
+
+    /// What its end raises back to normal (each only while still below normal): the lowered processes with their class,
+    /// every heir seen, and the ones born since the last look.
+    public func toRaise(_ processes: [WinProcess]) -> [SlowedProcess] {
+        lowered + allHeirs(processes).map { SlowedProcess(key: $0, priority: WinGameMode.normalPriority) }
+    }
+
+    /// The windowed heirs: a game a lowered launcher started while game mode was on (a launcher not in `keepNormal`,
+    /// such as Rockstar's, already running in the tray when game mode went on) took its below-normal class and would run
+    /// lowered for the whole game. A program with a window on the taskbar is the owner's, as at the press; its windowless
+    /// helpers stay lowered with the launcher until game mode ends.
+    public func windowedHeirs(_ processes: [WinProcess], windowed: Set<Int32>) -> [JobKey] {
+        allHeirs(processes).filter { windowed.contains($0.pid) }
+    }
+
+    /// The heirs seen before and the ones born since under a lowered process or one of them.
+    func allHeirs(_ processes: [WinProcess]) -> [JobKey] {
+        let known = heirs ?? []
+        let seen = Set(known).union(lowered.map(\.key))
+        return known + WinGameMode.inherited(processes, lowered: parents, since: since, order: order).filter { !seen.contains($0) }
+    }
 
     public init(since: Date, overlayBefore: String? = nil, screenRateBefore: Int? = nil, gpuEcoBefore: Bool? = nil,
-                lowered: [SlowedProcess] = [], pausedJobs: [JobKey] = []) {
-        self.since = since; self.overlayBefore = overlayBefore; self.screenRateBefore = screenRateBefore
+                lowered: [SlowedProcess] = [], pausedJobs: [JobKey] = [], order: UInt64? = nil) {
+        self.since = since; self.order = order; self.overlayBefore = overlayBefore; self.screenRateBefore = screenRateBefore
         self.gpuEcoBefore = gpuEcoBefore; self.lowered = lowered; self.pausedJobs = pausedJobs
     }
 
@@ -124,6 +166,7 @@ public struct GameModeState: Codable, Equatable, Sendable {
     /// Whether ending it changes anything; false for `ended`.
     public var undoesSomething: Bool {
         overlayBefore != nil || screenRateBefore != nil || gpuEcoBefore != nil || !lowered.isEmpty || !pausedJobs.isEmpty
+            || !(heirs ?? []).isEmpty
     }
 
     /// The owner picked a refresh rate while game mode was on: its end goes back to his pick, not to the rate before
@@ -156,16 +199,19 @@ extension WinGameMode {
     /// processes lowered, with nothing for its next start to undo. An overlay written down whose set then failed is
     /// set back to itself - harmless.
     /// - ecoBefore, rateBefore: the laptop's GPU Eco and refresh rate before (nil off an ASUS laptop), which the laptop's
-    ///   own write changes next.
+    ///   own write changes next. - order: `GameModeState.order`.
     public static func start(at now: Date, setsOverlay: Bool, ecoBefore: Bool?, rateBefore: Int?, lowering keys: [JobKey],
-                             hands: GameModeHands) -> GameModeState {
-        var state = GameModeState(since: now, screenRateBefore: rateBefore, gpuEcoBefore: ecoBefore)
+                             order: UInt64? = nil, hands: GameModeHands) -> GameModeState {
+        var state = GameModeState(since: now, screenRateBefore: rateBefore, gpuEcoBefore: ecoBefore, order: order)
         hands.save(state)
         if setsOverlay, let before = hands.overlay() {
             state.overlayBefore = before
             hands.save(state)
             _ = hands.setOverlay(bestPerformance)
         }
+        // The keys before the act, what was reached after it: ended in between, nothing knew which programs ran lowered (T205).
+        state.lowered = keys.map { SlowedProcess(key: $0, priority: normalPriority) }
+        hands.save(state)
         state.lowered = hands.lower(keys)
         hands.save(state)
         return state

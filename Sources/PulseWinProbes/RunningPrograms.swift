@@ -7,6 +7,7 @@ struct ProcessSeen: Equatable {
     var path: String
     var pid: UInt32
     var bytes: UInt64
+    var started: Double? = nil
 }
 
 public enum RunningPrograms {
@@ -25,14 +26,14 @@ public enum RunningPrograms {
                 let read = withUnsafeMutablePointer(to: &counters) {
                     $0.withMemoryRebound(to: PROCESS_MEMORY_COUNTERS.self, capacity: 1) { K32GetProcessMemoryInfo(process, $0, size) }
                 }
-                let path = imagePath(process)
+                let path = imagePath(process), started = WorkProbe.started(process)?.timeIntervalSince1970
                 CloseHandle(process)
                 if read { seen.append(ProcessSeen(name: entry.name, path: path, pid: entry.pid,
-                                                  bytes: UInt64(counters.PrivateWorkingSetSize))) }
+                                                  bytes: UInt64(counters.PrivateWorkingSetSize), started: started)) }
             }
         }
         let windows = TopWindows.read()
-        return summed(seen, windowOwners: Set(windows.map(\.pid)), foreground: TopWindows.foregroundPID(windows))
+        return summed(seen, windowOwners: Set(windows.map(\.pid)), inUse: TopWindows.inUse(windows))
     }
 
     /// The process's executable path; empty when Windows gives none.
@@ -44,7 +45,7 @@ public enum RunningPrograms {
     }
 
     /// Processes summed by program name; the first spelling and the first readable path seen are the ones kept.
-    static func summed(_ processes: [ProcessSeen], windowOwners: Set<UInt32> = [], foreground: UInt32? = nil) -> [WinProgram] {
+    static func summed(_ processes: [ProcessSeen], windowOwners: Set<UInt32> = [], inUse: Set<UInt32> = []) -> [WinProgram] {
         var order: [String] = []
         var byName: [String: WinProgram] = [:]
         for process in processes {
@@ -53,10 +54,12 @@ public enum RunningPrograms {
             var program = byName[key] ?? WinProgram(name: process.name, path: "", pids: [], bytes: 0, hasWindow: false,
                                                     isForeground: false)
             program.pids.append(process.pid)
+            if let started = process.started { program.starts[process.pid] = started }
             program.bytes += process.bytes
             if program.path.isEmpty { program.path = process.path }
             if windowOwners.contains(process.pid) { program.hasWindow = true }
-            if process.pid == foreground { program.isForeground = true }
+            if inUse.contains(process.pid) { program.isForeground = true }
+            program.each[process.pid] = WinProgram.Process(path: process.path, bytes: process.bytes, hasWindow: windowOwners.contains(process.pid))
             byName[key] = program
         }
         return order.compactMap { byName[$0] }
@@ -112,13 +115,26 @@ enum TopWindows {
         return WinAppFrames.owners(box.seen).map { Window(handle: box.handles[$0.id], pid: $0.pid) }
     }
 
-    /// The program in use: the owner of the foreground window, a UWP frame's app for its frame.
-    static func foregroundPID(_ windows: [Window]) -> UInt32? {
-        guard let window = GetForegroundWindow() else { return nil }
-        if let listed = windows.first(where: { $0.handle == window }) { return listed.pid }
+    /// The programs in use (`WinFreeUp.inUse`): the owner of the foreground window, a UWP frame's app for its frame. `windows` as
+    /// Windows lists them, the top one first.
+    static func inUse(_ windows: [Window], own: UInt32 = GetCurrentProcessId()) -> Set<UInt32> {
         var pid: DWORD = 0
-        GetWindowThreadProcessId(window, &pid)
-        return pid == 0 ? nil : pid
+        if let window = GetForegroundWindow() {
+            if let listed = windows.first(where: { $0.handle == window }) { pid = listed.pid } else { GetWindowThreadProcessId(window, &pid) }
+        }
+        return WinFreeUp.inUse(pid == 0 ? nil : pid, own: own, below: pid == 0 || pid == own ? windows.map { ($0.pid, isOnScreen($0.handle), has($0.handle, Int32(WS_EX_TOPMOST))) } : [])
+    }
+
+    static func has(_ window: HWND, _ style: Int32) -> Bool { GetWindowLongW(window, GWL_EXSTYLE) & style != 0 }
+
+    /// Neither minimized nor cloaked (on another desktop, or a Store app Windows has put to sleep), nor a layer the mouse goes through (an
+    /// overlay over the whole screen): nobody works in one.
+    static func isOnScreen(_ window: HWND) -> Bool {
+        if has(window, Int32(WS_EX_TRANSPARENT) | Int32(WS_EX_NOACTIVATE)) { return false }
+        var cloaked: DWORD = 0
+        // DWMWA_CLOAKED = 14.
+        if DwmGetWindowAttribute(window, 14, &cloaked, DWORD(MemoryLayout<DWORD>.size)) == S_OK, cloaked != 0 { return false }
+        return !IsIconic(window)
     }
 
     static func className(_ window: HWND) -> String {
@@ -156,14 +172,14 @@ enum TopWindows {
 public enum ProgramControl {
     /// A normal quit: `WM_CLOSE` to each of the program's windows, as its own close button does, so it may ask to save.
     /// The ids were read before the confirmation, which may stay open for minutes, and Windows reuses an ended process's
-    /// id: a window is asked only while its process's executable still has the program's name, as `forceEnd` checks.
-    /// Returns how many windows were asked; 0 means nothing could be asked.
+    /// id: a window is asked only while its process is still the one read - same executable name and same start
+    /// (`isSame`). Returns how many windows were asked; 0 means nothing could be asked.
     @discardableResult
-    public static func askToClose(pids: [UInt32], name: String) -> Int {
-        askToClose(pids: pids.filter { pid in
+    public static func askToClose(_ program: WinProgram) -> Int {
+        askToClose(pids: program.pids.filter { pid in
             guard let process = OpenProcess(DWORD(PROCESS_QUERY_LIMITED_INFORMATION), false, pid) else { return false }
             defer { CloseHandle(process) }
-            return isNamed(RunningPrograms.imagePath(process), name)
+            return isSame(process, pid: pid, as: program)
         })
     }
 
@@ -180,19 +196,43 @@ public enum ProgramControl {
     }
 
     /// Force quit after the second confirmation: each process still running ends at once, nothing in it saved.
-    /// Windows reuses an ended process's id, so each one is ended only while its executable still has the program's
-    /// name - a new process that took the id is left alone. Returns how many ended.
-    @discardableResult
-    public static func forceEnd(pids: [UInt32], name: String) -> Int {
-        var ended = 0
-        for pid in pids {
-            let rights = DWORD(PROCESS_TERMINATE) | DWORD(PROCESS_QUERY_LIMITED_INFORMATION)
-            guard let process = OpenProcess(rights, false, pid) else { continue }
+    /// Windows reuses an ended process's id, so each one is ended only while it is still the process read (`isSame`) -
+    /// a new process that took the id, even one of the same program (a new python.exe job), is left alone. Returns how
+    /// many of them still ran and how many of those are gone a moment later: a helper that leaves by itself with the first one is no refusal,
+    /// and counted by the ends Windows took, a browser wholly gone was "still open" (T223).
+    public static func forceEnd(_ program: WinProgram) -> (ran: Int, ended: Int) { forceEnd(program, wait: 1, end: terminate) }
+
+    static func forceEnd(_ program: WinProgram, wait: Double, end: (WinProgram, UInt32) -> Bool) -> (ran: Int, ended: Int) {
+        let ran = running(program)
+        let took = ran.filter { end(program, $0) }
+        // Not one was taken: refused, and nothing to wait for.
+        let left = took.isEmpty ? running(program) : WorkProbe.settled(within: wait) { running(program) }
+        return (ran.count, ran.count - left.count)
+    }
+
+    private static func terminate(_ program: WinProgram, _ pid: UInt32) -> Bool {
+        guard let process = OpenProcess(DWORD(PROCESS_TERMINATE) | DWORD(PROCESS_QUERY_LIMITED_INFORMATION), false, pid) else { return false }
+        defer { CloseHandle(process) }
+        return isSame(process, pid: pid, as: program) && TerminateProcess(process, 1)
+    }
+
+    /// The processes of it that still run, each still the one read.
+    public static func running(_ program: WinProgram) -> [UInt32] {
+        program.pids.filter { pid in
+            guard let process = OpenProcess(DWORD(PROCESS_QUERY_LIMITED_INFORMATION), false, pid) else { return false }
             defer { CloseHandle(process) }
-            guard isNamed(RunningPrograms.imagePath(process), name) else { continue }
-            if TerminateProcess(process, 1) { ended += 1 }
+            var code: DWORD = 0
+            return isSame(process, pid: pid, as: program) && GetExitCodeProcess(process, &code) && code == DWORD(STILL_ACTIVE)
         }
-        return ended
+    }
+
+    /// The open process is the one `program` was read with: its executable has the program's name and it started when
+    /// it was read (to the millisecond, as `WorkProbe.openSame`). A start never read is no match (T202, G3-3: the name
+    /// alone let a force quit confirmed minutes later end a new job that took the id).
+    static func isSame(_ process: HANDLE, pid: UInt32, as program: WinProgram) -> Bool {
+        guard isNamed(RunningPrograms.imagePath(process), program.name), let expected = program.starts[pid],
+              let now = WorkProbe.started(process)?.timeIntervalSince1970 else { return false }
+        return abs(now - expected) < 0.001
     }
 
     /// The path's file name is `name`, compared without case as Windows compares file names.

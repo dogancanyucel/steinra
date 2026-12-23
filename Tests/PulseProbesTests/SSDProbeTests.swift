@@ -59,4 +59,25 @@ import Testing
         #expect(m.bytes[.home(".hidden")] == allocated(["/Users/me/.hidden"]))
         #expect(m.bytes[.applications] != nil)
     }
+
+    /// T206: he had said yes to Desktop, and the page went on saying that macOS keeps it closed.
+    @Test func aFolderHeSaidYesToIsMeasuredWithoutFullDiskAccess() {
+        let m = SSDProbe.measure(home: home, fullDiskAccess: false, granted: ["Desktop"], width: 2, root: root)
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        #expect(m.needsAccess == [.home("Library"), .system(.tempFiles)])
+        #expect(m.bytes[.home("Desktop")] == allocated(["/Users/me/Desktop", "/Users/me/Desktop/x", "/Users/me/Desktop/Library", "/Users/me/Desktop/Library/y"]))
+    }
+
+    @Test func onlyWhatMacOSAllowsNowCountsAsGranted() {
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        let said: [String: Int32] = ["kTCCServiceSystemPolicyDesktopFolder": 0, "kTCCServiceSystemPolicyDocumentsFolder": 1, "kTCCServiceSystemPolicyDownloadsFolder": 2]
+        #expect(SSDProbe.grantedFolders { said[$0] } == ["Desktop"])
+        #expect(SSDProbe.grantedFolders { _ in nil }.isEmpty, "a macOS without the call: closed, as before")
+    }
+
+    /// The private call this rests on is there and answers one of its three (this process's own rights: which one is not the test's).
+    @Test func macOSAnswersWithoutAsking() throws {
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        #expect((0...2).contains(try #require(SSDProbe.askTCC("kTCCServiceSystemPolicyDesktopFolder"))))
+    }
 }

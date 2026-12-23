@@ -1,7 +1,7 @@
 // What starts at sign-in on Windows (T51's Open at login page), read from the six places Windows' Settings > Apps >
 // Startup reads, without admin rights: the Run keys (the user's, every user's, every user's 32-bit), the two Startup
 // folders, and the Store apps' startup tasks; each entry's on/off switch is Explorer's StartupApproved value (a Store
-// task's own State). Steinra's own start is a Task Scheduler task (T98), read and switched through schtasks.exe. Turning an entry off writes that switch as Settings does, and only for the user's own entries
+// task's own State). Steinra's own start is a Task Scheduler task (T98), read there and switched through schtasks.exe. Turning an entry off writes that switch as Settings does, and only for the user's own entries
 // (`WinStartupSource.canSwitch`); the entry itself is never deleted, so Settings or Task Manager turn it back on.
 import Foundation
 import PulseCore
@@ -29,7 +29,7 @@ public enum StartupItems {
                                            approved + (source.approvedKey ?? "")) ?? []
             for value in values {
                 guard let command = value.text else { continue }
-                let located = WinStartup.program(fromCommand: command).map { WinStartup.located($0, exists: exists, search: search) }
+                let located = starts(command)
                 let program = located?.program
                 let description = program.flatMap(fileDescription)
                 items.append(WinStartupItem(
@@ -52,12 +52,12 @@ public enum StartupItems {
             for file in files {
                 let path = folder + "\\" + file
                 let target = WinStartup.folderProgram(fileName: file, path: path) {
-                    (try? Data(contentsOf: URL(fileURLWithPath: path))).flatMap { WinStartup.shortcutTarget([UInt8]($0), folder: folder) }
+                    StartupItems.target(ofShortcut: path)
                 }
                 items.append(WinStartupItem(
                     source: source, key: file, name: WinStartup.shortcutName(file), command: path, program: target,
                     state: WinStartup.state(approved: switches.first { $0.name.lowercased() == file.lowercased() }?.bytes),
-                    fileFound: target.map(exists)))
+                    fileFound: target.flatMap(look)))
             }
         }
         switch storeTasks() {
@@ -69,6 +69,24 @@ public enum StartupItems {
         case .failure(let why): unread.append((.steinraTask, why))
         }
         return (WinStartup.sorted(items), unread)
+    }
+
+    /// What a command line starts, looked for on this PC (`WinStartup.located(fromCommand:)`).
+    static func starts(_ command: String) -> (program: String, found: Bool?)? {
+        WinStartup.located(fromCommand: command, look: look, isFolder: isFolder, search: search)
+    }
+
+    /// The commands Windows runs at sign-in that neither Settings nor the page lists: the ones that run once, and a policy's. `isWhole`: false when one of the
+    /// keys could not be read.
+    static func unlisted() -> (commands: [(name: String, command: String)], isWhole: Bool) {
+        let policies = #"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer\Run"#  // not words: a registry key
+        var out: [(name: String, command: String)] = [], isWhole = true
+        for (root, key) in [(HKEY_CURRENT_USER, run + "Once"), (HKEY_LOCAL_MACHINE, run + "Once"), (HKEY_LOCAL_MACHINE, run32 + "Once"),
+                            (HKEY_CURRENT_USER, policies), (HKEY_LOCAL_MACHINE, policies)] {
+            guard let values = Registry.values(root, key) else { isWhole = false; continue }
+            out += values.compactMap { value in value.text.map { (value.name, $0) } }
+        }
+        return (out, isWhole)
     }
 
     /// Turns one of the user's own entries off, as Settings does: StartupApproved gets 03 and the moment, then is read
@@ -100,26 +118,33 @@ public enum StartupItems {
 
     // MARK: - Steinra's own task
 
-    /// Windows' own schtasks.exe, by its full path: it answers in the task's XML, which reads the same in every
-    /// Windows language, and changes a task its user made without an admin's rights (measured 2026-12-04).
+    /// Windows' own schtasks.exe, by its full path: it changes a task its user made without an admin's rights (measured 2026-12-04). Nothing it
+    /// prints is read for its words: they are translated, and a letter the console's code page lacks is lost (`BackgroundItems.taskXML`).
     static func schtasks(_ arguments: String) -> Result<(code: UInt32, output: String), Refusal> {
         InstalledApps.captured(RunningPrograms.windowsFolder() + #"\System32\schtasks.exe"#, arguments,
                                tool: "schtasks", seconds: 15)  // not words: a program's name
     }
 
-    /// Steinra's task, or nil when it does not exist (Steinra was not installed to start at sign-in). schtasks exits 1
-    /// for a missing task and for its other errors alike, with only a translated sentence between them; for the
-    /// user's own task, which the user may always read, missing is the one error seen (2026-12-04).
+    /// Whether Task Scheduler's list in the registry, which every user may read, holds the task; true when that cannot be
+    /// told.
+    static func taskIsListed(_ name: String) -> Bool {
+        let key = #"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Schedule\TaskCache\Tree\"#  // not words: a registry key
+        let (handle, status) = Registry.open(HKEY_LOCAL_MACHINE, key + (name.hasPrefix("\\") ? String(name.dropFirst()) : name))
+        if let handle { RegCloseKey(handle) }
+        return status != ERROR_FILE_NOT_FOUND
+    }
+
+    /// Steinra's task, or nil when this account has none: Steinra was not installed to start at sign-in, or the task of that name is another
+    /// account's, which Windows does not show to this one - told as a failure, the counts stayed "-" for good (T223). Asked of the Task Scheduler
+    /// itself (`BackgroundItems.taskXML`): one that does not run says so and is no missing task (T202, G6-7).
     static func steinraTask(named name: String = WinStartup.steinraTaskName) -> Result<WinStartupItem?, Refusal> {
-        switch schtasks("/query /tn \"" + name + "\" /xml") {  // not words: schtasks switches
+        switch BackgroundItems.taskXML("\\" + name) {
         case .failure(let why): return .failure(why)
-        case .success(let run):
-            if run.code == 1 { return .success(nil) }
-            guard run.code == 0, let state = WinStartup.taskState(xml: run.output) else {
-                return .failure(.exitedSilently(tool: "schtasks", code: Int32(bitPattern: run.code)))
-            }
-            let command = WinStartup.taskCommand(xml: run.output)
-            let located = command.map { WinStartup.located($0.program, exists: exists, search: search) }
+        case .success(.none): return .success(nil)
+        case .success(.some(let xml)):
+            guard let state = WinStartup.taskState(xml: xml) else { return .failure(.outputUnread(tool: "Task Scheduler")) }  // not words: the tool by its name, as "PowerShell"
+            let command = WinStartup.taskCommand(xml: xml)
+            let located = command.map { WinStartup.located($0.program, look: look, search: search) }
             return .success(WinStartupItem(source: .steinraTask, key: name, name: ThisApp.name,
                                            command: command?.command ?? name, program: located?.program, state: state,
                                            fileFound: located?.found))
@@ -212,11 +237,80 @@ public enum StartupItems {
             let isFolder = found.dwFileAttributes & DWORD(FILE_ATTRIBUTE_DIRECTORY) != 0
             if !isFolder && name.lowercased() != "desktop.ini" { names.append(name) }
         } while FindNextFileW(handle, &found)
-        return .success(names)
+        // Cut short is not "these are all": the place counts as unread (T223).
+        return DiskFolders.listedToTheEnd() ? .success(names) : .failure(refusal(LSTATUS(GetLastError())))
+    }
+
+    /// What a shortcut file starts; nil when it names nothing on this PC or cannot be read.
+    static func target(ofShortcut path: String) -> String? {
+        FileManager.default.contents(atPath: path).flatMap { target(in: [UInt8]($0), ofShortcut: path) }
+    }
+
+    static func target(in data: [UInt8], ofShortcut path: String) -> String? {
+        WinStartup.shortcutTarget(data, folder: (path as NSString).deletingLastPathComponent, ansi: ansi)
+    }
+
+    /// What a file that starts something says - a shortcut's arguments and working folder, a script's lines; a script longer than this is read so far.
+    static func texts(in data: [UInt8]) -> [String] { WinStartup.texts(in: Array(data.prefix(1 << 20)), ansi: ansi) }
+
+    /// Text in this PC's code page, as programs write a shortcut's path when the page holds it; nil when it is none.
+    static func ansi(_ bytes: [UInt8]) -> String? {
+        guard !bytes.isEmpty else { return "" }
+        return bytes.map { CHAR(bitPattern: $0) }.withUnsafeBufferPointer { text -> String? in
+            let page = UINT(CP_ACP), strict = DWORD(MB_ERR_INVALID_CHARS)
+            let count = MultiByteToWideChar(page, strict, text.baseAddress, Int32(text.count), nil, 0)
+            guard count > 0 else { return nil }
+            var wide = [WCHAR](repeating: 0, count: Int(count))
+            guard MultiByteToWideChar(page, strict, text.baseAddress, Int32(text.count), &wide, count) == count else { return nil }
+            return String(decoding: wide, as: UTF16.self)
+        }
     }
 
     static func exists(_ path: String) -> Bool {
         withWide(path) { GetFileAttributesW($0) } != INVALID_FILE_ATTRIBUTES
+    }
+
+    /// There, or surely gone - Windows says not found and the drive itself is there - or nil, unknown: a program on an unplugged drive, on a
+    /// share that does not answer or in a folder Steinra may not read may still be there (T202, G1-5: read as gone, the program's machine
+    /// Uninstall key was deleted; T223: its startup entry said "its file is gone", left the count and was offered for removal, ticked).
+    static func look(_ path: String) -> Bool? {
+        guard withWide(path, { GetFileAttributesW($0) }) == INVALID_FILE_ATTRIBUTES else { return true }
+        let code = GetLastError()
+        guard code == DWORD(ERROR_FILE_NOT_FOUND) || code == DWORD(ERROR_PATH_NOT_FOUND),
+              path.count >= 3, path.first?.isLetter == true, path.dropFirst().hasPrefix(":\\") else { return nil }
+        return exists(String(path.prefix(3))) ? false : nil
+    }
+
+    /// A folder that is there.
+    static func isFolder(_ path: String) -> Bool {
+        let attributes = withWide(path) { GetFileAttributesW($0) }
+        return attributes != INVALID_FILE_ATTRIBUTES && attributes & DWORD(FILE_ATTRIBUTE_DIRECTORY) != 0
+    }
+
+    /// A file that is there.
+    static func isFile(_ path: String) -> Bool { exists(path) && !isFolder(path) }
+
+    /// False only when there is surely no program at the path: nothing is there (`look`), or a folder is.
+    static func mayBeProgram(_ path: String) -> Bool { look(path) != false && !isFolder(path) }
+
+    /// A path with Windows' short names written out as far as it is there (`C:\PROGRA~2\Foo\gone.exe` -> `C:\Program Files (x86)\Foo\gone.exe`); any other
+    /// path as it is. By the short name a program lay in no folder Steinra shows (T223; laptop 2026-12-23: 2 of 460 entries are written so).
+    static func long(_ path: String) -> String {
+        guard path.contains("~") else { return path }
+        let parts = path.split(separator: "\\", omittingEmptySubsequences: false)
+        var buffer = [WCHAR](repeating: 0, count: 32_768)
+        for last in parts.indices.reversed() where parts[last].contains("~") {
+            let length = withWide(parts[...last].joined(separator: "\\")) { GetLongPathNameW($0, &buffer, DWORD(buffer.count)) }
+            guard length > 0, Int(length) < buffer.count else { continue }
+            return ([String(decoding: buffer.prefix(Int(length)), as: UTF16.self)] + parts[(last + 1)...].map(String.init)).joined(separator: "\\")
+        }
+        return path
+    }
+
+    /// A text with its variables filled in, PowerShell's way of writing one (`$env:ProgramData`) too.
+    static func withVariables(_ text: String) -> String {
+        let named = text.contains("$") ? text.replacingOccurrences(of: #"\$\{?env:([A-Za-z0-9_()]+)\}?"#, with: "%$1%", options: [.regularExpression, .caseInsensitive]) : text
+        return named.contains("%") ? Registry.expanded(named) : named
     }
 
     /// A bare program name where Windows' start looks for it: System32, Windows and the PATH (CreateProcess's search,
@@ -347,7 +441,11 @@ enum Registry {
 
     static func expanded(_ text: String) -> String {
         var buffer = [WCHAR](repeating: 0, count: 32_768)
-        let length = withWide(text) { ExpandEnvironmentStringsW($0, &buffer, DWORD(buffer.count)) }
+        var length = withWide(text) { ExpandEnvironmentStringsW($0, &buffer, DWORD(buffer.count)) }
+        if Int(length) > buffer.count {  // the room it needs
+            buffer = [WCHAR](repeating: 0, count: Int(length) + 1)
+            length = withWide(text) { ExpandEnvironmentStringsW($0, &buffer, DWORD(buffer.count)) }
+        }
         guard length > 0, Int(length) <= buffer.count else { return text }
         return String(decoding: buffer.prefix { $0 != 0 }, as: UTF16.self)
     }

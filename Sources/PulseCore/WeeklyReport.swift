@@ -77,8 +77,8 @@ public struct WeeklyReport: Sendable, Equatable {
         public var recommend: Bool
 
         public enum Kind: Sendable, Equatable {
-            /// Close an app group that held a lot while memory ran short.
-            case closeGroup(AppGroup, p95GB: Double, redMinutes: Int, maxSwapGB: Double?, pressureAlerts: Int)
+            /// Close the app group that held the most while memory ran short; `heldGB` on average then.
+            case closeGroup(AppGroup, heldGB: Double, redMinutes: Int, maxSwapGB: Double?, pressureAlerts: Int)
             /// The startup disk is low and no recent scan says what could go.
             case scanDisk
             /// The last scan found this much in caches the page ticks by default.
@@ -151,10 +151,19 @@ public struct WeeklyReport: Sendable, Equatable {
     /// The automatic report's moment, Sunday 18:00 (most of the week is in by then): this Sunday's when `now` is at or
     /// past it, else nil. A report counts as made only if saved since this moment — a "Save as file" from Wednesday is
     /// the same week's file and used to stop Sunday's whole-week report and its notification (T39 section 4).
-    public static func automaticDue(_ now: Date, calendar: Calendar) -> Date? {
-        guard calendar.component(.weekday, from: now) == 1,
+    /// - made: the week whose automatic report was made last (`weekID`). After a flight west Sunday 18:00 comes a second time, and the
+    ///   report was saved and told again (T206).
+    public static func automaticDue(_ now: Date, calendar: Calendar, made: String? = nil) -> Date? {
+        guard made != weekID(now), calendar.component(.weekday, from: now) == 1,
               let due = calendar.date(bySettingHour: 18, minute: 0, second: 0, of: now), now >= due else { return nil }
         return due
+    }
+
+    /// Whether the automatic report is tried now: five minutes after a failed save (a full disk, a folder refused). Tried at
+    /// every look, a failure rebuilt the whole week every 2 s all Sunday evening (T202, G5-12); an hour later, one after 23:00 was never
+    /// tried again and the week had no report (T223). A failure in the future (the clock was set back) holds nothing.
+    public static func mayTryAgain(failedAt: Date?, now: Date) -> Bool {
+        failedAt.map { $0 > now || now.timeIntervalSince($0) >= 300 } ?? true
     }
 
     /// "2026-W46" — the ISO week the report ends in; the saved file's name.
@@ -189,11 +198,11 @@ public enum WeeklyReportBuilder {
         for r in records where r.t >= from.timeIntervalSince1970 && r.t <= now.timeIntervalSince1970 { byMinute[r.t] = r }
         let recs = byMinute.values.sorted { $0.t < $1.t }
 
-        // Groups: p95 over the minutes each group was read.
-        var perGroup: [AppGroup: [Double]] = [:]
-        for r in recs { for (k, v) in r.groups ?? [:] { if let g = AppGroup(rawValue: k) { perGroup[g, default: []].append(v) } } }
+        // Groups: p95 over the minutes the groups were read. One that did not run then held nothing: over its own minutes alone an app
+        // open for an hour a week stood above the one that was always there, and History's card said otherwise (T206).
+        let perGroup = perMinute(recs)
         let groups = perGroup.map { g, vs in
-            WeeklyReport.GroupStat(group: g, p95GB: percentile(vs, 0.95)!, maxGB: vs.max()!, minutes: vs.count)
+            WeeklyReport.GroupStat(group: g, p95GB: percentile(vs, 0.95)!, maxGB: vs.max()!, minutes: vs.count { $0 > 0 })
         }.sorted { $0.p95GB != $1.p95GB ? $0.p95GB > $1.p95GB : $0.group < $1.group }
 
         let pressures = recs.compactMap(\.press)
@@ -213,7 +222,10 @@ public enum WeeklyReportBuilder {
         var scanGrowth: [String: Int64] = [:]
         if sortedScans.count >= 2 {
             let last = sortedScans[sortedScans.count - 1], prev = sortedScans[sortedScans.count - 2]
-            for (k, v) in last.bytes { if let p = prev.bytes[k] { scanGrowth[k] = Int64(v) - Int64(p) } }
+            // Sizes come from disk-scans.jsonl, which any program can write: one past Int64 trapped the report (T202).
+            for (k, v) in last.bytes {
+                if let p = prev.bytes[k], let now = Int64(exactly: v), let before = Int64(exactly: p) { scanGrowth[k] = now - before }
+            }
         }
         let disk = WeeklyReport.DiskStat(freeGB: diskReads.last?.diskFree, totalGB: diskReads.last?.diskTotal,
                                          usedGrowthGB: growth, usedGrowthSeconds: growthSeconds,
@@ -227,7 +239,7 @@ public enum WeeklyReportBuilder {
         if badLines > 0 { notes.append(.unreadableLines(badLines)) }
         var ideas: [WeeklyReport.Idea] = []
         if recs.count >= WeeklyReport.minMinutesForMemoryIdeas {
-            if let i = memoryIdea(groups: groups, memory: memory, pressureAlerts: alertCounts[.pressure] ?? 0) { ideas.append(i) }
+            if let i = memoryIdea(recs, memory: memory, pressureAlerts: alertCounts[.pressure] ?? 0) { ideas.append(i) }
         } else {
             notes.append(.fewHoursRecorded(Double(recs.count) / 60))
         }
@@ -253,11 +265,26 @@ public enum WeeklyReportBuilder {
 
     // MARK: rules
 
-    static func memoryIdea(groups: [WeeklyReport.GroupStat], memory m: WeeklyReport.MemoryStat, pressureAlerts: Int) -> WeeklyReport.Idea? {
-        let squeezed = m.redMinutes >= redMinutesForIdea || (m.maxSwapGB ?? 0) >= swapGBForIdea
-        guard squeezed, let g = groups.first(where: { $0.group != .system && $0.p95GB >= groupGBForIdea }) else { return nil }
-        return .init(id: "close:\(g.group.rawValue)",
-                     kind: .closeGroup(g.group, p95GB: g.p95GB, redMinutes: m.redMinutes, maxSwapGB: m.maxSwapGB,
+    /// What each group held in each minute the groups were read, 0 while it did not run; the groups seen at least once.
+    static func perMinute(_ recs: [MinuteRecord]) -> [AppGroup: [Double]] {
+        let read = recs.compactMap(\.groups), seen = Set(read.flatMap(\.keys)).compactMap(AppGroup.init(rawValue:))
+        return Dictionary(uniqueKeysWithValues: seen.map { g in (g, read.map { $0[g.rawValue] ?? 0 }) })
+    }
+
+    /// The minutes memory ran short: the red ones, else those with the swap past its line.
+    static func shortMinutes(_ recs: [MinuteRecord]) -> [MinuteRecord] {
+        let red = recs.filter { $0.press == PressureLevel.critical.rawValue }
+        return red.count >= redMinutesForIdea ? red : recs.filter { ($0.swap ?? 0) >= swapGBForIdea }
+    }
+
+    /// Names the group that held the most memory while it ran short. Named by the week's percentiles it was Blender, calm all week,
+    /// while Python held 30 GB in the red minutes (this Mac's log, 2026-12-22, T206).
+    static func memoryIdea(_ recs: [MinuteRecord], memory m: WeeklyReport.MemoryStat, pressureAlerts: Int) -> WeeklyReport.Idea? {
+        let held = perMinute(shortMinutes(recs)).mapValues { $0.reduce(0, +) / Double($0.count) }
+        guard let most = held.filter({ $0.key != .system }).max(by: { $0.value != $1.value ? $0.value < $1.value : $0.key > $1.key }),
+              most.value >= groupGBForIdea else { return nil }
+        return .init(id: "close:\(most.key.rawValue)",
+                     kind: .closeGroup(most.key, heldGB: most.value, redMinutes: m.redMinutes, maxSwapGB: m.maxSwapGB,
                                        pressureAlerts: pressureAlerts),
                      measured: false, recommend: m.redMinutes >= redMinutesToRecommend)
     }

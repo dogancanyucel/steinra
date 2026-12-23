@@ -45,13 +45,15 @@ struct GetStatusIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
-        // Launched by Shortcuts, Steinra has not read the Mac yet: wait for its first reading (one takes well under a
-        // second), at most 3 s — after that the status says "—" and "not known yet" rather than a guess.
+        // Launched by Shortcuts, Steinra has not read the Mac yet: wait for its first reading and the gate's first look (one takes
+        // well under a second), at most 3 s — after that the status says "—" and "not known yet" rather than a guess.
         var waited = 0
-        while IntentHub.monitor?.sample == nil, waited < 30 {
+        while IntentHub.monitor?.sample == nil || GateKeeper.shared.state == nil, waited < 30 {
             try await Task.sleep(for: .milliseconds(100))
             waited += 1
         }
+        // The jobs as they are now, as "Pause all jobs" reads them.
+        if WorkControl.shared.readOlder(than: 10) { await WorkControl.shared.readAndObserve() }
         let m = IntentHub.monitor
         let text = WidgetWords.summary(WidgetFeed.shared.status(m?.sample, slow: m?.whySlow ?? .notKnown))
         return .result(value: text, dialog: IntentDialog(stringLiteral: text))
@@ -79,7 +81,9 @@ struct PauseAllIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<Int> & ProvidesDialog {
-        let count = await WorkControl.shared.pauseAll()
+        guard let count = await WorkControl.shared.pauseAll() else {
+            return .result(value: 0, dialog: IntentDialog(stringLiteral: t(.refusalProcessesUnread)))
+        }
         let text = count == 0 ? t(.intentNothingToPause) : tf(.intentPaused, ["count": numberText(count)])
         return .result(value: count, dialog: IntentDialog(stringLiteral: text))
     }

@@ -7,7 +7,8 @@ import Testing
 /// (`CFFIXED_USER_HOME` moves Application Support; HOME does not), so the owner's gate is never touched — not even by a
 /// red check that breaks the guard a test relies on (T39: one queued three real jobs).
 @Suite struct GateCommandTests {
-    static let binary = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+    /// The command as `swift test` builds it. `STEINRA_GATE_UNDER_TEST` names another: the stripped one a release ships had never run under these (T220).
+    static let binary = ProcessInfo.processInfo.environment["STEINRA_GATE_UNDER_TEST"].map { URL(fileURLWithPath: $0) } ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent().appendingPathComponent(".build/debug/PulseGate")
 
     /// One `tools/call` to `steinra mcp`; the reply's text and isError.
@@ -64,7 +65,7 @@ import Testing
         client.environment = ProcessInfo.processInfo.environment.merging(["CFFIXED_USER_HOME": home.path]) { $1 }
         client.standardError = FileHandle.nullDevice
         try client.run()
-        defer { if client.isRunning { client.terminate() } }
+        defer { if client.isRunning { kill(client.processIdentifier, SIGKILL) } }
         var asked: GateRequest?
         for _ in 0..<100 where asked == nil {
             asked = files.requests().first
@@ -110,7 +111,7 @@ import Testing
         client.standardError = FileHandle.nullDevice
         try client.run()
         // A red check that breaks the detach leaves this client waiting an hour: it goes with the test.
-        defer { if client.isRunning { client.terminate() } }
+        defer { if client.isRunning { kill(client.processIdentifier, SIGKILL) } }
         try #require(Subprocess.waitForExit(client, seconds: 10), "a timed run returns at once")
         let said = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         #expect(client.terminationStatus == 0, "exit \(client.terminationStatus): \(said)")
@@ -156,7 +157,7 @@ import Testing
         client.environment = ProcessInfo.processInfo.environment.merging(["CFFIXED_USER_HOME": home.path]) { $1 }
         client.standardError = FileHandle.nullDevice
         try client.run()
-        defer { if client.isRunning { client.terminate() } }
+        defer { if client.isRunning { kill(client.processIdentifier, SIGKILL) } }
         var asked: GateRequest?
         for _ in 0..<100 where asked == nil {
             asked = files.requests().first
@@ -177,6 +178,165 @@ import Testing
         try #require(Subprocess.waitForExit(client, seconds: 10), "the client ended: the paused job got the stop")
         #expect(client.terminationStatus == 128 + SIGTERM, "exit \(client.terminationStatus)")
         #expect(files.done(id)?.exitCode == 128 + SIGTERM)
+    }
+
+    /// Runs `steinra run` as given, in a home of its own where a job is granted at once, until its job has started.
+    /// - body: the client, its job's process and the home; everything still running of them is ended after it.
+    private func granted(_ program: URL, _ arguments: [String], _ body: (Process, pid_t, URL) throws -> Void) throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("gate-home-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let files = GateFiles(root: home.appendingPathComponent("Library/Application Support/\(ThisApp.bundleID)/gate"))
+        try files.publish(GateState(time: Date(), availableRAM: 24 << 30, pressure: .normal, gpuBusy: 0, waiting: [], running: []))
+        let client = Process()
+        (client.executableURL, client.arguments, client.standardError) = (program, arguments, FileHandle.nullDevice)
+        client.environment = ProcessInfo.processInfo.environment.merging(["CFFIXED_USER_HOME": home.path, "MARK": home.path + "/mark"]) { $1 }
+        try client.run()
+        defer { if client.isRunning { kill(client.processIdentifier, SIGKILL) } }
+        var asked: GateRequest?
+        for _ in 0..<100 where asked == nil { asked = files.requests().first; if asked == nil { usleep(50_000) } }
+        let id = try #require(asked?.id, "the client asked")
+        try files.write(grant: GateGrant(id: id, grantedAt: Date()))
+        var child: JobKey?
+        for _ in 0..<100 where child == nil { child = files.request(id)?.child; if child == nil { usleep(50_000) } }
+        let job = try #require(child, "the job started").pid
+        defer { kill(job, SIGKILL) }
+        try body(client, job, home.appendingPathComponent("mark"))
+    }
+
+    /// A stop that ended only the shell left the render behind a pipe running, on no list and with its memory uncounted (T205).
+    @Test func aStopReachesEveryProcessOfTheJob() throws {
+        try granted(Self.binary, ["run", "--name", "t205", "--", "/bin/zsh", "-c", "/bin/sh -c 'sleep 2; touch \"$MARK\"' | cat; true"]) { client, _, mark in
+            usleep(500_000)
+            kill(client.processIdentifier, SIGTERM)
+            try #require(Subprocess.waitForExit(client, seconds: 10))
+            #expect(client.terminationStatus == 128 + SIGTERM, "exit \(client.terminationStatus)")
+            usleep(2_500_000)
+            #expect(!FileManager.default.fileExists(atPath: mark.path), "the step behind the pipe ended with its shell")
+        }
+    }
+
+    /// T206: a `steinra run` inside the job waited on for its own grant after the job was stopped, and rendered later.
+    @Test func aStopReachesARunInsideTheJob() throws {
+        // Under its real name: a client is known by it, and as "PulseGate" the inner one was any program of the job's.
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("gate-inner-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let steinra = folder.appendingPathComponent("steinra")
+        try FileManager.default.copyItem(at: Self.binary, to: steinra)
+        let line = "'\(steinra.path)' run --name inner -- /usr/bin/touch \"$MARK\"; sleep 20"
+        try granted(steinra, ["run", "--name", "outer", "--", "/bin/sh", "-c", line]) { client, _, mark in
+            let files = GateFiles(root: mark.deletingLastPathComponent().appendingPathComponent("Library/Application Support/\(ThisApp.bundleID)/gate"))
+            func inner() -> Bool { files.requests().contains { $0.name == "inner" } }
+            for _ in 0..<100 where !inner() { usleep(50_000) }
+            try #require(inner(), "the inner run asked")
+            kill(client.processIdentifier, SIGTERM)
+            try #require(Subprocess.waitForExit(client, seconds: 10))
+            for _ in 0..<60 where inner() { usleep(50_000) }
+            #expect(!inner(), "it waits no more")
+            for r in files.requests() where r.name == "inner" { kill(r.client.pid, SIGKILL) }  // with the rule broken it would wait on
+        }
+    }
+
+    /// `nohup steinra run … &` outlives its Terminal tab: a signal its caller ignores stays ignored, for the job too (T205).
+    @Test func aSignalTheCallerIgnoresEndsNothing() throws {
+        let line = "trap '' HUP; exec \"$0\" run --name hup -- /bin/sh -c 'sleep 1; touch \"$MARK\"'"
+        try granted(URL(fileURLWithPath: "/bin/sh"), ["-c", line, Self.binary.path]) { client, job, mark in
+            kill(client.processIdentifier, SIGHUP)
+            kill(job, SIGHUP)   // the tab's whole process group gets it
+            try #require(Subprocess.waitForExit(client, seconds: 10))
+            #expect(client.terminationStatus == 0 && FileManager.default.fileExists(atPath: mark.path), "exit \(client.terminationStatus)")
+        }
+    }
+
+    /// A job started through the agent server in a throwaway home, granted, with its `steinra run` killed.
+    /// - steps: the programs its shell runs once all of it stands. By name: the owner's login files start helpers of their own first, and on a
+    ///   loaded Mac one of those was taken for the step.
+    private func orphaned(_ command: String, steps: [String], _ body: (_ job: JobKey, _ whole: [JobKey], _ id: String, _ home: URL, _ files: GateFiles) throws -> Void) throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("gate-home-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let files = GateFiles(root: home.appendingPathComponent("Library/Application Support/\(ThisApp.bundleID)/gate"))
+        try files.publish(GateState(time: Date(), availableRAM: 24 << 30, pressure: .normal, gpuBusy: 0, waiting: [], running: []))
+        let queued = try Self.call("run_job", ["name": "t207", "command": command, "folder": "/tmp"], home: home)
+        try #require(!queued.isError && Self.soon { !files.requests().isEmpty }, "\(queued.text)")
+        let asked = try #require(files.requests().first)
+        defer { kill(asked.client.pid, SIGKILL) }
+        try files.write(grant: GateGrant(id: asked.id, grantedAt: Date()))
+        try #require(Self.soon { files.request(asked.id)?.child != nil }, "the job started")
+        let job = try #require(files.request(asked.id)?.child)
+        func all() -> [ProcessRow] { ProcessTree.everything(under: job.pid, rows: ProcessProbe().read(includeUnreadable: true) ?? [], myUID: getuid()) }
+        let started = Self.soon { all().dropFirst().map { ActiveWork.exe($0.path) }.sorted() == steps.sorted() }, whole = all().map(JobKey.init)
+        defer { for key in whole where ProcessProbe.alive(key) { kill(key.pid, SIGKILL) } }
+        try #require(started, "\(whole)")
+        kill(asked.client.pid, SIGKILL)
+        try #require(Self.soon { !ProcessProbe.alive(asked.client) })
+        try body(job, whole, asked.id, home, files)
+    }
+
+    static func soon(_ holds: () -> Bool) -> Bool { for _ in 0..<200 { if holds() { return true }; usleep(50_000) }; return false }
+
+    /// T207 (the laptop's T205): a job whose `steinra run` was killed runs on, and cancel_job said "it left the line" over a render that went
+    /// on. All of it ends: the shell, what stands behind its pipe, a pause with a handler of its own in it.
+    @Test func cancelEndsAJobWhoseRunWasKilled() throws {
+        try orphaned("trap 'exit 143' TERM; /bin/sleep 61 | /bin/cat; true", steps: ["sleep", "cat"]) { job, whole, id, home, files in
+            kill(job.pid, SIGSTOP)
+            #expect(Self.soon { ProcessProbe.isStopped(job.pid) })
+            let answer = try Self.call("cancel_job", ["id": id], home: home)
+            #expect(!answer.isError && answer.text.contains("pid \(job.pid), was ended"), "\(answer.text)")
+            #expect(!whole.contains(where: ProcessProbe.alive) && files.request(id) == nil)
+            #expect(try Self.call("job_status", ["id": id], home: home).text.hasPrefix("ended · exit code 143"))
+            #expect(try Self.call("cancel_job", ["id": id], home: home) == ("already ended", true) && !files.stopAsked(id))
+        }
+    }
+
+    /// T207: its shell ends at once and a step of it takes longer: the answer named the dead shell, the next one said "it left the line" over
+    /// the living step, and Steinra gave its place and memory away.
+    @Test func aStepThatOutlivesTheCancelIsNamedAndKeepsThePlace() throws {
+        // Two minutes at most: a suite stopped in the middle left one that nothing but a SIGKILL ends, a row of its own in My jobs (T210).
+        try orphaned("/usr/bin/perl -e '$SIG{TERM} = sub {}; $| = 1; print qq(handles\\n); sleep 1 for 1..120'; true", steps: ["perl"]) { job, whole, id, home, files in
+            let step = try #require(whole.last)
+            // Its own handler stands: asked before, it ended like any other.
+            try #require(Self.soon { (try? String(contentsOf: files.logsDir.appendingPathComponent(id + ".log"), encoding: .utf8))?.contains("handles") == true })
+            let answer = try Self.call("cancel_job", ["id": id], home: home)
+            #expect(answer.isError && answer.text.contains("pid \(step.pid) has not ended"), "\(answer.text)")
+            #expect(!ProcessProbe.alive(job) && ProcessProbe.alive(step) && files.request(id)?.child == step)
+            let look = GateDesk.look(files: files, reading: GateReading(availableRAM: 0, pressure: .normal, gpuBusy: 0), now: Date(), paused: [], alive: ProcessProbe.alive)
+            #expect(look.state.running.map(\.pid) == [step.pid] && look.dropped.isEmpty)
+            kill(step.pid, SIGKILL)
+            #expect(Self.soon { !ProcessProbe.alive(step) })
+            _ = GateDesk.look(files: files, reading: GateReading(availableRAM: 0, pressure: .normal, gpuBusy: 0), now: Date(), paused: [], alive: ProcessProbe.alive)
+            #expect(try Self.call("job_status", ["id": id], home: home).text.hasPrefix("ended without a record"))
+        }
+    }
+
+    /// T207 (the laptop's T205): a cancel right after run_job, before its `steinra run` had asked, was told "unknown id", and the job ran.
+    @Test func aRunCancelledBeforeItAskedStartsNothing() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("gate-home-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let files = GateFiles(root: home.appendingPathComponent("Library/Application Support/\(ThisApp.bundleID)/gate"))
+        try files.publish(GateState(time: Date(), availableRAM: 24 << 30, pressure: .normal, gpuBusy: 0, waiting: [], running: []))
+        // All there is of a run_job in its first moment: the log its run writes to.
+        try FileManager.default.createDirectory(at: files.logsDir, withIntermediateDirectories: true)
+        try Data().write(to: files.logsDir.appendingPathComponent("ee.log"))
+        #expect(try Self.call("cancel_job", ["id": "ee"], home: home) == ("asked to stop", false))
+        #expect(files.stopAsked("ee"))
+        #expect(try Self.call("cancel_job", ["id": "ff"], home: home) == ("unknown id", true))
+        #expect(!files.stopAsked("ff"))
+        let mark = home.appendingPathComponent("ran"), run = Process()
+        (run.executableURL, run.arguments) = (Self.binary, ["run", "--via", "mcp", "--id", "ee", "--name", "t207", "--", "/usr/bin/touch", mark.path])
+        run.environment = ProcessInfo.processInfo.environment.merging(["CFFIXED_USER_HOME": home.path]) { $1 }
+        run.standardError = FileHandle.nullDevice
+        try run.run()
+        defer { if run.isRunning { kill(run.processIdentifier, SIGKILL) } }
+        try #require(Subprocess.waitForExit(run, seconds: 10), "it read the stop and left the line")
+        #expect(run.terminationStatus == 128 + SIGTERM && files.done("ee")?.waitEnd == .stoppedWhileWaiting, "exit \(run.terminationStatus)")
+        #expect(files.request("ee") == nil && !files.stopAsked("ee") && !FileManager.default.fileExists(atPath: mark.path))
+    }
+
+    /// Right after the Mac woke, Steinra's last look is old and Steinra is there: opening it then would show its window.
+    @Test func theAppItselfIsKnownAmongTheProcesses() {
+        func row(_ path: String, uid: UInt32 = 501) -> ProcessRow { ProcessRow(pid: 9, path: path, uid: uid, footprint: 0) }
+        #expect(GateFiles.appRuns([row("/Applications/Steinra.app/Contents/MacOS/Steinra")], myUID: 501))
+        #expect(!GateFiles.appRuns([row("/Applications/Steinra.app/Contents/Helpers/steinra"), row("/Applications/Steinra.app/Contents/MacOS/Steinra", uid: 502)], myUID: 501))
     }
 
     /// T82: once Steinra names who holds the GPU, `steinra status` prints it and a waiting GPU job's line says it at once.
@@ -219,9 +379,10 @@ import Testing
         let heard = Heard()
         err.fileHandleForReading.readabilityHandler = { heard.add($0.availableData) }
         try client.run()
-        defer { if client.isRunning { client.terminate() } }
+        defer { if client.isRunning { kill(client.processIdentifier, SIGKILL) } }
         for _ in 0..<100 where !heard.text.contains("held by") { usleep(50_000) }
-        client.terminate()
+        // Killed, not asked: its last record, written after this test had removed the home, made the folder again (T207).
+        kill(client.processIdentifier, SIGKILL)
         err.fileHandleForReading.readabilityHandler = nil
         let lines = heard.text
         #expect(lines.contains("GPU is 97 % busy — starts under 80 %; held by Blender 82 % (pid 4120)"), "\(lines)")
@@ -232,5 +393,112 @@ import Testing
         private var data = Data()
         func add(_ d: Data) { lock.withLock { data += d } }
         var text: String { lock.withLock { String(decoding: data, as: UTF8.self) } }
+    }
+
+    /// A closed Terminal tab: what `steinra run` says as it ends went to a screen that is gone, and it crashed there (a report on the owner's Mac, 2026-12-22).
+    @Test func aRunWhoseTerminalIsGoneEndsWithoutACrash() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("gate-home-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let files = GateFiles(root: home.appendingPathComponent("Library/Application Support/\(ThisApp.bundleID)/gate"))
+        try files.publish(GateState(time: Date(), availableRAM: 24 << 30, pressure: .normal, gpuBusy: 0, waiting: [], running: []))
+        var screen: Int32 = -1, tab: Int32 = -1
+        try #require(openpty(&screen, &tab, nil, nil, nil) == 0)
+        let run = Process(), terminal = FileHandle(fileDescriptor: tab, closeOnDealloc: false)
+        (run.executableURL, run.arguments) = (Self.binary, ["run", "--name", "tab", "--", "/bin/sleep", "1"])
+        run.environment = ProcessInfo.processInfo.environment.merging(["CFFIXED_USER_HOME": home.path]) { $1 }
+        (run.standardInput, run.standardOutput, run.standardError) = (terminal, terminal, terminal)
+        try run.run()
+        defer { if run.isRunning { kill(run.processIdentifier, SIGKILL) } }
+        try #require(Self.soon { !files.requests().isEmpty }, "it waits for its turn")
+        close(tab)
+        close(screen)
+        kill(run.processIdentifier, SIGTERM)
+        try #require(Subprocess.waitForExit(run, seconds: 10))
+        #expect(run.terminationReason == .exit && run.terminationStatus == 128 + SIGTERM, "\(run.terminationReason.rawValue) \(run.terminationStatus)")
+        #expect(files.requests().isEmpty, "its place in the line is given back")
+    }
+
+    /// T245, looked for here after the laptop's 58afec1c: Ctrl-C reaches the job and its `steinra run` at once. A job that answers it with exit 0 and is gone at once is no
+    /// whole run all the same, or its few seconds stand in the ledger as the time it takes.
+    @Test func aJobEndedByCtrlCSaysSoAlsoWhenItAnswersWithZero() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("gate-home-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let files = GateFiles(root: home.appendingPathComponent("Library/Application Support/\(ThisApp.bundleID)/gate"))
+        try files.publish(GateState(time: Date(), availableRAM: 24 << 30, pressure: .normal, gpuBusy: 0, waiting: [], running: []))
+        let ready = home.appendingPathComponent("ready"), run = Process()
+        (run.executableURL, run.arguments) = (Self.binary, ["run", "--name", "c", "--id", "c1", "--", "/usr/bin/perl", "-e", "$SIG{INT} = sub { exit 0 }; open(F, '>', '\(ready.path)'); close F; sleep 30"])
+        run.environment = ProcessInfo.processInfo.environment.merging(["CFFIXED_USER_HOME": home.path]) { $1 }
+        (run.standardInput, run.standardOutput, run.standardError) = (FileHandle.nullDevice, FileHandle.nullDevice, FileHandle.nullDevice)
+        try run.run()
+        let group = run.processIdentifier
+        defer { if run.isRunning { kill(-group, SIGKILL) } }
+        try #require(getpgid(group) == group, "a group of its own, as a terminal's front job has")
+        try #require(Self.soon { !files.requests().isEmpty }, "it waits for its turn")
+        try files.write(grant: GateGrant(id: "c1", grantedAt: Date()))
+        try #require(Self.soon { FileManager.default.fileExists(atPath: ready.path) }, "the job runs")
+        kill(-group, SIGINT)
+        try #require(Subprocess.waitForExit(run, seconds: 20))
+        let done = files.done("c1")
+        #expect(run.terminationStatus == 0 && done?.exitCode == 0 && done?.stopped == true, "\(String(describing: done))")
+    }
+
+    /// T224: an agent that read the run's lines through a pipe and went (`2>&1 | head -1`): macOS ended the run at its next word, "starting" among them, so
+    /// the job it had just been let run never did. The job itself is ended by a closed pipe, as it would be without Steinra.
+    @Test func aRunWhoseReaderIsGoneRunsItsJobAllTheSame() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("gate-home-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let files = GateFiles(root: home.appendingPathComponent("Library/Application Support/\(ThisApp.bundleID)/gate")), proof = home.appendingPathComponent("ran")
+        func state(_ running: [GateState.Job] = []) -> GateState { GateState(time: Date(), availableRAM: 24 << 30, pressure: .normal, gpuBusy: 0, waiting: [], running: running) }
+        try files.publish(state())
+        let run = Process(), said = Pipe()
+        // `yes` writes into the closed pipe until macOS ends it: 128 + 13 is the job's own end.
+        (run.executableURL, run.arguments) = (Self.binary, ["run", "--name", "pipe", "--id", "pipe1", "--", "/bin/sh", "-c", "touch '\(proof.path)'; /usr/bin/yes; exit $?"])
+        run.environment = ProcessInfo.processInfo.environment.merging(["CFFIXED_USER_HOME": home.path]) { $1 }
+        (run.standardInput, run.standardOutput, run.standardError) = (FileHandle.nullDevice, said, said)
+        try run.run()
+        defer { if run.isRunning { kill(run.processIdentifier, SIGKILL) } }
+        try #require(Self.soon { !files.requests().isEmpty }, "it waits for its turn")
+        // Both ends of ours: nobody reads any more.
+        try said.fileHandleForReading.close()
+        try said.fileHandleForWriting.close()
+        let request = try #require(files.requests().first)
+        try files.write(grant: GateGrant(id: request.id, grantedAt: Date()))
+        try #require(Subprocess.waitForExit(run, seconds: 20))
+        #expect(FileManager.default.fileExists(atPath: proof.path), "the job ran")
+        #expect(run.terminationReason == .exit && run.terminationStatus == 128 + SIGPIPE, "\(run.terminationReason.rawValue) \(run.terminationStatus)")
+        #expect(files.done(request.id)?.exitCode == 128 + SIGPIPE && files.done(request.id)?.stopped == nil && files.requests().isEmpty)
+    }
+
+    /// T199 (the laptop's 92464422): when Steinra cannot be told the job's process, the run says so; nobody did, and the job had no
+    /// Pause in My jobs.
+    @Test func aRequestThatCannotBeWrittenIsSaid() throws {
+        let run = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/PulseGate/GateRun.swift"), encoding: .utf8)
+        #expect(!run.contains("try? files.ask(") && run.components(separatedBy: "do { try files.ask(request) } catch {").count == 3)
+        // T207: judged again for "starting", a stop asked in the moment the run wrote its request was told "unknown id", and the job ran.
+        let host = try String(contentsOf: Self.binary.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/PulseGate/main.swift"), encoding: .utf8)
+        #expect(host.contains("stopEarly: { (try? files.askToStop($0)) != nil },"))
+    }
+
+    /// T196 (the laptop's 349d7398): a run given another job's id overwrote its request with itself as the client.
+    @Test func aRunRefusesAnIDAnotherJobHolds() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("gate-home-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let files = GateFiles(root: home.appendingPathComponent("Library/Application Support/\(ThisApp.bundleID)/gate"))
+        try files.publish(GateState(time: Date(), availableRAM: 24 << 30, pressure: .normal, gpuBusy: 0, waiting: [], running: []))
+        let theirs = GateRequest(id: "aa", name: "theirs", folder: "/", command: ["x"], needRAM: nil, gpu: false,
+                                 client: JobKey(pid: getpid(), started: ProcessProbe.started(getpid())), askedAt: Date(timeIntervalSince1970: 1_800_000_000), via: "cli")
+        try files.ask(theirs)
+        let p = Process()
+        p.executableURL = Self.binary
+        p.arguments = ["run", "--id", "aa", "--", "/usr/bin/true"]
+        p.environment = ProcessInfo.processInfo.environment.merging(["CFFIXED_USER_HOME": home.path]) { $1 }
+        p.standardError = FileHandle.nullDevice
+        try p.run()
+        defer { if p.isRunning { kill(p.processIdentifier, SIGKILL) } }
+        try #require(Subprocess.waitForExit(p, seconds: 10), "refused at once")
+        #expect(p.terminationStatus == 64)
+        #expect(files.request("aa") == theirs && files.done("aa") == nil)
     }
 }

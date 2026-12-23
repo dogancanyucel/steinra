@@ -137,12 +137,44 @@ public enum WinApps {
         return out
     }
 
+    /// What an app's update meets among its own running programs, as Free up memory's rows know them.
+    public enum Open: Equatable, Sendable {
+        /// One a normal quit reaches: the page offers its Quit, and the update waits for the next Install.
+        case quitHere(WinFreeUp.Row)
+        /// One Steinra never quits and he can: Claude, or a program that holds a Claude Code session, which its update may end. The update waits.
+        case quitFirst
+        /// None, or only programs without a window, which nobody can quit: "Quit it first" kept their update away for good (T223). The question
+        /// comes and names them, and says of each that holds a job that it does.
+        case inBackground([WinFreeUp.Row])
+    }
+
+    /// Whether a Claude Code session runs in one of them: his quit ends it too, and of a "Node.js" that is open nothing on his screen told him so (T223, G3-2).
+    /// - sessions: as `open` takes them; nil, not read, says nothing.
+    public static func holdsSession(_ rows: [WinFreeUp.Row], _ sessions: Set<UInt32>?) -> Bool {
+        sessions.map { held in rows.contains { !held.isDisjoint(with: $0.program.pids) } } ?? false
+    }
+
+    /// - sessions, jobs: the processes Claude Code sessions run as and under, and those of every row on My jobs with what stands above them. By the name
+    ///   `claude` alone, an npm session's node.exe was "in the background" to an update of Node.js, and so was a render's python.exe (T223, G3-2).
+    ///   nil: they could not be read, so each may hold a job.
+    public static func open(_ rows: [WinFreeUp.Row], sessions: Set<UInt32>?, jobs: Set<UInt32>?) -> Open {
+        if let row = rows.first(where: \.canQuit) { return .quitHere(row) }
+        guard rows.allSatisfy({ $0.note == .noWindow }), !holdsSession(rows, sessions) else { return .quitFirst }
+        return .inBackground(rows.map { row in
+            var row = row
+            if !(jobs?.isDisjoint(with: row.program.pids) ?? false) { row.note = .mayRunAJob }
+            return row
+        })
+    }
+
     /// The running programs whose executable sits in `folder`, except those in another program's folder inside it.
     public static func running(in folder: String, _ programs: [WinProgram], othersInside: [String]) -> [WinProgram] {
         let root = folder.lowercased() + "\\", others = othersInside.map { $0.lowercased() + "\\" }
-        return programs.filter { p in
-            let path = p.path.lowercased()
-            return path.hasPrefix(root) && !others.contains { path.hasPrefix($0) }
+        return programs.compactMap { p in
+            p.part { place in
+                let path = place.lowercased()
+                return path.hasPrefix(root) && !others.contains { path.hasPrefix($0) }
+            }
         }
     }
 

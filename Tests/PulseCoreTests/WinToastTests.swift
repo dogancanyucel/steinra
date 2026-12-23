@@ -65,7 +65,7 @@ import Testing
         let app = try String(contentsOf: root.appendingPathComponent("Sources/PulseWin/main.swift"), encoding: .utf8)
         let strip = try String(contentsOf: root.appendingPathComponent("Sources/PulseWin/Strip.swift"), encoding: .utf8)
         #expect(setup.contains("function InitializeUninstall(): Boolean;"))
-        #expect(setup.contains("FindWindowByClassName('SteinraStrip')") && app.contains("let stripClass = wideForever(\"SteinraStrip\")"))
+        #expect(setup.contains("FindWindowByClassName('SteinraStrip')") && app.contains("let stripClass = wideForever(measuringCopy ? \"SteinraStripCopy\" : \"SteinraStrip\")"))
         #expect(setup.contains("PostMessage(Strip, 16, 2, 0);") && strip.contains("if wParam == 2 { closingBy = .owner }"))
     }
 
@@ -93,11 +93,23 @@ import Testing
         let start = try #require(keeper.range(of: "func lookAtGate("))
         let end = try #require(keeper.range(of: "\n}\n", range: start.upperBound..<keeper.endIndex))
         let body = keeper[start.upperBound..<end.lowerBound]
-        #expect(body.contains("for job in gateTimedNotices.toTell(look.timed) { raise(TimedNotices.alert(job, now: now)) }"))
-        #expect(keeper.contains("var gateTimedNotices = TimedNotices()"))
+        #expect(body.contains("for job in timedNotices.toTell(look.timed) { raise(TimedNotices.alert(job, now: now)) }"))
+        #expect(keeper.contains("var gateTimedNotices: TimedNotices?"))
+        // Written back after the telling, or the same job is told at every look (T223: with that line gone nothing was red).
+        let told = try #require(body.range(of: "raise(TimedNotices.alert(job, now: now)) }"))
+        #expect(body[told.upperBound...].contains("gateTimedNotices = timedNotices"))
     }
 
     @Test func theAppIDIsTheBundleID() {
         #expect(WinToast.appID == "com.dogancanyucel.steinra")
+    }
+}
+
+/// T202 (G5-7): XML allows no control character, not even escaped: a job name with one lost its toast.
+@Suite struct ToastControlCharacterTests {
+    @Test func aControlCharacterBecomesASpace() {
+        #expect(WinToast.escaped("a\u{1}b\u{0}c\u{FFFF}") == "a b c ")
+        #expect(WinToast.escaped("one\ttwo\r\nthree") == "one\ttwo\r\nthree")
+        #expect(WinToast.escaped("<Élodie & 👩‍💻>") == "&lt;Élodie &amp; 👩‍💻&gt;")
     }
 }

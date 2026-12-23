@@ -94,6 +94,22 @@ import WinSDK
         let own = GoneLeftovers.removeOwn([f.runPiece], places: f.places)
         #expect(own.failures.map(\.why) == [.stillInstalled("app.exe")])
         #expect(Registry.text(HKEY_CURRENT_USER, f.run, f.id) != nil)
+        // T223: the elevated copy, whose own scan does not offer it, said it was no longer there.
+        #expect(GoneLeftovers.removeElevated(asked: [f.runPiece], places: f.places).map(\.why) == [.stillInstalled(f.id)])
+    }
+
+    /// T223: a startup entry whose name a `.reg` file cannot hold: its copy held the lines after the break as lines of their own, which regedit
+    /// writes as administrator when he restores it.
+    @Test func anEntryItsCopyCannotHoldStays() throws {
+        let f = try Fixture()
+        defer { f.cleanUp() }
+        let name = f.id + "\"=\"b\"\r\n[HKEY_LOCAL_MACHINE\\SOFTWARE\\" + f.id + "]"
+        f.set(f.run, name, "\"" + f.program + "\"")
+        defer { _ = withWide(f.run) { k in withWide(name) { RegDeleteKeyValueW(HKEY_CURRENT_USER, k, $0) } } }
+        var piece = f.runPiece
+        piece.value = name
+        #expect(GoneLeftovers.removeOwn([piece], places: f.places).failures.map(\.why) == [.notPermitted])
+        #expect(Registry.text(HKEY_CURRENT_USER, f.run, name) != nil)
     }
 
     /// A startup entry or task re-pointed since the look at a program that is there now is that program's: it stays,
@@ -127,6 +143,9 @@ import WinSDK
             try Data([1]).write(to: URL(fileURLWithPath: path + "\\x.txt"))
         }
         f.set(f.uninstall, "InstallLocation", owned)
+        // T223: an entry Settings does not show owns its folder too. Four bytes 01 00 00 00 read as the number 1.
+        f.set(f.uninstall, "SystemComponent", "\u{1}")
+        #expect(f.entry == nil && InstalledApps.registered().all.contains { $0.key == f.id }, "the setup: hidden from Settings' list")
         let asked = [WinGonePiece(kind: .folder, path: free), WinGonePiece(kind: .folder, path: owned),
                      WinGonePiece(kind: .machineKey, path: "SOFTWARE\\Microsoft\\Edge"),
                      WinGonePiece(kind: .folder, path: f.folder + "Missing")]

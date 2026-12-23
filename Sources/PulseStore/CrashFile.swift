@@ -21,14 +21,21 @@ public final class CrashFile: @unchecked Sendable {
         -> (log: Crashes.Log, readable: Bool, added: Int, saveError: (any Error)?) {
         lock.lock()
         defer { lock.unlock() }
-        let old = store.current()
+        // A held file is merged as empty and never saved over (T202, G8-4: the stored crashes the event log no longer
+        // holds, and the seen marks, were lost).
+        let stored = store.forUpdate()
+        let old = stored ?? store.fresh
         var log = found.map { Crashes.merge(old, found: $0, now: now) } ?? old
         if thenSeen { log = Crashes.markSeen(log) }
         let added = Set(log.records.map(\.id)).subtracting(old.records.map(\.id)).count
         // Unsaved, the dot comes back at the next start and goes at the next visit: nothing is lost.
         var saveError: (any Error)?
         if log != old {
-            do { try store.save(log) } catch { saveError = error }
+            if stored == nil {
+                saveError = CocoaError(.fileReadNoPermission, userInfo: [NSFilePathErrorKey: store.url.path])
+            } else {
+                do { try store.save(log) } catch { saveError = error }
+            }
         }
         return (log, found != nil, added, saveError)
     }

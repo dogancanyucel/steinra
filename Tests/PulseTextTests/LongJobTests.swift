@@ -14,6 +14,24 @@ import Testing
         return RenderState(text: "name=s12_shore\nengine=unreal\npreset=final\n\(f)pid=991\nstart=\(t0.timeIntervalSince1970 - secondsAgo)\n")!
     }
 
+    /// T210: the preview said which render runs and not whose.
+    @Test func aJobSaysWhoseItIsBeforeItsFrames() {
+        var j = LongJob.render(render(), framesDone: 140, now: t0)
+        let nobodys = j
+        j.agent = "Gatherfall-games"
+        #expect(j.status(at: t0) == "Gatherfall-games · Frames: 140/300 · 11m left" && j != nobodys)
+        let heavy = RunningJob(name: "trellis", needGB: 18, usedGB: nil, started: t0, runs: [], agent: "Noodlewhy")
+        #expect(LongJobs.current(heavy: heavy, renders: [j], now: t0).map(\.agent) == ["Gatherfall-games", "Noodlewhy"])
+    }
+
+    /// 100 of 200 frames in an hour, then three hours paused: an hour to go, not four, and none to tell while it stands (T205).
+    @Test func aPauseIsNoWorkAndAPausedRenderHasNoTimeLeft() throws {
+        let state = try #require(RenderState(text: "name=eye\npid=7\nframes=200\nstart=\(Int(t0.timeIntervalSince1970) - 14_400)\n"))
+        #expect(LongJob.render(state, framesDone: 100, now: t0, pausedFor: 10_800).left(at: t0) == 3_600)
+        let standing = LongJob.render(state, framesDone: 100, now: t0, paused: true, pausedFor: 10_800)
+        #expect(standing.finishes == nil && standing.status(at: t0).lowercased().contains("paused"), "\(standing.status(at: t0))")
+    }
+
     @Test func aRenderFinishesAtItsFramePace() throws {
         // 140 of 300 frames in 600 s → 160 more at 600/140 s each (render-run status's own rule).
         let j = LongJob.render(render(), framesDone: 140, now: t0)
@@ -49,20 +67,22 @@ import Testing
     }
 
     @Test func aHeavyJobEndsAtItsTypicalRun() {
-        let j = LongJob.heavy(name: "trellis", started: t0.addingTimeInterval(-300), typicalSeconds: 1200, now: t0)
+        let j = LongJob.heavy(name: "trellis", started: t0.addingTimeInterval(-300), runs: [1200, 1200, 1200], now: t0)
         #expect(j.left(at: t0) == 900)
         #expect(j.status(at: t0) == "about 15m left (typical run)")
     }
 
     /// The bug the twin in My jobs had: past its typical run it said "about 0s left". Unknown is not zero.
     @Test func aHeavyJobPastItsTypicalRunIsUnknownNotZero() {
-        let late = LongJob.heavy(name: "trellis", started: t0.addingTimeInterval(-1500), typicalSeconds: 1200, now: t0)
+        let late = LongJob.heavy(name: "trellis", started: t0.addingTimeInterval(-1500), runs: [900, 1200, 1400], now: t0)
         #expect(late.finishes == nil && late.left(at: t0) == nil)
         #expect(late.status(at: t0) == "past its typical 20m")
         #expect(LongJobs.labelText([late], now: t0) == "—")
-        let never = LongJob.heavy(name: "new-model", started: t0, typicalSeconds: nil, now: t0)
-        #expect(never.status(at: t0) == "no past run to estimate from")
-        #expect(LongJob.heavy(name: "x", started: nil, typicalSeconds: 600, now: t0).finishes == nil)
+        let never = LongJob.heavy(name: "new-model", started: t0, runs: [], now: t0)
+        #expect(never.status(at: t0) == "end not known yet")
+        #expect(LongJob.heavy(name: "x", started: nil, runs: [600, 600, 600], now: t0).finishes == nil)
+        let some = LongJob.heavy(name: "trellis", started: t0.addingTimeInterval(-1300), runs: [900, 1200, 1400], now: t0)
+        #expect(some.left(at: t0) == 100, "past the middle one, not past the longest (T226)")
     }
 
     /// Built when the frames were counted, the time left counts down between reads (the sampler re-reads every 10–30 s).
@@ -75,9 +95,9 @@ import Testing
 
     @Test func labelShowsNothingWithoutAJobAndTheLongestKnownOtherwise() {
         #expect(LongJobs.labelText([], now: t0) == nil)
-        let soon = LongJob.heavy(name: "a", started: t0, typicalSeconds: 120, now: t0)
-        let later = LongJob.heavy(name: "b", started: t0, typicalSeconds: 3900, now: t0)
-        let unknown = LongJob.heavy(name: "c", started: t0, typicalSeconds: nil, now: t0)
+        let soon = LongJob.heavy(name: "a", started: t0, runs: [120, 120, 120], now: t0)
+        let later = LongJob.heavy(name: "b", started: t0, runs: [3900, 3900, 3900], now: t0)
+        let unknown = LongJob.heavy(name: "c", started: t0, runs: [], now: t0)
         #expect(LongJobs.labelText([soon, unknown, later], now: t0) == "1h 5m")
         #expect(LongJobs.labelText([unknown], now: t0) == "—")
         #expect(LongJobs.sorted([unknown, soon, later]).map(\.name) == ["b", "a", "c"])
@@ -86,9 +106,9 @@ import Testing
     /// A render started under heavy-run is one job: its frames give the estimate, the lock is not listed again.
     @Test func aRenderUnderHeavyRunIsListedOnce() {
         let r = LongJob.render(render(), framesDone: 140, now: t0)
-        let sameName = RunningJob(name: "s12_shore", needGB: 12, usedGB: 8, started: t0.addingTimeInterval(-700), typicalSeconds: nil)
+        let sameName = RunningJob(name: "s12_shore", needGB: 12, usedGB: 8, started: t0.addingTimeInterval(-700), runs: [])
         #expect(LongJobs.current(heavy: sameName, renders: [r], now: t0) == [r])
-        let other = RunningJob(name: "trellis", needGB: 18, usedGB: 9, started: t0, typicalSeconds: nil)
+        let other = RunningJob(name: "trellis", needGB: 18, usedGB: 9, started: t0, runs: [])
         #expect(LongJobs.current(heavy: other, renders: [r], now: t0).map(\.name) == ["s12_shore", "trellis"])
         #expect(LongJobs.current(heavy: nil, renders: [], now: t0).isEmpty)
     }

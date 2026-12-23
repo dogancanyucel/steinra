@@ -28,10 +28,26 @@ import Testing
         let show = try #require(main.range(of: "case UINT(WM_SHOWWINDOW):"))
         let rest = main[show.upperBound...]
         let hide = try #require(rest.range(of: "} else {"))
-        let end = rest.range(of: "case UINT(", range: hide.upperBound..<rest.endIndex)?.lowerBound ?? rest.endIndex
+        // Required: with no next case the window ran to the file's end, and any KillTimer there would have passed it.
+        let end = try #require(rest.range(of: "case UINT(", range: hide.upperBound..<rest.endIndex)).lowerBound
         let branch = String(rest[hide.upperBound..<end])
         // resetRail stops the rail's own timer.
         let missing = timers.filter { !branch.contains("KillTimer(window, \($0))") && !($0 == "railTimer" && branch.contains("resetRail(window)")) }
         #expect(missing.isEmpty, "a main window timer left running while the window is hidden: \(missing.sorted())")
+        // Minimized, the window gets no WM_SHOWWINDOW and still counts as visible: the same timers stop there (G5-11).
+        let small = try MeasuringCopyTests.window(try MeasuringCopyTests.source("MainWindow.swift"),
+                                                  from: "if wParam == WPARAM(SIZE_MINIMIZED) {", to: "return 0")
+        let left = timers.filter { !small.contains("KillTimer(window, \($0))") && !($0 == "railTimer" && small.contains("resetRail(window)")) }
+        #expect(left.isEmpty, "a main window timer left running while the window is minimized: \(left.sorted())")
+        let source = try MeasuringCopyTests.source("MainWindow.swift")
+        #expect(source.contains("var mainSeen: Bool { mainWindow.map { IsWindowVisible($0) && !IsIconic($0) } ?? false }"))
+        let refresh = try MeasuringCopyTests.window(source, from: "func refreshMain() {", to: "\n}\n")
+        #expect(refresh.contains("guard mainSeen else { return }"), "a minimized window still walks every process")
+        // T223, D5: a page shown in a minimized window was read there, and again as the window came back.
+        #expect(try MeasuringCopyTests.window(source, from: "func showPage(_ page: RailPage) {", to: "\n}\n").contains("if mainSeen { readOnArrival(page) }"))
+        // D6: back from the taskbar all of it starts again but the rail's timer, which its next move starts.
+        let back = try MeasuringCopyTests.window(source, from: "if mainMinimized {\n", to: "\n        }\n")
+        #expect(back.contains("mainMinimized = false") && back.contains("readOnArrival(currentPage)"))
+        for timer in timers where timer != "railTimer" && small.contains("KillTimer(window, \(timer))") { #expect(back.contains("SetTimer(window, \(timer), "), "\(timer) stands still for good") }
     }
 }

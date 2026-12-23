@@ -40,7 +40,7 @@ public enum MakerUpdaters {
     public static func install(_ updater: WinMakerUpdater) -> WingetApps.Install {
         guard WinApps.isPackageID(updater.packageID), WinApps.isPackageID(updater.source), let winget = WingetApps.exe() else { return .couldNotStart }
         let arguments = WinMakers.installArguments(updater).joined(separator: " ")  // every word checked above: no quoting needed
-        switch InstalledApps.captured(winget, arguments, tool: "winget", seconds: 3600) {  // not words: a tool's name
+        switch InstalledApps.captured(winget, arguments, tool: "winget", seconds: 3600, leavesChildren: true) {  // not words: a tool's name
         case .success(let run): return .finished(WinMakers.outcome(exitCode: Int32(bitPattern: run.code)))
         case .failure(.timedOut): return .timedOut
         case .failure: return .couldNotStart

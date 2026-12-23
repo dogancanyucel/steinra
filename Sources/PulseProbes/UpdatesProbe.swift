@@ -29,7 +29,8 @@ public enum UpdatesProbe {
         switch brewList(fetch: false, home: home) {
         case .notInstalled: .notInstalled
         case .listMissing: .listMissing
-        case .packages(let list): .outdated(list.map(\.name))
+        // Not the ones he pinned: they stay at their version because he said so, and kept the row amber for good.
+        case .packages(let list): .outdated(list.filter { !$0.pinned }.map(\.name), listed: listDate(home: home))
         case .failed: nil
         }
     }
@@ -54,32 +55,55 @@ public enum UpdatesProbe {
             let u = Subprocess.run(brew, ["update", "--quiet"], timeout: 120, environment: quiet)
             guard u.succeeded else { return .failed(exitCode(u)) }
         } else {
-            let files = (FileManager.default.enumerator(atPath: home + "/Library/Caches/Homebrew/api")?.allObjects as? [String]) ?? []
-            guard UpdateChannels.hasPackageList(files) else { return .listMissing }
+            guard UpdateChannels.hasPackageList(apiFiles(home: home)) else { return .listMissing }
         }
         let r = Subprocess.run(brew, ["outdated", "--json=v2"], timeout: 30, environment: offline)
         guard r.succeeded, let list = UpdateChannels.packages(brewJSON: Data(r.stdout.utf8)) else { return .failed(exitCode(r)) }
         let casks = list.filter(\.cask).map(\.name)
-        return .packages(casks.isEmpty ? list : UpdateChannels.withApps(list, caskApps(casks)))
+        return .packages(UpdateChannels.withoutOwn(casks.isEmpty ? list : UpdateChannels.withApps(list, caskPlaces(casks)), own: Bundle.main.bundleURL.path))
     }
 
-    /// Each cask's app paths in one `brew info` for all of them (T91); nil when brew did not answer.
-    static func caskApps(_ casks: [String]) -> [String: [String]]? {
+    static func apiFiles(home: String) -> [String] { (FileManager.default.enumerator(atPath: home + "/Library/Caches/Homebrew/api")?.allObjects as? [String]) ?? [] }
+    /// When Homebrew last asked for its package list: it stamps the file also when the servers had nothing newer.
+    static func listDate(home: String) -> Date? {
+        apiFiles(home: home).filter { UpdateChannels.hasPackageList([$0]) }
+            .compactMap { (try? FileManager.default.attributesOfItem(atPath: home + "/Library/Caches/Homebrew/api/" + $0))?[.modificationDate] as? Date }.max()
+    }
+
+    /// Where each cask puts its apps, in one `brew info` for all of them (T91); nil when brew did not answer.
+    static func caskPlaces(_ casks: [String]) -> [String: UpdateChannels.CaskPlace]? {
         guard let brew else { return nil }
         let r = Subprocess.run(brew, ["info", "--cask", "--json=v2"] + casks, timeout: 30, environment: offline)
-        return r.succeeded ? UpdateChannels.caskApps(infoJSON: Data(r.stdout.utf8)) : nil
+        return r.succeeded ? UpdateChannels.caskPlaces(infoJSON: Data(r.stdout.utf8)) : nil
     }
 
     /// Updates one package. 30 minutes: a large app downloads and installs inside it; past it the owner checks again.
     /// No `brew update` first — Check for updates already fetched the list this Update came from.
-    public static func upgrade(_ p: UpdateChannels.Package) -> UpdateChannels.UpgradeOutcome {
+    /// - inUse: the formulae something runs from (`UpdateChannels.formulaeInUse`), whose old files stay: a job that reads one later found none. They go with a later update.
+    public static func upgrade(_ p: UpdateChannels.Package, inUse: [String]) -> UpdateChannels.UpgradeOutcome {
         guard let brew else { return .noAnswer }
-        let r = Subprocess.run(brew, UpdateChannels.upgradeArguments(p), timeout: 1800, outlivesUs: true, environment: offline)
+        let r = Subprocess.run(brew, UpdateChannels.upgradeArguments(p), timeout: 1800, outlivesUs: true, environment: environment(inUse: inUse))
         return UpdateChannels.upgradeOutcome(exitCode: exitCode(r), stderr: r.stderr)
     }
 
-    /// Where a cask puts its apps, read now: an update names an app still open before it replaces it.
-    public static func appPaths(cask: String) -> [String] { caskApps([cask])?[cask] ?? [] }
+    /// Where a cask puts its apps, read now: an update names an app still open before it replaces it. nil when brew did not
+    /// say: read as no app, the update went on and replaced one that was running (T196).
+    public static func place(cask: String) -> UpdateChannels.CaskPlace? { caskPlaces([cask])?[cask] }
+
+    static func environment(inUse: [String]) -> [String: String] {
+        inUse.isEmpty ? offline : offline.merging(["HOMEBREW_NO_CLEANUP_FORMULAE": inUse.joined(separator: ",")]) { a, _ in a }
+    }
+
+    /// The processes that run from a package now (`UpdateChannels.running`).
+    public static func running(_ p: UpdateChannels.Package, place: UpdateChannels.CaskPlace?, rows: [ProcessRow]) -> [ProcessRow] {
+        guard let prefix else { return [] }
+        let held = UpdateChannels.running(p, place: place, prefix: prefix, paths: rows.map(\.path))
+        return rows.filter { held.contains($0.path) }
+    }
+
+    /// Homebrew's own folder: `brew` lies in its `bin`.
+    private static var prefix: String? { brew.map { (($0 as NSString).deletingLastPathComponent as NSString).deletingLastPathComponent } }
+    public static func formulaeInUse(_ rows: [ProcessRow]) -> [String] { prefix.map { UpdateChannels.formulaeInUse(prefix: $0, paths: rows.map(\.path)) } ?? [] }
 
     /// `offline` without its no-update switch, for `brew update` itself.
     static let quiet = offline.filter { $0.key != "HOMEBREW_NO_AUTO_UPDATE" }

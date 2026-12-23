@@ -40,7 +40,8 @@ func drawSettings(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     y += 34 + 18 + Painter.titleSlash
     y = drawLanguageCard(p, x: pad, y: y, w: w, parts: &parts) + 14
     y = drawLabelCard(p, x: pad, y: y, w: w, parts: &parts) + 14
-    y = drawConductorSwitch(p, x: pad, y: y, w: w, parts: &parts)
+    y = drawConductorSwitch(p, x: pad, y: y, w: w, parts: &parts) + 14
+    y = drawSelfUpdate(p, x: pad, y: y, w: w, parts: &parts)
     return (y + pad, parts)
 }
 
@@ -134,15 +135,13 @@ private func drawLabelCard(_ p: Painter, x: Double, y: Double, w: Double, parts:
     }
     top += 26 + 12
 
-    // The label on a dark bar, as the strip shows it over a dark photo; red on a warning, as there.
+    // The label as the strip shows it over a dark photo; its capsules red on a warning, as there.
     let bar = p.box(x + 16, top, Double(size.cx) / p.k, labelH)
     if p.isVisible(bar) {
-        let warn = !label.warnings.isEmpty
         // The strip keeps its label left to right in every language, so its copy here does too.
         keepingLeftToRight(bar) {
-            p.canvas.fillRounded(bar, radius: 6 * p.k, warn ? Ink.pill : 0x000000, alpha: warn ? 1 : 0.45)
-            drawLabelPieces(pieces, p.context, p.canvas, left: Int32(bar.x.rounded()), top: Int32(bar.y.rounded()),
-                            warn: warn, ink: Ink.white, on: p.window)
+            drawGlassLabel(pieces, p.context, p.canvas, left: Int32(bar.x.rounded()), top: Int32(bar.y.rounded()),
+                           warn: !label.warnings.isEmpty, glass: .over([], blur: 0), glassLeft: 0, on: p.window)
         }
     }
     parts.append(Drawn(box: bar, target: .message) { tf(.settingsTopBarNowWindows, ["label": menuLabel.spoken(for: .windows)]) })

@@ -81,6 +81,47 @@ import WinSDK
         #expect(try StartupItems.steinraTask(named: name).get()?.state == .on)
     }
 
+    /// T223: a folder with letters the console's code page lacks: read through schtasks it came back as another path, so the row said its file was gone.
+    @Test func aTasksProgramKeepsItsLetters() throws {
+        let places = try #require(InstalledApps.places()), id = "ZzLetters" + String(UUID().uuidString.prefix(8))
+        let folder = places.programData + "\\" + id + "\u{11F}\u{F6}\u{131}", program = folder + "\\app.exe"
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        try Data([1]).write(to: URL(fileURLWithPath: program))
+        #expect(TaskFixture.schtasks(["/Create", "/TN", id, "/TR", program, "/SC", "ONCE", "/ST", "23:59", "/SD", TaskFixture.yearAway(), "/F"]) == 0)
+        defer { _ = TaskFixture.schtasks(["/Delete", "/TN", id, "/F"]) }
+        let item = try #require(try StartupItems.steinraTask(named: id).get())
+        #expect(item.program == program && item.fileFound == true, "\(item.program ?? "nil")")
+    }
+
+    /// T223 (G3-7): only "not there" and "not yours to see" are no task; a call that failed for another reason is no answer.
+    @Test func aTaskThatDidNotComeIsNoneOnlyWhenWindowsSaysSo() {
+        func code(_ number: UInt32) -> Refusal? { BackgroundItems.noTask(Int32(bitPattern: number)) }
+        #expect(code(0x8007_0002) == nil && code(0x8007_0005) == nil)
+        #expect(code(0x8007_06BA) == .systemCode(0x8007_06BA) && code(0) == .outputUnread(tool: "Task Scheduler"))
+    }
+
+    /// T223: the way back is written down before the act, and the still-running card goes only with a Quit he confirmed.
+    @Test func theWayBackIsWrittenBeforeTheAct() throws {
+        let page = try MeasuringCopyTests.source("BackgroundPage.swift")
+        let one = try MeasuringCopyTests.window(page, from: "func actOnDrawnBackground(", to: "\n}\n")
+        let many = try MeasuringCopyTests.window(page, from: "func disableTickedBackground(", to: "\n}\n")
+        #expect(MeasuringCopyTests.before("rememberStarts(after: .disable, on: [item])", "BackgroundItems.perform(", in: one))
+        #expect(MeasuringCopyTests.before("rememberStarts(after: .disable, on: items)", "BackgroundItems.perform(", in: many))
+        #expect(one.contains("WinBackground.disabled(write: {") && one.contains("takeBack: { takeBackStarts([item], before: kept) }"))
+        #expect(many.contains("if item.kind == .service, let unwritten { failures.append((item, unwritten)); continue }")
+                && many.contains("if unwritten == nil { takeBackStarts(failures.filter { WinBackground.isSurelyRefused($0.1) }.map(\\.0), before: kept) }"))
+        #expect(page.contains("if read.servicesUnread == nil { forgetStarts(after: read.items) }") && page.contains("guard !measuringCopy, !bgActing, !bgReadAgain, WinBackground.kept("))
+        #expect(page.contains("running.isDisjoint(with: open.program.pids) { bgStillOpen = nil }"), "he closed it himself")
+        #expect(try MeasuringCopyTests.source("LoginPage.swift").contains("WinFreeUp.answerRows(asked: quitPIDs"), "two programs of one name, each its own answer")
+        #expect(try MeasuringCopyTests.source("FreeUpMemoryPage.swift").contains("didSet { if quitName == nil { quitPIDs = [] } }"))
+        #expect(try MeasuringCopyTests.source("UpdatesPage.swift").contains("if run == .couldNotStart { return (Refusal.couldNotStart(tool: ThisApp.name).text, false, false) }"))
+        #expect(page.contains("guard let row = bgStillOpen, quit(row) else { return }\n    bgStillOpen = nil"))
+        // The copy that came back has other processes: its answer stays with its row.
+        let settle = try MeasuringCopyTests.window(try MeasuringCopyTests.source("FreeUpMemoryPage.swift"), from: "func settleQuit(", to: "\n}\n")
+        #expect(settle.contains("pageMessage = tf(.quitCameBack, [\"app\": name])\n        quitPIDs = Set(now)"))
+    }
+
     /// No task: Steinra was not installed to start at sign-in, which reads as no row, not as a place that failed.
     @Test func aMissingTaskReadsNoneAndOnlyTheTaskTurnsOn() throws {
         #expect(try StartupItems.steinraTask(named: "SteinraProbe-none-" + UUID().uuidString).get() == nil)

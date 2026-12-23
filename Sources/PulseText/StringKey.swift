@@ -110,7 +110,6 @@ public enum StringKey: String, CaseIterable, Sendable {
     case warningHeat
     case jobLeft
     case jobLeftTypical
-    case jobNoPastRun
     case jobPastTypical
     case jobNoFrameCount
     case jobAllFramesWritten
@@ -376,7 +375,6 @@ public enum StringKey: String, CaseIterable, Sendable {
     case bgStateDisabled
     case bgStateLoaded
     case bgStateNotLoaded
-    case bgStateDaemon
     case bgStateUnknown
     case commonQuitApp
     case unSubtitle
@@ -496,19 +494,14 @@ public enum StringKey: String, CaseIterable, Sendable {
     case jobsTileHeavy
     case jobsTileRunning
     case jobsTileRenders
-    case jobsUnderHeavyRun
     case jobsTakes
-    case jobsPid
-    case jobsRenders
     case jobsPausedSessions
     case jobsSince
     case jobsNotes
     case jobsNothingRunning
-    case jobsHeavyRunning
     case jobsHeavyWaiting
     case jobsHeavyLine
     case jobsElapsed
-    case jobsETA
     case historySubtitle
     case historyRange
     case historyPressure
@@ -541,7 +534,6 @@ public enum StringKey: String, CaseIterable, Sendable {
     case gateWaitGPU
     case gateWaitStarting
     case sessionWorking
-    case sessionIdle
     case settingsConductorHeat
     case settingsConductorNote
     case workSlowed
@@ -703,7 +695,6 @@ public enum StringKey: String, CaseIterable, Sendable {
     case healthOpenAppStore
     case healthBrewTitle
     case healthBrewOutdated
-    case healthBrewHow
     case healthBrewListMissing
     case healthCopyCommand
     case healthSupportTitle
@@ -1217,4 +1208,77 @@ public enum StringKey: String, CaseIterable, Sendable {
     case jobNotReached
     case workBackground
     case workCannotPause
+    case diskWhatDevCachesWindows
+    case diskFactInRecycleBinWindows
+    case diskCostOwnFoldersWindows
+    case diskConfirmOwnFilesWindows
+    case diskRefusedSystemPlaceWindows
+    case diskRefusedPrivateSettingsWindows
+    case diskCostAndroidEmulatorsWindows
+    case diskNoteNoEmulatorsWindows
+    case diskConfirmSomePermanentWindows
+    case ssdIntroWindows
+    case ssdMeasureWindows
+    case ssdMeasuringWindows
+    case driveGroupWindows
+    case driveNoteWindows
+    case driveGroupPrograms
+    case driveGroupUserFolder
+    case driveGroupAppData
+    case driveGroupRootFolders
+    case driveNoteRootFolders
+    case driveGroupOtherAccounts
+    case driveNoteOtherAccounts
+    case driveGroupSystemFiles
+    case driveNoteSystemFiles
+    case drivePagefileNote
+    case driveHiberfilNote
+    case driveSwapfileNote
+    case driveRecycleBinNote
+    case driveUnattributedNote
+    case driveProgramDataNote
+    case driveNoteAppData
+    case diskLabelBrokenSimRuntime
+    case refusalProcessesUnreadWindows
+    case updateItself
+    case updateItselfNote
+    case updateLooking
+    case updateFetching
+    case updateInstalling
+    case updateReady
+    case updateWaitingBody
+    case updateNewest
+    case updateNoAnswer
+    case updateOut
+    case updateRefused
+    case updateCannotReplace
+    case updateWentBack
+    case updateUpdated
+    case updateOwnBuild
+    case updateInstallNow
+    case updatePage
+    case updateChecked
+    case updateNotInstalled
+    case appWebContent
+    case alertLeakBodyPage
+    case diskResultPartly
+    case loginMissing
+    case dashByKindNote
+    case aboutPrivacyNoUpdates
+    case firstTitle
+    case firstNote
+    case firstOn
+    case gateWaitFirst
+    case jobsMacFreeIn
+    case jobLeftAbout
+    case jobEndUnknown
+    case jobThenAbout
+    case jobsOtherNote
+    case jobsIdleChats
+    case firstPut
+    case sessionIdleSince
+    case lfHistoryWindows
+    case updAppHasSessionWindows
+    case gateWaitCommitWindows
+    case alertCommitWaitBodyWindows
 }

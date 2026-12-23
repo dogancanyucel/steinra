@@ -124,4 +124,50 @@ import Testing
         #expect(DiskRules.mayBeEmulator("/Users/x/Library/Android/sdk/emulator/qemu/darwin-aarch64/qemu-system-aarch64"))
         #expect(!DiskRules.mayBeEmulator("/Applications/Safari.app/Contents/MacOS/Safari"))
     }
+
+    /// T242: the `.ini` of an emulator he had moved to another disk went for good with the old folder.
+    @Test func anEmulatorsIniNamesItsFolder() {
+        let home = "/Users/x"
+        #expect(DiskRules.avdFolders(ini: "path.rel=avd/Pixel.avd\npath=/Volumes/Big/Pixel.avd\n", home: home) == ["/Volumes/Big/Pixel.avd", home + "/.android/avd/Pixel.avd"], "the whole path first")
+        #expect(DiskRules.avdFolders(ini: "target=android-35\npath.rel=avd/Pixel.avd\n", home: home) == [home + "/.android/avd/Pixel.avd"])
+        #expect(DiskRules.avdFolders(ini: "target=android-35\n", home: home).isEmpty)
+    }
+
+    /// T242: Unreal writes its settings as UTF-16 once they hold a letter outside ASCII; read as UTF-8, a project under "Été" held no engine.
+    @Test func unrealsSettingsAreReadAsItWritesThem() throws {
+        let text = "ProjectName=\"/Users/x/Été/Kule.uproject\""
+        #expect(DiskRules.unrealText(Data(text.utf8)) == text)
+        let little = Data([0xFF, 0xFE]) + (try #require(text.data(using: .utf16LittleEndian))), big = Data([0xFE, 0xFF]) + (try #require(text.data(using: .utf16BigEndian)))
+        #expect(DiskRules.unrealText(little) == text && DiskRules.unrealText(big) == text)
+    }
+
+    /// T206: whose a running program is: by a whole name in its path, or by the product folder its app keeps in its maker's.
+    @Test func aCacheFolderIsHeldByNameNotByLetters() {
+        #expect(DiskRules.names("Google", in: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"))
+        #expect(DiskRules.names("copilot", in: "/Users/o/.local/copilot/bin/x") && DiskRules.names("Steam", in: "/Applications/Steam.app/Contents/MacOS/steam_osx"))
+        #expect(!DiskRules.names("media", in: "/System/Library/PrivateFrameworks/MediaAnalysis.framework/mediaanalysisd") && !DiskRules.names("Steam", in: "/x/SteamLink.app/y"))
+        let jetBrains = ["PyCharm2026.2", "DataGrip2026.2"]
+        #expect(DiskRules.isProduct(jetBrains, of: "/Applications/PyCharm.app/Contents/MacOS/pycharm") && !DiskRules.isProduct(jetBrains, of: "/Applications/CLion.app/Contents/MacOS/clion"))
+        #expect(DiskRules.isProduct(["AndroidStudio2026.1.3", "Chrome"], of: "/Applications/Android Studio.app/Contents/jbr/x"))
+        #expect(!DiskRules.isProduct(jetBrains, of: "/usr/bin/pycharm"))
+    }
+
+    @Test func aFolderWithLocalHistoryPassesNoGuard() {
+        let home = "/Users/o", jb = home + "/Library/Caches/JetBrains"
+        func ok(_ p: String) -> Bool {
+            DiskRules.isRemovable(p, home: home, hasFinishedFile: { _ in false }, holdsHistory: { [jb, jb + "/PyCharm2026.2"].contains($0) }, resolve: { $0 })
+        }
+        #expect(ok(jb + "/PyCharm2026.2/caches") && ok(jb + "/DataGrip2026.2"))
+        #expect(!ok(jb) && !ok(jb + "/PyCharm2026.2") && !ok(jb + "/PyCharm2026.2/LocalHistory") && !ok(jb + "/PyCharm2026.2/LocalHistory/changes"))
+    }
+
+    @Test func theProjectsAnEditorOpenedLastAreRead() {
+        let ini = """
+            [/Script/UnrealEd.EditorSettings]
+            RecentlyOpenedProjectFiles=(ProjectName="/Volumes/Work/Big Game/Game.uproject",LastOpenTime=2026.12.16-04.38.52)
+            RecentlyOpenedProjectFiles=(ProjectName="../Other.uproject",LastOpenTime=2026.12.15-23.15.35)
+            CreatedProjectPaths=/Users/o/x.uproject
+            """
+        #expect(DiskRules.recentProjects(editorSettings: ini) == ["/Volumes/Work/Big Game/Game.uproject"])
+    }
 }

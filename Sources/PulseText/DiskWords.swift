@@ -105,6 +105,7 @@ extension DiskLabel {
         case .huggingFaceUnused(let count): tf(.diskLabelHuggingFaceUnused, ["count": numberText(count)])
         case .oldFile(let path): path
         case .simRuntime(let runtime): tf(.diskLabelSimRuntime, ["runtime": runtime])
+        case .brokenSimRuntime(let runtime): tf(.diskLabelBrokenSimRuntime, ["runtime": runtime])
         }
     }
 }

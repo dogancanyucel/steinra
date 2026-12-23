@@ -31,7 +31,7 @@ struct DashboardView: View {
                                                        "ssd": Format.celsius(s?.temperatures.ssd)]),
                            fraction: soc.map { ($0 - 30) / 75 }, color: Neon.color(Levels.soc(soc)),
                            metric: .soc, scaleMax: 105)
-                batteryCard(s?.battery)
+                batteryCard(s?.battery, none: s?.hasNoBattery == true)
                 diskCard(s?.disk)
             }
             groupsCard
@@ -40,8 +40,7 @@ struct DashboardView: View {
         // History's 5 s pace, not the menu bar preview's 2 s (T56, 2026-11-20): at 2 s the open window cost 2.0–3.1 % CPU
         // (budget 1 %), most of it SwiftUI redrawing every card; the sparklines gain a point only every 5 s anyway, and
         // Activity Monitor's own default is 5 s. The preview, when open, still sets the 2 s pace for both.
-        .onAppear { monitor.viewerAppeared(showsGroups: true, live: false) }
-        .onDisappear { monitor.viewerDisappeared(showsGroups: true, live: false) }
+        .showsReadings(groups: true, live: false)
     }
 
     // MARK: header
@@ -81,10 +80,10 @@ struct DashboardView: View {
     /// T32: state and temperature, health (Settings' Maximum Capacity) and cycles of the designed count, the charge
     /// limit when it can be read, and a button to System Settings → Battery, where the limit is changed (DECISIONS
     /// 2026-11-17: Steinra never sets it).
-    private func batteryCard(_ b: BatterySnapshot?) -> some View {
+    private func batteryCard(_ b: BatterySnapshot?, none: Bool) -> some View {
         let pct = b?.percent.map { Double($0) / 100 }
         let state = b.map { t($0.isCharging ? .batteryCharging : $0.pluggedIn ? .batteryPluggedIn : .batteryOnBattery) }
-            ?? t(.batteryNone)
+            ?? (none ? t(.batteryNone) : nil)
         let temperature = b?.temperatureC.map { Format.celsius($0) }
         let health = b?.healthPercent.map { tf(.batteryHealth, ["percent": Format.percent($0)]) }
         let cycles = b?.cycleCount.map { count in
@@ -177,6 +176,9 @@ struct DashboardView: View {
                     Text(t(.dashReading)).font(.system(size: 12)).foregroundStyle(theme.dim)
                 } else {
                     ForEach(groups) { g in groupRow(g, share: Double(g.bytes) / Double(total)) }
+                    if let note = MemoryWords.byKind(sum: total, used: monitor.sample?.memory?.used) {
+                        Text(note).font(.system(size: 11)).foregroundStyle(theme.dim).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
         }

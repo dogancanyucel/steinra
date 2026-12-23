@@ -15,6 +15,15 @@ import Testing
 
     // MARK: the path guard
 
+    /// T196: /Users/Shared is every account's. The Launcher's vault there, made a link to the owner's Documents by another
+    /// one, passed as a cache whose children may go.
+    @Test func theSharedVaultMadeALinkIsNoCache() {
+        let vault = DiskRules.epicVaultCache
+        #expect(removable(vault + "/PackA"))
+        #expect(!removable(vault + "/taxes", links: [vault: home + "/Documents"]))
+        #expect(removable(dd + "/App-x", links: [dd: "/Volumes/Ext/DerivedData"]), "the owner's own cache may live on another disk")
+    }
+
     @Test func aChildOfACategoryRootIsRemovableButNeverTheRootItself() {
         #expect(removable(dd + "/Pulse-abcdefghijklmnopqrstuvwxyzab"))
         #expect(removable(home + "/Library/Developer/Xcode/Archives/2026-10-10/Turquoise-1.0.13.xcarchive"))
@@ -155,23 +164,47 @@ import Testing
              "lastBootedAt": "2026-01-01T00:00:00Z"}]
         }}
         """
-        let s = DiskRules.simulators(json: Data(json.utf8))
+        let s = try #require(DiskRules.simulators(json: Data(json.utf8)))
         #expect(s.map(\.udid) == ["11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222"])
         #expect(s.map(\.runtime) == ["iOS 18.2", "watchOS 11.0"])
         #expect(s.map(\.booted) == [true, false])
         #expect(s.map(\.available) == [true, false])
-        #expect(DiskRules.simulators(json: Data("nonsense".utf8)).isEmpty)
+        #expect(s.map(\.runtimeID) == ["com.apple.CoreSimulator.SimRuntime.iOS-18-2", "com.apple.CoreSimulator.SimRuntime.watchOS-11-0"])
+        #expect(DiskRules.simulators(json: Data("nonsense".utf8)) == nil, "not read is not none")
+        #expect(DiskRules.simulators(json: Data(#"{"devices":{}}"#.utf8)) == [])
+        let runtimes = #"{"A":{"runtimeIdentifier":"com.apple.CoreSimulator.SimRuntime.iOS-18-2","state":"Verifying"},"B":{"state":"Ready"}}"#
+        #expect(DiskRules.runtimeIDs(json: Data(runtimes.utf8)) == ["com.apple.CoreSimulator.SimRuntime.iOS-18-2"] && DiskRules.runtimeIDs(json: Data("x".utf8)) == nil)
     }
 
     /// After a removal the touched categories are scanned again: what the owner unticked stays unticked.
     @Test func aRescanKeepsTheOwnersTicksAndDefaultsOnlyNewItems() {
-        func item(_ t: String, _ ticked: Bool) -> DiskItem {
-            DiskItem(category: .derivedData, target: t, label: .plain(t), paths: [t], bytes: 1, ticked: ticked)
-        }
-        let before: Set<String> = ["derivedData:/kept", "derivedData:/unticked", "derivedData:/gone"]
-        let ticked: Set<String> = ["derivedData:/kept", "npm:/other"]
-        let g = DiskGroup(category: .derivedData, items: [item("/kept", true), item("/unticked", true), item("/new", true)])
-        #expect(DiskRules.ticks(ticked, rescanned: g, seenBefore: before) == ["derivedData:/kept", "derivedData:/new", "npm:/other"])
+        let before = Self.group([("/kept", true), ("/unticked", true), ("/gone", true)])
+        let ticked: Set<String> = ["derivedData:/kept", "derivedData:/gone", "npm:/other"]
+        let g = Self.group([("/kept", true), ("/unticked", true), ("/new", true)])
+        #expect(DiskRules.ticks(ticked, rescanned: g, before: before) == ["derivedData:/kept", "derivedData:/new", "npm:/other"])
+        #expect(DiskRules.ticks([], rescanned: g, before: nil) == Set(g.items.map(\.id)), "a first scan takes the defaults")
+    }
+    static func group(_ rows: [(String, Bool)], _ c: DiskCategory = .derivedData, note: DiskNote? = nil) -> DiskGroup {
+        DiskGroup(category: c, items: rows.map { DiskItem(category: c, target: $0.0, label: .plain($0.0), paths: [$0.0], bytes: 1, ticked: $0.1) }, note: note)
+    }
+
+    /// T206: a tick the scan had set stayed when the next scan said In use; a category unread once gave back the ticks he had
+    /// taken off; and the Trash's tick stayed while it filled with what had just been moved there, for the next press to erase.
+    @Test func aTickTheScanSetGoesWhenTheScanTakesItBack() {
+        let old = Self.group([("/his", false), ("/default", true)])
+        let now = Self.group([("/his", false), ("/default", false)])
+        #expect(DiskRules.ticks(["derivedData:/his", "derivedData:/default"], rescanned: now, before: old) == ["derivedData:/his"])
+        // Unread once: nothing is known of his ticks and unticks until it is read again.
+        let unread = Self.group([], note: .folderUnread), his: Set<String> = ["derivedData:/his"]
+        #expect(DiskRules.ticks(his, rescanned: unread, before: old) == his)
+        #expect(DiskRules.ticks(his, rescanned: old, before: old) == his, "what he had unticked stays so")
+        var trash = Self.group([("/t", false)], .trash), again = trash
+        trash.items[0].numbers = [1]; again.items[0].numbers = [1]
+        #expect(DiskRules.ticks(["trash:/t"], rescanned: again, before: trash) == ["trash:/t"])
+        again.items[0].numbers = [2]
+        #expect(DiskRules.ticks(["trash:/t"], rescanned: again, before: trash).isEmpty, "other things under the same names")
+        again.items[0].paths = ["/t", "/moved"]
+        #expect(DiskRules.ticks(["trash:/t"], rescanned: again, before: trash).isEmpty)
     }
 
     /// A category that could not be read has an unknown size — never 0, which the weekly record would compare.
@@ -241,6 +274,35 @@ import Testing
         #expect(old.first?.bytes == 8_494_282_293)
         #expect(old.first?.lastUsed == ISO8601DateFormatter().date(from: "2026-11-21T21:27:34Z"))
         #expect(DiskRules.oldRuntimes(json: Data("nonsense".utf8)).isEmpty)
+    }
+
+    /// T197: a second watchOS 27.0 of the same build, "Unusable", held 3.8 GB no page named. It is offered beside its working
+    /// copy; alone at the newest version it stays (it may be the one Xcode puts right), and so does any other state.
+    @Test func aBrokenCopyOfARuntimeIsOfferedBesideItsWorkingOne() throws {
+        func rt(_ n: Int, _ rid: String, _ version: String, build: String, state: String) -> String {
+            let id = String(format: "00000000-0000-0000-0000-%012d", n)
+            return """
+            "\(id)": {"identifier": "\(id)", "runtimeIdentifier": "com.apple.CoreSimulator.SimRuntime.\(rid)", "build": "\(build)",
+            "platformIdentifier": "com.apple.platform.watchsimulator", "version": "\(version)", "state": "\(state)",
+            "deletable": true, "sizeBytes": 3814435665}
+            """
+        }
+        func offered(_ rows: [String]) -> [DiskRules.SimRuntime] { DiskRules.oldRuntimes(json: Data(("{" + rows.joined(separator: ",") + "}").utf8)) }
+        let ready = rt(1, "watchOS-27-0", "27.0", build: "24R362", state: "Ready")
+        let twin = offered([ready, rt(2, "watchOS-27-0", "27.0", build: "24R362", state: "Unusable")])
+        #expect(twin.map(\.id) == ["00000000-0000-0000-0000-000000000002"] && twin.first?.isBroken == true && twin.first?.bytes == 3_814_435_665)
+        #expect(offered([ready, rt(2, "watchOS-27-2", "27.2", build: "24S118", state: "Unusable")]).isEmpty,
+                "the newest, with no working copy: neither it nor the older one that works")
+        #expect(offered([ready, rt(2, "watchOS-26-5", "26.5", build: "23T570", state: "Unusable")]).map(\.isBroken) == [true], "an old one goes as any old one")
+        for state in ["Downloading", "Verifying", "Unknown"] {
+            #expect(offered([ready, rt(2, "watchOS-27-0", "27.0", build: "24R362", state: state)]).isEmpty, "\(state)")
+        }
+    }
+
+    @Test func aRuntimeOfOneDeviceNamesItsModel() {
+        #expect(DiskRules.runtimeName("com.apple.CoreSimulator.SimRuntime.iOS-27-2-iPhone19-4") == "iOS 27.2 (iPhone19,4)")
+        #expect(DiskRules.runtimeName("com.apple.CoreSimulator.SimRuntime.iOS-18-2") == "iOS 18.2")
+        #expect(DiskRules.runtimeName("com.apple.CoreSimulator.SimRuntime.visionOS") == "visionOS")
     }
 
     /// T134: Zen's store and the vault come unticked out of every scan, even when unused for months; other rows keep

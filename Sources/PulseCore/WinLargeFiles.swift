@@ -21,10 +21,15 @@ public struct WinLargeFile: Sendable, Equatable, Hashable, Identifiable {
     public var openUnread: Bool
     public var id: String { path.lowercased() }
 
+    /// Windows' list of what is installed could not be read whole, and no program it does hold owns the file: whose it is is not known, so Check first (T223).
+    public var ownerUnread = false
+
     public struct Owner: Sendable, Equatable, Hashable {
         public var app: String
         public var sure: Bool
-        public init(app: String, sure: Bool) { self.app = app; self.sure = sure }
+        /// Settings lists the program, so Uninstall apps has a row for it; a hidden component has none, nor a Store app under its package's name.
+        public var isListed: Bool
+        public init(app: String, sure: Bool, isListed: Bool = true) { self.app = app; self.sure = sure; self.isListed = isListed }
     }
 
     public init(path: String, bytes: UInt64, touched: Date?, owner: Owner? = nil, openIn: [String] = [], openUnread: Bool = false) {
@@ -34,7 +39,7 @@ public struct WinLargeFile: Sendable, Equatable, Hashable, Identifiable {
 }
 
 public enum WinLargeFiles {
-    /// The quick scan's folders under the user's folder: the Mac's Downloads, Desktop, Documents and Movies.
+    /// The quick scan's folders as the page names them: the Mac's Downloads, Desktop, Documents and Movies.
     public static let quickFolders = ["Downloads", "Desktop", "Documents", "Videos"]  // not words: folder names
 
     /// Top-level folders of a drive never walked: Windows' own, the Recycle Bin, restore points, recovery and an
@@ -45,9 +50,18 @@ public enum WinLargeFiles {
     /// Where a scan starts: the quick folders, or every fixed drive's root (`drives` as `C:\`).
     public static func roots(_ depth: OldFiles.Depth, places p: WinPlaces, drives: [String]) -> [String] {
         switch depth {
-        case .quick: quickFolders.map { p.home + "\\" + $0 }
+        case .quick: outermost([p.folders.downloads, p.folders.desktop, p.folders.documents, p.folders.videos])
         case .deep: drives
         }
+    }
+
+    /// Each folder once, and none that lies in another: with his Videos in Documents, or Downloads on the Desktop, their files stood in the list twice.
+    static func outermost(_ folders: [String]) -> [String] {
+        folders.indices.filter { i in
+            !folders.indices.contains { j in
+                j != i && WinUninstallRules.isInside(folders[i], folders[j]) && (j < i || !WinUninstallRules.isInside(folders[j], folders[i]))
+            }
+        }.map { folders[$0] }
     }
 
     /// A folder the walk does not enter: Windows' own folder, a drive's system folders, Windows' own folders in the
@@ -59,7 +73,7 @@ public enum WinLargeFiles {
         where WinUninstallRules.within(folder, base) && folder.split(separator: "\\").count == base.split(separator: "\\").count + 1 {
             if folder.split(separator: "\\").last?.lowercased().hasPrefix("windows") == true { return true }  // not words: a name's start
         }
-        if WinUninstallRules.isInside(folder, p.home + "\\Desktop\\Projects") { return true }  // not words: a folder name
+        if WinUninstallRules.isInside(folder, p.folders.desktop + "\\Projects") { return true }  // not words: a folder name
         for root in WinDiskRules.roots(local: p.local, home: p.home) where WinUninstallRules.isInside(folder, root.path) { return true }
         let parts = folder.split(separator: "\\")
         if parts.count == 2, let name = parts.last?.lowercased() { return name.hasPrefix("$") || driveSkipped.contains(name) }
@@ -76,7 +90,7 @@ public enum WinLargeFiles {
     /// nobody owns is Not used.
     public static func section(_ f: WinLargeFile, depth: OldFiles.Depth, now: Date) -> Orphan.Section {
         if !f.openIn.isEmpty { return .inUse }
-        if f.owner != nil || f.openUnread { return .check }
+        if f.owner != nil || f.ownerUnread || f.openUnread { return .check }
         return OldFiles.isOld(f.touched, depth: depth, now: now) ? .unused : .check
     }
 
@@ -84,9 +98,8 @@ public enum WinLargeFiles {
     /// top-level folder in the six program places (`WinGoneRules.owner`). A shared folder (`Microsoft`, `NVIDIA
     /// Corporation`, `Packages`) says nothing, so the folder below it is asked instead.
     public static func owner(_ path: String, owners: WinGoneOwners, places p: WinPlaces) -> WinLargeFile.Owner? {
-        if let folder = owners.folders.filter({ WinUninstallRules.isInside(path, $0) }).max(by: { $0.count < $1.count }) {
-            let app = owners.folderApps[folder.lowercased()] ?? ""
-            if !app.isEmpty { return .init(app: app, sure: true) }
+        if let home = owners.homes.filter({ WinUninstallRules.isInside(path, $0.key) }).max(by: { $0.key.count < $1.key.count }), !home.value.isEmpty {
+            return .init(app: home.value, sure: true)
         }
         let roots = WinGoneRules.roots(p) + [p.local + "\\Packages"]  // not words: a folder name
         guard let root = roots.filter({ WinUninstallRules.within(path, $0) }).max(by: { $0.count < $1.count }) else { return nil }
@@ -105,7 +118,9 @@ public enum WinLargeFiles {
     /// The guard a path passes right before it is moved: a plain path to a file at least one folder below a drive's
     /// root, reached as written (no link or junction on the way: `resolved` is Windows' final path), inside one of the
     /// scan's roots and in no skipped folder. That it is still the same large, untouched file is the caller's check.
-    public static func isRemovable(_ path: String, resolved: String, depth: OldFiles.Depth, places p: WinPlaces, drives: [String]) -> Bool {
+    /// - offered: what another section offers and removes by its own rules: a tick here took a model's weights or an emulator's disk alone (T223, B3).
+    public static func isRemovable(_ path: String, resolved: String, depth: OldFiles.Depth, places p: WinPlaces, drives: [String], offered: [String] = []) -> Bool {
+        guard !offered.contains(where: { WinUninstallRules.isInside(path, $0) }) else { return false }
         guard WinDiskRules.isPlainPath(path), path.split(separator: "\\").count >= 3,
               path.lowercased() == resolved.lowercased() else { return false }
         guard roots(depth, places: p, drives: drives).contains(where: { WinUninstallRules.within(path, $0) || isDriveRoot($0, of: path) }) else { return false }

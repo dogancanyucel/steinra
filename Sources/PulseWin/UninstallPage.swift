@@ -25,6 +25,8 @@ nonisolated(unsafe) var uninstallStoreRefusal: Refusal?
 nonisolated(unsafe) var uninstallReading = false
 nonisolated(unsafe) var uninstallChosen: WinInstalled?
 nonisolated(unsafe) var uninstallPieces: [WinFoundPiece]?
+/// The chosen program's pieces as last read, while `uninstallPieces` is being read again (`WinUninstallRules.ticks`).
+nonisolated(unsafe) var uninstallPiecesBefore: [WinFoundPiece] = []
 nonisolated(unsafe) var uninstallStage = UninstallStage.before
 nonisolated(unsafe) var uninstallRunning: InstalledApps.Running?
 /// Ticked pieces by id; a piece seen before keeps the owner's tick when the page looks again (the Mac's rule).
@@ -44,7 +46,7 @@ enum UninstallNews: @unchecked Sendable {
     case store(Result<[WinInstalled], Refusal>)
     case portable([WinInstalled])
     case pieces(String, generation: Int, [WinFoundPiece])
-    case started(Result<InstalledApps.Running, Refusal>)
+    case started(String, Result<InstalledApps.Running, Refusal>)
     case ended(String)
     case storeRemoved(String, Refusal?)
     case moved(String, moved: Int, [InstalledApps.Failure])
@@ -61,8 +63,9 @@ final class UninstallInbox: @unchecked Sendable {
 }
 let uninstallInbox = UninstallInbox()
 
-/// The places, read once: Windows' known folders do not move while Steinra runs.
-let uninstallPlaces = InstalledApps.places()
+/// The places, read for each look and each move: Steinra runs from sign-in, and a folder he moved since (the Location tab, OneDrive's backup)
+/// was not among the ones no uninstall may take (T223).
+var uninstallPlaces: WinPlaces? { InstalledApps.places() }
 
 func uninstallAll() -> [WinInstalled] { (uninstallPrograms ?? []) + (uninstallStore ?? []) + (uninstallPortable ?? []) }
 
@@ -73,11 +76,11 @@ func startUninstallRead() {
     InvalidateRect(mainWindow, nil, false)
     let window = UInt(bitPattern: mainWindow)
     Thread {
-        let desktop = InstalledApps.desktop()
-        uninstallInbox.post(.desktop(desktop), to: window)
+        let registered = InstalledApps.registered()
+        uninstallInbox.post(.desktop(registered.listed), to: window)
         uninstallInbox.post(.store(InstalledApps.store(windows: places.windows)), to: window)
         // The task read in the search uses COM, which wants its own apartment on this thread.
-        uninstallInbox.post(.portable(withCOMApartment { PortablePrograms.find(places: places, installed: desktop) }), to: window)
+        uninstallInbox.post(.portable(withCOMApartment { PortablePrograms.find(places: places, installed: registered) }), to: window)
     }.start()
 }
 
@@ -111,8 +114,10 @@ func takeUninstallNews() {
             uninstallPieces = found
             (uninstallTicked, uninstallSeen) = WinUninstallRules.ticks(
                 found: found, uninstalled: uninstallStage == .after || uninstallStage == .moving,
-                ticked: uninstallTicked, seen: uninstallSeen)
-        case .started(let result):
+                ticked: uninstallTicked, seen: uninstallSeen, before: uninstallPiecesBefore)
+            uninstallPiecesBefore = found
+        case .started(let id, let result):
+            guard id == uninstallChosen?.id else { continue }
             switch result {
             case .success(let running): uninstallRunning = running
             case .failure(let why):
@@ -160,6 +165,7 @@ func chooseDrawnProgram(_ index: Int) {
     uninstallMessage = nil
     uninstallTicked = []
     uninstallSeen = []
+    uninstallPiecesBefore = []
     scrollY = 0
     startPiecesRead()
     if let mainWindow { InvalidateRect(mainWindow, nil, false) }
@@ -205,10 +211,9 @@ func uninstallChosenProgram() {
         }.start()
         return
     }
-    guard let launch = WinUninstallRules.launch(entry.uninstallCommand ?? "") else { return }
     Thread {
-        let started = InstalledApps.startUninstaller(launch, owner: window)
-        uninstallInbox.post(.started(started), to: window)
+        let started = InstalledApps.startUninstaller(entry.uninstallCommand ?? "", owner: window)
+        uninstallInbox.post(.started(entry.id, started), to: window)
         guard case .success(let running) = started else { return }
         InstalledApps.waitForUninstaller(running)
         uninstallInbox.post(.ended(entry.id), to: window)
@@ -255,9 +260,12 @@ func moveTickedPieces() {
         defer { CoUninitialize() }
         // T51's own pieces first (the user's folders and keys), then T96's pass for T83's kinds and the folders the
         // elevated copy takes: what needs no administrator here, the rest in one elevated copy.
-        let shell = chosen.filter { WinUninstallRules.gonePiece($0) == nil }.map(\.piece)
-        let gone = chosen.compactMap { f in WinUninstallRules.gonePiece(f).map { (piece: f.piece, as: $0) } }
-        var failures = InstalledApps.remove(shell, entry: entry, all: all, places: places, owner: window)
+        // Installed again while the page stood open: nothing of it goes, its keys and tasks no more than its folders.
+        let shown = chosen.contains { $0.stillInstalled != nil }, back = InstalledApps.isBack(entry, shownInstalled: shown)
+        let shell = back ? chosen.map(\.piece) : chosen.filter { WinUninstallRules.gonePiece($0) == nil }.map(\.piece)
+        let gone = back ? [] : chosen.compactMap { f in WinUninstallRules.gonePiece(f).map { (piece: f.piece, as: $0) } }
+        var failures = InstalledApps.remove(shell, entry: entry, all: all, places: places, owner: window, shownInstalled: shown,
+                                            byHand: Set(chosen.filter { !$0.tickedByDefault }.map(\.id)), saidUsed: Set(chosen.filter { $0.startedBy != nil }.map(\.id)))
         if !gone.isEmpty {
             let own = GoneLeftovers.removeOwn(gone.map(\.as), places: places)
             var refused = own.failures.map { ($0.piece, $0.why) }
@@ -336,7 +344,7 @@ func drawProgramList(_ p: Painter, width: Double) -> (Double, [Drawn]) {
             let b = p.box(pad, y, inner, h)
             let locked = !WinUninstallRules.canUninstall(entry)
             let size = entry.estimatedBytes.map { Format.diskBytes($0) }
-            let detail = [entry.publisher, entry.version].compactMap { $0 }.joined(separator: " · ")
+            let detail = factLine([entry.publisher, entry.version])
             if p.isVisible(b) {
                 p.card(b)
                 var right = pad + inner - 14
@@ -392,7 +400,7 @@ func drawChosenProgram(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     let headTop = y
     p.text(entry.name, p.box(pad, y, inner, 30), 22, FW_BOLD, Ink.white, mayCut: true)
     y += 32
-    let detail = [entry.publisher, entry.version].compactMap { $0 }.joined(separator: " · ")
+    let detail = factLine([entry.publisher, entry.version])
     if !detail.isEmpty { p.text(detail, p.box(pad, y, inner, 16), 11, FW_NORMAL, Ink.dim, mayCut: true); y += 20 }
     let head = detail.isEmpty ? entry.name : entry.name + ", " + detail
     parts.append(Drawn(box: p.box(pad, headTop, inner, y - headTop), target: .message) { head })
@@ -427,8 +435,9 @@ func drawChosenProgram(_ p: Painter, width: Double) -> (Double, [Drawn]) {
             y += 28 + 18
         }
     case .after, .moving:
-        // Nothing left: the line under the list says so; no count and no button for nothing.
-        if uninstallPieces?.isEmpty == true { break }
+        // Nothing left: the line under the list says so; no count and no button for nothing. Nor while it is still being looked for, when
+        // "0 of 0" stood over "Reading" (T215, the Mac's 8ff13ba8).
+        if uninstallPieces?.isEmpty != false { break }
         y += p.wrapped(t(.unLeftoversBodyWindows), x: pad, y: y, w: inner, 12, FW_NORMAL, Ink.dim) + 10
         let size = DiskWords.total(ticked.filter(\.piece.isOnDisk).map(\.bytes))
         let line = tf(.unParts, ["chosen": numberText(ticked.count), "all": numberText(pieces.count), "size": size])
@@ -494,11 +503,11 @@ func drawChosenProgram(_ p: Painter, width: Double) -> (Double, [Drawn]) {
                     }
                 }
                 if let size { p.text(size, p.box(pad + inner - 14 - 110, y, 110, 44), 12, FW_SEMIBOLD, Rog.warm, DT_RIGHT | DT_VCENTER) }
-                p.text(WinUninstallWords.label(f.piece), p.box(textX, y, pad + inner - 14 - 118 - textX, 44), 12, FW_SEMIBOLD,
-                       Ink.white, DT_LEFT | DT_VCENTER | DT_PATH_ELLIPSIS, mayCut: true)
+                p.pathText(WinUninstallWords.label(f.piece), p.box(textX, y, pad + inner - 14 - 118 - textX, 44), 12, FW_SEMIBOLD,
+                           Ink.white)
                 if !tags.isEmpty {
-                    p.text(tags.joined(separator: " · "), p.box(textX, y + 34, inner - 14 - (textX - pad), 16), 11, FW_SEMIBOLD,
-                           (after && f.holdsPrograms) || f.piece.match == .name || f.hold != nil ? Ink.amber : Ink.dim)
+                    p.text(factLine(tags), p.box(textX, y + 34, inner - 14 - (textX - pad), 16), 11, FW_SEMIBOLD,
+                           (after && (f.holdsPrograms || f.startedBy != nil)) || f.piece.match == .name || f.hold != nil ? Ink.amber : Ink.dim)
                 }
             }
             let spoken = ([WinUninstallWords.label(f.piece), size].compactMap { $0 } + tags).joined(separator: ", ")

@@ -57,6 +57,18 @@ import Testing
         #expect(afterGap.isEmpty, "10 min busy, then a 10 min gap: no 15 min stretch is known")
     }
 
+    /// T196: a clock set back left the stretch's start later than now, and the reporter unnamed until the clock had caught up.
+    @Test func aClockSetBackStartsTheStretchAgain() {
+        var w = StuckWatch()
+        _ = Self.run(&w, minutes: 5, share: 1)
+        let back = Self.t0 - 7200
+        var found: [StuckFinding] = []
+        for m in 0...14 { found = w.observe([Self.row(Double(5 + 1 + m) * 60)], myUID: Self.me, at: back + Double(m) * 60) }
+        #expect(found.isEmpty, "14 minutes by the new clock")
+        found = w.observe([Self.row(Double(5 + 1 + 15) * 60)], myUID: Self.me, at: back + 15 * 60)
+        #expect(found.first?.percent == 100 && found.first?.since == back)
+    }
+
     /// A pid taken by a newer process is a new process: its minutes start at zero and it has its own key.
     @Test func aReusedPidStartsItsOwnStretch() {
         var w = StuckWatch()
@@ -122,6 +134,10 @@ import Testing
         var newer = Self.editor
         newer.started = Self.born + 600
         #expect(Self.runWin(&reused, minutes: 20, share: 1, make: { [newer, Self.win($0)] }).count == 1, "pid reused")
+        // T223: the same clock, set back between the two: Windows' numbers say the editor came first.
+        var back = StuckWatch()
+        newer.order = 7
+        #expect(Self.runWin(&back, minutes: 20, share: 1, make: { var r = Self.win($0); r.order = 8; return [newer, r] }).isEmpty, "its editor runs")
         #expect(Self.runWin(&shouting, minutes: 20, share: 1,
                             make: { [Self.win($0, path: #"D:\UE\Win64\CRASHREPORTCLIENT.EXE"#)] }).first?.name == "CRASHREPORTCLIENT")
         #expect(Self.runWin(&other, minutes: 20, share: 1, make: { [Self.win($0, path: #"C:\Tools\blender.exe"#)] }).isEmpty)

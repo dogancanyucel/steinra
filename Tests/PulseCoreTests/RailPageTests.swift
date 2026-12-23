@@ -80,6 +80,22 @@ import Testing
         #expect(RailPage.login.windowsSettings?.hasPrefix("ms-settings:") == true)
         #expect(RailPage.updates.windowsSettings == "ms-settings:windowsupdate")
     }
+
+    /// T192 W7: a Free up memory quit waiting for its answer, or its Force Quit… standing (until the program ends or is
+    /// forced), adds the process walk on every page and takes no page's own read away; before, My jobs, History and
+    /// Laptop read nothing while it stood, and a job started meanwhile got no row.
+    @Test func aWaitingQuitAddsTheWalkAndKeepsThePagesOwnRead() {
+        #expect(RailPage.jobs.ownRead == .jobs && RailPage.history.ownRead == .history && RailPage.laptop.ownRead == .laptop)
+        for page in RailPage.allCases {
+            #expect(page.walksPrograms(quitWaiting: true), "\(page) loses a waiting quit's answer")
+            #expect(page.walksPrograms(quitWaiting: false) == (page.ownRead == .programs), "\(page) walks for nothing")
+        }
+        // Clean up disk's 5 s walk cost 1.01-1.25 % of a core against the 1 % budget (2026-11-22).
+        #expect(RailPage.disk.ownRead == .nothing && !RailPage.disk.walksPrograms(quitWaiting: false))
+        #expect([RailPage.overview, .freeUp, .login].allSatisfy { $0.ownRead == .programs })
+        #expect(PageRead.jobs.repaints && PageRead.history.repaints && PageRead.repaint.repaints)
+        #expect(!PageRead.laptop.repaints && !PageRead.nothing.repaints)
+    }
 }
 
 @Suite struct LineIconTests {

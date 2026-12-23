@@ -38,6 +38,41 @@ public enum ProcessControl {
         return reached
     }
 
+    /// Asks the gate's waiting or running clients to stop: only processes that run `steinra`. The client a request names is
+    /// read from a file any program can write, and a Cancel sent SIGTERM to whatever pid stood there (T196).
+    /// - runs: a process's executable, by its path or its name.
+    @discardableResult
+    public static func stopGateClients(_ keys: [JobKey]) -> [JobKey] {
+        // Ctrl-Z stops a client with the `tee` it writes to. Read before the signal: nothing leads from a client that is gone to it.
+        let stopped = keys.filter { ProcessProbe.isStopped($0.pid) }, rows = stopped.isEmpty ? [] : ProcessProbe.shared.read(includeUnreadable: true) ?? []
+        let readers = stopped.flatMap { stoppedReaders(of: $0, rows: rows) }
+        let ended = stopGateClients(keys, runs: ProcessProbe.program)
+        if !ended.isEmpty { send(.resume, to: readers) }
+        return ended
+    }
+
+    /// `ProcessTree.stoppedReaders`, by the kernel's own word on what each one reads.
+    public static func stoppedReaders(of key: JobKey, rows: [ProcessRow], otherRoots: Set<Int32> = [], never: Set<Int32> = []) -> [JobKey] {
+        ProcessTree.stoppedReaders(of: key.pid, rows: rows, myUID: getuid(), otherRoots: otherRoots, never: never) { ProcessProbe.pipes($0)?.input != nil }.map(JobKey.init)
+    }
+
+    /// cancel_job of a gate job whose own `steinra run` was killed (T207): all of it is asked to end and woken, as that run would have done.
+    /// Never forced: that is the owner's, after his second yes. The request that names the job is a file any program can write (T196), so the
+    /// process must stand in the session or the group its client made (`GateDetach`, a job of a Terminal tab).
+    /// - Returns: the processes asked, the job's own first; nil when it is not that client's.
+    public static func stopGateJob(_ job: JobKey, ofGoneClient client: Int32) -> [JobKey]? {
+        guard job.pid != client, client > 1, ProcessProbe.alive(job), getsid(job.pid) == client || getpgid(job.pid) == client else { return nil }
+        let rows = ProcessProbe.shared.read(includeUnreadable: true) ?? []
+        let all = ProcessTree.everything(under: job.pid, rows: rows, myUID: getuid(), never: [getpid()]).map(JobKey.init)
+        guard all.contains(job) else { return nil }
+        send(.stop, to: all)
+        return all
+    }
+
+    static func stopGateClients(_ keys: [JobKey], runs: (Int32) -> String?) -> [JobKey] {
+        send(.stop, to: keys.filter { runs($0.pid).map(ActiveWork.isRelay) ?? false })
+    }
+
     /// The shells a Terminal tab's foreground job runs in, outermost first (one typed inside another makes two); none for
     /// any other job. A shell that sees its job stop takes the terminal back, and the job woken later runs on in the
     /// background: Ctrl-C no longer reaches it and reading its input stops it again (T148, measured 2026-12-19). Stopped
@@ -91,18 +126,13 @@ public enum ProcessControl {
     /// of the owner: every job My jobs or the order paused would wake (T148). 0 is the caller's group, 1 is launchd.
     public static func mayWake(_ pid: pid_t) -> Bool { pid > 1 && pid != getpid() }
 
-    /// Asks every running copy of the app to quit and waits up to `seconds` for them to end, then `grace` more for a
-    /// copy something starts again. launchd brought a KeepAlive app back 0.03–0.05 s after it ended (measured
+    /// Asks every running copy of one app bundle to quit and waits up to `seconds` for them to end, then `grace` more for a
+    /// copy something starts again. By its place: another copy with the same bundle id is another row's (T206, T242), and an app whose Info.plist names no id was told as quit
+    /// and never asked (T148). launchd brought a KeepAlive app back 0.03–0.05 s after it ended (measured
     /// 2026-11-21, T58, three quits of an app that had run 12–15 s); the 2 s grace is 40 times that and leaves room for a
     /// helper that checks once a second. An app started under 10 s before the quit comes back only when launchd's
     /// 10 s throttle allows (7 s after the quit in that measurement) and is missed: it reads "quit." until the next
     /// refresh lists it again.
-    @MainActor public static func quitAndWait(bundleID: String, seconds: Double = 10, grace: Double = 2) async -> QuitOutcome {
-        await quitAndWait(seconds: seconds, grace: grace) { $0.bundleIdentifier == bundleID }
-    }
-
-    /// The same for the copies of one app bundle: an app whose Info.plist names no bundle id was told as quit and never
-    /// asked (T148).
     @MainActor public static func quitAndWait(appPath: String, seconds: Double = 10, grace: Double = 2) async -> QuitOutcome {
         await quitAndWait(seconds: seconds, grace: grace) { $0.bundleURL?.path == appPath }
     }

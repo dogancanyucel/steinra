@@ -185,7 +185,12 @@ import Testing
         let gone = WinGonePiece(kind: .folder, path: "C:\\ProgramData\\Gone").id
         let busy = WinGonePiece(kind: .folder, path: "C:\\ProgramData\\Busy").id
         let windows = WinGonePiece(kind: .folder, path: "C:\\WINDOWS").id
-        #expect(WinGoneRules.confirmed(asked: [gone, busy, windows], scan: scan).map(\.id) == [gone])
+        #expect(WinGoneRules.confirmed(asked: [gone, busy, windows], byHand: [], scan: scan).map(\.id) == [gone])
+        // T223: ticked by the page's scan, "Check first" by this one's: a program of its maker was installed meanwhile. His own tick was put on such a row.
+        let adobe = WinGoneFound(piece: WinGonePiece(kind: .folder, path: "C:\\ProgramData\\Adobe")), key = WinGoneFound(piece: WinGonePiece(kind: .task, path: "\\Adobe Tool"))
+        let check = [WinGoneGroup(name: "Adobe", pieces: [adobe, key], reason: .vendorInstalled(app: "Adobe Reader"))]
+        #expect(WinGoneRules.confirmed(asked: [adobe.id, key.id], byHand: [], scan: check).map(\.id) == [key.id])
+        #expect(WinGoneRules.confirmed(asked: [adobe.id], byHand: [adobe.id], scan: check).map(\.id) == [adobe.id])
     }
 
     /// A registration is offered only for a program outside Windows' folder and Steinra's.
@@ -200,14 +205,17 @@ import Testing
     /// The elevated copy reads only its two fixed files from one folder; anything else removes nothing.
     @Test func elevatedCopyFilesHaveFixedNames() {
         let folder = "C:\\Users\\me\\AppData\\Local\\Steinra\\"
-        let good = WinGoneRules.elevatedArguments(request: folder + WinGoneRules.requestName, report: folder + WinGoneRules.reportName)
+        // The digest and report id are right in every case below, so each refusal is the paths' own.
+        let tie = ElevatedFiles.tie(sha: Sha256.hex([]), reportID: "0a1b2c3d-00000000000012ab")
+        let good = WinGoneRules.elevatedArguments(request: folder + WinGoneRules.requestName, report: folder + WinGoneRules.reportName,
+                                                  sha: Sha256.hex([]), reportID: "0a1b2c3d-00000000000012ab")
         #expect(WinGoneRules.elevatedFiles(["Steinra.exe"] + good)?.report == folder + WinGoneRules.reportName)
-        #expect(WinGoneRules.elevatedFiles(["--remove-leftovers", folder + "other.txt", "--leftovers-report", folder + WinGoneRules.reportName]) == nil)
+        #expect(WinGoneRules.elevatedFiles(["--remove-leftovers", folder + "other.txt", "--leftovers-report", folder + WinGoneRules.reportName] + tie) == nil)
         #expect(WinGoneRules.elevatedFiles(["--remove-leftovers", folder + WinGoneRules.requestName,
-                                            "--leftovers-report", "C:\\Windows\\" + WinGoneRules.reportName]) == nil)
+                                            "--leftovers-report", "C:\\Windows\\" + WinGoneRules.reportName] + tie) == nil)
         #expect(WinGoneRules.elevatedFiles(["--remove-leftovers", "..\\" + WinGoneRules.requestName,
-                                            "--leftovers-report", "..\\" + WinGoneRules.reportName]) == nil)
-        #expect(WinGoneRules.elevatedFiles(["--remove-leftovers", folder + WinGoneRules.requestName]) == nil)
+                                            "--leftovers-report", "..\\" + WinGoneRules.reportName] + tie) == nil)
+        #expect(WinGoneRules.elevatedFiles(["--remove-leftovers", folder + WinGoneRules.requestName] + tie) == nil)
     }
 
     /// Each outcome comes back as it went, a held folder with its programs; an unknown word is never read as done.
@@ -231,20 +239,37 @@ import Testing
         #expect(odd["folder:c:\\y"] != .some(nil))
     }
 
-    /// What a Run value or a task starts as it reads right before it goes, the way the scan read it.
+    /// T223: these came back from the elevated copy as "Steinra", the row's whole reason.
+    @Test func theElevatedCopysOwnRefusalsKeepTheirWords() {
+        let sent: [(id: String, why: Refusal?)] = [("a", .unsafeLabel), ("b", .timedOut(tool: "schtasks", seconds: 15)), ("c", .couldNotStart(tool: "schtasks")),
+                                                   ("d", .exitedSilently(tool: "sc.exe", code: -3)), ("e", .stillInstalled("a=b"))]
+        let back = WinGoneRules.decode(WinGoneRules.encode(sent))
+        for (id, why) in sent { #expect(back[id] == .some(why), "\(id)") }
+    }
+
+    /// T223: "no programs, no saves" of a folder that could not be read whole says nothing; and with one of Windows' lists unread nobody can say
+    /// whose any folder is.
+    @Test func whatCouldNotBeReadIsNeverNobodys() {
+        let piece = WinGonePiece(kind: .folder, path: "C:\\ProgramData\\Vendor")
+        func group(_ found: WinGoneFound) -> WinGoneGroup? { WinGoneRules.groups(folders: [found], keys: [], registrations: [], vendors: [:], now: now).first }
+        #expect(group(WinGoneFound(piece: piece, bytes: 9, lastWritten: daysAgo(90)))?.reason == .nothingOwns)
+        let closed = group(WinGoneFound(piece: piece, lastWritten: daysAgo(90), unread: true))
+        #expect(closed?.reason == .unread && closed?.tickedByDefault == false && closed?.canTick == true)
+        #expect(WinGoneRules.ownership(piece.path, owners: WinGoneRules.owners([], packages: [])) == .none)
+        #expect(WinGoneRules.ownership(piece.path, owners: WinGoneRules.owners([], packages: [], isWhole: false)) == .owned)
+    }
+
+    /// The whole line a Run value holds as it reads right before it goes, the way the scan read it.
     @Test func whatARegistrationStartsNowIsReadAsTheScanReadIt() {
         func utf16(_ s: String) -> [UInt8] { s.utf16.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] } + [0, 0] }
         let expand: (String) -> String = { $0.replacingOccurrences(of: "%LOCALAPPDATA%", with: "C:\\Users\\me\\AppData\\Local") }
-        #expect(WinGoneRules.runProgram(type: 1, bytes: utf16("\"C:\\A\\a.exe\" --background"), expand: expand) == "C:\\A\\a.exe")
-        #expect(WinGoneRules.runProgram(type: 2, bytes: utf16("%LOCALAPPDATA%\\G\\G.exe -m"), expand: expand)
-                == "C:\\Users\\me\\AppData\\Local\\G\\G.exe")
-        #expect(WinGoneRules.runProgram(type: 1, bytes: utf16("%LOCALAPPDATA%\\G\\G.exe"), expand: expand) == "%LOCALAPPDATA%\\G\\G.exe",
+        #expect(WinGoneRules.runCommand(type: 1, bytes: utf16("\"C:\\A\\a.exe\" --background"), expand: expand) == "\"C:\\A\\a.exe\" --background")
+        #expect(WinGoneRules.runCommand(type: 2, bytes: utf16("%LOCALAPPDATA%\\G\\G.exe -m"), expand: expand)
+                == "C:\\Users\\me\\AppData\\Local\\G\\G.exe -m")
+        #expect(WinGoneRules.runCommand(type: 1, bytes: utf16("%LOCALAPPDATA%\\G\\G.exe"), expand: expand) == "%LOCALAPPDATA%\\G\\G.exe",
                 "REG_SZ is not expanded")
-        #expect(WinGoneRules.runProgram(type: 3, bytes: [1, 2], expand: expand) == nil)
-        #expect(WinGoneRules.runProgram(type: 1, bytes: [], expand: expand) == nil)
-        let xml = "<Task><Actions><Exec><Command>\"%LOCALAPPDATA%\\G\\G.exe\"</Command><Arguments>-x</Arguments></Exec></Actions></Task>"
-        #expect(WinGoneRules.taskProgram(xml: xml, expand: expand) == "C:\\Users\\me\\AppData\\Local\\G\\G.exe")
-        #expect(WinGoneRules.taskProgram(xml: "<Task><Actions><ComHandler/></Actions></Task>", expand: expand) == nil)
+        #expect(WinGoneRules.runCommand(type: 3, bytes: [1, 2], expand: expand) == nil)
+        #expect(WinGoneRules.runCommand(type: 1, bytes: [], expand: expand) == nil)
     }
 
     @Test func drivesAndNames() {
@@ -253,5 +278,19 @@ import Testing
         #expect(WinGoneRules.drive("\\\\server\\share\\x.exe") == nil)
         #expect(WinGoneRules.normalized("Epic Games-Launcher (x86)") == "epicgameslauncherx86")
         #expect(WinGoneRules.programNames("C:\\Users\\me\\Downloads\\GHelper\\GHelper.exe") == ["users", "downloads", "ghelper"])
+    }
+}
+
+/// T202 (G1-12): the folders package managers fill for the owner are no program's leftovers.
+@Suite struct PackageManagerFolderTests {
+    @Test func globallyInstalledToolsAreNeverOffered() {
+        let home = "C:\\Users\\me"
+        let places = WinPlaces(home: home, roaming: home + "\\AppData\\Roaming", local: home + "\\AppData\\Local",
+                               programData: "C:\\ProgramData", programFiles: "C:\\Program Files", programFilesX86: "C:\\Program Files (x86)",
+                               windows: "C:\\Windows", startMenus: [], ownFolder: "C:\\Steinra")
+        for name in ["npm", "nvm", "Python", "Composer", "pipx"] {
+            #expect(!WinGoneRules.mayOffer(places.roaming + "\\" + name, places: places), "\(name)")
+        }
+        #expect(WinGoneRules.mayOffer(places.roaming + "\\SomeOldGame", places: places))
     }
 }

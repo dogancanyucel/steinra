@@ -44,8 +44,9 @@ struct SSDView: View {
                     if let p = v.purgeable, p > 0 {
                         Text(tf(.ssdPurgeable, ["size": Format.diskBytes(p)])).font(.system(size: 11)).foregroundStyle(theme.dim)
                     }
-                    bar(v)
-                    legend(v)
+                    // After a measurement both speak of the disk as it was then, as the rows do; the line above is now.
+                    bar(page.measuredVolume ?? v)
+                    legend(page.measuredVolume ?? v)
                 }
                 if page.access == false { accessOff }
                 HStack(spacing: 10) {
@@ -56,7 +57,7 @@ struct SSDView: View {
                     } else {
                         PillButton(title: page.measure == nil ? t(.ssdMeasure) : t(.ssdMeasureAgain), kind: .prominent) { page.start() }
                         if let m = page.measure {
-                            Text(factLine([labelledText(t(.ssdFiles), numberText(m.files)), tf(.ssdMeasuredIn, ["time": Format.duration(m.seconds)])]))
+                            Text(factLine([labelledText(t(.ssdFiles), numberText(m.files)), tf(.ssdMeasuredIn, ["time": Format.duration(m.seconds)]), page.measuredAt.map { Format.moment($0) }]))
                                 .font(.system(size: 11)).monospacedDigit().foregroundStyle(theme.dim)
                         }
                     }
@@ -71,7 +72,7 @@ struct SSDView: View {
     private var accessOff: some View {
         VStack(alignment: .leading, spacing: 6) {
             Label(t(.ssdAccessOffTitle), systemImage: "lock").font(.system(size: 12, weight: .semibold)).foregroundStyle(Neon.amber)
-            Text(tf(.ssdAccessOffBody, ["app": ThisApp.name])).font(.system(size: 11)).foregroundStyle(theme.dim)
+            Text(SSDWords.accessOff(granted: page.granted, home: NSHomeDirectory())).font(.system(size: 11)).foregroundStyle(theme.dim)
                 .fixedSize(horizontal: false, vertical: true)
             PillButton(title: t(.ssdAccessOpen)) { NSWorkspace.shared.open(SSDProbe.fullDiskAccessSettings) }
         }
@@ -191,7 +192,12 @@ final class SSDStore {
     static let shared = SSDStore()
     private(set) var volume: SSDVolume?
     private(set) var access: Bool?
+    /// `SSDProbe.grantedFolders`.
+    private(set) var granted: Set<String> = []
     private(set) var measure: SSDMeasure?
+    /// The volume as it was measured, and when: rows of then beside today's free space added up to more than the disk (T206).
+    private(set) var measuredVolume: SSDVolume?
+    private(set) var measuredAt: Date?
     private(set) var sections: [SSDSection] = []
     private(set) var measuring = false
     private(set) var files = 0
@@ -200,7 +206,8 @@ final class SSDStore {
     func refresh() {
         volume = SSDProbe.volume()
         access = SSDProbe.fullDiskAccess()
-        if let v = volume, let m = measure { sections = SSDRules.sections(volume: v, measure: m, home: NSHomeDirectory()) }
+        // Asks macOS's privacy service, about 10 ms a folder: not on the main thread.
+        Task { granted = await Task.detached { SSDProbe.grantedFolders() }.value }
     }
 
     func start() {
@@ -211,11 +218,14 @@ final class SSDStore {
         let access = self.access == true
         Task {
             let m = await Task.detached(priority: .userInitiated) {
-                SSDProbe.measure(fullDiskAccess: access) { n in Task { @MainActor in SSDStore.shared.files = n } }
+                SSDProbe.measure(fullDiskAccess: access, granted: SSDProbe.grantedFolders()) { n in Task { @MainActor in SSDStore.shared.files = n } }
             }.value
-            measure = m
             measuring = false
             refresh()
+            guard let v = volume else { return }
+            measure = m
+            (measuredVolume, measuredAt) = (v, Date())
+            sections = SSDRules.sections(volume: v, measure: m, home: NSHomeDirectory())
         }
     }
 }

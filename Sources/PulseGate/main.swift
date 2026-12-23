@@ -12,7 +12,7 @@ import PulseProbes
 let usage = GateText.usage
 let files = GateFiles()
 var arguments = Array(CommandLine.arguments.dropFirst())
-guard let verb = arguments.first else { FileHandle.standardError.write(Data((usage + "\n").utf8)); exit(64) }
+guard let verb = arguments.first else { GateOutput.error(usage); exit(64) }
 arguments.removeFirst()
 
 /// The Mac's half of the MCP server.
@@ -25,15 +25,18 @@ let mcpHost = GateMCPHost(
     },
     detach: { argv, id, folder, files in GateDetach.start(argv, id: id, folder: folder, files: files) },
     // The job's own `steinra run` passes SIGTERM on to the job, or leaves the line if it still waits.
-    stop: { !ProcessControl.send(.stop, to: [$0.client]).isEmpty },
+    stop: { !ProcessControl.stopGateClients([$0.client]).isEmpty },
     // cancel_job takes a request whose client is gone out of the line, also while Steinra is closed (the laptop's
     // 4bcff9ea, ported T123).
     alive: ProcessProbe.alive,
+    // A run that has not asked yet has no process to name: it reads this file while it waits and before it starts anything (T207).
+    stopEarly: { (try? files.askToStop($0)) != nil },
+    end: { GateOrphan.end($0, files: files) },
     physical: ProcessInfo.processInfo.physicalMemory)
 
 switch verb {
 case "run":
-    guard var options = RunOptions(arguments) else { FileHandle.standardError.write(Data((usage + "\n").utf8)); exit(64) }
+    guard var options = RunOptions(arguments) else { GateOutput.error(usage); exit(64) }
     // T131: a wrapped heavy-run waits for its own learnt figure; the line here is drawn on the same one.
     if let call = HeavyRunAsk.needCall(options.command, folder: FileManager.default.currentDirectoryPath),
        let gb = HeavyRunAsk.printedGB(Subprocess.run(call.tool, call.args, timeout: 10).stdout),
@@ -53,10 +56,12 @@ case "mcp":
     exit(0)
 case "keep-up":
     exit(KeepUp.run(arguments))
+case "update-swap":
+    exit(UpdateSwap.run(arguments))
 case "-h", "--help", "help":
     print(usage)
     exit(0)
 default:
-    FileHandle.standardError.write(Data((usage + "\n").utf8))
+    GateOutput.error(usage)
     exit(64)
 }

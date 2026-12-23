@@ -30,6 +30,10 @@ enum CLDRFixes {
     /// No unit words of its own: the root's symbols ("1 h, 6 min", "7 d"), what Corsican and Esperanto already get.
     static let rootUnits: Set<String> = ["la"]
 
+    /// The counts of months Steinra writes (`OldFiles.months`), for a language DateComponentsFormatter writes in English: Latin
+    /// read "documenta non aperta per 3 months".
+    static let months: [String: [Int: String]] = ["la": [3: "3 menses", 12: "12 menses"]]
+
     static func join(_ items: [String], _ words: ListWords) -> String {
         switch items.count {
         case 0: return ""

@@ -1,13 +1,14 @@
 import Foundation
 import Testing
+import TestSupport
 @testable import PulseProbes
 
 /// The one-time move from the working name's bundle ID (owner, 2026-11-14: "Steinra", id `com.dogancanyucel.steinra`).
 /// The owner's history lives in that folder, so every path that is not a clean move must leave it untouched.
 @Suite struct LegacyDataTests {
-    let root: URL
+    let made = TestFolder("legacy")
+    var root: URL { made.url }
     init() throws {
-        root = FileManager.default.temporaryDirectory.appendingPathComponent("legacy-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     }
 
@@ -55,9 +56,7 @@ import Testing
     }
 
     @Test func onlyMissingSettingsAreCopied() throws {
-        let suite = "legacy-test-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = MemoryDefaults()
         defaults.set("graphite", forKey: "set-under-new-name")
         let copied = LegacyData.copyDefaults(["theme", "set-under-new-name", "never-set"],
                                              from: ["theme": "glass", "set-under-new-name": "glass", "other": 1],

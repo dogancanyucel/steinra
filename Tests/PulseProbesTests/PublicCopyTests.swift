@@ -25,6 +25,17 @@ import Testing
         #expect(counts.map { $0.0 >= 11 && $0.0 == $0.1 } == true, "\(said)")
     }
 
+    /// T224: a line of the app was changed, and the live rehearsal of a self-update, run only before a release, could not have started.
+    @Test func theUpdateRehearsalStillFindsEveryLineItChanges() throws {
+        let python = Process(), out = Pipe()
+        python.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        python.arguments = ["-I", Self.repo.appendingPathComponent("scripts/update-rehearsal.py").path, "--check"]
+        (python.standardOutput, python.standardError) = (out, out)
+        try python.run()
+        try #require(Subprocess.waitForExit(python, seconds: 30))
+        #expect(python.terminationStatus == 0, "\(String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self))")
+    }
+
     /// The code itself, not only the scanner: the files the next commit would hold pass the same scan the export runs.
     /// Without this, T45's made-up home folders and a Turkish example in a comment sat in HEAD until a release.
     @Test func theRepositoryHasNoLeakToday() throws {

@@ -8,6 +8,7 @@
 // `game.json`; a job he paused stays paused. The rules are PulseCore's `WinGameMode` / `GameGPU` / `WinGamerPick`.
 import Foundation
 import PulseCore
+import PulseStore
 import PulseText
 import PulseWinProbes
 import WinSDK
@@ -22,8 +23,8 @@ nonisolated(unsafe) var gameNews: String?
 
 func saveGameMode() {
     if let gameMode { JobsFile.game.save(gameMode); return }
-    guard let url = JobsFile.game.url, FileManager.default.fileExists(atPath: url.path) else { return }
-    do { try FileManager.default.removeItem(at: url) } catch {
+    guard let file = JobsFile.game.file(GameModeState?.none) else { return }
+    do { try file.remove() } catch {
         // Left as it was, the next start would end game mode again over the owner's later picks (T173): a state with
         // nothing to undo takes its place, and that start removes it (`recoverGameMode`).
         JobsFile.game.save(GameModeState.ended(at: Date()))
@@ -34,7 +35,7 @@ func saveGameMode() {
 func toggleGameMode() {
     if gameModeOn { endGameMode() } else {
         startGameMode()
-        gamerStarted()
+        if gameModeOn { gamerStarted() }  // not on a measuring copy: it loaded his saved choice and quit his programs (T223)
     }
     if let preview { InvalidateRect(preview, nil, false) }
     if let mainWindow { InvalidateRect(mainWindow, nil, false) }
@@ -46,21 +47,29 @@ nonisolated(unsafe) let gameHands = GameModeHands(overlay: GameModeProbe.overlay
                                                   lower: GameModeProbe.lower, save: { JobsFile.game.save($0) })
 
 func startGameMode() {
-    guard !gameModeOn else { return }
+    guard !gameModeOn, !measuringCopy else { return }
+    // The last Steinra's list first: this press would write over what is still to be undone (T223).
+    if JobsFile.game.isUnread { recoverGameMode(tries: 1) }
+    guard !JobsFile.game.isUnread else {
+        showToast(title: t(.gamerTitle), body: Refusal.notPermitted.text, page: .overview)
+        return
+    }
     let power = AsusLaptop.power()
     // My jobs' renders and commands keep running: the owner pauses the ones he picks in the preview's frame (T115, the
     // Mac's rule), and new ones wait at the gate (`laptopRoom`'s gamerMode). Their processes keep their priority, which
     // is My jobs' to set (the conductor's efficiency mode); so do Claude Code sessions', whose new jobs inherit it.
     readJobs()
     let skip = WinGameMode.kept(jobItems ?? [], members: { jobControl.members(of: $0) })
-    let keys = WorkProbe.read().map {
+    let list = WorkProbe.read()
+    let keys = list.map {
         WinGameMode.lowerable($0, windowed: GameModeProbe.windowedPIDs(), windowsFolder: windowsFolder,
                               ownPID: Int32(bitPattern: GetCurrentProcessId()), skip: skip)
     } ?? []
     gameMode = WinGameMode.start(at: Date(), setsOverlay: WinGameMode.setsOverlay(pluggedIn: power.pluggedIn,
                                                                                  batterySaver: power.batterySaver),
                                  ecoBefore: laptopModel == nil ? nil : gpuEcoNow,
-                                 rateBefore: laptopModel == nil ? nil : laptopScreen?.rate, lowering: keys, hands: gameHands)
+                                 rateBefore: laptopModel == nil ? nil : laptopScreen?.rate, lowering: keys,
+                                 order: list?.compactMap(\.order).max(), hands: gameHands)
     if laptopModel != nil { applyLaptop(); repaintLaptop() }
     gamePowerSaving = GameGPU.powerSaving(GameModeProbe.gpuPreferences() ?? [], known: GameModeProbe.knownGames())
     gameNews = nil
@@ -69,9 +78,12 @@ func startGameMode() {
 /// Undoes every change; also Steinra's quit (`quitting`) and the start after a crash (`recoverGameMode`).
 func endGameMode(quitting: Bool = false) {
     guard let state = gameMode else { return }
-    // Children a lowered process started meanwhile took its class: raised with it.
-    let born = WorkProbe.read().map { WinGameMode.inherited($0, lowered: state.lowered, since: state.since) } ?? []
-    GameModeProbe.raise(state.lowered + born.map { SlowedProcess(key: $0, priority: WinGameMode.normalPriority) })
+    // Children a lowered process started meanwhile took its class: raised with it, also one whose parent ended first.
+    let raised = state.toRaise(WorkProbe.read() ?? [])
+    GameModeProbe.raise(raised)
+    // One the conductor slows runs idle, so `raise` skips it, and it recorded the inherited class as its own (W1). The heirs go by name: told by their start
+    // alone, one born after the clock was set back stayed below normal for its whole life (T223).
+    jobControl.gameModeEnded(lowered: Set(raised.map(\.key)), since: state.since)
     // Only a game.json written before T115 names paused jobs (game mode paused them then); one the owner paused in the
     // frame stays paused (his Resume).
     for key in state.pausedJobs where jobControl.isPaused(key) { jobControl.resume(key) }
@@ -97,22 +109,48 @@ func endGameMode(quitting: Bool = false) {
 nonisolated(unsafe) var gameHeirsLookedAt: Date?
 
 /// The strip's 2 s timer, at most every 5 s while game mode is on: a game a lowered launcher started since took its
-/// below-normal class (`WinGameMode.windowedHeirs`) and is raised to normal once it has a window. One process walk
-/// (~5 ms, PLAN.md "T51 My jobs on Windows"); the taskbar's windows are read only when a lowered process has a child.
+/// below-normal class (`GameModeState.windowedHeirs`) and is raised to normal once it has a window; every heir is kept
+/// on game.json (`noteHeirs`), so the end raises one whose parent ended before it. One process walk (~5 ms, PLAN.md
+/// "T51 My jobs on Windows"); the taskbar's windows are read only when a lowered process has a child.
 func keepGameHeirsNormal(now: Date = Date()) {
-    guard let state = gameMode, !state.lowered.isEmpty,
-          gameHeirsLookedAt.map({ now.timeIntervalSince($0) >= 5 }) ?? true else { return }
+    guard var state = gameMode, !state.lowered.isEmpty,
+          gameHeirsLookedAt.map({ !$0.isWithin(5, of: now) }) ?? true else { return }
     gameHeirsLookedAt = now
-    guard let processes = WorkProbe.read(),
-          !WinGameMode.inherited(processes, lowered: state.lowered, since: state.since).isEmpty else { return }
-    let heirs = WinGameMode.windowedHeirs(processes, lowered: state.lowered, since: state.since,
-                                          windowed: GameModeProbe.windowedPIDs())
+    guard let processes = WorkProbe.read() else { return }
+    if state.noteHeirs(processes) {
+        gameMode = state
+        saveGameMode()
+    }
+    guard !(state.heirs ?? []).isEmpty else { return }
+    let heirs = state.windowedHeirs(processes, windowed: GameModeProbe.windowedPIDs())
     GameModeProbe.raise(heirs.map { SlowedProcess(key: $0, priority: WinGameMode.normalPriority) })
 }
 
+/// At a start that finds no words, which ends there: what the last Steinra had lowered for a game, and Windows' power mode, are given back all the same,
+/// as its paused jobs are (T223, D7). The laptop's part - the GPU, the screen - stays in game.json for the next whole start.
+func giveBackGameMode() {
+    guard let state = JobsFile.game.load(fresh: GameModeState?.none), !state.lowered.isEmpty || state.overlayBefore != nil else { return }
+    GameModeProbe.raise(state.toRaise(WorkProbe.read() ?? []))
+    if let before = state.overlayBefore { _ = AsusLaptop.setOverlay(before) }
+    var left = state
+    (left.lowered, left.heirs, left.overlayBefore) = ([], nil, nil)
+    JobsFile.game.save(left)
+}
+
+/// When a game.json the start could not read was last asked again.
+nonisolated(unsafe) private var gameModeUnread = AskAgain()
+
+/// The strip's 2 s timer. A backup or a scanner held game.json as Steinra started, and nothing read it again: the programs a dead Steinra had lowered for a game
+/// stayed so, with Windows' power mode and the GPU, under pages that said game mode is off (T223).
+func readGameModeAgain(now: Date = Date()) {
+    guard !gameModeOn, JobsFile.game.isUnread, gameModeUnread.isDue(now) else { return }
+    gameModeUnread.tried(now)
+    recoverGameMode(tries: 1)
+}
+
 /// At start, after the laptop's own write: a game.json left by a Steinra that died with game mode on is undone.
-func recoverGameMode() {
-    guard let state = JobsFile.game.load(GameModeState.self) else { return }
+func recoverGameMode(tries: Int = 10) {
+    guard let state = JobsFile.game.load(fresh: GameModeState?.none, tries: tries) else { return }
     guard state.undoesSomething else { saveGameMode(); return }
     gameMode = state
     endGameMode()

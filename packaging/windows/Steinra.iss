@@ -44,7 +44,8 @@ WizardStyle=modern
 ; Steinra's own mark in place of Inno's stock art, at 100 / 150 / 200 % (scripts\windows\make-wizard-images.ps1).
 WizardImageFile={#Stage}\wizard\wizard-large-100.bmp,{#Stage}\wizard\wizard-large-150.bmp,{#Stage}\wizard\wizard-large-200.bmp
 WizardSmallImageFile={#Stage}\wizard\wizard-small-100.bmp,{#Stage}\wizard\wizard-small-150.bmp,{#Stage}\wizard\wizard-small-200.bmp
-; A running Steinra (and a gate command) holds its files: Windows' Restart Manager closes it; [Run] starts it again.
+; A running Steinra (and an agent's `steinra mcp`) holds its files: Windows' Restart Manager closes it; [Run] starts Steinra
+; again. A job's `steinra run` is never closed: jobs.iss stops Setup first.
 CloseApplications=yes
 RestartApplications=no
 ChangesEnvironment=yes
@@ -94,6 +95,10 @@ Root: HKCU; Subkey: "Software\Classes\CLSID\{{{#Activator}}\LocalServer32"; Valu
   ValueData: """{app}\Steinra.exe"""
 Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{olddata};{app}\bin"; \
   Check: NeedsPath(ExpandConstant('{app}\bin'))
+
+; An agent's job running through {app}\bin\steinra.exe stops Setup before anything is closed (T202, G4-2).
+#define public JobsScript = Repo + "\scripts\windows\setup-jobs.ps1"
+#include "jobs.iss"
 
 [Run]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \

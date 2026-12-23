@@ -7,7 +7,7 @@ import WinSDK
 
 public enum DriverUpdates {
     public enum Search: Equatable, Sendable {
-        case found([WinDriverUpdate])
+        case found([WinDriverUpdate], partly: Bool)
         /// WUA's HRESULT when it gave one (0x8024402C: no connection to Windows Update).
         case failed(hresult: Int32?)
     }
@@ -17,11 +17,12 @@ public enum DriverUpdates {
     public static func search() -> Search {
         withCOM {
             guard let session = session() else { return .failed(hresult: nil) }
-            switch offered(session) {
+            var partly = false
+            switch offered(session, partly: &partly) {
             case .failure(let failure): return .failed(hresult: failure.code)
             case .success(let updates):
-                let count = updates.int("Count") ?? 0
-                return .found(WinUpdates.sorted((0..<count).compactMap { updates.item($0).flatMap(row) }))
+                let count = updates.int("Count"), rows = (0..<(count ?? 0)).map { updates.item($0).flatMap(row) }
+                return .found(WinUpdates.sorted(rows.compactMap { $0 }), partly: partly || count == nil || rows.contains { $0 == nil })
             }
         }
     }
@@ -33,7 +34,8 @@ public enum DriverUpdates {
         withCOM {
             guard let session = session() else { return .searchFailed(hresult: nil) }
             let updates: Automation
-            switch offered(session) {
+            var partly = false
+            switch offered(session, partly: &partly) {
             case .failure(let failure): return .searchFailed(hresult: failure.code)
             case .success(let found): updates = found
             }
@@ -109,13 +111,15 @@ public enum DriverUpdates {
     }
 
     /// The offered drivers' collection, searched online (the searcher's default).
-    private static func offered(_ session: Automation) -> Result<Automation, Failure> {
+    /// - partly: set when Windows read some of them only.
+    private static func offered(_ session: Automation, partly: inout Bool) -> Result<Automation, Failure> {
         guard let searcher = session.call("CreateUpdateSearcher") else { return .failure(Failure(code: session.lastError)) }
         guard let result = searcher.call("Search", WinUpdates.driverSearch) else { return .failure(Failure(code: searcher.lastError)) }
         // OperationResultCode: 2 succeeded, 3 succeeded with errors (some updates unread); others failed.
         guard let code = result.int("ResultCode"), code == 2 || code == 3, let updates = result.object("Updates") else {
             return .failure(Failure(code: nil))
         }
+        partly = code == 3
         return .success(updates)
     }
 

@@ -30,6 +30,10 @@ import Testing
         #expect(WinBackground.actions(for: service("NvContainerLocalSystem", canStop: false)) == [.disable])
         #expect(WinBackground.actions(for: task("\\GHelper_S-1", running: true)) == [.stop, .disable])
         #expect(WinBackground.actions(for: task("\\NVIDIA App SelfUpdate_{B2FE}", enabled: false)) == [.enable])
+        // T223: Steinra's own task: its Stop ended Steinra as it drew the page, and Tick all took its start at sign-in away.
+        let own = task("\\Steinra", running: true)
+        #expect(WinBackground.actions(for: own).isEmpty && !WinBackgroundBulk.isTickable(own) && WinBackground.isProtected(task("\\steinra")))
+        #expect(WinBackground.actions(for: task("\\Steinra2", running: true)) == [.stop, .disable])
     }
 
     @Test func breakingWindowsServicesAndUserCopiesGetNothing() {
@@ -41,8 +45,34 @@ import Testing
         // A Microsoft service off the list keeps its buttons, behind two confirmations.
         let fax = service("Fax", microsoft: true)
         #expect(WinBackground.actions(for: fax) == [.stop, .disable])
-        #expect(WinBackground.needsSecondConfirmation(fax))
-        #expect(!WinBackground.needsSecondConfirmation(service("WSLService")))
+        #expect(WinBackground.needsSecondConfirmation(fax, .disable) && WinBackground.needsSecondConfirmation(fax, .stop))
+        #expect(!WinBackground.needsSecondConfirmation(fax, .enable), "its words speak of what Disable breaks")
+        #expect(!WinBackground.needsSecondConfirmation(service("WSLService"), .disable))
+    }
+
+    /// T213: without Application Information Windows shows no permission prompt, and Enable itself needs one.
+    @Test func whatTheWayBackNeedsGetsNothing() {
+        for key in ["Appinfo", "Wcmsvc", "NgcSvc", "NgcCtnrSvc", "wlidsvc", "SCardSvr"] {
+            #expect(WinBackground.actions(for: service(key, start: .manual, microsoft: true)).isEmpty, "\(key)")
+            #expect(WinBackground.isProtected(service(key)), "\(key)")
+            // T214: disabled here before it stood on the list, it has its way back; disabled elsewhere, that is not Steinra's to undo.
+            let off = service(key, running: false, start: .disabled, microsoft: true)
+            #expect(WinBackground.actions(for: off, before: .manual) == [.enable] && WinBackground.actions(for: off).isEmpty, "\(key)")
+            #expect(WinBackground.actions(for: service(key, microsoft: true), before: .manual).isEmpty, "\(key): only Enable")
+        }
+        #expect(WinBackground.actions(for: service("x\"y", running: false, start: .disabled), before: .manual).isEmpty)
+    }
+
+    /// T213: Windows ships these two off, and one of them on opens the PC to the network.
+    @Test func aServiceWindowsShipsOffIsEnabledOnlyWhenSteinraDisabledIt() {
+        for key in ["RemoteRegistry", "RemoteAccess"] {
+            let off = service(key, running: false, start: .disabled, microsoft: true), on = service(key, running: false, start: .manual, microsoft: true)
+            #expect(WinBackground.actions(for: off).isEmpty && !WinBackground.isProtected(off), "\(key)")
+            #expect(WinBackground.elevated(.enable, off, before: nil) == nil)
+            #expect(WinBackground.actions(for: off, before: .manual) == [.enable] && WinBackground.actions(for: on) == [.disable])
+        }
+        #expect(WinBackground.actions(for: service("ssh-agent", running: false, start: .disabled, microsoft: true)) == [.enable])
+        #expect(WinBackground.actions(for: task("\\RemoteAccess", enabled: false)) == [.enable])
     }
 
     @Test func namesThatCouldCarryACommandAreRefused() {
@@ -126,13 +156,12 @@ import Testing
     }
 
     @Test func imagePathsBecomeTheirProgram() {
-        #expect(WinBackground.program(imagePath: "C:\\WINDOWS\\system32\\svchost.exe -k netsvcs -p", windowsFolder: windows)
-                == "C:\\WINDOWS\\system32\\svchost.exe")
-        #expect(WinBackground.program(imagePath: "\"C:\\Program Files\\WSL\\wslservice.exe\"", windowsFolder: windows)
-                == "C:\\Program Files\\WSL\\wslservice.exe")
-        #expect(WinBackground.program(imagePath: "\\SystemRoot\\System32\\x.exe", windowsFolder: windows) == "C:\\WINDOWS\\System32\\x.exe")
-        #expect(WinBackground.program(imagePath: "system32\\DRIVERS\\y.exe", windowsFolder: windows) == "C:\\WINDOWS\\system32\\DRIVERS\\y.exe")
-        #expect(WinBackground.program(imagePath: "\\??\\C:\\z.exe", windowsFolder: windows) == "C:\\z.exe")
+        func program(_ image: String) -> String? { WinStartup.program(fromCommand: WinBackground.commandLine(imagePath: image, windowsFolder: windows)) }
+        #expect(program("C:\\WINDOWS\\system32\\svchost.exe -k netsvcs -p") == "C:\\WINDOWS\\system32\\svchost.exe")
+        #expect(program("\"C:\\Program Files\\WSL\\wslservice.exe\"") == "C:\\Program Files\\WSL\\wslservice.exe")
+        #expect(program("\\SystemRoot\\System32\\x.exe") == "C:\\WINDOWS\\System32\\x.exe")
+        #expect(program("system32\\DRIVERS\\y.exe") == "C:\\WINDOWS\\system32\\DRIVERS\\y.exe")
+        #expect(program("\\??\\C:\\z.exe") == "C:\\z.exe")
         #expect(WinBackground.taskName(path: "\\NVIDIA\\Update") == "Update")
         #expect(WinBackground.taskFolder(path: "\\NVIDIA\\Update") == "\\NVIDIA\\")
         #expect(WinBackground.taskFolder(path: "\\Update") == "\\")
@@ -147,15 +176,25 @@ import Testing
         let docker = service("com.docker.service", program: "C:\\Program Files\\Docker\\Docker\\com.docker.service")
         let app = program("C:\\Program Files\\Docker\\Docker\\frontend\\Docker Desktop.exe")
         let other = program("C:\\Program Files\\Git\\git-bash.exe")
-        #expect(WinBackground.related(docker, among: [other, app], windowsFolder: windows) == app)
+        #expect(WinBackground.related(docker, among: [other, app], windowsFolder: windows) == [app])
+        // T223: the backend, which has no window to close, comes first in Windows' list.
+        var backend = program("C:\\Program Files\\Docker\\Docker\\resources\\com.docker.backend.exe")
+        backend.hasWindow = false
+        #expect(WinBackground.related(docker, among: [backend, app], windowsFolder: windows) == [backend, app])
+        #expect(WinBackground.stillOpen(docker, among: [backend, app], windowsFolder: windows, ownName: "Steinra.exe")?.program == app)
+        // Store apps, and what lies in Common Files, share a folder and not a maker.
+        let packaged = service("A", program: "C:\\Program Files\\WindowsApps\\A_1\\svc.exe")
+        #expect(WinBackground.related(packaged, among: [program("C:\\Program Files\\WindowsApps\\B_1\\b.exe")], windowsFolder: windows).isEmpty)
+        #expect(WinBackground.related(packaged, among: [program("C:\\Program Files\\WindowsApps\\A_1\\a.exe")], windowsFolder: windows).count == 1)
+        #expect(WinBackground.vendorFolder("C:\\Program Files\\Common Files\\x.exe") == nil)
         // Steam's service lives in Common Files: another vendor folder than Steam's own.
         let steam = service("Steam Client Service", program: "C:\\Program Files (x86)\\Common Files\\Steam\\steamservice.exe")
-        #expect(WinBackground.related(steam, among: [program("C:\\Program Files (x86)\\Steam\\steam.exe")], windowsFolder: windows) == nil)
+        #expect(WinBackground.related(steam, among: [program("C:\\Program Files (x86)\\Steam\\steam.exe")], windowsFolder: windows).isEmpty)
         // A file straight in Program Files, or anything in Windows' folder, belongs to no vendor.
         #expect(WinBackground.vendorFolder("C:\\Program Files\\x.exe") == nil)
         #expect(WinBackground.vendorFolder("C:\\Users\\y\\AppData\\Local\\Programs\\Claude\\claude.exe") == "c:\\users\\y\\appdata\\local\\programs\\claude")
         let svchost = service("Fax", program: "C:\\WINDOWS\\system32\\svchost.exe")
-        #expect(WinBackground.related(svchost, among: [program("C:\\WINDOWS\\explorer.exe")], windowsFolder: windows) == nil)
+        #expect(WinBackground.related(svchost, among: [program("C:\\WINDOWS\\explorer.exe")], windowsFolder: windows).isEmpty)
     }
 
     /// Disable remembers a service's start type; Enable uses its entry up, so a later Enable after the owner changed the
@@ -170,12 +209,10 @@ import Testing
         #expect(WinBackground.remembered(map, after: .stop, on: [wsl]) == map)
         map = WinBackground.remembered(map, after: .enable, on: [service("WSLService", start: .disabled)])
         #expect(map == ["Steam": .manual])
-    }
-
-    @Test func startTypesBeforeDisableSurviveTheFile() {
-        let map: [String: WinServiceStart] = ["WSLService": .automatic, "Steam Client Service": .manual]
-        #expect(WinBackground.decodeBefore(WinBackground.encodeBefore(map)) == map)
-        #expect(WinBackground.decodeBefore(nil).isEmpty)
-        #expect(WinBackground.decodeBefore(Data("not json".utf8)).isEmpty)
+        // T223: written down before the act; surely refused, it goes again and what stood there stays.
+        let written = WinBackground.remembered(map, after: .disable, on: [wsl, steam])
+        #expect(written["WSLService"] == .delayed && WinBackground.takenBack(written, [wsl, steam, task("\\Updater")], before: map) == map)
+        #expect(WinBackground.isSurelyRefused(.cancelled) && WinBackground.isSurelyRefused(.systemCode(5)))
+        #expect(!WinBackground.isSurelyRefused(.timedOut(tool: "sc.exe", seconds: 30)), "it may have gone through: its way back stays")
     }
 }

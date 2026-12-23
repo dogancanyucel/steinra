@@ -109,11 +109,22 @@ public enum WinAIModels {
         return name.hasSuffix(".exe") ? String(name.dropLast(4)) : name
     }
 
+    /// Whether a process is the app of a store that loads a model into itself, by no argument (LM Studio, GPT4All, whose program is
+    /// `gpt4all\bin\chat.exe`), or owns the index that removing rewrites (Docker Desktop and models.json).
+    static func isOwnApp(_ app: AIModelApp, _ path: String) -> Bool {
+        switch app {
+        case .docker: dockerPrograms.contains(plainName(path))
+        case .lmStudio: plainName(path) == "lm studio"  // not words: an executable's name
+        case .gpt4All: plainName(path) == "gpt4all" || (plainName(path) == "chat" && path.lowercased().contains("\\gpt4all\\"))  // not words: executables' names
+        default: false
+        }
+    }
+
     /// Who holds a model now, by its app's name; nil when nothing does. A process whose arguments name one of its
-    /// files (Ollama starts its runner with `--model <blob>`), compared without case as Windows names are; for Docker,
-    /// Docker Desktop running at all - it owns models.json, which removing rewrites.
+    /// files (Ollama starts its runner with `--model <blob>`), compared without case as Windows names are, or its own app
+    /// running at all (`isOwnApp`).
     public static func holder(_ m: AIModels.Model, processes: [AIModels.RunningCommand]) -> String? {
-        if m.app == .docker, processes.contains(where: { dockerPrograms.contains(plainName($0.path)) }) { return m.app.name }
+        if processes.contains(where: { isOwnApp(m.app, $0.path) }) { return m.app.name }
         let files = Set((m.files + m.paths).map { $0.lowercased() })
         return processes.contains { p in p.args.contains { files.contains($0.lowercased()) } } ? m.app.name : nil
     }
@@ -152,6 +163,17 @@ public enum WinAIModels {
         let use = DiskUse(fact, now: now)
         return WinDiskItem(category: .aiModels, label: .plain(m.app.name + " · " + m.name), paths: m.paths, bytes: bytes,
                            ticked: WinDiskRules.ticked(.aiModels, use: use), use: use)
+    }
+
+    /// Whether a row still says whose its files are, asked of the stores as they are now: `ollama cp gemma4:26b mine` after the scan
+    /// makes a second model of the same weights, and removing the first took them away from it (T211, the Mac's T206). A store
+    /// that cannot be read may name them too (`unread`). More weights are its own by now when the other model that used them has
+    /// just gone with it: of two ticked ones the second was refused (T213). One more manifest in its row is a copy, which uses them all.
+    public static func isStillWhole(paths: [String], now models: [AIModels.Model], unread: Bool) -> Bool {
+        let mine = Set(paths)
+        func manifests(_ paths: some Sequence<String>) -> Set<String> { Set(paths.filter { $0.lowercased().contains("\\manifests\\") }) }
+        if let row = models.first(where: { $0.paths.first == paths.first }) { return mine.isSubset(of: row.paths) && manifests(mine) == manifests(row.paths) }
+        return !unread && !models.contains { !mine.isDisjoint(with: $0.files + $0.paths) }
     }
 
     /// What must happen before a model's files go, checked right before the move (the Mac's `releaseModel`): refused

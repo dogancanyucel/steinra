@@ -88,7 +88,7 @@ func takeUpdatesNews() {
             let outcome = installOutcome(update, run, report)
             updNews = (outcome.text, outcome.toWindowsUpdate)
             // Installed: Windows Update no longer offers it, so the row goes without a new 8 s search.
-            if outcome.done, case .found(let rows)? = updSearch { updSearch = .found(rows.filter { $0.id != update.id }) }
+            if outcome.done, case .found(let rows, let partly)? = updSearch { updSearch = .found(rows.filter { $0.id != update.id }, partly: partly) }
         case .appsListed(let list):
             appsList = list
             appsSearching = false
@@ -123,6 +123,8 @@ func firmwareBlockText(_ block: WinUpdates.FirmwareBlock) -> String {
 func installOutcome(_ update: WinDriverUpdate, _ run: Elevated.Run, _ report: WinUpdates.Report?)
     -> (text: String, toWindowsUpdate: Bool, done: Bool) {
     let name = ["update": update.title]  // not words: an argument's name
+    // No install began: "ended without an answer" would send him to look for half of one, firmware's too (T223).
+    if run == .couldNotStart { return (Refusal.couldNotStart(tool: ThisApp.name).text, false, false) }
     switch WinUpdates.verdict(for: update.id, cancelled: run == .cancelled, report: report) {
     case .cancelled: return (t(.updCancelledWindows), false, false)
     case .outcome(.installed): return (tf(.updInstalledWindows, name), false, true)
@@ -155,22 +157,26 @@ func installDrawnUpdate(_ index: Int) {
         guard confirm(title: t(.commonAreYouSure), body: tf(.updFirmwareSecondWindows, name), action: t(.updInstallWindows)) else { return }
     }
     guard let program = Elevated.ownExecutable(), let folder = Settings.folder else {
-        updNews = (t(.updNoAnswerWindows), false)
+        updNews = (Refusal.couldNotStart(tool: ThisApp.name).text, false)
         InvalidateRect(mainWindow, nil, false)
         return
     }
     _ = withWide(folder) { CreateDirectoryW($0, nil) }  // fails harmlessly when the folder is already there
     let report = folder + "\\" + WinUpdates.reportName
-    // A report left by an earlier install must never be read as this one's answer.
-    _ = withWide(report) { DeleteFileW($0) }
-    let parameters = WindowsCommandLine.join(WinUpdates.installArguments(ids: [update.id], report: report))
+    // A fresh empty report, so an earlier install's answer is never read as this one's; the copy writes only into it.
+    guard let reportID = ElevatedHandoff.newReport(report) else {
+        updNews = (Refusal.couldNotStart(tool: ThisApp.name).text, false)
+        InvalidateRect(mainWindow, nil, false)
+        return
+    }
+    let parameters = WindowsCommandLine.join(WinUpdates.installArguments(ids: [update.id], report: report, reportID: reportID))
     updInstalling = update
     updNews = (tf(.updInstallingWindows, name), false)
     InvalidateRect(mainWindow, nil, false)
     let window = UInt(bitPattern: mainWindow)
     Thread {
         let run = Elevated.run(program, parameters, owner: window, seconds: 3600)
-        let answer = (try? String(contentsOfFile: report, encoding: .utf8)).flatMap(WinUpdates.decode)
+        let answer = ElevatedHandoff.readReport(report, id: reportID).flatMap(WinUpdates.decode)
         updatesInbox.put(.installed(update, run, answer))
         PostMessageW(HWND(bitPattern: window), updatesWorkMessage, 0, 0)
     }.start()
@@ -183,8 +189,7 @@ func installDrawnUpdate(_ index: Int) {
 func runUpdateInstall() -> Int32 {
     guard let request = WinUpdates.installRequest(arguments) else { return 2 }
     let report = DriverUpdates.install(ids: request.ids, firmwareBlock: DriverUpdates.firmwareBlockNow)
-    do { try WinUpdates.encode(report).write(toFile: request.report, atomically: true, encoding: .utf8) } catch { return 1 }
-    return 0
+    return ElevatedHandoff.writeReport(WinUpdates.encode(report), to: request.report, id: request.reportID) ? 0 : 1
 }
 
 /// `--update-search-log <file>`: the page's search, one line per offered update and its time, for a check.
@@ -196,7 +201,7 @@ func updateSearchLog(_ file: String) -> Int32 {
     let started = Date()
     switch DriverUpdates.search() {
     case .failed(let code): lines.append("failed " + (code.map(updateErrorText) ?? "-"))  // not words: a check's line
-    case .found(let rows):
+    case .found(let rows, _):
         lines += ["found \(rows.count)"] + rows.map { row in  // not words: a check's line
             [row.id, row.title, row.driverClass ?? "-", row.device ?? "-", row.date.map { "\($0)" } ?? "-",
              row.bytes.map(String.init) ?? "-", row.isFirmware ? "firmware" : "driver"].joined(separator: " | ")  // not words: a check's line
@@ -263,9 +268,10 @@ func drawUpdates(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     case _ where updSearching: (t(.updCheckingWindows), Ink.dim)
     case nil: (t(.updNotCheckedWindows), Ink.dim)
     case .failed(let code)?: (code.map { tf(.updSearchFailedWindows, ["code": updateErrorText($0)]) } ?? t(.updSearchFailedUnknownWindows), Ink.amber)
-    case .found(let found)?: found.isEmpty ? (t(.updNoneWindows), Ink.dim) : nil
+    // "None" only over a whole answer, as the Health check's row (T223).
+    case .found(let found, let partly)?: found.isEmpty ? (partly ? (t(.healthNotRead), Ink.amber) : (t(.updNoneWindows), Ink.dim)) : nil
     }
-    if !updSearching, case .found(let found)? = updSearch { rows = found }
+    if !updSearching, case .found(let found, _)? = updSearch { rows = found }
     if let (words, ink) = state {
         let top = y
         y += p.wrapped(words, x: pad, y: y, w: inner, 12, ink == Ink.amber ? FW_SEMIBOLD : FW_NORMAL, ink) + 14

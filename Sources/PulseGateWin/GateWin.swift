@@ -12,7 +12,7 @@ import WinSDK
 nonisolated(unsafe) var consoleStop: Int32 = 0
 
 enum WinSteinra {
-    static func say(_ line: String) { FileHandle.standardError.write(Data(("steinra: " + line + "\n").utf8)) }
+    static func say(_ line: String) { GateOutput.error("steinra: " + line) }
 
     static func fresh(_ files: GateFiles) -> Bool { files.state()?.isFresh(now: Date()) == true }
 
@@ -85,7 +85,12 @@ enum WinSpawn {
         let path = environmentValue("PATH") ?? ""
         let pathext = environmentValue("PATHEXT") ?? ".COM;.EXE;.BAT;.CMD"
         let exists = { (file: String) in FileManager.default.fileExists(atPath: file) }
-        let program = WindowsCommandLine.resolve(first, path: path, pathext: pathext, exists: exists) ?? first
+        let isScript = { (file: String) -> Bool in
+            guard let handle = FileHandle(forReadingAtPath: file) else { return false }
+            defer { try? handle.close() }
+            return handle.readData(ofLength: 2) == Data([0x23, 0x21])
+        }
+        let program = WindowsCommandLine.resolve(first, path: path, pathext: pathext, isScript: isScript, exists: exists) ?? first
         let bash = WindowsCommandLine.resolve("bash", path: path, pathext: pathext, exists: exists)
         return WindowsCommandLine.launchLine(argv, program: program, bash: bash) { file in
             let full = WindowsCommandLine.nativeFolder(file) != nil ? file : folder.map { $0 + "\\" + file } ?? file
@@ -95,12 +100,35 @@ enum WinSpawn {
         }
     }
 
+    /// Why `argv` can never start, known before it is asked: a batch file's argument cmd would run, or a program that is nowhere. Found
+    /// only at the grant, a job had waited two hours for it, or a timed one ended at 03:00 (T205).
+    static func refusal(_ argv: [String]) -> GateExit? {
+        let argv = launchable(argv)
+        if let refused = batchRefusal(argv) { return refused }
+        guard let program = argv.first, withWide(program, { p in withWide(".exe") { SearchPathW(nil, p, $0, 0, nil, nil) } }) == 0 else { return nil }
+        WinSteinra.say("could not start \(program): \(WinSteinra.errorText(DWORD(ERROR_FILE_NOT_FOUND)))")
+        return GateExit(127)
+    }
+
+    private static func batchRefusal(_ argv: [String]) -> GateExit? {
+        guard let bad = WindowsCommandLine.batchRefusal(argv) else { return nil }
+        WinSteinra.say("refused: \(argv[0]) is a batch file, and cmd.exe would run part of the argument \(bad) as a command")
+        return GateExit(2)
+    }
+
+    /// The one string Windows hands the program, by the rules that program reads it with.
+    static func line(for argv: [String]) -> String {
+        let msys = argv.first.map { WindowsCommandLine.isMSYS($0) { FileManager.default.fileExists(atPath: $0) } } ?? false
+        return msys ? WindowsCommandLine.joinMSYS(argv) : WindowsCommandLine.join(argv)
+    }
+
     static func child(_ argv: [String]) -> Result<Child, GateExit> {
         var info = STARTUPINFOW()
         info.cb = DWORD(MemoryLayout<STARTUPINFOW>.size)
         var started = PROCESS_INFORMATION()
         let argv = launchable(argv)
-        var line = Array(WindowsCommandLine.join(argv).utf16) + [0]
+        if let refused = batchRefusal(argv) { return .failure(refused) }
+        var line = Array(Self.line(for: argv).utf16) + [0]
         guard CreateProcessW(nil, &line, nil, nil, true, DWORD(CREATE_SUSPENDED), nil, nil, &info, &started) else {
             let code = GetLastError()
             WinSteinra.say("could not start \(argv[0]): \(WinSteinra.errorText(code))")
@@ -129,7 +157,8 @@ enum WinSpawn {
     /// once - MCP's run_job and a timed `steinra run --at`, which must outlive the tool call that started them. Only
     /// the log and NUL are handed down: an inherited pipe of the caller's (the MCP server's stdout) would keep its reader
     /// waiting for an end that never comes.
-    static func detached(_ argv: [String], folder: String, log: URL) -> Result<Void, GateDetachError> {
+    /// - checksLoad: Steinra is being replaced, and its command may stand there without its DLLs: one that ends at once for that is no start.
+    static func detached(_ argv: [String], folder: String, log: URL, checksLoad: Bool = false) -> Result<Void, GateDetachError> {
         var inherit = SECURITY_ATTRIBUTES(nLength: DWORD(MemoryLayout<SECURITY_ATTRIBUTES>.size), lpSecurityDescriptor: nil,
                                           bInheritHandle: true)
         let out = withWide(log.path) {
@@ -156,12 +185,16 @@ enum WinSpawn {
         // A hidden console of its own, so the jobs it starts share it instead of each opening a console window.
         let base = DWORD(EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP)
         let argv = launchable(argv, folder: folder)
+        if let bad = WindowsCommandLine.batchRefusal(argv) {
+            return .failure(GateDetachError(text: "refused: \(argv[0]) is a batch file, and cmd.exe would run part of the argument \(bad) as a command"))
+        }
         // Only the log and NUL go along (`InheritOnly`, the one handle list Steinra's starts share).
         let code = InheritOnly.withList([input, out]) { attributes -> DWORD in
             info.lpAttributeList = attributes
             var code = DWORD(ERROR_ACCESS_DENIED)
             for flags in [base | DWORD(CREATE_BREAKAWAY_FROM_JOB), base] {
-                var line = Array(WindowsCommandLine.join(argv).utf16) + [0]
+                if flags == base { note(startedInside + "\n", to: out) }
+                var line = Array(Self.line(for: argv).utf16) + [0]
                 var started = PROCESS_INFORMATION()
                 let ok = withWide(folder) { dir in
                     withUnsafeMutablePointer(to: &info.StartupInfo) { si in
@@ -169,8 +202,14 @@ enum WinSpawn {
                     }
                 }
                 if ok {
-                    CloseHandle(started.hThread)
-                    CloseHandle(started.hProcess)
+                    defer {
+                        CloseHandle(started.hThread)
+                        CloseHandle(started.hProcess)
+                    }
+                    var ended: DWORD = 0
+                    if checksLoad, WaitForSingleObject(started.hProcess, 2000) == WAIT_OBJECT_0, GetExitCodeProcess(started.hProcess, &ended), ended == 0xC000_0135 {
+                        return DWORD(ERROR_MOD_NOT_FOUND)
+                    }
                     return 0
                 }
                 code = GetLastError()
@@ -180,6 +219,16 @@ enum WinSpawn {
             return code
         } ?? GetLastError()
         return code == 0 ? .success(()) : .failure(GateDetachError(text: "could not start: \(WinSteinra.errorText(code))"))
+    }
+
+    /// Why a detached run may end with its agent's command: in its log, and in the answer of `steinra run --at`, which said "set" and no more
+    /// (T205). Printed whole, never cut out of the log: `print` made of a cut line a list of single characters (T231).
+    static let startedInside = "steinra: started inside the calling command's job, which does not let it out: if that command is killed, this job is too"
+
+    private static func note(_ line: String, to log: HANDLE) {
+        var written: DWORD = 0
+        let bytes = Array(line.utf8)
+        WriteFile(log, bytes, DWORD(bytes.count), &written, nil)
     }
 
     /// Opens Steinra itself out of the caller's job (an agent's job would end it with the agent's command), with no
@@ -217,10 +266,15 @@ struct WinGateRun {
     static let stopCode: Int32 = 143
 
     func run() -> Int32 {
+        // Before `end`, which would write a done record over the other job's.
+        if GateClient.idTaken(options, files: files) {
+            WinSteinra.say("refused: the id \(options.id ?? "") is another job's")
+            return 2
+        }
         let id = options.id ?? GateFiles.newID()
         /// Every way out once the id is known writes the done record first (T39), as on the Mac.
-        func end(_ code: Int32, _ waitEnd: GateWaitEnd? = nil) -> Int32 {
-            files.end(.init(id: id, exitCode: code, endedAt: Date(), waitEnd: waitEnd))
+        func end(_ code: Int32, _ waitEnd: GateWaitEnd? = nil, stopped: Bool? = nil) -> Int32 {
+            files.end(.init(id: id, exitCode: code, endedAt: Date(), waitEnd: waitEnd, stopped: stopped))
             return code
         }
         let startAfter: Date?
@@ -228,6 +282,7 @@ struct WinGateRun {
         case .success(let d): startAfter = d
         case .failure(let refused): return end(refused.code)
         }
+        if let refused = WinSpawn.refusal(options.command) { return end(refused.code) }
         guard GateClient.reachable(files, now: Date(), ensureRunning: WinSteinra.ensureRunning) else {
             WinSteinra.say("Steinra is not running and could not be opened — open it, then run this again")
             return end(75, .steinraGone)
@@ -247,6 +302,9 @@ struct WinGateRun {
         // Ctrl+C reaches the job too (one console), as SIGINT does on the Mac; this process only notes it.
         SetConsoleCtrlHandler({ type in
             consoleStop = type == DWORD(CTRL_C_EVENT) ? 2 : type == DWORD(CTRL_BREAK_EVENT) ? 3 : 1
+            // The console is closing: Windows ends this process as soon as this returns, or after 5 s. The main thread ends the job and
+            // writes its record meanwhile; returned at once, a job with a window of its own ran on, on no list (T205).
+            if consoleStop == 1 { Sleep(4500) }
             return true
         }, true)
         // A stop is Ctrl+C, MCP's cancel_job (its stop request) or the owner's Cancel in My jobs (the state names the
@@ -272,12 +330,16 @@ struct WinGateRun {
         case .failure(let refused): return end(refused.code)
         }
         request.child = WorkProbe.key(child.pid)
-        try? files.ask(request)
-        return end(wait(child, id: id))
+        // Unsaid, Steinra never learnt the job's process: no pause, no memory of its own in My jobs (T202, G4-11). The job
+        // itself runs on.
+        do { try files.ask(request) } catch { WinSteinra.say("could not tell Steinra the job's process: \(error.localizedDescription)") }
+        let ended = wait(child, id: id)
+        return end(ended.code, stopped: ended.wasStopped ? true : nil)
     }
 
     /// The job's exit code. A stop request (MCP's cancel_job) ends its whole tree; Ctrl+C was the job's own to answer.
-    private func wait(_ child: WinSpawn.Child, id: String) -> Int32 {
+    /// - wasStopped: either came while it ran: how long it did is no whole run's time, whatever it answered with (`GateFiles.Done.stopped`).
+    private func wait(_ child: WinSpawn.Child, id: String) -> (code: Int32, wasStopped: Bool) {
         defer {
             CloseHandle(child.process)
             if let job = child.job { CloseHandle(job) }
@@ -290,15 +352,17 @@ struct WinGateRun {
                 woken = true
                 WorkProbe.wake(job: child.job, pid: child.pid)
             }
-            if !stopping, files.stopAsked(id) {
+            if !stopping, consoleStop == 1 || files.stopAsked(id) {
                 stopping = true
-                WinSteinra.say("asked to stop — ending the job")
+                if consoleStop != 1 { WinSteinra.say("asked to stop — ending the job") }
                 if let job = child.job { TerminateJobObject(job, UINT(Self.stopCode)) } else { TerminateProcess(child.process, UINT(Self.stopCode)) }
             }
         }
         var code: DWORD = 0
-        guard GetExitCodeProcess(child.process, &code) else { return 1 }
-        return Int32(bitPattern: code)
+        // Asked again here: a job that ends at Ctrl+C is gone before the next turn of the loop.
+        let wasStopped = stopping || consoleStop != 0
+        guard GetExitCodeProcess(child.process, &code) else { return (1, wasStopped) }
+        return (Int32(bitPattern: code), wasStopped)
     }
 
     /// Starts this same run detached, timed, with the id and the absolute time; prints where to follow it.
@@ -315,6 +379,7 @@ struct WinGateRun {
             print("set — starts at \(GateClock.local(at)) or later, when the GPU and RAM allow")
             print("id: \(id)")
             print("log: \(log.path)")
+            if let said = try? String(contentsOf: log, encoding: .utf8), said.hasPrefix(WinSpawn.startedInside) { print(WinSpawn.startedInside) }
             print("follow it with `steinra status`; the owner can cancel it in Steinra's My jobs")
             return 0
         }
@@ -327,7 +392,8 @@ enum WinGateDetach {
         do { try FileManager.default.createDirectory(at: files.logsDir, withIntermediateDirectories: true) } catch {
             return .failure(GateDetachError(text: "could not make the log folder: \(error.localizedDescription)"))
         }
-        return WinSpawn.detached(argv, folder: WindowsCommandLine.nativeFolder(folder) ?? folder, log: log).map { log }
+        return WinSpawn.detached(argv, folder: WindowsCommandLine.nativeFolder(folder) ?? folder, log: log,
+                                 checksLoad: files.state()?.closedBy == .backSoon).map { log }
     }
 }
 
@@ -343,6 +409,16 @@ func windowsMCPHost(_ files: GateFiles) -> GateMCPHost {
         detach: { argv, id, folder, files in WinGateDetach.start(argv, id: id, folder: folder, files: files) },
         stop: { request in WorkProbe.alive(request.client) && (try? files.askToStop(request.id)) != nil },
         alive: WorkProbe.alive,
+        stopEarly: { (try? files.askToStop($0)) != nil },
+        end: { key in
+            guard let left = WorkProbe.endTree(key) else { return !WorkProbe.alive(key) }  // it may have ended by itself just now
+            // The request goes on naming one that runs: by a dead one Steinra's next look took the job for over, and gave its place away.
+            if let first = left.first, first.pid != key.pid, var request = files.requests().first(where: { $0.child == key }) {
+                request.child = JobKey(pid: first.pid, started: first.started)
+                do { try files.ask(request) } catch { WinSteinra.say("could not tell Steinra the job's process: \(error.localizedDescription)") }
+            }
+            return left.isEmpty
+        },
         physical: ProcessInfo.processInfo.physicalMemory)
 }
 

@@ -13,31 +13,35 @@ public final class WinGPUHolderWatch {
     private var query: PDH_HQUERY?, counter: PDH_HCOUNTER?
 
     public init() {}
+    /// A test's own reads.
+    private var reader: ((Date) -> GPUHolders.Reading?)?
+    init(reader: @escaping (Date) -> GPUHolders.Reading?) { self.reader = reader }
 
     deinit { if let query { PdhCloseQuery(query) } }
 
     /// The holders since the last call; nil on the first call, or when the last one is older than `GPUHolders.maxGap`.
     public func holders(now: Date) -> [GPUHolder]? {
-        let current = read(now)
+        // A failed read is none: kept as one without processes, it made everybody's GPU time since their start look like the last seconds'
+        // (T205).
+        let current = reader.map { $0(now) } ?? read(now)
         defer { previous = current }
-        return previous.flatMap { GPUHolders.between($0, current) }
+        guard let previous, let current else { return nil }
+        return GPUHolders.between(previous, current)
     }
 
     /// Each process's GPU time since it started, unnamed (T117, the Mac's `GPUHolderWatch.readNow`: `GPUUse.seen` sums
     /// a gate job's processes); the holders' previous read is left as it was.
-    public func reading(now: Date) -> GPUHolders.Reading { read(now, named: false) }
+    public func reading(now: Date) -> GPUHolders.Reading { read(now, named: false) ?? GPUHolders.Reading(at: now, gpuNanos: [:], names: [:]) }
 
-    private func read(_ at: Date, named: Bool = true) -> GPUHolders.Reading {
+    private func read(_ at: Date, named: Bool = true) -> GPUHolders.Reading? {
         if query == nil {
             var opened: PDH_HQUERY?
-            guard PdhOpenQueryW(nil, 0, &opened) == 0 else { return GPUHolders.Reading(at: at, gpuNanos: [:], names: [:]) }
+            guard PdhOpenQueryW(nil, 0, &opened) == 0 else { return nil }
             query = opened
             _ = withWide("\\GPU Engine(*engtype_3D)\\Running Time") { PdhAddEnglishCounterW(opened, $0, 0, &counter) }  // not words: a PDH counter path
         }
-        guard let query, let counter, PdhCollectQueryData(query) == 0 else {
-            return GPUHolders.Reading(at: at, gpuNanos: [:], names: [:])
-        }
-        let nanos = Self.gpuNanos(Self.rawValues(counter))
+        guard let query, let counter, PdhCollectQueryData(query) == 0, let values = Self.rawValues(counter) else { return nil }
+        let nanos = Self.gpuNanos(values)
         var names: [Int32: String] = [:]
         for pid in nanos.keys where named {
             let path = WorkProbe.imagePath(pid)
@@ -46,14 +50,14 @@ public final class WinGPUHolderWatch {
         return GPUHolders.Reading(at: at, gpuNanos: nanos, names: names)
     }
 
-    /// Each engine instance's name and raw value.
-    private static func rawValues(_ counter: PDH_HCOUNTER) -> [(String, Int64)] {
+    /// Each engine instance's name and raw value; nil when Windows gave none.
+    private static func rawValues(_ counter: PDH_HCOUNTER) -> [(String, Int64)]? {
         var bytes: DWORD = 0, count: DWORD = 0
-        guard PdhGetRawCounterArrayW(counter, &bytes, &count, nil) == PDH_STATUS(bitPattern: 0x8000_07D2), bytes > 0 else { return [] }
+        guard PdhGetRawCounterArrayW(counter, &bytes, &count, nil) == PDH_STATUS(bitPattern: 0x8000_07D2), bytes > 0 else { return nil }
         let buffer = UnsafeMutableRawPointer.allocate(byteCount: Int(bytes), alignment: 8)
         defer { buffer.deallocate() }
         let items = buffer.bindMemory(to: PDH_RAW_COUNTER_ITEM_W.self, capacity: Int(count))
-        guard PdhGetRawCounterArrayW(counter, &bytes, &count, items) == 0 else { return [] }
+        guard PdhGetRawCounterArrayW(counter, &bytes, &count, items) == 0 else { return nil }
         return (0..<Int(count)).compactMap { index in
             guard let name = items[index].szName else { return nil }
             return (String(decodingCString: name, as: UTF16.self), items[index].RawValue.FirstValue)
@@ -67,7 +71,9 @@ public final class WinGPUHolderWatch {
         var nanos: [Int32: UInt64] = [:]
         for (name, ticks) in instances where ticks >= 0 {
             guard let pid = pid(instance: name) else { continue }
-            nanos[pid, default: 0] += UInt64(ticks) &* 100
+            // Saturating: a driver's huge value on two engines of one process trapped the sum (T202).
+            let (sum, over) = nanos[pid, default: 0].addingReportingOverflow(UInt64(ticks) &* 100)
+            nanos[pid] = over ? .max : sum
         }
         return nanos
     }

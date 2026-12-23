@@ -68,19 +68,23 @@ import Testing
     /// flags installs nothing.
     @Test func theElevatedRequestRoundTripsAndRefusesOddInput() throws {
         let report = "C:\\Users\\me\\AppData\\Local\\Steinra\\update-install.txt"
-        let args = ["Steinra.exe"] + WinUpdates.installArguments(ids: [bios.id.uppercased(), apple.id], report: report)
+        let id = "0a1b2c3d-00000000000012ab"
+        let args = ["Steinra.exe"] + WinUpdates.installArguments(ids: [bios.id.uppercased(), apple.id], report: report, reportID: id)
         let request = try #require(WinUpdates.installRequest(args))
         #expect(request.ids == [bios.id, apple.id])
-        #expect(request.report == report)
-        #expect(WinUpdates.installRequest(["--install-updates", "notanid", "--install-report", report]) == nil)
-        #expect(WinUpdates.installRequest(["--install-updates", "", "--install-report", report]) == nil)
-        #expect(WinUpdates.installRequest(["--install-updates", bios.id, "--install-report", "report.txt"]) == nil)
-        #expect(WinUpdates.installRequest(["--install-updates", bios.id, "--install-report", "C:\\x\\..\\y.txt"]) == nil)
-        #expect(WinUpdates.installRequest(["--install-updates", bios.id, "--install-report", "C:\\x\\y.exe"]) == nil)
+        #expect(request.report == report && request.reportID == id)
+        // The report's id is right in every case below, so each refusal is its own rule's.
+        let tie = [ElevatedFiles.reportIDFlag, id]
+        #expect(WinUpdates.installRequest(["--install-updates", "notanid", "--install-report", report] + tie) == nil)
+        #expect(WinUpdates.installRequest(["--install-updates", "", "--install-report", report] + tie) == nil)
+        #expect(WinUpdates.installRequest(["--install-updates", bios.id, "--install-report", "report.txt"] + tie) == nil)
+        #expect(WinUpdates.installRequest(["--install-updates", bios.id, "--install-report", "C:\\x\\..\\y.txt"] + tie) == nil)
+        #expect(WinUpdates.installRequest(["--install-updates", bios.id, "--install-report", "C:\\x\\y.exe"] + tie) == nil)
         // Only the page's own report file: an approved prompt never overwrites another file as administrator.
-        #expect(WinUpdates.installRequest(["--install-updates", bios.id, "--install-report", "C:\\Windows\\win.txt"]) == nil)
-        #expect(WinUpdates.installRequest(["--install-updates", bios.id, "--install-report", "C:\\x\\not-update-install.txt"]) == nil)
-        #expect(WinUpdates.installRequest(["--install-updates", bios.id]) == nil)
+        #expect(WinUpdates.installRequest(["--install-updates", bios.id, "--install-report", "C:\\Windows\\win.txt"] + tie) == nil)
+        #expect(WinUpdates.installRequest(["--install-updates", bios.id, "--install-report", "C:\\x\\not-update-install.txt"] + tie) == nil)
+        #expect(WinUpdates.installRequest(["--install-updates", bios.id] + tie) == nil)
+        #expect(WinUpdates.installRequest(["--install-updates", bios.id, "--install-report", report]) == nil, "no report id, no install")
     }
 
     @Test func theReportRoundTrips() {

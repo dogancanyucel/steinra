@@ -34,6 +34,38 @@ public enum RunningList {
     public static let remainderName = "Kernel & root services"  // not words: a key; PulseText words it
     /// The apps `FreeUpPlanner` never suggests because they may hold a render or a job.
     static let jobApps = ["blender", "unreal", "terminal", "iterm"]
+    /// By name: those, and every terminal My jobs knows (`ActiveWork.terminalApps`): Ghostty, Warp and kitty were suggested for
+    /// quitting with a Claude session in them (T196).
+    static func mayHoldJobs(_ name: String) -> Bool {
+        let low = name.lowercased()
+        return jobApps.contains { low.contains($0) } || ActiveWork.terminalApps.contains { $0.lowercased() == low }
+    }
+
+    /// The apps a job or a Claude Code session of My jobs runs in or under, by bundle path: quitting one ends it - an Unreal an
+    /// agent started, an editor whose terminal holds an agent. Never suggested, and not in gamer mode's lists (T196).
+    /// - renderRuns: render-run's live renders, which are no work rows: the app one renders in is ended by a Quit too (T205).
+    public static func hosts(_ work: [WorkItem], rows: [ProcessRow], renderRuns: [Int32] = []) -> Set<String> {
+        let byPID = Dictionary(rows.map { ($0.pid, $0) }, uniquingKeysWith: { a, _ in a })
+        var out: Set<String> = []
+        /// The apps a process stands under: an editor whose terminal it was typed into.
+        func climb(from pid: Int32) {
+            var cur = byPID[pid].flatMap { byPID[$0.ppid] }
+            for _ in 0..<ActiveWork.depth {  // bounded, like every walk up the tree
+                guard let c = cur, c.pid > 1 else { break }
+                if let app = Grouper.outerApp(of: c.path) { out.insert(app) }
+                cur = byPID[c.ppid]
+            }
+        }
+        for w in work where w.kind != .claudeApp {
+            for pid in [w.pid] + w.treePIDs + w.pipeline { if let app = byPID[pid].flatMap({ Grouper.outerApp(of: $0.path) }) { out.insert(app) } }
+            climb(from: w.pid)
+        }
+        for render in renderRuns {
+            for r in ProcessTree.everything(under: render, rows: rows, myUID: byPID[render]?.uid ?? 0) { if let app = Grouper.outerApp(of: r.path) { out.insert(app) } }
+            climb(from: render)
+        }
+        return out
+    }
 
     /// - rows: the process list; rows of other users count only when their memory was readable (root rows added for
     ///   parent links carry 0).
@@ -42,7 +74,7 @@ public enum RunningList {
     /// - idle: pids measured using (almost) no CPU since the last read; a helper gets Quit only while idle, so a build
     ///   in progress is never cut. Unknown is not idle.
     public static func build(_ rows: [ProcessRow], apps: [RunningApp], myUID: UInt32, unreadable: UInt64,
-                             helpers: [Int32: String] = [:], idle: Set<Int32> = []) -> [RunningEntry] {
+                             helpers: [Int32: String] = [:], idle: Set<Int32> = [], hosts: Set<String> = []) -> [RunningEntry] {
         let appsByPath = Dictionary(apps.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
         var groups: [String: (bytes: UInt64, count: Int, sample: ProcessRow)] = [:]
         var out: [RunningEntry] = []
@@ -58,12 +90,13 @@ public enum RunningList {
                                         note: .buildHelper, id: "helper-\(r.pid)"))
                 continue
             }
-            let key = Grouper.outerApp(of: r.path) ?? r.path
+            // macOS's own only: a simulator's web pages are the simulator's, and one row says one thing of all it holds.
+            let key = Grouper.outerApp(of: r.path) ?? (Grouper.isWebContent(r.path) && Grouper.isSystemPath(r.path) ? Grouper.webContent : r.path)
             let g = groups[key]
             groups[key] = ((g?.bytes ?? 0) + r.footprint, (g?.count ?? 0) + 1, g?.sample ?? r)
         }
         out += groups.map { key, g in
-            entry(key: key, bytes: g.bytes, count: g.count, sample: g.sample, app: appsByPath[key])
+            entry(key: key, bytes: g.bytes, count: g.count, sample: g.sample, app: appsByPath[key], hostsJob: hosts.contains(key))
         }
         if unreadable > 0 {
             out.append(RunningEntry(name: .kernelAndRoot, bytes: unreadable, processCount: 0, kind: .macOS, quit: nil,
@@ -72,7 +105,7 @@ public enum RunningList {
         return out.sorted { $0.bytes != $1.bytes ? $0.bytes > $1.bytes : $0.id < $1.id }
     }
 
-    static func entry(key: String, bytes: UInt64, count: Int, sample: ProcessRow, app: RunningApp?) -> RunningEntry {
+    static func entry(key: String, bytes: UInt64, count: Int, sample: ProcessRow, app: RunningApp?, hostsJob: Bool = false) -> RunningEntry {
         if let app {
             // By its path too: macOS's own agents may name no bundle id (universalaccessd, GamePolicyAgent; T39).
             let isApple = app.bundleID.lowercased().hasPrefix("com.apple.") || Grouper.isSystemPath(app.path)
@@ -87,7 +120,7 @@ public enum RunningList {
                 // Control Center, Notification Center, the Dock's helpers: part of the desktop itself.
                 quit = nil
                 note = .partOfMacOS
-            } else if jobApps.contains(where: { app.name.lowercased().contains($0) }) {
+            } else if hostsJob || mayHoldJobs(app.name) {
                 // Quit stays (a normal quit asks to save), but these are left out of the suggestions for a reason.
                 note = .mayRunAJob
             }

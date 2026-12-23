@@ -26,7 +26,7 @@ final class LoginItemsStore {
     func quit(_ app: RunningApp) {
         page.news = .quit(page.quits.asked(app))
         Task {
-            let outcome = await ProcessControl.quitAndWait(bundleID: app.bundleID)
+            let outcome = await ProcessControl.quitAndWait(appPath: app.path)
             page.news = .quit(page.quits.settled(app, outcome))
         }
     }
@@ -75,7 +75,7 @@ struct LoginItemsView: View {
                     PillButton(title: t(.commonRefresh)) { store.refresh() }
                 }
                 TileRow {
-                    StatTile(value: page.items.map { numberText($0.count) } ?? "—", label: t(.loginTileApps), color: Neon.cyan)
+                    StatTile(value: page.items.map { numberText(LoginItems.startingCount($0)) } ?? "—", label: t(.loginTileApps), color: Neon.cyan)
                     // "—" while launchd's disabled list is unreadable: an unknown is not a count.
                     StatTile(value: page.helpersStarting.map { numberText($0) } ?? "—", label: t(.loginTileHelpers), color: Neon.amber)
                     StatTile(value: page.helpersKeptOff.map { numberText($0) } ?? "—", label: t(.loginTileKeptOff), color: theme.dim)
@@ -85,7 +85,7 @@ struct LoginItemsView: View {
                         .padding(12).frame(maxWidth: .infinity, alignment: .leading).pulseSurface(theme, radius: 12)
                 }
                 ForEach(page.quits.apps, id: \.self) { app in
-                    StillRunningCard(app: app, text: tf(.loginStillOpen, ["app": app.name]),
+                    StillRunningCard(app: app, text: tf(.loginStillOpen, ["app": app.name]), place: page.quits.place(of: app),
                                      quitting: page.quits.isQuitting(app)) { store.quit(app) }
                 }
 
@@ -105,6 +105,7 @@ struct LoginItemsView: View {
                                 if !item.path.isEmpty {
                                     Text(item.path).font(.system(size: 11)).foregroundStyle(theme.dim).lineLimit(1).truncationMode(.middle)
                                 }
+                                if item.isGone { GoneNote() }
                             }
                             Spacer()
                             if let app = LoginItems.apps(for: item, among: running).first {
@@ -138,11 +139,13 @@ struct LoginItemsView: View {
                                 }
                                 Text(e.item.program ?? e.item.plistPath).font(.system(size: 11)).foregroundStyle(theme.dim)
                                     .lineLimit(1).truncationMode(.middle)
+                                if e.programGone { GoneNote() }
                             }
                             Spacer()
                             if e.disabled == true {
+                                if e.state.isRunning { StateChip(text: t(.commonRunning), color: Neon.cyan) }
                                 StateChip(text: t(.loginWontStart), color: theme.dim)
-                            } else {
+                            } else if BackgroundPolicy.actions(for: e.item, disabled: e.disabled).contains(.disable) {
                                 PillButton(title: t(.loginDontStart), kind: .destructive) { pendingDisable = e.item }
                             }
                         }
@@ -164,6 +167,8 @@ struct LoginItemsView: View {
                             titleVisibility: .visible) {
             Button(t(.loginDontStart)) { if let i = pendingDisable { store.disable(i) } }
             Button(t(.commonCancel), role: .cancel) {}
-        } message: { Text(LaunchAction.disable.explanation) }
+        } message: {
+            Text(LaunchAction.disable.explanation + (pendingDisable.map { BackgroundPolicy.needsAdmin($0, .disable) } == true ? "\n\n" + t(.commonAdminPrompt) : ""))
+        }
     }
 }

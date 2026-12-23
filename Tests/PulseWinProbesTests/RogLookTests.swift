@@ -43,7 +43,8 @@ import Testing
                     end = index + offset
                     if depth <= 0 { break }
                 }
-                guard call.contains("draw: ") else { continue }
+                // `draw: false` only measures (Overview's cause card lays its sentence out beside the button, T152).
+                guard call.contains("draw: "), !call.contains("draw: false") else { continue }
                 for later in lines[(end + 1)...] {
                     if later.contains("parts.append") { break }
                     if later.contains(".card(") { found.append("\(name):\(index + 1)"); break }

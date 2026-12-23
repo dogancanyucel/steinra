@@ -37,8 +37,7 @@ struct HistoryView: View {
             .padding(24)
         }
         // Every number here comes from History's rings, which take a point every 5 s: no 2 s pace (T53).
-        .onAppear { monitor.viewerAppeared(live: false) }
-        .onDisappear { monitor.viewerDisappeared(live: false) }
+        .showsReadings(live: false)
     }
 
     private func color(_ m: Metric) -> Color {
@@ -82,12 +81,14 @@ struct HistoryView: View {
         // The numbers come from every point in the range, up to the latest; the chart's points are bucket maxima
         // (RingBuffer.summary).
         let sum = monitor.history[m]?.summary(since: now - span)
+        // Now, not the last point there is: a sensor unread for 50 minutes stood there with its old number (T206).
+        let current = monitor.sample.flatMap { m.value(in: $0) }
         return NeonCard(padding: 16) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 4) {
                         Eyebrow(text: title(m))
-                        Text(sum.map { fmt($0.last, m) } ?? "—")
+                        Text(current.map { fmt($0, m) } ?? "—")
                             .font(.system(size: 26, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(theme.text)
                     }
                     Spacer()
@@ -99,8 +100,7 @@ struct HistoryView: View {
                         }
                     }
                 }
-                let state = HistoryCard.state(drawn: drawn, current: monitor.sample.flatMap { m.value(in: $0) },
-                                              samples: monitor.samples)
+                let state = HistoryCard.state(drawn: drawn, current: current, samples: monitor.samples)
                 if state != .chart {
                     Text(state == .notRead ? t(.healthNotRead) : t(.historyCollecting))
                         .font(.system(size: 12)).foregroundStyle(theme.dim).frame(maxWidth: .infinity, minHeight: 120)

@@ -14,8 +14,14 @@ import Testing
     /// talks to agents and terminals, in English like every developer tool. FormatTables.swift is Apple's own words in
     /// every language, written by scripts/format-tables.swift and held to Apple by FormatTableTests.
     static let notShown: Set<String> = ["OrderSelftest.swift", "LabelSelftest.swift", "Language.swift",
-                                        "main.swift", "GateRun.swift", "GateMCP.swift", "GateDetach.swift",
+                                        "GateRun.swift", "GateMCP.swift", "GateDetach.swift", "GateStop.swift",
                                         "GateText.swift", "GateClient.swift", "GateWin.swift", "FormatTables.swift"]
+
+    /// The gate's own main.swift is a terminal's; the app's is not (T202, G4-15: every main.swift was left out).
+    static func isShown(_ file: URL) -> Bool {
+        if file.lastPathComponent == "main.swift" { return !file.deletingLastPathComponent().lastPathComponent.hasPrefix("PulseGate") }
+        return !notShown.contains(file.lastPathComponent)
+    }
 
     /// A line that may carry words without them reaching the screen: a log, a terminal print, a shell or AppleScript
     /// line, a test of a tool's own output — or one marked `// not words: <why>` (a product's name, a key macOS uses).
@@ -38,7 +44,8 @@ import Testing
     @Test func noSentenceIsTypedIntoTheCode() throws {
         let files = try #require(FileManager.default.enumerator(at: Self.sources, includingPropertiesForKeys: nil))
             .compactMap { $0 as? URL }
-            .filter { $0.pathExtension == "swift" && !Self.notShown.contains($0.lastPathComponent) }
+            .filter { $0.pathExtension == "swift" && Self.isShown($0) }
+        #expect(files.contains { $0.path.hasSuffix("PulseWin/main.swift") } && !files.contains { $0.path.hasSuffix("PulseGateWin/main.swift") })
         #expect(files.count >= 40)
         let literal = try NSRegularExpression(pattern: #""(?:[^"\\]|\\.)*""#)
         var found: [String] = []

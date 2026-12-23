@@ -96,6 +96,15 @@ public enum GateClient {
         }
     }
 
+    /// An `--id` another job already holds - its request, grant or done record is there - is refused before anything is
+    /// written: taken, the run overwrote that job's request with itself as the client, skipped the line on its grant,
+    /// and left the job's own client waiting for ever (T202, G4-6). MCP's and the detached run's own id has only its log.
+    public static func idTaken(_ options: RunOptions, files: GateFiles) -> Bool {
+        guard let id = options.id else { return false }
+        return files.request(id) != nil || files.grant(id) != nil || files.done(id) != nil
+            || files.listedRequests().contains(id)
+    }
+
     /// Whether a new run may queue now: Steinra answers, or opening it worked. A script that quit it a moment ago starts
     /// it again itself (quit.ps1 then install.ps1, the Mac's SIGTERM; T90): then the run queues without opening the old
     /// copy, which would hold the files the install writes, and its wait opens Steinra once `Gate.backSoonGrace` is
@@ -106,6 +115,9 @@ public enum GateClient {
         return ensureRunning(files)
     }
 
+    /// A running Steinra has looked by then (it looks every 5 s at most); and how long one that cannot be opened is tried: a Setup may take ten minutes.
+    static let nextLook: TimeInterval = 6, cannotOpenFor: TimeInterval = 600
+
     /// nil once the grant came; otherwise why the wait ended, already said to the agent.
     public static func waitForGrant(_ id: String, startAfter: Date?, files: GateFiles, host: GateClientHost) -> GateWaitEnd? {
         // A new line when the reason changes, or once a minute with fresh numbers — not on every GPU percent.
@@ -114,6 +126,10 @@ public enum GateClient {
         /// Every waiting job opens Steinra again when it is gone (owner 2026-11-29, T90: My jobs must always run), up to
         /// `Gate.maxReopens` times; a timed one waits for its time first (T44).
         var reopens = 0
+        /// The state is old: looked at once more after Steinra's next look is due, since the PC may only have slept (T205: each wake spent one
+        /// of the three openings).
+        var lookedTwice = false
+        var cannotOpenSince: Date?, missing = 0
         while files.grant(id) == nil {
             if host.stopped() != nil {
                 // The owner's Cancel in My jobs names the job in the state before the stop, so the agent is told and
@@ -125,15 +141,22 @@ public enum GateClient {
             let now = host.now()
             let state = files.state()
             if let state, state.isFresh(now: now) {
-                staleSince = nil
+                (staleSince, cannotOpenSince, lookedTwice) = (nil, nil, false)
                 let wait = state.waiting.first { $0.id == id }
-                let line = wait.map { GateText.describe($0.wait, holders: state.gpuHolders) } ?? "asked"
-                // T82-Mac: the line naming who holds the GPU is said at once, not at the next minute — it is what the
-                // agent waits to tell the owner.
+                // Steinra looks and lists it no more: no grant can come (T205: it said "asked" for ever).
+                missing = wait == nil && !files.listedRequests().contains(id) ? missing + 1 : 0
+                if missing > 4 {
+                    host.say(GateWaitEnd.dropped.note)
+                    return .dropped
+                }
+                let line = wait.map { GateText.describe($0.wait, in: state) } ?? "asked"
+                // T82-Mac: the line naming who holds the GPU, or makes the heat, is said at once, not at the next minute — it is what
+                // the agent waits to tell the owner.
                 let kind = (wait.map { ($0.wait.map { String(describing: $0) } ?? "next").prefix { $0 != "(" } } ?? "asked")
-                    + (line.contains("; held by ") ? "+held" : "")
+                    + (GateText.named(wait?.wait, in: state) != nil ? "+named" : "")
                 // A timed wait has no numbers to refresh: one line, not one a minute for hours.
-                if kind != said || (kind != "timed" && now.timeIntervalSince(saidAt) >= 60) {
+                // Told by a look from while it stood still (Ctrl-Z), nothing is true yet of a job that goes on: the next look judges it (T233).
+                if wait?.isStopped != true, kind != said || (kind != "timed" && !saidAt.isWithin(60, of: now)) {
                     host.say(line)
                     said = String(kind); saidAt = now
                 }
@@ -141,15 +164,33 @@ public enum GateClient {
                 switch Gate.whileStale(startAfter: startAfter, state: state, now: now, reopens: reopens) {
                 case .keepWaiting: staleSince = nil
                 case .reopen:
-                    reopens += 1
-                    host.say("Steinra is not running; opening it")
-                    if !host.ensureRunning(files) { host.say("Steinra could not be opened") }
+                    if !lookedTwice {
+                        lookedTwice = true
+                        host.sleep(Self.nextLook)
+                        continue
+                    }
+                    if cannotOpenSince == nil { host.say("Steinra is not running; opening it") }
+                    if host.ensureRunning(files) {
+                        (reopens, cannotOpenSince) = (reopens + 1, nil)
+                        continue
+                    }
+                    // Not there or not to be started now (an update being installed, a virus scanner on the new file): that is no opening
+                    // used up. Three of them went by in a millisecond and the job gave up a minute later (T205).
+                    if cannotOpenSince == nil { host.say("Steinra could not be opened; trying on") }
+                    let since = min(cannotOpenSince ?? now, now)
+                    cannotOpenSince = since
+                    if now.timeIntervalSince(since) > Self.cannotOpenFor {
+                        host.say(GateWaitEnd.steinraGone.note)
+                        return .steinraGone
+                    }
+                    host.sleep(10)
                     continue
                 case .end:
                     host.say(GateWaitEnd.steinraQuit.note)
                     return .steinraQuit
                 case .countDown:
-                    let since = staleSince ?? now
+                    // Later than now: the clock was set back, and the minute counts from here.
+                    let since = min(staleSince ?? now, now)
                     staleSince = since
                     if now.timeIntervalSince(since) > giveUpAfter {
                         host.say(GateWaitEnd.steinraGone.note)

@@ -18,7 +18,9 @@ import WinSDK
             "-NoProfile -WindowStyle Hidden -Command \"$PID | Set-Content -Encoding ascii '\(native)'; Start-Sleep 20\"")
         #expect(started == nil, "\(started ?? "")")
         var pid: DWORD = 0
-        for _ in 0..<40 where pid == 0 {
+        // Up to 45 s, ended as soon as it ran: with the machine at 88 % one start took longer than the 10 s allowed here, while six
+        // tried at 80 % ran in 1.5 to 2.2 s, task deleted at once or not (2026-12-22). Never run at all is still a failure.
+        for _ in 0..<180 where pid == 0 {
             Sleep(250)
             pid = (try? String(contentsOf: pidFile, encoding: .ascii)).flatMap { DWORD($0.trimmingCharacters(in: .whitespacesAndNewlines)) } ?? 0
         }

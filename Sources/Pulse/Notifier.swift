@@ -70,6 +70,16 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         center.add(UNNotificationRequest(identifier: "report-" + week, content: content, trigger: nil))
     }
 
+    /// T204: Steinra was updated, or an update waits. Silent: nothing is asked of him at once.
+    func deliverUpdate(title: String, body: String) {
+        guard let center else { return }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.userInfo = ["section": PulseSection.settings.rawValue]
+        center.add(UNNotificationRequest(identifier: "update", content: content, trigger: nil))
+    }
+
     // Banners show even while Pulse's window is in front — an alert is the point, not a nuisance to hide.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async
         -> UNNotificationPresentationOptions { [.banner, .list, .sound] }

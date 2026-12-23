@@ -10,6 +10,8 @@ public enum LoginItems {
     public struct Item: Sendable, Identifiable, Hashable {
         public var name: String
         public var path: String
+        /// Its app is no longer on this Mac, or lies in the Trash: System Events finds no path for it, or nothing stands there.
+        public var isGone = false
         public var id: String { name + "\t" + path }
     }
 
@@ -23,7 +25,16 @@ public enum LoginItems {
         end tell
         return out
         """
-        return parse(try osascript(script))
+        return marked(parse(try osascript(script)))
+    }
+
+    /// Each with whether its app is still there.
+    static func marked(_ items: [Item]) -> [Item] {
+        items.map { item in
+            var item = item
+            item.isGone = item.path.isEmpty || BackgroundProbe.isGone(item.path)
+            return item
+        }
     }
 
     /// One login item per line: name, tab, path. System Events writes "missing value" for an entry whose app it cannot
@@ -35,6 +46,9 @@ public enum LoginItems {
             return Item(name: String(name), path: f.count > 1 && f[1] != "missing value" ? String(f[1]) : "")  // not words: AppleScript's own value
         }
     }
+
+    /// How many of them open an app: one whose app is gone stood in the count, over a row that says it starts nothing (T206).
+    public static func startingCount(_ items: [Item]) -> Int { items.count { !$0.isGone } }
 
     /// Takes the app off the login list, so it does not open at the next login. Does not quit it now.
     /// `list` is the login list the page showed, to tell whether another entry has the same name.

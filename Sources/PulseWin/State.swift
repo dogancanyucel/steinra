@@ -35,6 +35,14 @@ func argument(_ name: String) -> String? {
     arguments.firstIndex(of: name).flatMap { $0 + 1 < arguments.count ? arguments[$0 + 1] : nil }
 }
 
+/// A measuring copy (`--measuring-copy`; `--fit-check` and `--paint-bench` are one too) runs beside the owner's Steinra
+/// for a script's texts, pictures or cost: it reads and draws as his does and acts on nothing - no one-Steinra claim,
+/// no job woken, paused, slowed or let in by the gate, nothing written to the laptop, the history, the alert log, the
+/// report or the job files, no toast, no screen band, and its strip has a class of its own, so nothing that finds
+/// Steinra by its strip (quit.ps1, a second launch, the installer) takes the copy for his. Scripts once quit his for
+/// minutes, and an agent's job that came then found Steinra "could not be opened" (2026-12-20, a Cairn job, exit 75).
+let measuringCopy = ["--measuring-copy", "--fit-check", "--paint-bench"].contains { arguments.contains($0) }  // not words: flags
+
 /// The reasons the label is red now, most urgent first: the Mac's T24 rule fed Windows' readings. Windows reports no
 /// thermal state an app can read, so heat is never a reason here (the Mac's `isHot` is Apple-only).
 var warnings: [WarningReason] {
@@ -71,7 +79,8 @@ nonisolated(unsafe) var quitQuestionOpen = false
 /// count is the Mac's rule too (`GateState.endedByOwnerQuit`): not a timed job before its time, nor a cancelled one.
 func ownerQuits() {
     guard !quitQuestionOpen else { return }
-    let waiting = gateState?.endedByOwnerQuit(cancelled: gateCancels.ids) ?? 0
+    // A measuring copy's quit ends the copy: the waits it reads of are his Steinra's and go on (T223).
+    let waiting = measuringCopy ? 0 : gateState?.endedByOwnerQuit(cancelled: gateCancels.ids) ?? 0
     if waiting > 0 {
         let shown = mainWindow.flatMap { IsWindowVisible($0) ? $0 : nil }
         quitQuestionOpen = true
@@ -115,7 +124,9 @@ enum Settings {
     }
 
     static func write(_ key: String, _ value: String) {
-        guard let folder else { return }
+        // A copy beside his Steinra reads his settings and writes none: a press on a copy's chip or pill changed his
+        // (T202, G6-6).
+        guard !measuringCopy, let folder else { return }
         _ = withWide(folder) { CreateDirectoryW($0, nil) }  // fails harmlessly when the folder is already there
         var file: UnsafeMutablePointer<FILE>?
         let opened = withWide(folder + "\\" + key + ".txt") { path in withWide("w") { _wfopen_s(&file, path, $0) } }

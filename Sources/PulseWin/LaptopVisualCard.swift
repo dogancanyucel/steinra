@@ -141,6 +141,7 @@ func drawVisualCard(_ p: Painter, x: Double, y: Double, w: Double, parts: inout 
 /// A pick changes one part and is written at once (or when the write under way ends). Never chosen, it starts from
 /// G-Helper's own start, Default at the neutral temperature.
 func pickVisual(_ change: (inout LaptopVisual) -> Void, gamut: Bool = false) {
+    guard !measuringCopy else { return }  // a copy beside his Steinra writes nothing of his (T202)
     guard splendidFacts != nil else { return }
     var visual = laptopChoices.visual ?? .start
     change(&visual)
@@ -196,33 +197,30 @@ func writeSplendid(_ asked: SplendidWork) {
     visualWriting = true
     let window = UInt(bitPattern: strip)
     Thread {
-        var outcome: SplendidOutcome?
-        if let visual, work.mode || work.gamut {
-            var o = SplendidOutcome.taken
-            if work.mode { o = SplendidTool.setVisual(visual, facts) }
-            if work.gamut, o != .skipped, let chosen = visual.gamut {
-                let g = SplendidTool.setGamut(chosen, facts)
-                if g != .taken { o = g }
-            }
-            outcome = o
-        }
+        var mode: SplendidOutcome?, gamut: SplendidOutcome?
+        if let visual, work.mode { mode = SplendidTool.setVisual(visual, facts) }
+        if let chosen = visual?.gamut, work.gamut, mode != .skipped { gamut = SplendidTool.setGamut(chosen, facts) }
         let dimmed = work.dimming ? dimming.map { SplendidTool.setDimming($0, facts) } : nil
-        laptopInbox.put(.splendid(visual: outcome, dimming: dimmed))
+        laptopInbox.put(.splendid(visual: mode, gamut: gamut, dimming: dimmed))
         PostMessageW(HWND(bitPattern: window), laptopWorkMessage, 0, 0)
     }.start()
 }
 
-/// A worker run's answers, on the strip's thread; the parts asked for while it ran are written now.
-func takeSplendidNews(visual: SplendidOutcome?, dimming: SplendidOutcome?) {
+/// A worker run's answers, on the strip's thread; the parts asked for while it ran are written now. The gamut's is its own: a refused DCI-P3 lost its
+/// notice to the next mode that was taken, and the card went on showing it as picked (T223).
+func takeSplendidNews(visual: SplendidOutcome?, gamut: SplendidOutcome?, dimming: SplendidOutcome?) {
     visualWriting = false
-    if let visual { visualSkipped = visual == .skipped }
-    laptopRefused = visual == .refused || dimming == .refused
+    if visual != nil || gamut != nil { visualSkipped = visual == .skipped || gamut == .skipped }
+    if let visual { laptopTook(.visual, visual != .refused) }
+    if let gamut { laptopTook(.gamut, gamut != .refused) }
+    if let dimming { laptopTook(.dimming, dimming != .refused) }
     writeSplendid(SplendidWork())
 }
 
 /// One step of the dimming level, kept for the power source in force (mains power when Windows does not know it). A
 /// level never chosen steps from 100 %, no dimming.
 func stepDimming(up: Bool) {
+    guard !measuringCopy else { return }  // a copy beside his Steinra writes nothing of his (T202)
     guard showsDimming else { return }
     let power = AsusLaptop.power()
     // Kept as Windows says it, unknown too: `watchLaptopPower` would take a stored guess for a change of source.

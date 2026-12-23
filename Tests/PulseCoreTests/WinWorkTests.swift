@@ -19,7 +19,7 @@ import Testing
 
     /// One read 2 s after `previous`: a process given `busy` used that share of a core.
     static func find(_ ps: [WinProcess], busy: [Int32: Double] = [:], cwd: [Int32: String] = [:], own: Int32 = -1,
-                     args: [Int32: [String]] = [:], pipes: Set<Int32> = []) -> [WorkItem] {
+                     args: [Int32: [String]] = [:], pipes: Set<Int32> = [], gateNames: [Int32: String] = [:], chats: [Int32: String] = [:], asked: [String] = []) -> [WorkItem] {
         let previous = Dictionary(uniqueKeysWithValues: ps.map { ($0.pid, $0.cpuNanos) })
         let now = ps.map { q -> WinProcess in
             var q = q
@@ -28,7 +28,205 @@ import Testing
         }
         return WinWork.find(now, previous: previous, interval: 2, now: t0, ownPID: own, cwd: { cwd[$0] }, arguments: { args[$0] },
                             readsPipe: { pipes.contains($0) }, isCygwin: { $0.lowercased().hasPrefix(gitBin.lowercased()) },
-                            home: "C:\\Users\\me")
+                            gateNames: gateNames, chatName: { chats[$0] }, asked: asked, home: "C:\\Users\\me")
+    }
+
+    /// T222 (the Mac's T210, the owner over a render: which agent renders, its name is not written): a session and what it started carry the
+    /// name he gave the chat.
+    @Test func aJobCarriesItsChatsName() {
+        let ps = Self.session + [Self.p(70, 13584, Self.python, age: 60)]
+        let folders = Dictionary(uniqueKeysWithValues: ps.map { ($0.pid, Self.steinra) }), args: [Int32: [String]] = [70: ["python.exe", "render.py"]]
+        let named = Self.find(ps, cwd: folders, args: args, chats: [5904: "steinra-agent w11"])
+        #expect(named.first { $0.kind == .claudeSession }?.detail == "steinra-agent w11")
+        #expect(named.first { $0.pid == 70 }?.detail == "Claude Code · steinra-agent w11", "\(named)")
+        #expect(Self.find(ps, cwd: folders, args: args).first { $0.pid == 70 }?.detail == "Claude Code · steinra", "without one, its folder")
+    }
+
+    /// A job whose starter is gone belongs to the chat at work in its folder; with two there nobody can say which, and the folder is named.
+    @Test func aJobWithNobodyAboveItIsNamedByItsFolder() {
+        let other = Self.p(5905, 11564, Self.code, age: 1900), alone = Self.p(71, 6666, Self.python, age: 60), away = Self.p(72, 6667, Self.python, age: 60)
+        let args: [Int32: [String]] = [71: ["python.exe", "a.py"], 72: ["python.exe", "b.py"]], chats: [Int32: String] = [5904: "one", 5905: "two"]
+        let film = "C:\\Users\\me\\Desktop\\film\\shots\\"
+        func detail(_ ps: [WinProcess], _ pid: Int32) -> WorkItem? {
+            Self.find(ps, cwd: [5904: Self.steinra, 5905: Self.steinra, 71: Self.steinra + "sub\\", 72: film], args: args, chats: chats).first { $0.pid == pid }
+        }
+        #expect(detail(Self.session + [alone], 71)?.detail == "Claude Code · one")
+        #expect(detail(Self.session + [other, alone], 71)?.detail == "Claude Code · steinra")
+        // No chat works there: left behind, and its project says whose it was.
+        let left = detail(Self.session + [away], 72)
+        #expect(left?.isLeftBehind == true && left?.detail == "shots" && left?.session == nil && left?.byAppOrAgent == false, "\(String(describing: left))")
+    }
+
+    /// T223 (the Mac's T221): two chats in one folder, one of them closes: the render it left behind keeps the name it had.
+    @Test func aJobKeepsItsNameWhenAChatOfItsFolderCloses() {
+        let other = Self.p(5905, 11564, Self.code, age: 1900), left = Self.p(71, 6666, Self.python, age: 60), chats: [Int32: String] = [5904: "one", 5905: "two"]
+        let job = Self.p(73, 6668, Self.steinraExe, age: 60), step = Self.p(74, 73, Self.python, age: 59)
+        var lastRows: [WorkItem] = []
+        func look(_ ps: [WinProcess], last: [WorkItem] = []) -> [Int32: String] {
+            let rows = WinWork.find(ps + [left, job, step], previous: [:], interval: 0, now: Self.t0, cwd: { _ in Self.steinra },
+                                    arguments: { [71: ["python.exe", "a.py"], 74: ["python.exe", "b.py"]][$0] }, chatName: { chats[$0] }, last: last, home: "C:\\Users\\me")
+            lastRows = rows
+            return Dictionary(uniqueKeysWithValues: rows.filter { [71, 74].contains($0.pid) }.map { ($0.pid, $0.detail) })
+        }
+        let both = look(Self.session + [other]), rows = lastRows, alone = look(Self.session)
+        #expect(both == [71: "Claude Code · steinra", 74: "Claude Code · steinra"] && alone == [71: "Claude Code · one", 74: "Claude Code · one"], "\(both) \(alone)")
+        #expect(look(Self.session, last: rows) == both, "the chat beside it took them over")
+        #expect(look([], last: rows) == both, "the last chat closed too")
+    }
+
+    /// T223 (the Mac's T221): a job that waits is named by who stands above its `steinra run`, as its row once it starts. One he asked for in a
+    /// terminal in an agent's folder carried that agent's name.
+    @Test func aWaitingJobIsNamedByWhoStandsAboveIt() {
+        let terminal = Self.p(900, 4, "C:\\Program Files\\WindowsApps\\WindowsTerminal.exe"), shell = Self.p(901, 900, "C:\\Windows\\System32\\cmd.exe")
+        let clients = [Self.p(80, 13584, Self.steinraExe, age: 60), Self.p(81, 901, Self.steinraExe, age: 60), Self.p(82, 6666, Self.steinraExe, age: 60)]
+        let film = "C:\\Users\\me\\Desktop\\film", other = Self.p(5905, 11564, Self.code, age: 1900)
+        var found: [JobOwners.Found] = [], rows: [Int32: String] = [:]
+        _ = WinWork.find(Self.session + [other, terminal, shell] + clients, previous: [:], interval: 0, now: Self.t0,
+                         cwd: { [5904: Self.steinra, 5905: film, 80: film, 81: film, 82: film + "\\shots"][$0] }, chatName: { [5904: "steinra-agent w11", 5905: "Film"][$0] },
+                         nameless: [80, 81, 82, 99], owner: { found.append($0); rows[$0.key.pid] = $1 }, home: "C:\\Users\\me")
+        #expect(Dictionary(uniqueKeysWithValues: found.map { ($0.key.pid, $0.name) }) == [80: "steinra-agent w11", 81: "Terminal", 82: "Film"], "\(found)")
+        #expect(found.filter { !$0.isAbove }.map(\.key.pid) == [82], "only that one by its folder: \(found)")
+        #expect(rows == [80: "Claude Code · steinra-agent w11", 81: "Terminal", 82: "Claude Code · Film"], "\(rows)")
+    }
+
+    /// T229 (the Mac's T224): the job says itself which chat started it. Two chats at work in one folder: each has its own; a closed chat's is its project's, never the one's
+    /// opened there since; his own, started without a parent, is no chat's either; and what Windows does not show goes by the folder as before.
+    @Test func aJobIsTheChatsItNamesItself() {
+        let other = Self.p(5905, 11564, Self.code, age: 1900), film = "C:\\Users\\me\\Desktop\\film"
+        let jobs = (71...75).map { Self.p($0, 6600 + $0, Self.python, age: 60) }, client = Self.p(80, 6699, Self.steinraExe, age: 60)
+        let said: [Int32: StartedBy] = [71: .chat(["a"]), 72: .chat(["b", "x"]), 73: .chat(["gone"]), 74: .noChat, 80: .chat(["b"])]
+        var found: [JobOwners.Found] = []
+        func look(_ ps: [WinProcess], last: [WorkItem] = []) -> [Int32: WorkItem] {
+            let rows = WinWork.find(ps + jobs + [client], previous: [:], interval: 0, now: Self.t0, cwd: { $0 == 5904 || $0 == 5905 || $0 == 73 ? Self.steinra : $0 == 74 ? film : Self.steinra },
+                                    arguments: { ["python.exe", "job\($0).py"] }, chatName: { [5904: "one", 5905: "two"][$0] }, chatIDs: { [5904: ["a"], 5905: ["b"]][$0] ?? [] },
+                                    startedBy: { said[$0.pid] }, asked: [film], last: last, nameless: [80], owner: { f, _ in found.append(f) }, home: "C:\\Users\\me")
+            return Dictionary(uniqueKeysWithValues: rows.map { ($0.pid, $0) })
+        }
+        let rows = look(Self.session + [other])
+        #expect(rows[71]?.owner == JobOwner(name: "one", chat: 5904) && rows[71]?.detail == "Claude Code · one" && rows[71]?.session == 5904)
+        #expect(rows[72]?.owner == JobOwner(name: "two", chat: 5905) && rows[72]?.session == 5905 && rows[72]?.isLeftBehind == false)
+        #expect(rows[73]?.owner == JobOwner(name: "steinra") && rows[73]?.session == nil && rows[73]?.isLeftBehind == true, "its chat is closed")
+        #expect(rows[74]?.owner == JobOwner(name: "film") && rows[74]?.session == nil, "his own")
+        #expect(rows[75]?.owner == JobOwner(name: "steinra") && rows[75]?.detail == "Claude Code · steinra", "by the folder, and nobody can say which of the two")
+        #expect(found.map(\.owner) == [JobOwner(name: "two", chat: 5905)] && found.allSatisfy(\.isAbove), "a job that waits, by the same rule")
+        // The chat it names is closed: what it was called stays, and it is on no other chat's card.
+        let later = look(Self.session, last: Array(rows.values))
+        #expect(later[72]?.detail == "Claude Code · two" && later[72]?.owner == JobOwner(name: "two", chat: 5905) && later[72]?.session == nil)
+        #expect(later[71]?.owner == JobOwner(name: "one", chat: 5904))
+    }
+
+    /// T229: a job a terminal started is no chat's for good, whatever it carries; a Git Bash program of a closed chat keeps a row; a waiting job whose chat closed keeps
+    /// the name without the tag; two chats of one name in one folder are still two.
+    @Test func whatAJobSaysHasItsLimits() {
+        let other = Self.p(5905, 11564, Self.code, age: 1900), job = Self.p(71, 6666, Self.python, age: 60), tail = Self.p(72, 6667, Self.gitBin + "tail.exe", age: 60)
+        let client = Self.p(80, 6699, Self.steinraExe, age: 60)
+        var names: [String] = [], owners = JobOwners(), asked: [JobKey: String] = [:]
+        func look(_ ps: [WinProcess], said: StartedBy?, last: [WorkItem] = [], chats: [Int32: String] = [5904: "one", 5905: "two"]) -> [Int32: WorkItem] {
+            var found: [JobOwners.Found] = [], now: [JobKey: String] = [:]
+            let rows = WinWork.find(ps, previous: [:], interval: 0, now: Self.t0, cwd: { _ in Self.steinra }, arguments: { ["python.exe", "job\($0).py"] },
+                                    isCygwin: { $0.hasPrefix(Self.gitBin) }, chatName: { chats[$0] }, chatIDs: { [5904: ["a"], 5905: ["b"]][$0] ?? [] },
+                                    startedBy: { _ in said }, last: last, askers: asked,
+                                    askerOwners: Dictionary(uniqueKeysWithValues: asked.keys.compactMap { k in owners.found(k.pid)?.owner.map { (k, $0) } }),
+                                    nameless: [80], owner: { found.append($0); now[$0.key] = $1 }, home: "C:\\Users\\me")
+            owners.take(found)
+            asked = now
+            names = found.map(\.name)
+            return Dictionary(uniqueKeysWithValues: rows.map { ($0.pid, $0) })
+        }
+        var his = WorkItem(kind: .command, name: "job71", detail: "Terminal", cpuPercent: nil, bytes: 0, started: job.started, pid: 71)
+        his.owner = nil
+        let kept = look(Self.session + [job], said: .chat(["a"]), last: [his])[71]
+        #expect(kept?.detail == "Terminal" && kept?.owner == nil && kept?.session == nil, "\(String(describing: kept))")
+
+        let closed = look(Self.session + [tail], said: .chat(["gone"]))[72]
+        #expect(closed?.owner == JobOwner(name: "steinra") && closed?.isLeftBehind == true && closed?.session == nil, "\(String(describing: closed))")
+        #expect(look(Self.session + [tail], said: .noChat)[72] == nil, "his own Git Bash window's")
+
+        _ = look(Self.session + [other, client], said: .chat(["b"]))
+        #expect(names == ["two"])
+        _ = look(Self.session + [client], said: .chat(["b"]))
+        #expect(names == ["two"] && owners[80] == "two" && owners.found(80)?.owner == JobOwner(name: "two", chat: 5905), "\(names)")
+        _ = look(Self.session + [client], said: nil)
+        #expect(names == ["two"] && owners[80] == "two", "the folder's chat did not take it over: \(names)")
+
+        let twins = look(Self.session + [other, job], said: nil, chats: [5904: "same", 5905: "same"])[71]
+        #expect(twins?.owner == JobOwner(name: "same"), "nobody can say which: \(String(describing: twins?.owner))")
+        // The same in the home folder, which is no project.
+        func atHome(_ ps: [WinProcess]) -> JobOwner? {
+            WinWork.find(ps + [job], previous: [:], interval: 0, now: Self.t0, cwd: { _ in "C:\\Users\\me" }, chatName: { _ in "same" }, home: "C:\\Users\\me").first { $0.pid == 71 }?.owner
+        }
+        #expect(atHome(Self.session) == JobOwner(name: "same", chat: 5904) && atHome(Self.session + [other]) == JobOwner(name: "same"))
+    }
+
+    /// T229: a chat works while a job of its own does; else what Claude Code says. A job only the folder gives to one of two chats says nothing of either.
+    @Test func aChatWorksWhileItsJobDoes() {
+        func item(_ kind: WorkItem.Kind, _ pid: Int32, session: Int32? = nil, owner: JobOwner? = nil) -> WorkItem {
+            WorkItem(kind: kind, name: "x", detail: "", cpuPercent: 50, bytes: 0, started: nil, pid: pid, session: session, owner: owner)
+        }
+        let idle = SessionActivity.State.idle(since: Self.t0)
+        let items = [item(.claudeSession, 1), item(.claudeSession, 2), item(.claudeSession, 3), item(.claudeSession, 4),
+                     item(.command, 11, session: 1, owner: JobOwner(name: "one", chat: 1)), item(.command, 12, session: 2, owner: JobOwner(name: "steinra"))]
+        #expect(WinWork.states(items) { [1: idle, 2: idle, 3: .working][$0] } == [1: .working, 2: idle, 3: .working], "the fourth: nobody can say")
+    }
+
+    /// T229: under a session its chat's card, under a terminal none.
+    @Test func whatStandsAboveAJobGivesItsCard() {
+        let terminal = Self.p(900, 4, "C:\\Program Files\\WindowsApps\\WindowsTerminal.exe"), shell = Self.p(901, 900, "C:\\Windows\\System32\\cmd.exe")
+        let mine = Self.p(71, 13584, Self.python, age: 60), his = Self.p(72, 901, Self.python, age: 60)
+        let rows = WinWork.find(Self.session + [terminal, shell, mine, his], previous: [:], interval: 0, now: Self.t0, cwd: { _ in Self.steinra },
+                                arguments: { ["python.exe", "job\($0).py"] }, chatName: { $0 == 5904 ? "one" : nil }, startedBy: { _ in .chat(["else"]) }, home: "C:\\Users\\me")
+        #expect(rows.first { $0.pid == 71 }?.owner == JobOwner(name: "one", chat: 5904))
+        let one = rows.first { $0.pid == 72 }
+        #expect(one?.detail == "Terminal" && one?.owner == nil)
+    }
+
+    /// T223, G3-6: two chats in one folder, one of them closes while a job waits: its row said the chat left over from the moment it started, and for good.
+    @Test func aJobThatWaitedKeepsItsNameOnceItRuns() {
+        let other = Self.p(5905, 11564, Self.code, age: 1900), client = Self.p(73, 6668, Self.steinraExe, age: 60), step = Self.p(74, 73, Self.python, age: 5)
+        var said: [JobKey: String] = [:], shown: [String] = []
+        func look(_ ps: [WinProcess], folder: String = Self.steinra, last: [WorkItem] = []) -> [WorkItem] {
+            var now: [JobKey: String] = [:]
+            let rows = WinWork.find(ps, previous: [:], interval: 0, now: Self.t0, cwd: { $0 == 5904 || $0 == 5905 ? Self.steinra : folder },
+                                    arguments: { [74: ["python.exe", "b.py"]][$0] }, chatName: { [5904: "one", 5905: "two"][$0] }, last: last, askers: said,
+                                    nameless: [73], owner: { shown.append($0.name); now[$0.key] = $1 }, home: "C:\\Users\\me")
+            said = now
+            return rows
+        }
+        func detail(_ rows: [WorkItem]) -> String? { rows.first { $0.pid == 74 }?.detail }
+        _ = look(Self.session + [other, client])
+        #expect(said.values.sorted() == ["Claude Code · steinra"] && shown == ["steinra"], "nobody can say which of the two: \(said)")
+        _ = look(Self.session + [client])
+        #expect(said.values.sorted() == ["Claude Code · steinra"], "\(said)")
+        let started = look(Self.session + [client, step])
+        #expect(detail(started) == "Claude Code · steinra", "the chat beside it took it over")
+        #expect(detail(look(Self.session + [client, step], last: started)) == "Claude Code · steinra", "and it stays")
+        // Nobody works in its folder any more: it is still the one's it waited as.
+        said = [JobKey(pid: 73, started: client.started): "Claude Code · one"]
+        #expect(detail(look([client, step], folder: "C:\\Users\\me\\Desktop\\film")) == "Claude Code · one")
+        said = [:]
+        #expect(detail(look([client, step], folder: "C:\\Users\\me\\Desktop\\film")) == "film")
+    }
+
+    /// Q1: a chat in the home folder gave its name to every job without a parent, whatever project it worked in.
+    @Test func aChatInTheHomeFolderNamesNoOthersJob() {
+        let job = Self.p(71, 6666, Self.python, age: 60), args: [Int32: [String]] = [71: ["python.exe", "a.py"]]
+        let row = Self.find(Self.session + [job], cwd: [5904: "C:\\Users\\me\\", 71: Self.steinra + "sub\\"], args: args, chats: [5904: "everything"], asked: [Self.steinra]).first { $0.pid == 71 }
+        #expect(row?.detail == "Claude Code · steinra" && row?.session == 5904, "\(String(describing: row))")
+    }
+
+    /// Q2: an editor opened from its shortcut works in its program's folder, which is nobody's project.
+    @Test func hisOwnEditorIsNoProjectsJob() {
+        let blender = Self.p(80, 4, "C:\\Users\\me\\AppData\\Local\\Programs\\Blender Foundation\\Blender 5.2\\blender.exe", age: 60)
+        func detail(_ folder: String) -> String? { Self.find([blender], busy: [80: 300], cwd: [80: folder]).first { $0.pid == 80 }?.detail }
+        #expect(detail("C:\\Users\\me\\AppData\\Local\\Programs\\Blender Foundation\\Blender 5.2\\") == "")
+        #expect(detail("C:\\Program Files\\Some Launcher") == "" && detail("C:\\Users\\me\\Desktop\\film") == "film")
+    }
+
+    /// Q3: a waiting job is its asker's, whatever folder it was asked from.
+    @Test func theSessionAboveAWaitingJobIsFound() {
+        let ps = Self.session + [Self.p(90, 13584, "C:\\Users\\me\\.local\\bin\\steinra.exe", age: 5), Self.p(91, 6666, Self.python, age: 5)]
+        #expect(WinWork.session(above: 90, among: [5904], in: ps) == 5904 && WinWork.session(above: 91, among: [5904], in: ps) == nil)
+        #expect(WinWork.session(above: 90, among: [], in: ps) == nil)
     }
     static let gitBin = "C:\\Program Files\\Git\\usr\\bin\\"
 
@@ -37,6 +235,7 @@ import Testing
     static let session = [p(5904, 11564, code, age: 2000), p(13584, 5904, bash, age: 700)]
     static let steinra = "C:\\Users\\me\\Desktop\\steinra\\"
     static let python = "C:\\Users\\me\\AppData\\Local\\Python\\bin\\python.exe"
+    static let steinraExe = "C:\\Users\\me\\.local\\bin\\steinra.exe"
     static let ffmpeg = "C:\\Users\\me\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Gyan.FFmpeg\\bin\\ffmpeg.exe"
     static func inSession(_ ps: [WinProcess], busy: [Int32: Double] = [:], args: [Int32: [String]] = [:],
                           pipes: Set<Int32> = []) -> [WorkItem] {
@@ -82,6 +281,108 @@ import Testing
         #expect(tail.session == 5904 && tail.detail == "Claude Code · steinra" && !tail.byAppOrAgent)
     }
 
+    /// T188, measured 2026-12-20 on build 1254: Python jobs whose starting shell exited at once, in a folder no session
+    /// works in, had no row - `nohup python x &` (python under Git Bash's nohup stub, whose parent is gone), `bash -c
+    /// "python x" &` from a subshell that exited, `cmd /c start /b`, `cmd /c start /min` and PowerShell's `Start-Process`
+    /// (python's own parent gone); only the one in the session's folder was listed. Now each is "in the background":
+    /// listed, and never taken by the run order or the conductor until the owner adds it (the Mac's T149). A compiled
+    /// program whose parent is gone (Gradle's daemon), a Git Bash program outside every session's folder (T189), an
+    /// editor's window and a job younger than a command stay as they were.
+    @Test func aJobWhoseStarterIsGoneIsLeftBehind() throws {
+        let out = "C:\\Users\\me\\AppData\\Local\\Temp\\lbout\\"
+        let java = "C:\\Program Files\\Eclipse Adoptium\\jdk-21\\bin\\java.exe"
+        let ps = Self.session + [Self.p(80, 9080, Self.gitBin + "nohup.exe", age: 60), Self.p(81, 80, Self.python, age: 60),
+                                 Self.p(82, 9082, Self.bash, age: 60), Self.p(83, 82, Self.python, age: 60),
+                                 Self.p(84, 9084, Self.python, age: 60), Self.p(85, 9085, Self.python, age: 60),
+                                 Self.p(86, 9086, Self.gitBin + "nohup.exe", age: 60), Self.p(87, 86, Self.python, age: 60),
+                                 Self.p(88, 9088, java, age: 600), Self.p(89, 9089, Self.blender, age: 60),
+                                 Self.p(90, 9090, Self.blender, age: 60), Self.p(91, 9091, Self.python, age: 3),
+                                 Self.p(92, 9092, Self.gitBin + "tail.exe", age: 60)]
+        var cwd = Dictionary(uniqueKeysWithValues: ps.map { ($0.pid, out) })
+        cwd[5904] = Self.steinra
+        cwd[87] = Self.steinra
+        let args: [Int32: [String]] = [81: ["python", out + "lbnohup.py"], 83: ["python", out + "lbalive.py"],
+                                       84: ["python", out + "lbpsstart.py"], 85: ["python", out + "lbcmdstart.py"],
+                                       87: ["python", out + "lbinproj.py"], 89: ["blender.exe", "-b", "shot.blend", "-a"],
+                                       90: ["blender.exe", "shot.blend"], 91: ["python", out + "young.py"]]
+        let items = Self.find(ps, busy: [89: 300, 90: 300], cwd: cwd, args: args)
+        #expect(items.filter { $0.isLeftBehind }.map { "\($0.pid) \($0.kind) \($0.name)" }.sorted() == [
+            "81 command lbnohup", "83 command lbalive", "84 command lbpsstart", "85 command lbcmdstart", "89 render blender",
+        ])
+        for left in items where left.isLeftBehind {
+            #expect(left.detail.isEmpty && left.session == nil && !left.byAppOrAgent && !left.isOwnersEditor, "\(left.pid)")
+        }
+        let inProject = try #require(items.first { $0.pid == 87 })
+        #expect(inProject.detail == "Claude Code · steinra" && !inProject.isLeftBehind)
+        let window = try #require(items.first { $0.pid == 90 })
+        #expect(window.isOwnersEditor && !window.isLeftBehind)
+        #expect(!items.contains { [80, 82, 86, 88, 91, 92].contains($0.pid) })
+        // The order and the conductor take a job left behind only once the owner has put it in the order.
+        #expect(ActiveWork.autoManaged(items) { _ in false }.map(\.pid) == [87])
+        #expect(ActiveWork.autoManaged(items) { $0.pid == 81 }.map(\.pid).sorted() == [81, 87])
+    }
+
+    /// Windows' Python launcher waits for the python.exe it starts (bash -> py.exe -> python.exe, seen live 2026-12-20):
+    /// the row is the script, as `python train.py`'s is, never "py"; left behind the same way when its shell is gone.
+    @Test func pythonsLauncherIsAShellNotTheJob() {
+        let py = "C:\\WINDOWS\\py.exe", core = "C:\\Users\\me\\AppData\\Local\\Python\\pythoncore-3.15-64\\python.exe"
+        let out = "C:\\Users\\me\\AppData\\Local\\Temp\\"
+        let ps = Self.session + [Self.p(30, 13584, py, age: 60), Self.p(31, 30, core, age: 60),
+                                 Self.p(32, 9032, py, age: 60), Self.p(33, 32, core, age: 60)]
+        var cwd = Dictionary(uniqueKeysWithValues: ps.map { ($0.pid, Self.steinra) })
+        cwd[32] = out
+        cwd[33] = out
+        let items = Self.find(ps, cwd: cwd, args: [30: ["py", "train.py"], 31: ["python.exe", "train.py"],
+                                                   32: ["py", out + "night.py"], 33: ["python.exe", out + "night.py"]])
+        #expect(items.filter { $0.kind == .command }.map { "\($0.pid) \($0.name) \($0.detail) \($0.isLeftBehind)" }.sorted() == [
+            "31 train Claude Code · steinra false", "33 night  true",
+        ])
+    }
+
+    /// T188 with the Mac's T149: what the owner sits in front of - `ssh` in Windows Terminal, Git Bash's `vim` and
+    /// `less` in a session's folder (listable since T189) - waits on him, not on the machine, and is no job; red memory
+    /// would have frozen it. A job beside them stays a row.
+    @Test func whatTheOwnerSitsInFrontOfIsNoJob() {
+        let terminal = "C:\\Program Files\\WindowsApps\\Microsoft.WindowsTerminal_1\\WindowsTerminal.exe"
+        let pwsh = "C:\\Program Files\\PowerShell\\7\\pwsh.exe"
+        let ps = Self.session + [Self.p(10, 1, terminal), Self.p(11, 10, pwsh),
+                                 Self.p(12, 11, "C:\\WINDOWS\\System32\\OpenSSH\\ssh.exe"),
+                                 Self.p(13, 11, "C:\\tools\\job.exe"),
+                                 Self.p(14, 13584, Self.gitBin + "vim.exe", age: 60),
+                                 Self.p(15, 9015, Self.gitBin + "less.exe", age: 60),
+                                 Self.p(16, 13584, Self.gitBin + "make.exe", age: 60),
+                                 Self.p(17, 11, "C:\\tools\\psql.exe"), Self.p(18, 11, "C:\\tools\\gdb.exe")]
+        let items = Self.find(ps, cwd: Dictionary(uniqueKeysWithValues: ps.map { ($0.pid, Self.steinra) }))
+        #expect(items.filter { $0.kind == .command }.map { "\($0.pid) \($0.name)" }.sorted() == ["13 job", "16 make"])
+    }
+
+    /// T203: what a job runs in - its session, the shell, the terminal over them - and nothing beside it; a parent whose
+    /// number a younger process took is a stranger.
+    @Test func aJobsHostsAreEverythingAboveIt() {
+        let ps = [Self.p(1, 0, "C:\\WINDOWS\\explorer.exe", age: 9000), Self.p(10, 1, "C:\\tools\\Term.exe", age: 900),
+                  Self.p(11, 10, Self.bash, age: 800), Self.p(12, 11, Self.python, age: 60), Self.p(13, 10, Self.bash, age: 800),
+                  Self.p(20, 99, Self.python, age: 60), Self.p(99, 1, "C:\\tools\\late.exe", age: 5)]
+        #expect(WinWork.hosts([12], in: ps) == [12, 11, 10, 1])
+        #expect(WinWork.hosts([20], in: ps) == [20])
+        #expect(WinWork.hosts([], in: ps).isEmpty)
+    }
+
+    /// T203 (the Mac's c67750b5): another maker's agent typed into a terminal is the owner's to add, and a bare interpreter
+    /// there is a prompt; both in a session's shell stay jobs.
+    @Test func anAgentOrAPromptInTheOwnersTerminalIsNotTakenByItself() throws {
+        let terminal = "C:\\Program Files\\WindowsApps\\Microsoft.WindowsTerminal_1\\WindowsTerminal.exe"
+        let pwsh = "C:\\Program Files\\PowerShell\\7\\pwsh.exe"
+        let ps = Self.session + [Self.p(10, 1, terminal), Self.p(11, 10, pwsh),
+                                 Self.p(12, 11, "C:\\tools\\codex.exe"), Self.p(13, 11, "C:\\tools\\job.exe"),
+                                 Self.p(14, 11, Self.python), Self.p(15, 11, Self.python),
+                                 Self.p(16, 13584, Self.python, age: 60)]
+        let items = Self.find(ps, cwd: Dictionary(uniqueKeysWithValues: ps.map { ($0.pid, Self.steinra) }),
+                              args: [14: ["python"], 15: ["python", "train.py"], 16: ["python"]]).filter { $0.kind == .command }
+        #expect(items.map(\.pid).sorted() == [12, 13, 15, 16], "14 is a prompt; 16 is fed through a pipe by a session")
+        #expect(try #require(items.first { $0.pid == 12 }).byAppOrAgent)
+        #expect(try #require(items.first { $0.pid == 13 }).byAppOrAgent == false)
+    }
+
     /// T154: a project's own `.claude` folder (Claude Code's worktrees) holds real jobs; only the home `.claude\hooks` is
     /// the session's machinery (a probe's exe in `.claude\worktrees\w\` was no row, 2026-12-18).
     @Test func aProjectsClaudeFolderHoldsRealJobs() {
@@ -101,6 +402,17 @@ import Testing
         let items = Self.inSession([Self.p(30, 13584, timeout, age: 60), Self.p(31, 30, timeout, age: 60),
                                     Self.p(32, 31, "C:\\WINDOWS\\system32\\PING.EXE", age: 60)])
         #expect(items.filter { $0.kind == .command }.map { "\($0.pid) \($0.name) \($0.detail)" } == ["32 PING Claude Code · steinra"])
+    }
+
+    /// T187, measured 2026-12-19: Windows' own `timeout /t` (System32) lives only with a console - with piped input, as
+    /// an agent's Bash tool gives it, it exits at once, and from Git Bash `timeout` is Git's - and then sits under the
+    /// script's cmd beside the script's real steps. A wait between two steps is no job: the live page showed the PING
+    /// row and none for timeout.
+    @Test func windowsOwnTimeoutWaitIsNoRow() {
+        let win = "C:\\Windows\\System32\\"
+        let items = Self.inSession([Self.p(80, 13584, win + "cmd.exe", age: 60), Self.p(81, 80, win + "timeout.exe", age: 30),
+                                    Self.p(82, 13584, win + "cmd.exe", age: 60), Self.p(83, 82, win + "PING.EXE", age: 30)])
+        #expect(items.filter { $0.kind == .command }.map { "\($0.pid) \($0.name)" } == ["83 PING"])
     }
 
     /// T156: an interpreter's row is named by its script ("napper", not "python"; the probe showed two "python" rows).
@@ -136,6 +448,30 @@ import Testing
         let items = Self.inSession([Self.p(60, 13584, Self.ffmpeg, age: 3), Self.p(61, 13584, Self.ffmpeg, age: 3, suspended: true),
                                     Self.p(62, 13584, Self.ffmpeg, age: 30)])
         #expect(items.filter { $0.kind == .render }.map(\.pid).sorted() == [61, 62])
+    }
+
+    /// T196 (the Mac's): a job started before the clock was set back has its start ahead of now and stays a job.
+    @Test func aJobStartedBeforeTheClockWasSetBackKeepsItsRow() {
+        let items = Self.inSession([Self.p(63, 13584, Self.ffmpeg, age: -3600), Self.p(64, 13584, Self.python, age: -3600)],
+                                   args: [64: ["python", "C:/Users/me/Desktop/steinra/train.py"]])
+        #expect(items.contains { $0.pid == 63 && $0.kind == .render } && items.contains { $0.pid == 64 && $0.kind == .command })
+    }
+
+    /// T205: his shell, or a script, was started before the clock was set back, and what it starts later has an earlier start time. Windows'
+    /// own number of the start tells that from a reused pid, which still is no parent.
+    @Test func whatAShellStartsAfterTheClockWasSetBackIsItsOwn() {
+        func numbered(_ p: WinProcess, _ order: UInt64) -> WinProcess {
+            var p = p
+            p.order = order
+            return p
+        }
+        let shell = numbered(Self.p(13584, 5904, Self.bash, age: -3600), 10), script = numbered(Self.p(64, 13584, Self.python, age: -3500), 11)
+        let ps = [Self.p(5904, 11564, Self.code, age: 2000), shell, script, numbered(Self.p(65, 64, Self.ffmpeg, age: 60), 12), numbered(Self.p(66, 13584, "C:\\tools\\job.exe", age: 60), 13)]
+        let items = Self.find(ps, args: [64: ["python", "train.py"]])
+        #expect(items.first { $0.pid == 66 }?.session == 5904, "\(items.map(\.name))")
+        #expect(WinWork.tree(of: 64, in: ps) == [64, 65])
+        let reused = [numbered(Self.p(13584, 5904, Self.bash, age: 50), 20), numbered(Self.p(77, 13584, "C:\\tools\\job.exe", age: 400), 5)]
+        #expect(WinWork.tree(of: 13584, in: reused) == [13584])
     }
 
     static let laptop: [WinProcess] = [
@@ -228,12 +564,14 @@ import Testing
                   Self.p(20, 1, "C:\\Users\\me\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe"),
                   Self.p(21, 20, "C:\\WINDOWS\\System32\\cmd.exe"),
                   Self.p(22, 21, "C:\\tools\\node.exe"),
-                  Self.p(30, 1, "C:\\WINDOWS\\System32\\svchost.exe"),
+                  // A scheduled task: its svchost runs in session 0, which a read never holds (T205), so nobody is there to name.
                   Self.p(31, 30, "C:\\WINDOWS\\System32\\cmd.exe"),
-                  Self.p(32, 31, "C:\\tools\\job.exe")]
+                  Self.p(32, 31, "C:\\tools\\job.exe"),
+                  Self.p(40, 1, "C:\\Program Files\\Alacritty\\alacritty.exe"), Self.p(41, 40, "C:\\Program Files\\PowerShell\\7\\pwsh.exe"),
+                  Self.p(42, 41, "C:\\tools\\sync.exe")]
         let items = Self.find(ps)
-        #expect(items.map { "\($0.kind) \($0.name) \($0.detail) \($0.byAppOrAgent)" } == [
-            "render ffmpeg Terminal false", "command node Code true",
+        #expect(items.map { "\($0.kind) \($0.name) \($0.detail) \($0.byAppOrAgent) \($0.isLeftBehind)" } == [
+            "render ffmpeg Terminal false false", "command node Code true false", "command job  false true", "command sync Terminal false false",
         ])
     }
 
@@ -292,6 +630,159 @@ import Testing
         ])
     }
 
+    /// T205: a console he types into is no job, whatever flags or script stand behind its interpreter; a script's own flags do not make one.
+    @Test func aConsoleInTheOwnersTerminalIsNoJob() {
+        let terminal = "C:\\Program Files\\WindowsApps\\Microsoft.WindowsTerminal_1\\WindowsTerminal.exe"
+        let pwsh = "C:\\Program Files\\PowerShell\\7\\pwsh.exe", ruby = "C:\\Ruby33-x64\\bin\\ruby.exe"
+        let ps = [Self.p(10, 1, terminal), Self.p(11, 10, pwsh)] + (12...17).map { Self.p($0, 11, $0 == 14 ? ruby : Self.python) }
+        let items = Self.find(ps, args: [12: ["python", "-i", "-q"], 13: ["python.exe", "C:\\Python\\Scripts\\ipython.exe"], 14: ["ruby.exe", "C:/Ruby33-x64/bin/irb"],
+                                         15: ["python", "-u", "train.py"], 16: ["python", "-m", "http.server"], 17: ["python", "tools\\sweep.py", "-i"]])
+        #expect(items.filter { $0.kind == .command }.map(\.pid).sorted() == [15, 16, 17])
+        let uv = "C:\\Users\\me\\.local\\bin\\uv.exe", win = "C:\\Windows\\System32\\"
+        let more = [Self.p(10, 1, terminal), Self.p(11, 10, pwsh)] + (30...34).map { Self.p($0, 11, uv) } + (40...42).map { Self.p($0, 11, Self.python) }
+            + [Self.p(50, 11, win + "wsl.exe"), Self.p(51, 11, win + "edit.exe"), Self.p(52, 11, win + "more.com")]
+        let rows = Self.find(more, args: [30: ["uv", "run", "ipython"], 31: ["uv", "run", "python"], 32: ["uv", "run", "--with", "numpy", "python.exe"], 33: ["uv", "run", "train.py"],
+                                          34: ["uv", "run", "python.exe", "agent.py"], 40: ["python", "-X", "utf8"], 41: ["python", "-X", "utf8", "train.py"],
+                                          42: ["python", "-c", "import time; time.sleep(99)"]])
+        #expect(rows.filter { $0.kind == .command }.map { "\($0.pid) \($0.name)" }.sorted() == ["33 train", "34 agent", "41 train", "42 python"])
+        // T211 (the Mac's T206): a flag that runs something is no prompt; a console started as a module is one.
+        let node = "C:\\Program Files\\nodejs\\node.exe"
+        let flags = [Self.p(10, 1, terminal), Self.p(11, 10, pwsh)] + (70...75).map { Self.p($0, 11, $0 < 72 ? node : Self.python) } + [Self.p(76, 11, uv)]
+        let left = Self.find(flags, args: [70: ["node", "--test"], 71: ["node", "--inspect"], 72: ["python", "-mhttp.server"], 73: ["python", "-m", "IPython"],
+                                           74: ["python", "-cimport x"], 75: ["python", "-m", "pdb", "x.py"], 76: ["uv", "run", "-q", "python", "-mpytest"]])
+        #expect(left.filter { $0.kind == .command }.map(\.pid).sorted() == [70, 72, 74, 76])
+        // T213 (the Mac's T206): a file of a console's name is a script; a console behind a flag's value, or joined to -m, is a console.
+        let named = [Self.p(10, 1, terminal), Self.p(11, 10, pwsh)] + (80...82).map { Self.p($0, 11, Self.python) } + (83...85).map { Self.p($0, 11, uv) }
+        let kept = Self.find(named, args: [80: ["python", "mc.py"], 81: ["python", "-mIPython"], 82: ["python", "-mpdb", "x.py"], 83: ["uv", "run", "tools\\view.py"],
+                                           84: ["uv", "run", "--with", "pandas", "ipython"], 85: ["uv", "run", "ipython.exe"]])
+        #expect(kept.filter { $0.kind == .command }.map { "\($0.pid) \($0.name)" }.sorted() == ["80 mc", "83 view"])
+        // In a session's shell a bare one is a program fed through a pipe, and wsl runs an agent's command.
+        let session = Self.inSession([Self.p(60, 13584, Self.python, age: 60), Self.p(61, 13584, win + "wsl.exe", age: 60)], args: [60: ["python"]])
+        #expect(session.filter { $0.kind == .command }.map(\.pid).sorted() == [60, 61])
+    }
+
+    /// T217 (the Mac's T207): the job's `steinra run` was killed and the gate still counts it: one row under the job's name, not its step of
+    /// the moment, whose Stop ended the step while the script went on.
+    @Test func aJobWhoseClientWasKilledKeepsItsOneRow() throws {
+        let ps = [Self.p(300, 299, Self.bash, age: 90), Self.p(301, 300, Self.python, age: 80), Self.p(302, 301, "C:\\Blender\\blender.exe", age: 70),
+                  Self.p(400, 399, Self.python, age: 60)]
+        let jobs = Self.find(ps, busy: [302: 700], args: [301: ["python", "steps.py"], 400: ["python", "other.py"]], gateNames: [300: "shots"])
+            .filter { $0.kind == .command || $0.kind == .render }
+        let job = try #require(jobs.first { $0.pid == 300 })
+        #expect(job.name == "shots" && job.viaGate && job.kind == .render && !job.joinsOrder && abs((job.cpuPercent ?? 0) - 700) < 1)
+        #expect(!jobs.contains { [301, 302].contains($0.pid) }, "\(jobs.map(\.pid))")
+        #expect(jobs.first { $0.pid == 400 }?.viaGate == false, "a job nobody asked the gate for stays what it is")
+        // The gate no longer names it: its steps are rows again.
+        #expect(!Self.find(ps, busy: [302: 700], args: [301: ["python", "steps.py"]]).contains { $0.pid == 300 })
+    }
+
+    /// T217 (the Mac's T208): who uses the processor, named as Windows names programs, with the project it works in.
+    @Test func whoKeepsTheLaptopHotIsNamed() {
+        let blender = "C:\\Blender\\blender.exe"
+        func p(_ pid: Int32, _ path: String, _ seconds: Double) -> WinProcess { WinProcess(pid: pid, ppid: 1, path: path, cpuNanos: UInt64(seconds * 1e9), started: Self.t0.addingTimeInterval(-60)) }
+        let ps = [p(1, blender, 14), p(2, blender, 4), p(3, Self.python, 5), p(4, "", 90), p(5, "C:\\x\\idle.exe", 0.1)]
+        let top = WinWork.heatMakers(ps, previous: [1: 0, 2: 0, 3: 0, 4: 0, 5: 0], interval: 2, now: Self.t0) { [1: "C:\\Users\\me\\Cairn", 3: "C:\\Windows\\System32"][$0] }
+        #expect(top == [HeatMaker(name: "blender", count: 2, percent: 900, folder: "C:\\Users\\me\\Cairn"), HeatMaker(name: "python", count: 1, percent: 250)])
+        #expect(HeatMakers.line(top, home: "C:\\Users\\me") == "blender ×2 900 % (from ~\\Cairn), python 250 %")
+    }
+
+    /// T205: a recorder that starts with Windows (the Startup folder: Explorer starts it) is listed as a render, but only the owner puts it
+    /// into the order; so with a scheduled task's, whose starter runs in session 0 and is on no list. One from a terminal is the order's.
+    @Test func aRenderNobodyStartedIsTheOwnersToAdd() throws {
+        let terminal = "C:\\Program Files\\WindowsApps\\Microsoft.WindowsTerminal_1\\WindowsTerminal.exe"
+        let ps = [Self.p(5, 0, "C:\\Windows\\explorer.exe", age: 9000), Self.p(20, 5, Self.ffmpeg), Self.p(22, 4, Self.ffmpeg),
+                  Self.p(10, 1, terminal), Self.p(11, 10, "C:\\Program Files\\PowerShell\\7\\pwsh.exe"), Self.p(21, 11, Self.ffmpeg)]
+        let items = Self.find(ps)
+        let alone = try #require(items.first { $0.pid == 20 }), his = try #require(items.first { $0.pid == 21 })
+        #expect(alone.kind == .render && alone.byAppOrAgent && !alone.isLeftBehind && !his.byAppOrAgent)
+        let task = try #require(items.first { $0.pid == 22 })
+        #expect(task.kind == .render && task.isLeftBehind)
+        #expect(ActiveWork.autoManaged([alone, his, task]) { _ in false }.map(\.pid) == [21])
+    }
+
+    /// T205: npm's Windows shims run the package's own file, so the agent is known by its package's name too.
+    @Test func anAgentFromNpmIsTheOwnersToAdd() {
+        let modules = "C:\\Users\\me\\AppData\\Roaming\\npm\\node_modules\\", node = "C:\\Program Files\\nodejs\\node.exe"
+        let ps = [Self.p(10, 1, "C:\\Program Files\\WindowsApps\\Microsoft.WindowsTerminal_1\\WindowsTerminal.exe"), Self.p(11, 10, "C:\\Program Files\\PowerShell\\7\\pwsh.exe")]
+            + (12...15).map { Self.p($0, 11, node) }
+        let items = Self.find(ps, args: [12: ["node", modules + "@google\\gemini-cli\\dist\\index.js"], 13: ["node", modules + "@qwen-code\\qwen-code\\cli.js"],
+                                         14: ["node", modules + "@github\\copilot\\npm-loader.js"], 15: ["node", "C:\\work\\server-code\\index.js"]])
+        #expect(items.count == 4 && items.filter(\.byAppOrAgent).map(\.pid).sorted() == [12, 13, 14], "\(items.map { "\($0.pid) \($0.name)" })")
+    }
+
+    /// T205: a program with a window he opened from a terminal keeps its row, but nothing of his is frozen under red memory unless he adds
+    /// it. What an agent opened, and a render, stay as they were.
+    @Test func aWindowedProgramFromHisTerminalIsHisToAdd() throws {
+        let ps = Self.session + [Self.p(10, 1, "C:\\Program Files\\WindowsApps\\Microsoft.WindowsTerminal_1\\WindowsTerminal.exe"), Self.p(11, 10, "C:\\Program Files\\PowerShell\\7\\pwsh.exe"),
+                                 Self.p(12, 11, "C:\\Program Files\\Notepad++\\notepad++.exe"), Self.p(13, 11, "C:\\tools\\job.exe"), Self.p(14, 13584, "C:\\tools\\godot.exe"), Self.p(15, 11, Self.ffmpeg)]
+        let items = WinWork.find(ps, previous: [:], interval: 0, now: Self.t0, cwd: { _ in nil }, hasWindow: { [12, 14, 15].contains($0) }, home: "C:\\Users\\me")
+        #expect(items.contains { $0.pid == 12 })
+        #expect(ActiveWork.autoManaged(items) { _ in false }.map(\.pid).sorted() == [13, 14, 15])
+    }
+
+    /// T223: a venv's python.exe starts the real one and waits, `uv run` and `npx` start theirs: the window, or the agent he talks to, is the child's.
+    @Test func aWindowOrAnAgentOfAChildIsHisToAddToo() throws {
+        let python = "C:\\Python\\python.exe", node = "C:\\Program Files\\nodejs\\node.exe"
+        let ps = [Self.p(10, 1, "C:\\Program Files\\WindowsApps\\Microsoft.WindowsTerminal_1\\WindowsTerminal.exe"), Self.p(11, 10, "C:\\Program Files\\PowerShell\\7\\pwsh.exe"),
+                  Self.p(16, 11, "D:\\work\\venv\\Scripts\\python.exe"), Self.p(17, 16, python),
+                  Self.p(20, 11, node), Self.p(21, 20, "C:\\Windows\\System32\\cmd.exe"), Self.p(22, 21, node), Self.p(30, 11, "D:\\work\\venv\\Scripts\\python.exe"), Self.p(31, 30, python)]
+        let args: [Int32: [String]] = [16: ["python", "editor.py"], 17: ["python", "editor.py"], 20: ["node", "C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npx-cli.js", "@openai/codex"],
+                                       22: ["node", "C:\\npm\\node_modules\\@openai\\codex\\bin\\codex.js"], 30: ["python", "train.py"], 31: ["python", "train.py"]]
+        let items = WinWork.find(ps, previous: [:], interval: 0, now: Self.t0, cwd: { _ in nil }, arguments: { args[$0] }, hasWindow: { $0 == 17 }, home: "C:\\Users\\me")
+        #expect(Set(items.map(\.pid)) == [16, 20, 30], "set up: one row each")
+        #expect(ActiveWork.autoManaged(items) { _ in false }.map(\.pid) == [30], "a job without either is still Steinra's to ease off")
+        #expect(items.filter(\.isTalk).map(\.pid) == [20])
+        // T243: npm still fetches the agent, nothing runs under it yet; and a script of his that calls one is no talk, only his to add.
+        let script: [Int32: [String]] = [20: args[20]!, 30: ["python", "nightly.py"], 31: ["python", "nightly.py"], 32: ["node", "C:\\npm\\node_modules\\@google\\gemini-cli\\gemini.js", "-p", "x"]]
+        let early = WinWork.find(ps.filter { [10, 11, 20, 30, 31].contains($0.pid) } + [Self.p(32, 31, node)], previous: [:], interval: 0, now: Self.t0, cwd: { _ in nil },
+                                 arguments: { script[$0] }, home: "C:\\Users\\me")
+        #expect(early.filter(\.isTalk).map(\.pid) == [20] && Set(early.map(\.pid)) == [20, 30])
+        #expect(ActiveWork.autoManaged(early) { _ in false }.isEmpty)
+    }
+
+    /// T223: the clock went back an hour. By the clock the stranger that took pid 40 is older than the orphan, and the shell younger than its job.
+    @Test func windowsNumbersSayWhoCameFirstWhateverTheClockSays() {
+        func p(_ pid: Int32, _ ppid: Int32, at: Double, _ order: UInt64?) -> WinProcess {
+            WinProcess(pid: pid, ppid: ppid, path: "C:\\tools\\a.exe", started: Self.t0.addingTimeInterval(at), order: order)
+        }
+        let stranger = p(40, 1, at: -3600, 90), orphan = p(41, 40, at: 0, 50), shell = p(42, 1, at: 3600, 60), job = p(43, 42, at: 0, 95)
+        let byPID = Dictionary(uniqueKeysWithValues: [stranger, orphan, shell, job].map { ($0.pid, $0) })
+        #expect(WinWork.parent(of: orphan, in: byPID) == nil && WinWork.parent(of: job, in: byPID)?.pid == 42)
+        #expect(WinWork.tree(of: 40, in: [stranger, orphan, shell, job]) == [40] && WinWork.tree(of: 42, in: [stranger, orphan, shell, job]) == [42, 43])
+        // Where Windows gave no number, the clock.
+        #expect(WinWork.parent(of: p(41, 40, at: 0, nil), in: [40: p(40, 1, at: 5, 90)]) == nil)
+        #expect(WinWork.parent(of: p(41, 40, at: 5, nil), in: [40: p(40, 1, at: 0, 90)])?.pid == 40)
+    }
+
+    /// T205: a Blender whose CPU a read cannot tell may render; the gate asks this before it lets a GPU job in.
+    @Test func anEditorWithoutACPUReadingMayRender() {
+        let ps = [Self.p(20, 1, Self.blender, cpu: 500), Self.p(21, 1, "C:\\tools\\job.exe")]
+        #expect(WinWork.mayRender(ps, previous: [:], interval: 0) && WinWork.mayRender(ps, previous: [20: 1, 21: 1], interval: 3600))
+        #expect(WinWork.mayRender(ps, previous: [21: 1], interval: 2), "started since the last read")
+        #expect(!WinWork.mayRender(ps, previous: [20: 1], interval: 2) && !WinWork.mayRender([ps[1]], previous: [:], interval: 0))
+        #expect(!WinWork.mayRender([Self.p(20, 1, Self.blender, suspended: true)], previous: [:], interval: 0))
+    }
+
+    /// T205: `pythonw.exe` is Python without a console: a job left behind has its row, named by its script.
+    @Test func pythonWithoutAConsoleIsPython() {
+        let items = Self.find([Self.p(70, 4848, "C:\\Python\\pythonw.exe", age: 60)], args: [70: ["pythonw", "C:\\work\\train.pyw"]])
+        #expect(items.map(\.name) == ["train"] && items.first?.isLeftBehind == true)
+        #expect(ActiveWork.isInterpreter("pythonw3.12.exe") && !ActiveWork.isInterpreter("pythonwin") && !ActiveWork.isInterpreter("nodew"))
+    }
+
+    /// T205: a job an agent started stood 10 levels under its session on 2026-12-22; past 12 it had no row.
+    @Test func aJobDeepUnderItsSessionKeepsItsRow() {
+        var all = Self.session, above: Int32 = 13584
+        for pid: Int32 in 100..<118 {
+            all.append(Self.p(pid, above, Self.bash, age: 500 - Double(pid)))
+            above = pid
+        }
+        all.append(Self.p(200, above, "C:\\tools\\job.exe", age: 60))
+        let job = Self.find(all).first { $0.pid == 200 }
+        #expect(job?.session == 5904)
+        #expect(WinWork.hosts([200], in: all).contains(5904))
+    }
+
     /// Two sessions in nested folders (the laptop's `steinra\` and `steinra\Macos-Optimization\`, 2026-12-06): a job
     /// whose chain broke belongs to the session whose folder is nearest to it, whichever session Windows lists first.
     @Test func aBrokenChainJobGoesToTheNearestSessionFolder() {
@@ -328,6 +819,10 @@ import Testing
     @Test func claudeCodeIsTheCLINotTheApp() {
         #expect(WinWork.isClaudeCode(Self.code))
         #expect(WinWork.isClaudeCode("C:\\Users\\x\\.local\\bin\\claude.exe"))
+        for path in ["AppData\\Local\\Microsoft\\WinGet\\Packages\\Anthropic.ClaudeCode_Microsoft.Winget.Source_8wekyb3d8bbwe", ".vscode\\extensions\\anthropic.claude-code-2.1.0-win32-x64\\resources\\native-binary",
+                     "venv\\Lib\\site-packages\\claude_agent_sdk\\_bundled"] {
+            #expect(WinWork.isClaudeCode("C:\\Users\\x\\" + path + "\\claude.exe"), "\(path)")
+        }
         #expect(!WinWork.isClaudeCode(Self.app))
         #expect(WinWork.isClaudeApp("C:\\Users\\x\\AppData\\Local\\AnthropicClaude\\app-1.0.0\\claude.exe"))
         #expect(WinWork.normalisedFolder("C:\\A") == "c:\\a\\")

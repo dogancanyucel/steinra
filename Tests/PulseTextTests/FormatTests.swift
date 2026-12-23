@@ -52,6 +52,14 @@ import Testing
         #expect(Format.celsius(71.6) == "72°C" && Format.celsius(nil) == "—")
     }
 
+    /// T196: the unit is picked by the value as it is written, as the disk's sizes do (T45): 1,023.6 MB stood as "1,024 MB"
+    /// beside a "1.0 GB", and 99.96 GB as "100.0 GB".
+    @Test func aMemorySizeChangesItsUnitWhereItsWrittenValueDoes() {
+        #expect(Format.bytes(1_073_322_394) == "1.0 GB" && Format.bytes(1_072_693_248) == "1,023 MB")
+        #expect(Format.bytes(107_331_232_522) == "100 GB" && Format.bytes(107_266_808_013) == "99.9 GB")
+        #expect(Format.bytes(300 << 20) == "300 MB" && Format.bytes(32 << 30) == "32.0 GB" && Format.bytes(0) == "0 MB")
+    }
+
     /// T23 (owner, 2026-11-14): the GPU's memory is a share of RAM on Apple silicon, so its line must say so — the old
     /// "13.1 GB in use" read like memory of its own, to be added to the RAM figure.
     @Test func gpuMemoryReadsAsAShareOfRAM() {

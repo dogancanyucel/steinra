@@ -48,6 +48,12 @@ import Testing
         #expect(GPUHolders.between(before, reading(5, [4120: 0])) == [])
     }
 
+    /// T196: the last cast that could end `steinra status`, the MCP server and a waiting job's client: the shares they print
+    /// come from state.json, which any program can write (T202 held every other number in it).
+    @Test func aShareNoWholeNumberFitsIsAQuestionMark() {
+        #expect(GPUHolders.line([GPUHolder(pid: 7, name: "x", percent: 1e300)]) == "x ? % (pid 7)")
+    }
+
     func request(_ id: String, gpu: Bool, askedAgo: TimeInterval, now: Date, startAfter: Date? = nil) -> GateRequest {
         GateRequest(id: id, name: id, folder: "/tmp", command: ["true"], needRAM: nil, gpu: gpu,
                     client: JobKey(pid: 1, started: Self.t0), askedAt: now - askedAgo, via: "cli", startAfter: startAfter)

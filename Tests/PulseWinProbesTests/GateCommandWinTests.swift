@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import TestSupport
 @testable import PulseCore
 @testable import PulseGateKit
 @testable import PulseWinProbes
@@ -11,7 +12,8 @@ import Testing
     static let binary = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent().appendingPathComponent(".build\\out\\Products\\Debug-windows-x86_64\\steinra-gate.exe")
 
-    let home = FileManager.default.temporaryDirectory.appendingPathComponent("gate-home-\(UUID().uuidString)")
+    let folder = TestFolder("gate-home")
+    var home: URL { folder.url }
     var files: GateFiles { GateFiles(root: home.appendingPathComponent(ThisApp.name).appendingPathComponent("gate")) }
 
     /// Steinra's looks every 0.3 s on a thread of their own, with the room and Cancels the test sets.
@@ -22,6 +24,7 @@ import Testing
         private var _cancelled: Set<String> = []
         private var stopped = false
         private var thread: Thread?
+        private let ended = DispatchSemaphore(value: 0)
 
         init(files: GateFiles, reading: GateReading) { self.files = files; self._reading = reading }
 
@@ -41,8 +44,9 @@ import Testing
             let t = Thread { [self] in
                 while !lock.withLock({ stopped }) {
                     Thread.sleep(forTimeInterval: 0.3)
-                    look()
+                    if !lock.withLock({ stopped }) { look() }
                 }
+                ended.signal()
             }
             thread = t
             t.start()
@@ -52,7 +56,11 @@ import Testing
             _ = GateDesk.look(files: files, reading: reading, now: Date(), paused: [], cancelled: cancelled, alive: WorkProbe.alive)
         }
 
-        func stop() { lock.withLock { stopped = true } }
+        /// Waits for a look under way: one that ended after the test had removed its folder made the folder again.
+        func stop() {
+            lock.withLock { stopped = true }
+            if thread != nil { _ = ended.wait(timeout: .now() + 10); thread = nil }
+        }
     }
 
     static let room = GateReading(availableRAM: 24 << 30, pressure: .normal, gpuBusy: 1, totalRAM: 32 << 30)
@@ -86,6 +94,11 @@ import Testing
         if p.isRunning { p.terminate(); return false }
         return true
     }
+
+    /// How long a client and its job may take to start and write their files: 15 s ran out once with the processor at
+    /// 99 % from other work (2026-12-20, `aStopRequestEndsARunningJobsWholeTree`); the tests judge what the gate does,
+    /// not how fast Windows starts a process under load.
+    static let started = 30.0
 
     static func until(_ seconds: Double, _ condition: () -> Bool) -> Bool {
         let deadline = Date().addingTimeInterval(seconds)
@@ -133,6 +146,119 @@ import Testing
         #expect(files.requests().isEmpty, "the client withdrew its request")
     }
 
+    /// T223 (the Mac's 15946677): a console that has closed, an agent that ended: what the command says as it ends reaches nobody. It crashed
+    /// there, before it had given its place in the line back.
+    @Test func aRunNobodyReadsAnyMoreEndsWithoutACrash() throws {
+        defer { cleanUp() }
+        let steinra = StandIn(files: files, reading: Self.full)
+        steinra.start()
+        defer { steinra.stop() }
+        let run = try start(["run", "--name", "nobody", "--ram", "1", "--", "cmd", "/c", "exit 0"])
+        try #require(Self.until(Self.started) { files.state()?.waiting.isEmpty == false }, "it waits for its turn")
+        try run.out.fileHandleForReading.close()
+        try run.err.fileHandleForReading.close()
+        steinra.cancelled = Set(files.requests().map(\.id))
+        try #require(Self.waitForExit(run.process, seconds: 20))
+        #expect(run.process.terminationReason == .exit && run.process.terminationStatus == 143, "\(run.process.terminationReason.rawValue) \(run.process.terminationStatus)")
+        #expect(files.requests().isEmpty, "its place in the line is given back")
+    }
+
+    /// T202 (G4-6): `--id` of a job that is already asked is refused and writes nothing: taken, the run overwrote that
+    /// job's request with itself as the client and could start on the other job's grant.
+    @Test func anIdAnotherJobHoldsIsRefused() throws {
+        defer { cleanUp() }
+        let other = GateRequest(id: "taken", name: "render", folder: "C:\\work", command: ["blender"], needRAM: nil, gpu: true,
+                                client: JobKey(pid: 7, started: Date()), askedAt: Date(), via: "cli")
+        try files.ask(other)
+        let run = try start(["run", "--id", "taken", "--name", "impostor", "--", "cmd", "/c", "exit 0"])
+        try #require(Self.waitForExit(run.process, seconds: 10))
+        #expect(run.process.terminationStatus == 2, "exit \(run.process.terminationStatus): \(run.stderr)")
+        #expect(files.request("taken")?.name == "render" && files.request("taken")?.client.pid == 7, "the other job's request was taken")
+        #expect(files.done("taken") == nil, "a done record was written for the other job")
+    }
+
+    /// T202 (G4-5): Git Bash's programs, started by a Windows program, expand and unquote what comes without quotes: an
+    /// agent's `*.md` reached its script as a file's name. Each argument comes back as it was written.
+    @Test func gitBashsProgramsGetTheirArgumentsAsWritten() throws {
+        defer { cleanUp() }
+        let steinra = StandIn(files: files, reading: Self.room)
+        steinra.start()
+        defer { steinra.stop() }
+        // No empty one: this test's own Process drops it on the way; Git Bash takes `""` whole (2026-12-22).
+        let arguments = ["*", "it's", "~", "{a,b}", "a\\\\b c", "x \"q\" y", "a\\\"b", "C:\\my dir\\", "$HOME"]
+        // By its path: `bash` alone is WSL's in a terminal without Git on its PATH, as the suite's.
+        let bash = (environmentValue("ProgramFiles") ?? "C:\\Program Files") + "\\Git\\bin\\bash.exe"
+        try #require(FileManager.default.fileExists(atPath: bash), "Git for Windows is not installed")
+        let run = try start(["run", "--name", "msys", "--ram", "1", "--", bash, "-c", "printf '[%s]' \"$@\"", "x"] + arguments)
+        try #require(Self.waitForExit(run.process, seconds: 30))
+        #expect(run.process.terminationStatus == 0, "exit \(run.process.terminationStatus): \(run.stderr)")
+        let said = String(decoding: run.out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        #expect(said == arguments.map { "[" + $0 + "]" }.joined(), "\(said)")
+    }
+
+    /// T202 (G4-4): a batch file runs under cmd.exe, which read `&` in an argument as a second command: an agent passing
+    /// a file or branch name to `gradlew.bat` ran whatever followed it. Such an argument is refused and nothing runs.
+    @Test func aBatchFileIsNeverGivenAnArgumentCmdWouldRunAsACommand() throws {
+        defer { cleanUp() }
+        let steinra = StandIn(files: files, reading: Self.room)
+        steinra.start()
+        defer { steinra.stop() }
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        let batch = home.appendingPathComponent("echo.bat").path, planted = home.appendingPathComponent("planted.txt").path
+        try "@echo %1\r\n".write(toFile: batch, atomically: true, encoding: .utf8)
+        // No space, so the C runtime's rules leave it unquoted, as an agent's file or branch name would be.
+        try #require(!planted.contains(" "), "the throwaway folder's path has a space: \(planted)")
+        let run = try start(["run", "--name", "batch", "--ram", "1", "--", batch, "a&ver>" + planted])
+        try #require(Self.waitForExit(run.process, seconds: 20))
+        #expect(run.process.terminationStatus == 2, "exit \(run.process.terminationStatus): \(run.stderr)")
+        #expect(!FileManager.default.fileExists(atPath: planted), "cmd ran the argument's second command")
+        let plain = try start(["run", "--name", "batch", "--ram", "1", "--", batch, "a plain name"])
+        try #require(Self.waitForExit(plain.process, seconds: 20))
+        #expect(plain.process.terminationStatus == 0, "exit \(plain.process.terminationStatus): \(plain.stderr)")
+        #expect(WindowsCommandLine.batchRefusal(["x.CMD", "100%"]) == "100%")
+        #expect(WindowsCommandLine.batchRefusal(["x.exe", "a&b"]) == nil, "a program parses its own arguments")
+    }
+
+    /// T231: from a command whose job lets nothing out (a Claude Code command's) the answer to `--at` said so letter by letter, as a list of
+    /// single characters. The command runs in another gate job here, whose job object lets nothing out either.
+    @Test func aTimedRunAnswersInSentencesFromInsideAnotherJob() throws {
+        defer { cleanUp() }
+        let steinra = StandIn(files: files, reading: Self.room)
+        steinra.start()
+        defer { steinra.stop() }
+        let at = GateClock.stamp(Date().addingTimeInterval(7200))
+        let run = try start(["run", "--name", "outer", "--ram", "1", "--", Self.binary.path,
+                             "run", "--name", "later", "--ram", "1", "--at", at, "--", "cmd", "/c", "exit 0"])
+        try #require(Self.waitForExit(run.process, seconds: Self.started))
+        #expect(run.process.terminationStatus == 0, "exit \(run.process.terminationStatus): \(run.stderr)")
+        // Waited for, so `cleanUp` finds the one that goes on by itself and ends it.
+        try #require(Self.until(Self.started) { files.requests().contains { $0.name == "later" && $0.startAfter != nil } }, "the timed run waits by itself")
+        let lines = String(decoding: run.out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).split(whereSeparator: \.isNewline).map(String.init)
+        #expect(lines.map { $0.components(separatedBy: " ")[0] } == ["set", "id:", "log:", "steinra:", "follow"], "\(lines)")
+        #expect(lines.contains("steinra: started inside the calling command's job, which does not let it out: if that command is killed, this job is too"), "\(lines)")
+    }
+
+    /// T205: a batch file's argument cmd would run, or a program that is nowhere, was found only at the grant: after two hours, or at 03:00.
+    @Test func whatCanNeverStartIsRefusedBeforeItWaits() throws {
+        defer { cleanUp() }
+        // No room: a run that is asked would wait.
+        let steinra = StandIn(files: files, reading: Self.full)
+        steinra.start()
+        defer { steinra.stop() }
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        let batch = home.appendingPathComponent("echo.bat").path
+        try "@echo %1\r\n".write(toFile: batch, atomically: true, encoding: .utf8)
+        for (command, code) in [([batch, "a&b"], Int32(2)), (["steinra-no-such-program", "x"], 127)] {
+            let run = try start(["run", "--name", "never", "--ram", "1", "--"] + command)
+            #expect(Self.waitForExit(run.process, seconds: 20), "it waits")
+            #expect(run.process.terminationStatus == code, "\(command)")
+        }
+        // One Windows finds by itself, without a folder or `.exe`, is asked as before.
+        let run = try start(["run", "--name", "fine", "--ram", "1", "--", "where", "cmd"])
+        #expect(Self.until(Self.started) { !files.listedRequests().isEmpty })
+        run.process.terminate()
+    }
+
     /// T113: a run asked while quit.ps1's install restarts Steinra ("back soon") queues and waits for the new copy; it
     /// ended at once with 75 here, where nothing is installed - and on the laptop it opened the old copy first.
     @Test func aRunAskedWhileAScriptRestartsSteinraWaitsForIt() throws {
@@ -156,7 +282,7 @@ import Testing
         defer { steinra.stop() }
         let run = try start(["run", "--name", "waits", "--", "cmd", "/c", "exit 0"])
         var id = ""
-        try #require(Self.until(15) {
+        try #require(Self.until(Self.started) {
             id = files.state()?.waiting.first?.id ?? ""
             return !id.isEmpty
         }, "the job waits: no room - client \(run.process.isRunning ? "still running" : "ended with \(run.process.terminationStatus)"): \(run.stderr)")
@@ -178,7 +304,7 @@ import Testing
         // cmd -> ping: a job with a child of its own, as `bash -lc` -> Blender is.
         let run = try start(["run", "--name", "long", "--", "cmd", "/c", "ping -n 60 127.0.0.1 > NUL"])
         var request: GateRequest?
-        try #require(Self.until(15) {
+        try #require(Self.until(Self.started) {
             request = files.requests().first { $0.child != nil }
             return request != nil
         }, "the job started and its client wrote its pid")
@@ -193,6 +319,7 @@ import Testing
         #expect(run.process.terminationStatus == 143)
         #expect(!WorkProbe.alive(child), "nothing of the job is left")
         #expect(ping.allSatisfy { !WorkProbe.isRunning($0) }, "nothing of the job is left")
+        #expect(request.flatMap { files.done($0.id) }?.stopped == true, "no whole run: it stays out of the ledger (T229)")
     }
 
     /// The Mac's T93 (d0ae9d4): a job the conductor or the owner paused stayed frozen when its agent stopped it, since
@@ -205,7 +332,7 @@ import Testing
         defer { steinra.stop() }
         let run = try start(["run", "--name", "paused", "--", "cmd", "/c", "ping -n 60 127.0.0.1 > NUL"])
         var request: GateRequest?
-        try #require(Self.until(15) {
+        try #require(Self.until(Self.started) {
             request = files.requests().first { $0.child != nil }
             return request != nil
         }, "the job started and its client wrote its pid")
@@ -243,7 +370,7 @@ import Testing
         let text = String(decoding: reply, as: UTF8.self)
         #expect(text.contains("queued"))
         let id = try #require(text.firstMatch(of: /id: ([0-9a-f-]+)/).map { String($0.1) })
-        try #require(Self.until(15) { files.state()?.waiting.contains { $0.id == id } == true }, "it waits for room")
+        try #require(Self.until(Self.started) { files.state()?.waiting.contains { $0.id == id } == true }, "it waits for room")
         steinra.reading = Self.room
         try #require(Self.until(30) { files.done(id) != nil }, "granted, ran with Git Bash, ended")
         #expect(files.done(id)?.exitCode == 3)

@@ -23,7 +23,7 @@ enum KeepUp {
             if CrashRestart.reopens(closedBy: closedBy, started: started, ended: ended, crashes: crashes) {
                 // Its output goes nowhere: the log is where a crash restart is seen (CLAUDE.md, Seeing production).
                 Logger(subsystem: ThisApp.bundleID, category: "gate").notice("gate: Steinra crashed; opening it again")
-                _ = Subprocess.run("/usr/bin/open", ["-g", "-b", ThisApp.bundleID], timeout: 10)
+                OwnApp.open()
                 return 0
             }
             sleep(1)
@@ -31,21 +31,32 @@ enum KeepUp {
         return 0
     }
 
-    /// Sleeps in the kernel until `pid` ends: no polling, no CPU while Steinra runs.
-    private static func waitForExit(_ pid: Int32) {
+    /// Sleeps in the kernel until `pid` ends: no polling, no CPU while Steinra runs. - seconds: at most this long.
+    /// false: it still runs.
+    @discardableResult static func waitForExit(_ pid: Int32, seconds: Int? = nil) -> Bool {
         let queue = kqueue()
-        guard queue >= 0 else { return pollForExit(pid) }
+        guard queue >= 0 else { return pollForExit(pid, seconds: seconds) }
         defer { close(queue) }
         var change = kevent(ident: UInt(pid), filter: Int16(EVFILT_PROC), flags: UInt16(EV_ADD | EV_ONESHOT),
                             fflags: NOTE_EXIT, data: 0, udata: nil)
         var event = kevent()
         // ESRCH: it ended between the start read and here.
-        guard kevent(queue, &change, 1, nil, 0, nil) == 0 else { return }
-        while kevent(queue, nil, 0, &event, 1, nil) == -1 && errno == EINTR {}
+        guard kevent(queue, &change, 1, nil, 0, nil) == 0 else { return true }
+        while true {
+            var limit = timespec(tv_sec: seconds ?? 0, tv_nsec: 0)
+            let got = withUnsafePointer(to: &limit) { kevent(queue, nil, 0, &event, 1, seconds == nil ? nil : $0) }
+            if got != -1 || errno != EINTR { return got > 0 }
+        }
     }
 
-    /// The fallback when no kqueue can be made: a look every 5 s.
-    private static func pollForExit(_ pid: Int32) {
-        while kill(pid, 0) == 0 || errno == EPERM { sleep(5) }
+    /// The fallback when no kqueue can be made: a look every second or, without a limit, every 5.
+    private static func pollForExit(_ pid: Int32, seconds: Int?) -> Bool {
+        var left = seconds ?? .max
+        while kill(pid, 0) == 0 || errno == EPERM {
+            if left <= 0 { return false }
+            sleep(seconds == nil ? 5 : 1)
+            left -= 1
+        }
+        return true
     }
 }

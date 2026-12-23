@@ -12,16 +12,17 @@ public enum ThisApp {
     public static let maker = "Stonefold Studio — Doğancan Yücel"  // not words: the maker's name
     /// The studio's site and channel, shown as links in About (BRAND.md, measured live 2026-11-14: stonefold.studio
     /// 301 → stonefoldstudio.com 200; `@stonefold.studio` 404s, so the channel is `@stonefoldstudio`). Opening one hands
-    /// the URL to the browser; the app itself still makes no connection (`NoNetworkTests`).
+    /// the URL to the browser.
     public static let website = "https://stonefold.studio"
     public static let youTube = "https://www.youtube.com/@stonefoldstudio"
     /// The sidebar's Sponsor and Updates buttons (T54; owner's answers 2026-11-20, DECISIONS.md). GitHub Sponsors pays
     /// out through the Stripe account he connected, so there is no Stripe link of our own; `.github/FUNDING.yml` names
-    /// the same account. Updates opens the Releases page in the browser: the app never checks for a version itself (no
-    /// network), so the sidebar shows the installed version next to it for the user to compare. `scripts/public.py`
-    /// downloads from the same page (ThisAppTests ties the three).
+    /// the same account. Updates opens the Releases page in the browser: what each version changed, and the installed version
+    /// stands next to it. `scripts/public.py` downloads from the same page (ThisAppTests ties the three).
     public static let sponsors = "https://github.com/sponsors/dogancanyucel"
     public static let releases = "https://github.com/dogancanyucel/steinra/releases"
+    /// The same page's list for a program, the one address Steinra itself reads (T204, `NewVersion`).
+    public static let releaseList = "https://api.github.com/repos/dogancanyucel/steinra/releases?per_page=30"
     /// The sidebar's "Report a bug" (T47; owner, 2026-11-20: "Sadece GitHub" — no e-mail address anywhere). The browser
     /// opens GitHub's new-issue form with the facts filled in (`BugReport`); the person sends it there, Steinra sends
     /// nothing. Same repository as `releases` (ThisAppTests).

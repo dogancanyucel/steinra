@@ -10,13 +10,18 @@ import PulseCore
 extension GateFiles {
     /// `gate/` under Steinra's Application Support folder (a test moves it with `CFFIXED_USER_HOME`).
     public init() { self.init(root: StoredJSON<Int>.supportURL("gate")) }
+
+    /// Whether the app itself is among the owner's processes, whatever its last state says.
+    public static func appRuns(_ rows: [ProcessRow], myUID: UInt32 = getuid()) -> Bool {
+        rows.contains { $0.uid == myUID && $0.path.hasSuffix(".app/Contents/MacOS/" + ThisApp.name) }
+    }
 }
 
 extension GateDesk {
     /// The owner's Cancel on the Mac: SIGTERM wakes the waiting client, which reads the state that names the job.
     public static func cancel(_ id: String, files: GateFiles, state: GateState, cancelled: Set<String>) -> CancelOutcome {
         cancel(id, files: files, state: state, cancelled: cancelled,
-               send: { ProcessControl.send(.stop, to: $0) },
+               send: ProcessControl.stopGateClients,
                alive: ProcessProbe.alive)
     }
 }

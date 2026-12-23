@@ -21,11 +21,12 @@ public enum WinHealth {
 
     /// The NVMe SMART / Health Information log (page 02h, NVMe base spec 5.16.1.3) as the storage driver returns it.
     /// Byte 0 is the Critical Warning bit field the disk itself sets (spare below its threshold, temperature, reliability
-    /// degraded, read-only, backup power): any bit set is the disk reporting a fault. Byte 5 is Percentage Used.
+    /// degraded, read-only, backup power): any bit but the temperature's (0x02) is the disk reporting a fault - a disk
+    /// warm under a long write is no failing disk (T202, G5-6). Byte 5 is Percentage Used.
     /// Measured 2026-11-28 on the laptop's Micron 2400: critical 0, spare 100 %, used 8 %.
     public static func disk(nvmeLog log: [UInt8]) -> Disk? {
         guard log.count >= 6 else { return nil }
-        return Disk(smart: log[0] == 0 ? .verified : .failing, lifeLeft: max(0, 100 - Int(log[5])))
+        return Disk(smart: log[0] & ~0x02 == 0 ? .verified : .failing, lifeLeft: max(0, 100 - Int(log[5])))
     }
 
     /// A SATA disk's verdict from IOCTL_STORAGE_PREDICT_FAILURE's PredictFailure field: non-zero = failure predicted.
@@ -127,29 +128,37 @@ public enum WinHealth {
         public var checked: Date?
         /// Updates are installed and wait for a restart (ISystemInformation.RebootRequired); nil = not read.
         public var restart: Bool?
+        /// Windows answered for some of its updates only (OperationResultCode 3, or one without a title).
+        public var partly: Bool
 
-        public init(waiting: [String], optional: [String], checked: Date?, restart: Bool?) {
+        public init(waiting: [String], optional: [String], checked: Date?, restart: Bool?, partly: Bool = false) {
             self.waiting = waiting
             self.optional = optional
             self.checked = checked
             self.restart = restart
+            self.partly = partly
         }
+        /// "None waits" may be said: everything it stands on was read (T223).
+        public var isWhole: Bool { !partly && restart != nil }
     }
 
     /// Defender's security intelligence updates are left out: they come several times a day and Defender installs them
     /// itself within hours, so the row would always read "needs attention" (the laptop had one waiting, 2026-11-28);
     /// Windows Security warns on its own when they fall behind.
-    public static func updates(_ list: [Update], checked: Date?, restart: Bool?) -> Updates {
-        var result = Updates(waiting: [], optional: [], checked: checked, restart: restart)
+    public static func updates(_ list: [Update], checked: Date?, restart: Bool?, partly: Bool = false) -> Updates {
+        var result = Updates(waiting: [], optional: [], checked: checked, restart: restart, partly: partly)
         for update in list where !update.categories.contains(where: { $0.lowercased() == definitionCategory }) {
             if update.automatic { result.waiting.append(update.title) } else { result.optional.append(update.title) }
         }
         return result
     }
 
-    public static func status(_ updates: Updates?) -> HealthCheck.Status {
+    /// "Nothing waits" is worth as much as Windows' last look: with its updates paused or its service off, the row stayed green over an
+    /// answer of last spring (T212, the Mac's T206).
+    public static func status(_ updates: Updates?, now: Date = Date()) -> HealthCheck.Status {
         guard let updates else { return .unknown }
-        return updates.waiting.isEmpty && updates.restart != true ? .good : .attention
+        if !updates.waiting.isEmpty || updates.restart == true { return .attention }
+        return updates.isWhole && UpdateChannels.isRecent(updates.checked, now: now) ? .good : .unknown
     }
 
     /// An OLE Automation date (VT_DATE: days since 1899-12-30, the fraction the time of day) as a Date, read as UTC,

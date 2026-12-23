@@ -51,6 +51,14 @@ public enum DiskUseFact: Sendable, Hashable {
     /// A render folder's FINISHED file was written.
     case finished(Date)
 
+    /// The row said that it runs now, and so did the question he answered.
+    public var saysItRuns: Bool {
+        switch self {
+        case .running, .simulatorRunning: true
+        default: false
+        }
+    }
+
     /// The date the fact carries, when it carries one.
     public var date: Date? {
         switch self {
@@ -147,6 +155,26 @@ public enum DiskUseRules {
         }
     }
 
+    /// The newest change a look saw, where it says anything. One that could not list everything may have missed a newer one: only a change that is recent by itself counts
+    /// then, or a cache read in part was "not used" and ticked (T223, B10; on the Mac T242).
+    public static func lastChange(_ newest: Date?, unread: Bool, now: Date) -> Date? {
+        guard unread, let newest else { return newest }
+        return now.timeIntervalSince(newest) < Double(notUsedDays) * 86_400 ? newest : nil
+    }
+
+    /// Whether a section's sizes still stand when its rows go: what went is counted by them. The page keeps a list for days, and a cache its own tool had emptied meanwhile was
+    /// "5 GB moved to the Trash" (T242).
+    /// - readAt: nil when nobody said.
+    public static func sizesStand(readAt: Date?, now: Date) -> Bool { readAt?.isWithin(600, of: now) ?? true }
+
+    /// Whether a row may not go on what it said any more: something uses it by now, or nobody can say, and the row did not say that. The scan and the move ask the same
+    /// facts; the move had only asked what it found, and dropped "could not be read" (T223, B4; on the Mac T242).
+    public static func isUsedSince(_ said: DiskUseFact?, now: DiskUseFact?) -> Bool {
+        func uses(_ fact: DiskUseFact?) -> Bool { switch fact { case .projectsUseIt?, .emulatorsUseIt?: true; default: false } }
+        if uses(said) { return false }
+        return uses(now) || (now == nil && said != nil)
+    }
+
     /// The questions after the first confirmation, in order (T136, owner 2026-12-15: rows in use may go too). The ticked
     /// rows still in use are asked about again, each named with why it is in use, before the rows that cannot go to
     /// the Trash; a row both in use and permanent (a booted simulator) is named in both. An unknown use is not asked:
@@ -197,17 +225,24 @@ public enum DiskUseRules {
                                    exists: (String) -> Bool) -> DiskUseFact? {
         guard let workspace, !workspace.isEmpty else { return changed.map(DiskUseFact.used) }
         if exists(workspace) { return lastBuilt.map(DiskUseFact.built) ?? changed.map(DiskUseFact.used) }
-        let parts = workspace.split(separator: "/")
-        if parts.first == "Volumes", parts.count > 1, !exists("/Volumes/" + parts[1]) { return nil }
-        return .projectGone
+        return isOnAbsentDisk(workspace, exists: exists) ? nil : .projectGone
     }
 
-    /// A simulator: booted → in use; runtime gone → leftover; otherwise its last start (the newer of simctl's
+    /// Whether a path lies on a disk that is not connected now: what is there is unknown, never gone.
+    public static func isOnAbsentDisk(_ path: String, exists: (String) -> Bool) -> Bool {
+        let parts = path.split(separator: "/")
+        return parts.first == "Volumes" && parts.count > 1 && !exists("/Volumes/" + parts[1])
+    }
+
+    /// A simulator: booted → in use; runtime gone → leftover, which only the list of runtimes can say: a simulator is as
+    /// "unavailable" while its runtime is being verified or an older Xcode is selected, and it was ticked to be deleted for good
+    /// with its apps (T206); otherwise its last start (the newer of simctl's
     /// lastBootedAt and the boot's own syslog.pid — simctl leaves lastBootedAt out for most devices, measured
     /// 2026-11-22: 36 of 36), and never started → the date it was made.
-    public static func simulator(_ s: DiskRules.Simulator, bootFile: Date?, made: Date?) -> DiskUseFact? {
+    /// - runtimes: every runtime there is (`DiskRules.runtimeIDs`); nil when that list was not read.
+    public static func simulator(_ s: DiskRules.Simulator, bootFile: Date?, made: Date?, runtimes: Set<String>?) -> DiskUseFact? {
         if s.booted { return .simulatorRunning }
-        if !s.available { return .runtimeGone }
+        if !s.available { return runtimes.map { $0.contains(s.runtimeID) } == false ? .runtimeGone : nil }
         let iso = ISO8601DateFormatter()
         iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let simctl = s.lastBooted.flatMap { iso.date(from: $0) ?? ISO8601DateFormatter().date(from: $0) }
@@ -235,7 +270,7 @@ public enum DiskUseRules {
         public var platform: String
         /// "iPhone18,5"
         public var model: String
-        /// "27.2.1"
+        /// "27.2.1"; "" when devicectl does not say.
         public var version: String
         public init(name: String, platform: String, model: String, version: String) {
             self.name = name; self.platform = platform; self.model = model; self.version = version
@@ -248,7 +283,9 @@ public enum DiskUseRules {
               let list = (root["result"] as? [String: Any])?["devices"] as? [[String: Any]] else { return nil }
         return list.compactMap { d in
             let p = d["deviceProperties"] as? [String: Any] ?? [:], h = d["hardwareProperties"] as? [String: Any] ?? [:]
-            guard let platform = h["platform"] as? String, let version = p["osVersionNumber"] as? String else { return nil }
+            // Neither a version nor a model: nothing any folder could be matched with.
+            guard let platform = h["platform"] as? String, p["osVersionNumber"] is String || h["productType"] is String else { return nil }
+            let version = p["osVersionNumber"] as? String ?? ""
             return Device(name: p["name"] as? String ?? h["marketingName"] as? String ?? "?", platform: platform,
                           model: h["productType"] as? String ?? "", version: version)
         }
@@ -265,6 +302,9 @@ public enum DiskUseRules {
         guard let v = words.firstIndex(where: { $0.first?.isNumber == true && $0.contains(".") }) else { return nil }
         let model = words[..<v].joined(separator: " "), version = String(words[v])
         let match = devices.first { $0.platform == platform && $0.version == version && (model.isEmpty || $0.model == model) }
-        return match.map { .deviceRunsIt($0.name) } ?? .noDeviceRunsIt
+        if let match { return .deviceRunsIt(match.name) }
+        // A paired device whose version is not known may be the one that runs it.
+        let unsure = devices.contains { $0.platform == platform && $0.version.isEmpty && (model.isEmpty || $0.model == model) }
+        return unsure ? nil : .noDeviceRunsIt
     }
 }

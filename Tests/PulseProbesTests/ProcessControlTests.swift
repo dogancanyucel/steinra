@@ -169,14 +169,30 @@ import Testing
     }
 
     @Test func anAppIsFoundByItsBundleIDOrWithoutOneByItsPath() {
-        let slack = Self.app("com.tinyspeck.slackmacgap", "/Applications/Slack.app")
-        #expect(JobsProbe.isCopy(bundleID: "com.tinyspeck.slackmacgap", path: "/Applications/Slack.app", of: slack))
-        #expect(JobsProbe.isCopy(bundleID: "com.tinyspeck.slackmacgap", path: "/Users/o/Slack.app", of: slack), "a second copy")
-        #expect(!JobsProbe.isCopy(bundleID: nil, path: "/Applications/Other.app", of: slack))
+        let id = "com.tinyspeck.slackmacgap", slack = Self.app(id, "/Applications/Slack.app"), other: (String?, String?) = (nil, "/Applications/Other.app")
+        #expect(JobsProbe.copies(of: slack, among: [other, (id, "/Applications/Slack.app")]) == [1])
+        #expect(JobsProbe.copies(of: slack, among: [other, (id, "/Users/o/Slack.app")], onDisk: { _ in false }) == [1], "moved since the list was read")
+        #expect(JobsProbe.copies(of: slack, among: [other]).isEmpty)
         // An app whose Info.plist names no bundle id: its Quit matched nothing.
         let tool = Self.app("", "/Applications/Tool.app")
-        #expect(JobsProbe.isCopy(bundleID: nil, path: "/Applications/Tool.app", of: tool))
-        #expect(!JobsProbe.isCopy(bundleID: nil, path: "/Applications/Other.app", of: tool), "never every app without an id")
+        #expect(JobsProbe.copies(of: tool, among: [other, (nil, "/Applications/Tool.app")]) == [1])
+        #expect(JobsProbe.copies(of: tool, among: [other]).isEmpty, "never every app without an id")
+    }
+
+    /// T206: every Unreal version has one bundle id. The list offered the idle 5.8 and left out the 5.9 a job ran in; Quit closed both.
+    @Test func quitClosesTheCopyWhoseRowHePressed() {
+        let id = "com.epicgames.UnrealEditor", old = Self.app(id, "/UE_5.8/UnrealEditor.app")
+        let running: [(String?, String?)] = [(id, "/UE_5.9/UnrealEditor.app"), (id, "/UE_5.8/UnrealEditor.app")]
+        #expect(JobsProbe.copies(of: old, among: running) == [1])
+        // It ended while its row still stood, or while the question was open: its other version, with a job in it, was quit instead.
+        #expect(JobsProbe.copies(of: old, among: [running[0]], onDisk: { $0 == "/UE_5.8/UnrealEditor.app" }).isEmpty)
+    }
+
+    /// While Steinra's own window is in front, the app he uses is the one before it.
+    @Test func theAppInFrontIsNeverSteinraItself() {
+        #expect(FrontApp.inFront("/A/Steinra.app", before: "/A/Chrome.app", own: "/A/Steinra.app") == "/A/Chrome.app")
+        #expect(FrontApp.inFront("/A/Slack.app", before: "/A/Chrome.app", own: "/A/Steinra.app") == "/A/Slack.app")
+        #expect(FrontApp.inFront("/A/Steinra.app", before: nil, own: "/A/Steinra.app") == nil)
     }
 
     /// T148: Quit woke an app first with kill(pid, SIGCONT); an app without a process has pid -1, which reaches every

@@ -1,14 +1,14 @@
 import AppKit
 import ApplicationServices
-// Usage: axpress <app name> <text> [<button>]: finds the element whose label contains <text>, then presses the button on
+// Usage: axpress <app name or pid> <text> [<button>]: finds the element whose label contains <text>, then presses the button on
 //        its row: the one whose label contains <button> ("Pause"), else the rightmost (My jobs: Stop…, which asks first).
-//        axpress <app name> --button <text>: presses the button whose own label contains <text> (a row's tick, whose
+//        axpress <app name or pid> --button <text>: presses the button whose own label contains <text> (a row's tick, whose
 //        label is "Not selected: <row>" and which sits left of the row's text, so the row form never reaches it).
 var args = CommandLine.arguments
 let ownButton = args.count == 4 && args[2] == "--button"
 if ownButton { args.remove(at: 2) }
 let wanted = !ownButton && args.count == 4 ? args.remove(at: 3) : nil
-guard args.count == 3, let app = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == args[1] }) else { print("usage/app"); exit(2) }
+guard args.count == 3, let app = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == args[1] || String($0.processIdentifier) == args[1] }) else { print("usage/app"); exit(2) }
 let root = AXUIElementCreateApplication(app.processIdentifier)
 func attr(_ e: AXUIElement, _ a: String) -> AnyObject? { var v: AnyObject?; return AXUIElementCopyAttributeValue(e, a as CFString, &v) == .success ? v : nil }
 func label(_ e: AXUIElement) -> String {

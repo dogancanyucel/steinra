@@ -64,7 +64,13 @@ func overviewCards() -> [GaugeCard] {
 }
 
 /// What the "Why is it slow?" card names now (`WinSlowCause`): red memory, a stuck crash reporter, the strip's reasons.
-var overviewSlowCause: WinSlowCause? { WinSlowCause.pick(warnings: warnings, stuck: stuckReporters.first) }
+var overviewSlowCause: WinSlowCause? { forcedSlowCause ?? WinSlowCause.pick(warnings: warnings, stuck: stuckReporters.first) }
+
+/// The cause the card is drawn with on a healthy machine, which draws none (T152): each in turn by `--fit-check`, one
+/// named by `--force-cause <pressure|disk|job|stuck>` for a picture (a check, never a setting); nil otherwise.
+nonisolated(unsafe) var forcedSlowCause: WinSlowCause? = argument("--force-cause").flatMap { name in
+    sampleCauses.first { $0.0 == name }?.1
+}
 
 /// Draws the page from `p`'s origin; returns its height in points and its drawn parts.
 func drawOverview(_ p: Painter, width: Double) -> (Double, [Drawn]) {
@@ -93,12 +99,16 @@ func drawOverview(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         case .stuck(let s):
             (text, action, ink) = (SlowCause.stuckReporter(s).text, SlowAction.quitStuck(s).title, Ink.amber)
         }
-        let h = 70.0
+        // Laid out before it is drawn: the sentence wraps beside the button and the card grows to hold it (T152).
+        let room = (p.pill(action, x: pad + inner - 16, y: y, fromRight: true, kind: .plain, draw: false).x / p.k - p.originX) - pad - 56 - 12
+        let caption = p.eyebrowHeight(t(.whySlowTitle), room: room)
+        let textHeight = wrappedHeight(p.context, text, p.f(14, FW_SEMIBOLD), width: room * p.k) / p.k
+        let h = CauseCard.height(caption: caption, text: textHeight)
         p.card(p.box(pad, y, inner, h))
         drawText(p.context, "\u{E9CE}", p.f(22, FW_NORMAL, Face.icons), p.box(pad + 16, y, 26, h), DT_CENTER | DT_VCENTER, ink)
         let button = p.pill(action, x: pad + inner - 16, y: y + (h - 28) / 2, fromRight: true, kind: .plain)
-        p.eyebrow(t(.whySlowTitle), x: pad + 56, y: y + 15, room: (button.x / p.k - p.originX) - pad - 56 - 12)
-        p.text(text, p.box(pad + 56, y + 33, (button.x / p.k - p.originX) - pad - 56 - 12, 22), 14, FW_SEMIBOLD, Ink.white)
+        p.eyebrow(t(.whySlowTitle), x: pad + 56, y: y + 15, room: room)
+        p.wrapped(text, x: pad + 56, y: y + CauseCard.textTop(caption: caption), w: room, 14, FW_SEMIBOLD, Ink.white, shrinks: true)
         parts.append(Drawn(box: button, target: .whySlowAction) { action })
         y += h + 20
     }

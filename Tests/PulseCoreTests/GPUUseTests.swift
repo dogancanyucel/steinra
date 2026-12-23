@@ -18,6 +18,12 @@ import Testing
         #expect(seen([510: 30 * Self.s, 610: Self.s / 2, 168: 9_000 * Self.s]) == ["lora"])
     }
 
+    /// T223: a job stood 10 levels under its session on 2026-12-22; past 12 its GPU use was nobody's.
+    @Test func aGPUUserDeepInTheTreeIsItsJobs() {
+        let seen = GPUUse.seen(jobs: ["job": 100], reading: GPUHolders.Reading(at: Date(), gpuNanos: [130: GPUUse.seenAfter], names: [:])) { $0 > 100 ? $0 - 1 : nil }
+        #expect(seen == ["job"])
+    }
+
     @Test func theTimeOfAllAJobsProcessesIsAddedUp() {
         #expect(seen([610: 2 * Self.s, 620: 2 * Self.s]) == ["build"])
         #expect(seen([610: 2 * Self.s]).isEmpty)

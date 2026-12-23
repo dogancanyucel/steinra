@@ -108,6 +108,66 @@ import WinSDK
         #expect(fm.fileExists(atPath: link))
     }
 
+    func junction(_ link: String, to target: String) throws {
+        let mklink = Process()
+        mklink.executableURL = URL(fileURLWithPath: "C:\\Windows\\System32\\cmd.exe")
+        mklink.arguments = ["/c", "mklink", "/J", link, target]
+        mklink.standardOutput = FileHandle.nullDevice
+        try mklink.run(); mklink.waitUntilExit()
+        try #require(mklink.terminationStatus == 0, "mklink /J made no junction")
+    }
+
+    /// uv hard-links its cache into each project's environment: the row said 189 MB where removing it frees 59 MB
+    /// (laptop, 2026-12-22; T202, G2-6). A file with a name outside the cache frees nothing; one named twice inside, once.
+    @Test func aCacheLinkedIntoProjectsCountsOnlyWhatItFrees() throws {
+        defer { clean() }
+        let cache = places.local + "\\uv\\cache", project = places.home + "\\project"
+        try file(cache + "\\archive\\own.bin", bytes: 1000)
+        try file(cache + "\\archive\\used.bin", bytes: 4000)
+        try file(cache + "\\archive\\twice.bin", bytes: 500)
+        try fm.createDirectory(atPath: project, withIntermediateDirectories: true)
+        try fm.createDirectory(atPath: cache + "\\wheels", withIntermediateDirectories: true)
+        func link(_ new: String, _ old: String) -> Bool { withWide(new) { n in withWide(old) { CreateHardLinkW(n, $0, nil) } } }
+        #expect(link(project + "\\used.bin", cache + "\\archive\\used.bin"))
+        #expect(link(cache + "\\wheels\\twice.bin", cache + "\\archive\\twice.bin"))
+        #expect(try #require(group(.uv, DiskFolders.scan(places, running: [], now: now))).bytes == 1500)
+    }
+
+    /// A cache moved to another drive through a junction: the guard moves nothing out of it, so a scan never ticks it
+    /// (T202, G2-10). The same cache in its own place is ticked.
+    @Test func aCacheMovedThroughAJunctionIsNotTicked() throws {
+        defer { clean() }
+        try file(places.local + "\\pip\\Cache\\http\\a.bin", bytes: 1000, daysOld: 90)
+        for p in ["\\http", ""] { try age(places.local + "\\pip\\Cache" + p, 90) }
+        let own = try #require(group(.pip, DiskFolders.scan(places, running: [], now: now))?.items.first)
+        #expect(own.ticked, "the setup: this cache is ticked where it lies")
+        let moved = places.home + "\\Moved"
+        try fm.createDirectory(atPath: places.home, withIntermediateDirectories: true)
+        try fm.moveItem(atPath: places.local + "\\pip\\Cache", toPath: moved)
+        try junction(places.local + "\\pip\\Cache", to: moved)
+        let row = try #require(group(.pip, DiskFolders.scan(places, running: [], now: now))?.items.first)
+        #expect(row.bytes == 1000 && !row.ticked)
+        #expect(DiskFolders.moveToRecycleBin([row], places, now: now).first?.key == row.tickKey)
+        #expect(fm.fileExists(atPath: moved + "\\http\\a.bin"))
+    }
+
+    /// A junction back to its own folder made the walk go round for as long as Windows let it (T202, G2-5).
+    @Test func aModelFoldersFilesAreListedOnceAroundAJunction() throws {
+        defer { clean() }
+        let models = places.home + "\\models"
+        try file(models + "\\sub\\w.gguf", bytes: 10)
+        try junction(models + "\\sub\\back", to: models)
+        #expect(DiskFolders.children(of: models + "\\sub")?.map(\.isLink) == [true, false])
+        #expect(AIModelFolders.files(in: models) == [models + "\\sub\\w.gguf"])
+    }
+
+    /// Windows not saying who has a large file open is no "nobody" (T202, G2-12).
+    @Test func anUnknownHolderKeepsALargeFile() {
+        #expect(LargeFiles.hold(open: nil)?.openUnread == true)
+        #expect(LargeFiles.hold(open: ["Blender"])?.openIn == ["Blender"])
+        #expect(LargeFiles.hold(open: []) == nil)
+    }
+
     @Test func aTempEntryChangedSinceTheScanIsRefused() throws {
         defer { clean() }
         let path = places.local + "\\Temp\\setup.log"
@@ -126,13 +186,14 @@ import WinSDK
         let temp = places.local + "\\Temp"
         try file(temp + "\\kept.tmp", bytes: 10, daysOld: 0)
         let item = WinDiskItem(category: .temp, label: "Temp", paths: [temp + "\\gone-installer"], bytes: 10, ticked: true)
-        #expect(DiskFolders.moveToRecycleBin([item], places, now: now).isEmpty)
+        #expect(DiskFolders.moveToRecycleBin([item], places, now: now) == [DiskFailure(label: "Temp", problems: [], key: item.tickKey, freed: 0)], "none of its size either (T223)")
         let p = WinPlaces(home: places.home, roaming: places.home + "\\AppData\\Roaming", local: places.local,
                           programData: places.home + "\\ProgramData", programFiles: places.home + "\\PF",
                           programFilesX86: places.home + "\\PF86", windows: places.home + "\\Windows", startMenus: [],
                           ownFolder: places.local + "\\Programs\\Steinra")
         let video = WinLargeFile(path: places.home + "\\Videos\\gone.mkv", bytes: 900_000_000, touched: now)
-        #expect(LargeFiles.moveToRecycleBin([video], depth: .deep, places: p, now: now).isEmpty)
+        let gone = LargeFiles.moveToRecycleBin([video], depth: .deep, places: p, now: now)
+        #expect(gone.map(\.problems) == [[]] && gone.first?.freed == 0)
     }
 
     @Test func aFileTimeReadsAsItsDate() {

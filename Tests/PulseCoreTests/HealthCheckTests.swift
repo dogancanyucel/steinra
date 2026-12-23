@@ -45,7 +45,7 @@ import Testing
         #expect(HealthCheck.status(.last(now.addingTimeInterval(-9 * 86_400)), now: now) == .good)
         #expect(HealthCheck.status(.last(now.addingTimeInterval(-11 * 86_400)), now: now) == .attention)
         #expect(HealthCheck.status(.dateUnknown, now: now) == .unknown)
-        #expect(HealthCheck.status(nil, now: now) == .unknown)
+        #expect(HealthCheck.status(HealthCheck.Backup?.none, now: now) == .unknown)
     }
 
     @Test func tmutilsAnswerTellsWhetherTimeMachineIsSetUp() {
@@ -86,7 +86,10 @@ import Testing
         #expect(HealthCheck.status(u) == .attention)
         // Only an upgrade offered: nothing needs attention — staying on a major version is the owner's choice.
         let onlyUpgrade = HealthCheck.Updates(waiting: [], upgrades: ["macOS 27.2.1"], checked: checked)
-        #expect(HealthCheck.status(onlyUpgrade) == .good)
+        #expect(HealthCheck.status(onlyUpgrade, now: checked + 86_400) == .good)
+        // T206: with the automatic check off, "no update is waiting" is macOS's word of its last look, however old.
+        #expect(HealthCheck.status(onlyUpgrade, now: checked + 60 * 86_400) == .unknown)
+        #expect(HealthCheck.status(.init(waiting: [], upgrades: [], checked: nil), now: checked) == .unknown)
         #expect(HealthCheck.status(HealthCheck.Updates?.none) == .unknown)
         #expect(HealthCheck.updates(softwareUpdatePlist: Self.plist(["LastResultCode": 0]), running: running) == nil)
     }

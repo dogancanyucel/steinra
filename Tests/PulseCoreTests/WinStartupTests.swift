@@ -58,22 +58,30 @@ import Testing
         // ".exe" inside a folder name is not the end of the program.
         #expect(WinStartup.program(fromCommand: "C:\\a.exe.d\\run.exe /x") == "C:\\a.exe.d\\run.exe")
         #expect(WinStartup.program(fromCommand: "tool --flag") == "tool")
+        // T223: cut at the space, the live entry of an installed program read as one of a `C:\Program` that is gone, offered for removal and ticked.
+        #expect(WinStartup.program(fromCommand: #"C:\Program Files\Foo\start.cmd /S"#) == #"C:\Program Files\Foo\start.cmd"#)
+        #expect(WinStartup.program(fromCommand: #"C:\Program Files\Foo\start /S"#) == nil, "not to be told, never C:\\Program")
         #expect(WinStartup.program(fromCommand: "   ") == nil)
         #expect(WinStartup.program(fromCommand: "\"C:\\unclosed") == nil)
     }
 
-    /// Only a whole path whose file is not there reads as gone; a bare name is the file Windows' search finds, or unknown.
+    /// Only a whole path whose file is surely not there reads as gone; a bare name is the file Windows' search finds, or unknown.
     @Test func aProgramIsLocatedAsWindowsStartsIt() {
         let system = #"C:\WINDOWS\System32\ctfmon.exe"#
         let search: (String) -> String? = { $0 == "ctfmon.exe" ? system : nil }
-        let none: (String) -> Bool = { _ in false }
-        #expect(WinStartup.located("ctfmon.exe", exists: none, search: search) == (system, true))
-        #expect(WinStartup.located("nowhere.exe", exists: none, search: search) == ("nowhere.exe", nil))
-        #expect(WinStartup.located(#"C:\gone\app.exe"#, exists: none, search: search) == (#"C:\gone\app.exe"#, false))
-        #expect(WinStartup.located(#"C:\here\app.exe"#, exists: { _ in true }, search: search) == (#"C:\here\app.exe"#, true))
-        #expect(WinStartup.located(#"\\server\share\app.exe"#, exists: none, search: search).found == false)
+        let none: (String) -> Bool? = { _ in false }
+        #expect(WinStartup.located("ctfmon.exe", look: none, search: search) == (system, true))
+        #expect(WinStartup.located("nowhere.exe", look: none, search: search) == ("nowhere.exe", nil))
+        #expect(WinStartup.located(#"C:\gone\app.exe"#, look: none, search: search) == (#"C:\gone\app.exe"#, false))
+        #expect(WinStartup.located(#"C:\here\app.exe"#, look: { _ in true }, search: search) == (#"C:\here\app.exe"#, true))
+        // T223: an unplugged drive, a share that does not answer, a folder Steinra may not read: unknown, never gone.
+        #expect(WinStartup.located(#"\\server\share\app.exe"#, look: { _ in nil }, search: search) == (#"\\server\share\app.exe"#, nil))
         // A variable Windows may expand: unknown, whatever a check of the unexpanded text says.
-        #expect(WinStartup.located(#"%ProgramFiles%\app.exe"#, exists: none, search: search) == (#"%ProgramFiles%\app.exe"#, nil))
+        #expect(WinStartup.located(#"%ProgramFiles%\app.exe"#, look: none, search: search) == (#"%ProgramFiles%\app.exe"#, nil))
+        // T223: written without its ending, Windows starts the file that has one; gone only when none of them is there.
+        #expect(WinStartup.located(#"C:\Foo\app"#, look: { $0 == #"C:\Foo\app.exe"# }, search: search) == (#"C:\Foo\app.exe"#, true))
+        #expect(WinStartup.located(#"C:\Foo\app"#, look: none, search: search) == (#"C:\Foo\app"#, false))
+        #expect(WinStartup.located(#"C:\Foo\run.vbs"#, look: { $0.hasSuffix(".vbs") }, search: search) == (#"C:\Foo\run.vbs"#, true))
     }
 
     @Test func rowNamesPreferTheValueNameOverAnID() {
@@ -109,6 +117,9 @@ import Testing
         let items = [item("a", .on), item("b", .on), item("c", .off)]
         #expect(WinStartup.counts(items, unreadPlaces: 0).map { [$0.on, $0.off] } == [2, 1])
         #expect(WinStartup.counts([], unreadPlaces: 0).map { [$0.on, $0.off] } == [0, 0])
+        // T215: one whose file is gone starts nothing; one whose file could not be looked at still may.
+        func gone(_ state: WinStartupState, _ found: Bool?) -> WinStartupItem { WinStartupItem(source: .userRun, key: "G", name: "G", command: "C:\\g.exe", program: "C:\\g.exe", state: state, fileFound: found) }
+        #expect(WinStartup.counts([gone(.on, false), gone(.on, nil), gone(.on, true)], unreadPlaces: 0).map { [$0.on, $0.off] } == [2, 0])
         #expect(WinStartup.counts(items, unreadPlaces: 1) == nil)
     }
 
@@ -172,6 +183,16 @@ import Testing
     let startup = "C:\\Users\\me\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Startup"
 
     func target(_ data: [UInt8]) -> String? { WinStartup.shortcutTarget(data, folder: startup) }
+
+    /// T223: a shortcut keeps its path in the PC's own code page when that holds it: as UTF-8 "Café" was a broken path, and its program "gone".
+    @Test func aPathInThePCsCodePageIsReadOrUnknown() throws {
+        var data = shortcut(base: "D:\\Cafx\\app.exe")
+        data[try #require(data.firstIndex(of: UInt8(ascii: "x")))] = 0xE9
+        #expect(target(data) == nil, "unknown without the page, never a broken path")
+        let page: ([UInt8]) -> String? = { String(bytes: $0, encoding: .isoLatin1) }
+        #expect(WinStartup.shortcutTarget(data, folder: startup, ansi: page) == "D:\\Caf\u{E9}\\app.exe")
+        #expect(target(shortcut(base: "C:\\a.exe")) == "C:\\a.exe")
+    }
 
     /// A shortcut with no LinkInfo, as WScript writes one (the laptop's TempCleaner.lnk, flags 0xAD): the ID list,
     /// then the name and the relative path as counted UTF-16 strings.

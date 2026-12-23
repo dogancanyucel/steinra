@@ -1,4 +1,4 @@
-# Shared by install.ps1, make-installer.ps1, quit.ps1, measure.ps1, test.ps1 and build.ps1 (dot-sourced).
+# Shared by install.ps1, make-installer.ps1, quit.ps1, test.ps1 and build.ps1 (dot-sourced).
 
 # The version a Windows build carries: the top "## x.y.z" of CHANGELOG.md whose section does not open with "Mac only".
 # The Mac released 0.1.4 for the Mac only after 0.1.1-0.1.3 for Windows only (owner, 2026-12-13; ticket 20d8d31f): read
@@ -60,16 +60,26 @@ function Update-StaleStamps {
 }
 
 # PowerShell matches process names without case, so `Get-Process Steinra` also finds the gate's command, `~\.local\bin\steinra.exe` (T51 part 4), which an agent's job
-# keeps running while it waits or runs; it has no window and is not the app.
+# keeps running while it waits or runs; it has no window and is not the app. Nor is a measuring copy (State.swift
+# `measuringCopy`: fit-check.ps1, lang-shots.ps1, measure.ps1) beside it: quit.ps1 waited for one to go and failed (F4).
+# The gate's command where install.ps1 puts it, or beside Steinra where Setup does (`{app}\bin`, Steinra.iss): that one read as the app
+# itself, so quit.ps1 waited for an agent's job to go (T202, G4-16).
+function Test-GatePath([string]$Path) {
+    ($Path -like (Join-Path $env:USERPROFILE '.local\bin\*')) -or ($Path -like (Join-Path $env:LOCALAPPDATA 'Programs\Steinra\bin\*'))
+}
+
 function Get-SteinraApp {
-    $gate = Join-Path $env:USERPROFILE '.local\bin\*'
-    Get-Process Steinra -ErrorAction SilentlyContinue | Where-Object { $_.Path -notlike $gate }
+    Get-Process Steinra -ErrorAction SilentlyContinue | Where-Object { -not (Test-GatePath $_.Path) -and -not (Test-MeasuringCopy $_.Id) }
+}
+
+function Test-MeasuringCopy([int]$Id) {
+    $line = (Get-CimInstance Win32_Process -Filter "ProcessId=$Id" -ErrorAction SilentlyContinue).CommandLine
+    [bool]($line -match '--(measuring-copy|fit-check|paint-bench)(\s|$)')
 }
 
 # The gate's command processes running now (agents' waiting or running jobs, `steinra mcp` servers).
 function Get-SteinraGate {
-    $gate = Join-Path $env:USERPROFILE '.local\bin\*'
-    Get-Process Steinra -ErrorAction SilentlyContinue | Where-Object { $_.Path -like $gate }
+    Get-Process Steinra -ErrorAction SilentlyContinue | Where-Object { Test-GatePath $_.Path }
 }
 
 # True for a `steinra mcp` server: every Claude Code session keeps one running while it is open (registered for the

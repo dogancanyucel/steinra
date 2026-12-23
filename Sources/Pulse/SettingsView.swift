@@ -28,6 +28,7 @@ struct SettingsView: View {
                     }
                 }
                 NeonCard { OpenAtLoginRow() }
+                UpdatesCard()
                 NeonCard { LanguagePicker() }
                 NeonCard {
                     // T26: the same chips as the menu bar preview, with the label as it is drawn right now.
@@ -56,8 +57,7 @@ struct SettingsView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         // The menu bar label's picture above follows every sample, as the preview's does (2 s pace, DECISIONS T56).
-        .onAppear { monitor.viewerAppeared() }
-        .onDisappear { monitor.viewerDisappeared() }
+        .showsReadings()
     }
 
     private func note(_ text: String) -> some View {
@@ -89,7 +89,10 @@ private struct OpenAtLoginRow: View {
         .onAppear { state = OpenAtLogin.current }
         // Back from System Settings, where the owner may have allowed or removed it.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            state = OpenAtLogin.current
+            let now = OpenAtLogin.current
+            // Settled there: what macOS refused here no longer says how things are.
+            if now != state { refused = false }
+            state = now
         }
     }
 

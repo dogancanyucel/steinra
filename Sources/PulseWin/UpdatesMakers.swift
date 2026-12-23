@@ -56,7 +56,8 @@ func takeMakerInstall(_ updater: WinMakerUpdater, _ install: WingetApps.Install)
     // WinMakers.outcome turns every other answer into failed(code); kept apart so a new case is not read as success.
     case .finished(.inUse), .finished(.notOffered): (tf(.updMakerNoAnswerWindows, name), false)
     case .couldNotStart where WingetApps.exe() == nil: (t(.updWingetMissingWindows), false)
-    case .couldNotStart, .timedOut: (tf(.updMakerNoAnswerWindows, name), false)
+    case .couldNotStart: (Refusal.couldNotStart(tool: "winget").text, false)  // not words: a tool's name
+    case .timedOut: (tf(.updMakerNoAnswerWindows, name), false)
     }
     updNews = (news.0, news.1)
     readMakerUpdaters()

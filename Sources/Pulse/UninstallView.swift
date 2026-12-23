@@ -124,7 +124,9 @@ struct UninstallView: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(id.name).font(.system(size: 20, weight: .bold, design: .rounded)).foregroundStyle(theme.text)
                                 Text(factLine([id.bundleID, id.teamID.map { tf(.unTeam, ["id": $0]) }])).font(.system(size: 11)).foregroundStyle(theme.dim)
-                                if UninstallRules.canUninstall(id) {
+                                // Nothing read yet is not "Parts: 0 of 0": macOS may first ask him whether Steinra may read another app's folder, and the
+                                // scan waits for his answer (T206).
+                                if UninstallRules.canUninstall(id), !scanning || !found.isEmpty {
                                     Text(tf(.unParts, ["chosen": numberText(ticked.count), "all": numberText(found.count),
                                           "size": Format.diskBytes(selectedBytes)]))
                                         .font(.system(size: 12, weight: .medium)).monospacedDigit().foregroundStyle(theme.text)
@@ -188,6 +190,7 @@ struct UninstallView: View {
                         Text(t(.unMatchedByName))
                             .font(.system(size: 10, weight: .medium)).foregroundStyle(Neon.amber)
                     }
+                    if let who = f.user?.note { Text(who).font(.system(size: 10, weight: .medium)).foregroundStyle(Neon.amber) }
                 }
                 Spacer()
                 if f.bytes > 0 { Text(Format.diskBytes(f.bytes)).font(.system(size: 11, weight: .medium)).monospacedDigit().foregroundStyle(theme.dim) }
@@ -214,23 +217,29 @@ final class UninstallStore {
     private(set) var selectedApp: String?
     private(set) var identity: AppIdentity?
     private(set) var found: [Uninstaller.Found] = []
+    /// Whether the app stood at its place when `found` was read.
+    private var wasThere = false
     private(set) var receiptsUnread = false
     var ticked: Set<String> = []
     private(set) var scanning = false
     /// True while a removal runs: picking another app then would let the removal's result wipe that app's scan.
     private(set) var removing = false
     private(set) var message: String?
+    @ObservationIgnored private var newestScan = 0
     /// The leftovers of deleted apps are shown instead of an app (T49).
     private(set) var showingLeftovers = false
 
     /// Read again on every visit, as the page did when it lived in the view: an app installed or removed meanwhile shows.
     func loadApps() {
-        apps = Uninstaller.installedApps()
-        systemApps = Uninstaller.systemApps()
+        let listed = Uninstaller.listed()
+        // Not Steinra itself: it cannot remove itself, and its row said it was part of macOS.
+        apps = listed.removable.filter { ($0 as NSString).lastPathComponent != ThisApp.name + ".app" }
+        systemApps = listed.sealed
     }
 
     func pick(_ path: String) {
-        guard !removing else { return }
+        // The app that is shown stays as it is: a second click on its row ticked again what he had unticked (T206).
+        guard !removing, path != selectedApp || showingLeftovers else { return }
         showingLeftovers = false
         selectedApp = path
         message = nil
@@ -258,35 +267,48 @@ final class UninstallStore {
     /// (a rescan after a removal); otherwise the exact matches start ticked.
     private func scan(_ id: AppIdentity, keepTicks: Bool = false) {
         scanning = true
+        newestScan += 1
+        let mine = newestScan
         Task {
-            let f = await Task.detached(priority: .userInitiated) { Uninstaller.scan(id) }.value
-            guard identity == id else { return }
-            found = f.found
-            receiptsUnread = f.receiptsUnread
-            ticked = keepTicks ? ticked.intersection(f.found.map(\.id))
+            let (f, isThere) = await Task.detached(priority: .userInitiated) {
+                // Asked before and after: put back while the scan ran, for seconds, the app counted as listed, and his old ticks took the new copy's folders (T235).
+                let before = FileManager.default.fileExists(atPath: id.path), found = Uninstaller.scan(id)
+                return (found, before && FileManager.default.fileExists(atPath: id.path))
+            }.value
+            // Only the last one asked for counts: an app picked, left and picked again has two scans running.
+            guard identity == id, mine == newestScan else { return }
+            ticked = keepTicks ? UninstallRules.ticks(ticked, before: found.map(\.leftover), now: f.found.map(\.leftover), said: Uninstaller.used(found), says: Uninstaller.used(f.found))
                                : Set(f.found.filter { $0.leftover.match == .exact }.map(\.id))
+            found = f.found
+            wasThere = isThere
+            receiptsUnread = f.receiptsUnread
             scanning = false
         }
     }
 
     func remove() {
         guard let id = identity, !removing, !scanning else { return }
-        let chosen = found.filter { ticked.contains($0.id) }.map(\.leftover)
+        let picked = found.filter { ticked.contains($0.id) }, chosen = picked.map(\.leftover), wasThere = wasThere
+        // His tick answers what the row had said.
+        let saidUsed = Uninstaller.used(picked)
         scanning = true
         removing = true
         Task {
             let r: Result<Uninstaller.Result, Error> = await Task.detached(priority: .userInitiated) {
-                Result { try Uninstaller.remove(id, chosen) }
+                Result { try Uninstaller.remove(id, chosen, wasThere: wasThere, saidUsed: saidUsed) }
             }.value
             scanning = false
             removing = false
             switch r {
             case .success(let res):
                 message = tf(.unResult, ["app": id.name, "moved": numberText(res.moved), "forgotten": numberText(res.forgotten)])
+                    + (res.changed.isEmpty ? "" : " " + tf(.diskProblemTouchedSinceScan, ["path": res.changed.joined(separator: ", ")]))
                     + (res.failed.isEmpty ? "" : " " + tf(.unNotMoved, ["paths": res.failed.joined(separator: ", ")]))
-                apps = Uninstaller.installedApps()
+                loadApps()
             case .failure(let e):
                 message = PlainError.text(e)
+                // The ticks were for what an app that was gone had left; now they lie on the new copy's folders, and a second press took those (T233).
+                if case Refusal.stillInstalled = e { ticked = [] }
             }
             // What is still on the disk, read again: emptying the list hid the pieces that stayed, and after a
             // cancelled password prompt the old list still showed — and ticked — pieces already in the Trash.

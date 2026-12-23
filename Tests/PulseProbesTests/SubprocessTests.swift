@@ -92,6 +92,19 @@ import PulseCore
 /// The bounded wait that replaced `waitUntilExit`: it gives up at its deadline on a process still running, and sees
 /// the end of one that has stopped.
 @Suite struct SubprocessWaitTests {
+    /// T196: Foundation's stop reaches a tool's children too, but one that ignores it ran on: only the tool was killed then.
+    @Test func aToolOutOfTimeTakesWhatItStartedWithIt() throws {
+        // Three seconds: on a loaded machine the shell it starts had not begun, or not set its trap, when one was over (red once on the laptop, 5f21dcdf).
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("pulse-tree-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let r = Subprocess.run("/bin/sh", ["-c", "/bin/sh -c 'trap \"\" TERM; while :; do /bin/sleep 0.2; done' & echo $! > '\(file.path)'; wait"], timeout: 3)
+        #expect(r.outcome == .timedOut(seconds: 3))
+        let child = try #require(Int32(try String(contentsOf: file, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
+        defer { kill(child, SIGKILL) }
+        usleep(200_000)
+        #expect(kill(child, 0) != 0, "the shell it started ended too")
+    }
+
     @Test func waitsUpToTheDeadlineAndSeesTheEnd() throws {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sleep")

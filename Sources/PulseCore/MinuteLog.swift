@@ -147,21 +147,43 @@ public enum MinuteLog {
         return (out, bad)
     }
 
-    /// File names (of the "yyyy-MM-dd.jsonl" form) older than `keepDays` before `now`. Anything else in the folder is
-    /// not ours to judge and is never returned.
+    /// File names (of the "yyyy-MM-dd.jsonl" form) older than `keepDays` before `now`, never one of the newest `keepDays` + 1:
+    /// a clock set forward (by hand, a bad clock source) makes every day written so far old, and the prune removed them for
+    /// good, which setting the clock back did not bring back (T202; past the first wrong midnight again until T206). So a
+    /// Mac used now and then keeps 36 days of use, one used daily 35 days. Anything else in the folder is not ours to judge
+    /// and is never returned.
     public static func expired(_ names: [String], now: Date, keepDays: Int = keepDays, calendar: Calendar = .current) -> [String] {
         let calendar = dayCalendar(calendar)
         guard let cutoff = calendar.date(byAdding: .day, value: -keepDays, to: calendar.startOfDay(for: now)) else { return [] }
         let keep = fileName(for: cutoff, calendar: calendar)
-        return names.filter { isDayFile($0) && $0 < keep }
+        return names.filter(isDayFile).sorted().dropLast(keepDays + 1).filter { $0 < keep }
     }
 
-    /// The day files covering [from, to], oldest first.
+    /// From when the alert and scan logs keep their lines: `keepDays` back, or the oldest day file kept when that is earlier,
+    /// so that a clock set forward empties neither log.
+    public static func keptSince(_ names: [String], now: Date, calendar: Calendar = .current) -> Date {
+        let calendar = dayCalendar(calendar), cutoff = now.addingTimeInterval(-Double(keepDays) * 86_400)
+        let gone = Set(expired(names, now: now, calendar: calendar))
+        guard let oldest = names.filter({ isDayFile($0) && !gone.contains($0) }).min(), let start = dayStart(oldest, calendar: calendar) else { return cutoff }
+        return min(cutoff, start)
+    }
+
+    /// The start of a day file's day; nil for a name that is no date.
+    static func dayStart(_ name: String, calendar: Calendar) -> Date? {
+        let parts = name.prefix(10).split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        return calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+    }
+
+    /// The day files that may hold minutes of [from, to], oldest first: one day more on each side, since a file is named in
+    /// the time zone of the minute it was written in, and after a flight west the last hours stand in "tomorrow's" file
+    /// (T206). The readers take the minutes by their time.
     public static func files(from: Date, to: Date, calendar: Calendar = .current) -> [String] {
         let calendar = dayCalendar(calendar)
+        guard var d = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: from)),
+              let last = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: to)) else { return [] }
         var out: [String] = []
-        var d = calendar.startOfDay(for: from)
-        while d <= to {
+        while d <= last {
             out.append(fileName(for: d, calendar: calendar))
             guard let next = calendar.date(byAdding: .day, value: 1, to: d) else { break }
             d = next

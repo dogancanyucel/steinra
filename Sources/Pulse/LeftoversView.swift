@@ -100,8 +100,8 @@ struct LeftoversView: View {
                         .lineLimit(1).truncationMode(.middle)
                     Text(factLine(kinds + [tf(.lfLastWritten, ["date": Format.day(f.orphan.lastWritten)])]))
                         .font(.system(size: 10)).foregroundStyle(theme.dim).lineLimit(2)
-                    if case .vendorInstalled(let app) = f.orphan.reason {
-                        Text(tf(.lfVendor, ["app": app])).font(.system(size: 10, weight: .medium)).foregroundStyle(section.color)
+                    if let why = f.orphan.reason.note {
+                        Text(why).font(.system(size: 10, weight: .medium)).foregroundStyle(section.color)
                     }
                 }
                 Spacer()
@@ -121,6 +121,19 @@ struct LeftoversView: View {
         .help(f.orphan.pieces.map(\.path).joined(separator: "\n"))
     }
 
+}
+
+extension Orphan.Reason {
+    /// What the row says about a guess that is not sure.
+    var note: String? {
+        switch self {
+        case .vendorInstalled(let app): tf(.lfVendor, ["app": app])
+        case .unproven: t(.unMatchedByName)
+        case .running(let program): tf(.diskFactRunning, ["app": program])
+        case .startedBy(let job): tf(.lfStartedByWindows, ["name": job])
+        case .likely, .recentlyWritten: nil
+        }
+    }
 }
 
 extension Orphan.Section {
@@ -181,10 +194,9 @@ final class LeftoversStore {
         if !keepTicks { message = nil }
         Task {
             let f = await Task.detached(priority: .userInitiated) { OrphanProbe.scan() }.value
-            found = f
-            // A group that turned "in use" since the last scan loses its tick: in use is never ticked.
-            ticked = keepTicks ? ticked.intersection(f.filter { $0.orphan.canTick }.map(\.id))
+            ticked = keepTicks ? OrphanRules.ticks(ticked, before: found.map(\.orphan), now: f.map(\.orphan))
                                : Set(f.filter { $0.orphan.tickedByDefault }.map(\.id))
+            found = f
             scanning = false
             scanned = true
         }
@@ -199,6 +211,7 @@ final class LeftoversStore {
             removing = false
             var text = tf(.lfResult, ["moved": numberText(r.moved)])
             if !r.kept.isEmpty { text += " " + tf(.lfKept, ["ids": r.kept.joined(separator: ", ")]) }
+            if !r.changed.isEmpty { text += " " + tf(.diskProblemTouchedSinceScan, ["path": r.changed.joined(separator: ", ")]) }
             if !r.failed.isEmpty { text += " " + tf(.unNotMoved, ["paths": r.failed.joined(separator: ", ")]) }
             message = text
             // What is still on the disk, read again: a group the owner left unticked, or a piece that would not move.

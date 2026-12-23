@@ -1,12 +1,14 @@
 import Foundation
 import Testing
+import TestSupport
 @testable import PulseCore
 @testable import PulseProbes
 
 /// T82: the gate names who holds the GPU only for a GPU job that has waited 10 min for it, from two looks' reads.
 @Suite struct GPUHolderWatchTests {
     static let t0 = Date(timeIntervalSince1970: 1_800_000_000)
-    let files = GateFiles(root: FileManager.default.temporaryDirectory.appendingPathComponent("gate-\(UUID().uuidString)"))
+    let folder = TestFolder("gate")
+    var files: GateFiles { GateFiles(root: folder.url) }
     let busy = GateReading(availableRAM: 24 << 30, pressure: .normal, gpuBusy: 97)
 
     func gpuRequest(askedAt: Date) -> GateRequest {

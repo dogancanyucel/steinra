@@ -16,17 +16,23 @@ import PulseText
 
     private init() {
         let stored = UserDefaults.standard.string(forKey: Self.storageKey).flatMap(Language.init(rawValue:))
-        Language.choice = stored
+        let own = UserDefaults.standard.persistentDomain(forName: ThisApp.bundleID)?["AppleLanguages"] as? [String]
+        Language.choice = Language.startingPick(kept: stored, list: own)
         picked = Language.choice   // an unspoken stored code (a language taken out) reads as "the Mac's"
         language = Language.current
+        // Changed in System Settings since: kept here as it is now, or a later start would find the old one.
+        if picked?.rawValue != UserDefaults.standard.string(forKey: Self.storageKey) { Self.keep(picked) }
+    }
+
+    private static func keep(_ pick: Language?) {
+        if let pick { UserDefaults.standard.set(pick.rawValue, forKey: storageKey) } else { UserDefaults.standard.removeObject(forKey: storageKey) }
     }
 
     func pick(_ choice: Language?) {
         Language.choice = choice
         picked = Language.choice
         language = Language.current
-        if let picked { UserDefaults.standard.set(picked.rawValue, forKey: Self.storageKey) }
-        else { UserDefaults.standard.removeObject(forKey: Self.storageKey) }
+        Self.keep(picked)
         Self.tellAppKit(picked)
     }
 

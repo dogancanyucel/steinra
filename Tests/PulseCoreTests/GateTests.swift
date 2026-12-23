@@ -28,6 +28,22 @@ import Testing
         #expect(Gate.places(waiting: [b, a]) == ["a": 1, "b": 2])
     }
 
+    /// T196: the clock set back an hour, every waiting job had asked "later than now" and stood as a timed one, "starts at" the
+    /// moment it had asked: nothing started until the clock was back. Only a job given a time waits for one.
+    @Test func aClockSetBackMakesNoWaitingJobATimedOne() {
+        let back = Self.t0 - 3600
+        let a = Self.request("a", at: 0), gpu = Self.request("g", at: 5, gpu: true)
+        #expect(Gate.next(waiting: [a, gpu], running: [], reading: Self.reading(), now: back) == .grant("a"))
+        #expect(Gate.reasons(waiting: [a, gpu], running: [], reading: Self.reading(gpu: 97), now: back)
+                == ["g": .gpuBusy(percent: 97, limit: Gate.gpuLimitIdle)])
+        var timed = a
+        timed.startAfter = Self.t0
+        #expect(Gate.reasons(waiting: [timed], running: [], reading: Self.reading(), now: back) == ["a": .timed(at: Self.t0)])
+        #expect(Gate.next(waiting: [timed], running: [], reading: Self.reading(), now: Self.t0) == .grant("a"))
+        // The holders of a GPU it waits for: how long it has waited is not known, so they are named.
+        #expect(GPUHolders.wanted(waiting: [gpu], reasons: ["g": .gpuBusy(percent: 97, limit: 80)], now: back))
+    }
+
     @Test func aSecondGPUJobWaitsWhileTheGPUIsBusyAndStartsWhenItIsFree() {
         let first = Gate.Running(request: Self.request("render", at: 0, gpu: true, child: 50), grantedAt: Self.t0)
         let second = Self.request("model", at: 10, gpu: true)

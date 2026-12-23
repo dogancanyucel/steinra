@@ -76,17 +76,46 @@ public enum WinStartup {
     /// The task's first program and its arguments as one command line ("\"C:\\...\\Steinra.exe\" --background"), from
     /// its XML, entities undone. nil when it starts no program.
     public static func taskCommand(xml: String) -> (command: String, program: String)? {
-        func element(_ name: String) -> String? {
-            guard let open = xml.range(of: "<" + name + ">"),
-                  let close = xml.range(of: "</" + name + ">", range: open.upperBound..<xml.endIndex) else { return nil }
-            return xml[open.upperBound..<close.lowerBound]
-                .replacingOccurrences(of: "&quot;", with: "\"").replacingOccurrences(of: "&apos;", with: "'")
-                .replacingOccurrences(of: "&lt;", with: "<").replacingOccurrences(of: "&gt;", with: ">")
-                .replacingOccurrences(of: "&amp;", with: "&")
-        }
-        guard let program = element("Command")?.trimmingCharacters(in: .whitespaces), !program.isEmpty else { return nil }
-        let arguments = element("Arguments")?.trimmingCharacters(in: .whitespaces) ?? ""
+        guard let program = element("Command", in: xml), !program.isEmpty else { return nil }
+        let arguments = element("Arguments", in: xml) ?? ""
         return ("\"" + program + "\"" + (arguments.isEmpty ? "" : " " + arguments), program)
+    }
+
+    /// The text of the first `<name>` in a task's XML, entities undone; nil without one.
+    static func element(_ name: String, in xml: some StringProtocol) -> String? {
+        guard let open = xml.range(of: "<" + name + ">"),
+              let close = xml.range(of: "</" + name + ">", range: open.upperBound..<xml.endIndex) else { return nil }
+        return xml[open.upperBound..<close.lowerBound]
+            .replacingOccurrences(of: "&quot;", with: "\"").replacingOccurrences(of: "&apos;", with: "'")
+            .replacingOccurrences(of: "&lt;", with: "<").replacingOccurrences(of: "&gt;", with: ">")
+            .replacingOccurrences(of: "&amp;", with: "&").trimmingCharacters(in: .whitespaces)
+    }
+
+    /// One thing a task does: it runs a program, or calls a COM class out of a library.
+    public enum TaskAction: Sendable, Equatable {
+        case runs(program: String, arguments: String, folder: String)
+        case calls(classID: String, data: String)
+    }
+
+    /// Everything a task does, in its order. The page names the first; a task whose first program is gone and whose second is there still works, and stood as
+    /// a removed program's leftover, ticked (T223).
+    public static func taskActions(xml: String) -> [TaskAction] {
+        guard let open = xml.range(of: "<Actions"), let close = xml.range(of: "</Actions>", range: open.upperBound..<xml.endIndex) else { return [] }
+        var rest = xml[open.upperBound..<close.lowerBound], out: [TaskAction] = []
+        // With what ends the tag's name: `<ExecutionTimeLimit>` begins as `<Exec>` does.
+        while let tag = rest.range(of: "<(Exec|ComHandler)[ >]", options: .regularExpression) {
+            let runs = rest[tag].hasPrefix("<Exec")
+            let end = rest.range(of: runs ? "</Exec>" : "</ComHandler>", range: tag.upperBound..<rest.endIndex) ?? rest.endIndex..<rest.endIndex
+            let body = rest[tag.upperBound..<end.lowerBound]
+            if runs {
+                out.append(.runs(program: element("Command", in: body) ?? "", arguments: element("Arguments", in: body) ?? "",
+                                 folder: element("WorkingDirectory", in: body) ?? ""))
+            } else {
+                out.append(.calls(classID: element("ClassId", in: body) ?? "", data: element("Data", in: body) ?? ""))
+            }
+            rest = rest[end.upperBound...]
+        }
+        return out
     }
 
     /// A StartupApproved value says off when its first byte's lowest bit is set: Settings and Task Manager write 03 to
@@ -113,40 +142,55 @@ public enum WinStartup {
         [3, 0, 0, 0] + (0..<8).map { UInt8(truncatingIfNeeded: fileTime >> (8 * UInt64($0))) }
     }
 
-    /// The program a Run command starts: the quoted path, or an unquoted one up to its ".exe" (Docker writes
-    /// `C:\...\Docker Desktop.exe` with the space unquoted), or the first word. nil for an empty command.
-    public static func program(fromCommand command: String) -> String? {
-        let text = command.trimmingCharacters(in: .whitespaces)
-        guard !text.isEmpty else { return nil }
-        if text.hasPrefix("\"") {
-            let rest = text.dropFirst()
-            guard let end = rest.firstIndex(of: "\"") else { return nil }
-            let path = String(rest[..<end])
-            return path.isEmpty ? nil : path
+    /// The program a Run command starts, by its text alone (`WinUninstallRules.split`; Docker writes `C:\...\Docker Desktop.exe` with the space
+    /// unquoted). nil for an empty command, or one whose text does not tell. Whether it is there: `located(fromCommand:)`.
+    public static func program(fromCommand command: String) -> String? { WinUninstallRules.split(command)?.file }
+
+    /// The program a whole command line starts and whether it is there: the one its text names, and when no file is at that, every other way Windows reads a
+    /// path without quotes (`WinUninstallRules.readings`). The text alone cut `C:\Program Files\Booking.com App\app.exe` after ".com" and
+    /// `C:\Tools\nircmd exec hide app.exe` after ".exe": the entry of a program that is there read as a gone one's, ticked, and was removed (T223).
+    /// Gone only when every reading surely is; one that cannot be told leaves the whole unknown. A folder on the way to the program
+    /// (`C:\Program Files\Foo` before ` Bar\app.exe`) is not the program; one the line ends with is what Explorer opens.
+    /// nil for a line nothing can be read from: empty, or an unclosed quote.
+    public static func located(fromCommand command: String, look: (String) -> Bool?, isFolder: (String) -> Bool,
+                               search: (String) -> String?) -> (program: String, found: Bool?)? {
+        let readings = WinUninstallRules.readings(command), text = program(fromCommand: command)
+        guard let named = text ?? WinUninstallRules.beforeSwitch(readings) else { return nil }
+        let first = readings.filter { $0.file == text }, others = readings.filter { $0.file != text }
+        var opened: String?
+        for (path, rest) in (first.isEmpty ? text.map { [(file: $0, rest: "")] } ?? [] : first) + others {
+            var folder = false
+            let at = located(path, look: { file in
+                let there = look(file)
+                guard there == true, isFolder(file) else { return there }
+                folder = true
+                return false
+            }, search: search)
+            if at.found == true { return at }
+            if at.found == nil { return (named, nil) }
+            if folder, opened == nil, !rest.contains("\\") { opened = path }
         }
-        let lower = text.lowercased()
-        var search = lower.startIndex
-        while let hit = lower.range(of: ".exe", range: search..<lower.endIndex) {
-            if hit.upperBound == lower.endIndex || lower[hit.upperBound] == " " {
-                return String(text[..<text.index(text.startIndex, offsetBy: lower.distance(from: lower.startIndex, to: hit.upperBound))])
-            }
-            search = hit.upperBound
-        }
-        return text.split(separator: " ").first.map(String.init)
+        return opened.map { ($0, true) } ?? (named, false)
     }
 
-    /// Where a command's program is, as Windows' start finds it (T113): a whole path ("C:\..." or "\\server\...") as
-    /// written, `found` from `exists`; a bare or relative name ("ctfmon.exe") through `search`, the places Windows looks
-    /// when it starts one, and unknown when none holds it (a place Steinra does not search may); a name holding "%"
-    /// unknown, a variable Windows may expand. Only a whole path whose file is not there reads as gone: before, a bare
-    /// name was looked for in Steinra's own folder and the row said its file was gone.
-    public static func located(_ program: String, exists: (String) -> Bool,
+    /// Where a command's program is, as Windows' start finds it (T113): a whole path ("C:\..." or "\\server\...") by `look` - there, surely gone,
+    /// or unknown - and, written without its ending, with each one Windows tries; a bare or relative name ("ctfmon.exe") through `search`, the
+    /// places Windows looks when it starts one, and unknown when none holds it (a place Steinra does not search may); a name holding "%"
+    /// unknown, a variable Windows may expand. Only a whole path whose file is surely not there reads as gone: before, a bare
+    /// name was looked for in Steinra's own folder and the row said its file was gone, and so did one on an unplugged drive (T223).
+    public static func located(_ program: String, look: (String) -> Bool?,
                                search: (String) -> String?) -> (program: String, found: Bool?) {
         if program.contains("%") { return (program, nil) }
         let chars = Array(program)
-        let whole = program.hasPrefix(#"\\"#) || (chars.count >= 3 && chars[1] == ":" && chars[2] == "\\")
-        if whole { return (program, exists(program)) }
-        return search(program).map { ($0, true) } ?? (program, nil)
+        guard program.hasPrefix(#"\\"#) || (chars.count >= 3 && chars[1] == ":" && chars[2] == "\\") else {
+            return search(program).map { ($0, true) } ?? (program, nil)
+        }
+        let whole = WinUninstallRules.programEndings.contains { program.lowercased().hasSuffix($0) }
+        for path in [program] + (whole ? [] : WinUninstallRules.triedEndings.map { program + $0 }) {
+            guard let there = look(path) else { return (program, nil) }
+            if there { return (path, true) }
+        }
+        return (program, false)
     }
 
     /// The row's name: the Run value's own name ("Discord", "Steam"), except an id like
@@ -214,8 +258,8 @@ public enum WinStartup {
     /// said may be missing items).
     public static func counts(_ items: [WinStartupItem], unreadPlaces: Int) -> (on: Int, off: Int)? {
         guard unreadPlaces == 0 else { return nil }
-        let on = items.filter { $0.state == .on }.count
-        return (on, items.count - on)
+        // An entry whose file is gone starts nothing, though Windows has it on: its row says so (T215, the Mac's T206).
+        return (items.count { $0.state == .on && $0.fileFound != false }, items.count { $0.state != .on })
     }
 
     /// The rows in the page's order: what starts first, then what is kept off, each by name.
@@ -237,9 +281,9 @@ public enum WinStartup {
               !WinFreeUp.isInside(program, folder: windowsFolder) else { return nil }
         if item.source == .storeApp {
             let folder = program.hasSuffix("\\") ? program : program + "\\"
-            return programs.first { $0.path.lowercased().hasPrefix(folder) }
+            return programs.lazy.compactMap { $0.part { $0.lowercased().hasPrefix(folder) } }.first
         }
-        return programs.first { $0.path.lowercased() == program }
+        return programs.lazy.compactMap { $0.part { $0.lowercased() == program } }.first
     }
 
     /// A Startup folder shortcut's target, read from the Shell Link file itself ([MS-SHLLINK] 2.1, 2.3, 2.4): the
@@ -247,7 +291,7 @@ public enum WinStartup {
     /// relative path taken from `folder`, the shortcut's own (the laptop's TempCleaner.lnk, made by WScript, has only
     /// that and its shell items). nil when the shortcut names no local file or is not a shortcut at all; Quit now is
     /// then not offered.
-    public static func shortcutTarget(_ data: [UInt8], folder: String) -> String? {
+    public static func shortcutTarget(_ data: [UInt8], folder: String, ansi: ([UInt8]) -> String? = { _ in nil }) -> String? {
         func u16(_ at: Int) -> Int? { at + 2 <= data.count ? Int(data[at]) | Int(data[at + 1]) << 8 : nil }
         func u32(_ at: Int) -> Int? {
             guard at + 4 <= data.count else { return nil }
@@ -255,8 +299,10 @@ public enum WinStartup {
         }
         func narrow(_ at: Int) -> String? {
             guard at < data.count, let end = data[at...].firstIndex(of: 0) else { return nil }
-            return String(decoding: data[at..<end], as: UTF8.self)
+            return plain(Array(data[at..<end]))
         }
+        // The system's code page, which Windows alone reads (`ansi`): as UTF-8 "D:\Café" was a broken path, and its program gone (T223).
+        func plain(_ bytes: [UInt8]) -> String? { bytes.allSatisfy { $0 < 0x80 } ? String(decoding: bytes, as: UTF8.self) : ansi(bytes) }
         func wide(_ at: Int) -> String? {
             var units: [UInt16] = []
             var i = at
@@ -276,7 +322,8 @@ public enum WinStartup {
                 } else {
                     base = narrow(at + baseOffset); suffix = narrow(at + suffixOffset)
                 }
-                if let base, !base.isEmpty { return base + (suffix ?? "") }
+                if base == nil || suffix == nil { return nil }  // there, and not to be read: unknown, never a part of it
+                if let base, let suffix, !base.isEmpty { return base + suffix }
             }
             at += infoSize
         }
@@ -284,18 +331,72 @@ public enum WinStartup {
         // the characters, UTF-16 when IsUnicode.
         guard flags & 0x8 != 0 else { return nil }
         let unicode = flags & 0x80 != 0
-        func string(_ start: Int) -> (String, next: Int)? {
+        func string(_ start: Int) -> (text: String?, next: Int)? {
             guard let count = u16(start) else { return nil }
             let length = unicode ? 2 * count : count, body = start + 2
             guard body + length <= data.count else { return nil }
             let bytes = Array(data[body..<body + length])
             let text = unicode ? String(decoding: stride(from: 0, to: length, by: 2).map { UInt16(bytes[$0]) | UInt16(bytes[$0 + 1]) << 8 }, as: UTF16.self)
-                               : String(decoding: bytes, as: UTF8.self)
+                               : plain(bytes)
             return (text, body + length)
         }
         if flags & 0x4 != 0 { guard let name = string(at) else { return nil }; at = name.next }
-        guard let relative = string(at)?.0, !relative.isEmpty else { return nil }
+        guard let relative = string(at).flatMap({ $0.text }), !relative.isEmpty else { return nil }
         return resolve(relative, from: folder)
+    }
+
+    /// Every way the text of a file that starts something may be written: UTF-16 from its first byte and from its second (a shortcut's strings begin at any),
+    /// and UTF-8, else the PC's code page (`ansi`). What is no text comes out as noise, which names no path.
+    public static func texts(in data: [UInt8], ansi: ([UInt8]) -> String?) -> [String] {
+        func wide(_ from: Int) -> String {
+            String(decoding: stride(from: from, to: data.count - 1, by: 2).map { UInt16(data[$0]) | UInt16(data[$0 + 1]) << 8 }, as: UTF16.self)
+        }
+        return [wide(0), wide(1), String(bytes: data, encoding: .utf8) ?? ansi(data) ?? String(decoding: data, as: UTF8.self)]
+    }
+
+    /// Where a text names something on a drive: for each `X:\` in it (`X:/` and Git Bash's `/x/` too) every way to read how far the name goes, the longest
+    /// first, "." and ".." folded. A line does not say where a path without quotes ends - `C:\My Scripts\a.ps1 -Quiet` and `C:\My Scripts -Quiet` are
+    /// written alike - so whoever asks looks which of them is there. Right behind a quote a space belongs to the name.
+    public static func paths(in text: String) -> [[String]] {
+        let u = Array(text.utf16)
+        func unit(_ at: Int) -> UInt16 { u.indices.contains(at) ? u[at] : 0 }
+        func isLetter(_ at: Int) -> Bool { (0x41...0x5A).contains(unit(at) & 0xDF) && unit(at) < 0x80 }
+        func isSlash(_ at: Int) -> Bool { unit(at) == 0x5C || unit(at) == 0x2F }
+        // No path holds one of these: a control character, " < > | * ? and a second colon.
+        func ends(_ c: UInt16) -> Bool { c < 0x20 || [0x22, 0x3C, 0x3E, 0x7C, 0x2A, 0x3F, 0x3A].contains(c) }
+        // A path may hold one of these, and may end before it: a space & ' ) , ; = ] ` }
+        let mayEnd: Set<UInt16> = [0x20, 0x26, 0x27, 0x29, 0x2C, 0x3B, 0x3D, 0x5D, 0x60, 0x7D]
+        let mount = Array("/mnt/".utf16)  // not words: where Linux under Windows has the drives
+        var out: [[String]] = []
+        for at in u.indices where u[at] == 0x3A || u[at] == 0x2F {
+            let drive: Int, from: Int
+            if u[at] == 0x3A {  // "C:\Users", not the "p:/" of a web address
+                guard isLetter(at - 1), isSlash(at + 1), !(unit(at + 1) == 0x2F && unit(at + 2) == 0x2F && isLetter(at - 2)) else { continue }
+                (drive, from) = (at - 1, at + 1)
+            } else {  // "/c/Users", "/mnt/c/Users"
+                guard at == 0 || u[at - 1] != 0x3A && ends(u[at - 1]) || mayEnd.contains(u[at - 1]) || u[at - 1] == 0x28 else { continue }
+                let letter = u[at...].starts(with: mount) ? at + mount.count : at + 1
+                guard isLetter(letter), unit(letter + 1) == 0x2F else { continue }
+                (drive, from) = (letter, letter + 1)
+            }
+            let isQuoted = unit(drive - 1) == 0x22, limit = min(u.count, from + 1024)
+            // " /S" is a switch, not a folder: a slash behind a space ends the name too.
+            let end = (from..<limit).first { ends(u[$0]) || u[$0] == 0x2F && u[$0 - 1] == 0x20 } ?? limit
+            // Only a folder named by itself needs an early end, and no folder's name is this long; what lies deeper is inside it by any reading.
+            let early = (from..<min(end, from + 300)).filter { mayEnd.contains(u[$0]) && !(isQuoted && u[$0] == 0x20) }
+            var readings: [String] = []
+            for stop in [end] + early.reversed() {
+                var parts: [String] = []
+                for part in u[from..<stop].split(whereSeparator: { $0 == 0x5C || $0 == 0x2F }) {
+                    let name = String(decoding: part, as: UTF16.self).trimmingCharacters(in: .whitespaces)
+                    if name == ".." { _ = parts.popLast() } else if !name.isEmpty, name != "." { parts.append(name) }
+                }
+                let path = String(decoding: [u[drive]], as: UTF16.self) + ":\\" + parts.joined(separator: "\\")
+                if !parts.isEmpty, !readings.contains(path) { readings.append(path) }
+            }
+            if !readings.isEmpty { out.append(readings) }
+        }
+        return out
     }
 
     /// A relative path ("..\..\WINDOWS\x.exe") taken from a folder, its "." and ".." folded; a ".." at the drive stays

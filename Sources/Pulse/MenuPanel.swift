@@ -21,9 +21,13 @@ struct MenuPanel: View {
     @State private var jobs = JobsStore()
     @State private var unticked: Set<String> = []
     @State private var result: String?
-    /// When Optimize was pressed: the list shows only once a read newer than this has landed — the store keeps the
-    /// last opening's candidates, and a list minutes old could name an app already closed or one now in front.
-    @State private var openedAt: Date?
+    /// Whether the read Optimize's press asked for got a list; nil while it runs. The list shows only what that read
+    /// brought — the store keeps the last opening's candidates, and a list minutes old could name an app already closed
+    /// or one now in front.
+    @State private var listRead: Bool?
+    /// What that read suggests, ticked. Gamer mode's section reads the same store every 5 s: drawn from there, an app that grew past the
+    /// line came ticked under the pointer, and the one press quit it too (T206).
+    @State private var suggested: [Candidate] = []
     /// The ⏻'s question is open, with the number of agents' jobs the quit would end (T90).
     @State private var quitEnds: Int?
     /// T101's saved choice, offered once when gamer mode is turned on: the saved lines running now, and the pause tick.
@@ -91,7 +95,11 @@ struct MenuPanel: View {
         .fitsWindowHeight()
         .environment(\.pulseTheme, theme)
         .onAppear { monitor.viewerAppeared() }
-        .onDisappear { monitor.viewerDisappeared() }
+        .onDisappear {
+            monitor.viewerDisappeared()
+            // Opened hours later, it would offer what ran then, every row ticked (T196).
+            closeOptimize()
+        }
         .confirmationDialog(tf(.jobsQuitTitle, ["app": ThisApp.name]),
                             isPresented: Binding(get: { quitEnds != nil }, set: { if !$0 { quitEnds = nil } }),
                             titleVisibility: .visible) {
@@ -117,11 +125,20 @@ struct MenuPanel: View {
     }
 
     private func startOptimize() {
+        closeOptimize()
         optimizing = true
-        result = nil
         unticked = []
-        openedAt = Date()
-        Task { await jobs.refresh() }
+        Task {
+            let read = await jobs.refresh()
+            suggested = read ? FreeUpPlanner.plan(jobs.candidates).suggestions : []
+            listRead = read
+        }
+    }
+
+    private func closeOptimize() {
+        optimizing = false
+        result = nil
+        listRead = nil
     }
 
     /// One button for the most urgent reason: memory opens Optimize right here, as the panel's own button does; the
@@ -171,8 +188,8 @@ struct MenuPanel: View {
         let saved = GamerSection.saved.current()
         guard !saved.isEmpty else { return }
         Task {
-            await jobs.refresh()
-            offer = GamerPick.offer(saved, entries: jobs.running)
+            // Without a list there is nothing to offer: the store still holds the last opening's.
+            offer = await jobs.refresh() ? GamerPick.offer(saved, entries: jobs.running, hosts: jobs.hosts) : []
             offerPause = saved.pauseJobs
             offering = gate.gamerMode && (!offer.isEmpty || offerPause)
         }
@@ -273,7 +290,7 @@ struct MenuPanel: View {
             statRow(b?.isCharging == true ? t(.panelBattery) + " ⚡︎" : t(.panelBattery),
                     b.map { factLine([$0.percent.map { percentText($0) } ?? "—",
                                       $0.healthPercent.map { tf(.panelBatteryHealth, ["percent": Format.percent($0)]) }]) }
-                        ?? t(.batteryNone),
+                        ?? (s?.hasNoBattery == true ? t(.batteryNone) : "—"),
                     ink(Levels.battery(percent: b?.percent)))
             statRow(t(.panelDiskFree), s?.disk.map { factLine([Format.diskBytes($0.free), Format.percent(diskPct)]) } ?? "—",
                     ink(s?.disk.flatMap { Levels.disk(free: $0.free, total: $0.total) }))
@@ -297,24 +314,26 @@ struct MenuPanel: View {
 
 extension MenuPanel {
     @ViewBuilder var optimizeList: some View {
-        let plan = FreeUpPlanner.plan(jobs.candidates)
-        let chosen = plan.suggestions.filter { !unticked.contains($0.id) }
+        let chosen = suggested.filter { !unticked.contains($0.id) }
         let bytes = chosen.reduce(UInt64(0)) { $0 + $1.bytes }
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 SmallCaption(text: t(.panelOptimizeTitle)).foregroundStyle(theme.dim)
                 Spacer()
-                Button { optimizing = false } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(theme.dim) }
+                Button { closeOptimize() } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(theme.dim) }
                     .buttonStyle(.plain).accessibilityLabel(t(.panelCloseOptimize))
             }
             if let r = result {
                 Text(r).font(.system(size: 11)).foregroundStyle(theme.text).fixedSize(horizontal: false, vertical: true)
-            } else if (jobs.lastRead ?? .distantPast) < (openedAt ?? .distantFuture) {
+            } else if listRead == nil {
                 ProgressView().controlSize(.small).frame(maxWidth: .infinity)
-            } else if plan.suggestions.isEmpty {
+            } else if listRead == false {
+                Text(t(.refusalProcessesUnread)).font(.system(size: 11)).foregroundStyle(theme.dim)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if suggested.isEmpty {
                 Text(tf(.panelNothingToClose, ["app": Format.bytes(300 << 20), "service": Format.bytes(100 << 20)])).font(.system(size: 11)).foregroundStyle(theme.dim)
             } else {
-                ForEach(plan.suggestions) { c in
+                ForEach(suggested) { c in
                     let on = !unticked.contains(c.id)
                     Button { if on { unticked.insert(c.id) } else { unticked.remove(c.id) } } label: {
                         HStack(spacing: 6) {

@@ -19,16 +19,23 @@ public enum LargeFiles {
 
     /// The files a scan lists, largest first, and whether a folder could not be read (the list is then a floor). Laptop
     /// 2026-12-05: PLAN.md "T97".
-    public static func scan(_ depth: OldFiles.Depth, places: WinPlaces, now: Date = Date()) -> (files: [WinLargeFile], unread: Bool) {
-        let owners = WinGoneRules.owners(InstalledApps.desktop(),
-                                         packages: Registry.subkeys(HKEY_CURRENT_USER, GoneLeftovers.packagesKey) ?? [])
+    /// - own: the folders of Your folders, whose files that section already counts (T211, the Mac's T206). - offered: the other sections'
+    ///   (`DiskFolders.offeredElsewhere`; T223, B3). Each by where Windows reaches too: the walk comes to a junction's target by its own path (B15).
+    public static func scan(_ depth: OldFiles.Depth, places: WinPlaces, own: [String] = [], offered: [String] = [], now: Date = Date()) -> (files: [WinLargeFile], unread: Bool) {
+        let left = (own + offered).flatMap { [$0, DiskFolders.finalPath($0) ?? $0] }
+        // Whose a file is goes by every entry of Windows', as for a folder: a hidden component's file was nobody's, "Not used" (T223).
+        let registered = InstalledApps.registered(), owners = GoneLeftovers.owners(registered), listed = Set(registered.listed.map(\.name))
         var files: [WinLargeFile] = [], unread = false
         for root in WinLargeFiles.roots(depth, places: places, drives: fixedDrives()) {
-            let found = walk(root, hidden: depth == .deep, places: places)
+            let found = walk(root, hidden: depth == .deep, places: places, own: left)
             unread = unread || found.unread
             for (path, bytes, touched) in found.files {
-                let file = WinLargeFile(path: path, bytes: bytes, touched: touched,
+                var file = WinLargeFile(path: path, bytes: bytes, touched: touched,
                                         owner: WinLargeFiles.owner(path, owners: owners, places: places))
+                if let app = file.owner?.app { file.owner?.isListed = listed.contains(app) } else {
+                    // In a folder that only one way to read some program's path makes its own: whose it is nobody can say, and "Not used" would.
+                    file.ownerUnread = !owners.isWhole || owners.folders.contains { WinUninstallRules.isInside(path, $0) }
+                }
                 if WinLargeFiles.listed(file, depth: depth, now: now) { files.append(file) }
             }
         }
@@ -44,13 +51,13 @@ public enum LargeFiles {
     /// package cache (laptop 2026-12-05); its own folders there are left out by name (`WinLargeFiles.isSkipped`); a
     /// cloud-only file (OneDrive's placeholder) is skipped, as reading it would download it. `hidden`: whether hidden
     /// folders are entered (the deep scan's AppData is hidden).
-    static func walk(_ root: String, hidden: Bool, places: WinPlaces) -> (files: [(String, UInt64, Date?)], unread: Bool) {
+    static func walk(_ root: String, hidden: Bool, places: WinPlaces, own: [String] = []) -> (files: [(String, UInt64, Date?)], unread: Bool) {
         var out: [(String, UInt64, Date?)] = [], unread = false
         let start = root.hasSuffix("\\") ? String(root.dropLast()) : root
+        let own = Set(own.map { $0.lowercased() })
+        guard !own.contains(where: { (start.lowercased() + "\\").hasPrefix($0 + "\\") }) else { return ([], false) }
         var stack = [start]
         var data = WIN32_FIND_DATAW()
-        let skip = DWORD(FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_OFFLINE)
-            | DWORD(FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS) | DWORD(FILE_ATTRIBUTE_RECALL_ON_OPEN)
         while let folder = stack.popLast() {
             let handle = withWide(folder + "\\*") {
                 FindFirstFileExW($0, FindExInfoBasic, &data, FindExSearchNameMatch, nil, DWORD(FIND_FIRST_EX_LARGE_FETCH))
@@ -59,22 +66,25 @@ public enum LargeFiles {
                 // A root this user may not list is unknown, not empty. A folder deeper down that is refused (another
                 // user's, a service's, Windows' own) holds no file this user could move, so it does not make the list
                 // a floor.
-                if folder == start, GetLastError() == DWORD(ERROR_ACCESS_DENIED) { unread = true }
+                // Nor is one on a drive that is not there: his Documents may live on one (T223, B8).
+                if folder == start, GetLastError() == DWORD(ERROR_ACCESS_DENIED) || WinDiskRules.isOutOfReach(start + "\\", exists: DiskFolders.exists) { unread = true }
                 continue
             }
             repeat {
                 let name = DiskFolders.fileName(data)
-                guard name != ".", name != "..", data.dwFileAttributes & skip == 0 else { continue }
+                guard name != ".", name != "..", !DiskFolders.isLink(data), !DiskFolders.isCloudOnly(data),
+                      data.dwFileAttributes & WholeDriveWalk.recallOnOpen == 0 else { continue }
                 let path = folder + "\\" + name
                 if data.dwFileAttributes & DWORD(FILE_ATTRIBUTE_DIRECTORY) != 0 {
                     if !hidden, data.dwFileAttributes & DWORD(FILE_ATTRIBUTE_HIDDEN) != 0 { continue }
-                    if !WinLargeFiles.isSkipped(path, places: places) { stack.append(path) }
+                    if !own.contains(path.lowercased()), !WinLargeFiles.isSkipped(path, places: places) { stack.append(path) }
                     continue
                 }
                 let bytes = UInt64(data.nFileSizeHigh) << 32 | UInt64(data.nFileSizeLow)
-                guard bytes >= OldFiles.minimumBytes, data.dwFileAttributes & DWORD(FILE_ATTRIBUTE_SYSTEM) == 0 else { continue }
+                guard bytes >= OldFiles.minimumBytes, isMovable(data) else { continue }
                 out.append((path, bytes, touched(data)))
             } while FindNextFileW(handle, &data)
+            if !DiskFolders.listedToTheEnd() { unread = true }
             FindClose(handle)
         }
         return (out, unread)
@@ -87,15 +97,20 @@ public enum LargeFiles {
                               DiskFolders.date(data.ftCreationTime)])
     }
 
-    /// One file's size and dates now, nil when it is gone, a folder, a link or system-marked.
+    /// One file's size and dates now, nil when it is gone or no file the scan would list (`isMovable`).
     static func current(_ path: String) -> (bytes: UInt64, touched: Date?)? {
         var data = WIN32_FIND_DATAW()
         let handle = withWide(path) { FindFirstFileExW($0, FindExInfoBasic, &data, FindExSearchNameMatch, nil, 0) }
         guard handle != INVALID_HANDLE_VALUE else { return nil }
         FindClose(handle)
-        let bad = DWORD(FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_SYSTEM)
-        guard data.dwFileAttributes & bad == 0 else { return nil }
+        guard isMovable(data) else { return nil }
         return (UInt64(data.nFileSizeHigh) << 32 | UInt64(data.nFileSizeLow), touched(data))
+    }
+
+    /// Whether an entry is a file as the scan lists them: no folder, link, system-marked file or one in the cloud alone. One rule for the list and the move: a
+    /// file of OneDrive's is a reparse point, and was listed and then never moved, "changed since the scan" (T223, B9).
+    static func isMovable(_ data: WIN32_FIND_DATAW) -> Bool {
+        data.dwFileAttributes & DWORD(FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_SYSTEM) == 0 && !DiskFolders.isLink(data) && !DiskFolders.isCloudOnly(data)
     }
 
     // MARK: who has it open - the Restart Manager (rstrtmgr.dll), loaded by name: its header is not in Swift's WinSDK
@@ -162,26 +177,34 @@ public enum LargeFiles {
 
     // MARK: moving
 
+    /// What keeps a file from moving: the programs that have it open, or Windows not saying - an unknown answer moved a
+    /// file in use (T202, G2-12). nil = nobody has it open.
+    static func hold(open: [String]?) -> WinPieceHold? {
+        guard let open else { return WinPieceHold(restartDeletes: 0, openIn: [], openUnread: true) }
+        return open.isEmpty ? nil : WinPieceHold(restartDeletes: 0, openIn: open)
+    }
+
     /// Moves each ticked file to the Recycle Bin, one at a time, each checked again right before: the guard, still the
     /// same untouched large file, and no running program holding it. Returns one failure per file that stayed.
-    public static func moveToRecycleBin(_ files: [WinLargeFile], depth: OldFiles.Depth, places: WinPlaces, now: Date = Date()) -> [DiskFailure] {
-        let drives = fixedDrives()
+    public static func moveToRecycleBin(_ files: [WinLargeFile], depth: OldFiles.Depth, places: WinPlaces, offered: [String] = [], now: Date = Date()) -> [DiskFailure] {
+        let drives = fixedDrives(), offered = offered.flatMap { [$0, DiskFolders.finalPath($0) ?? $0] }
         var failures: [DiskFailure] = []
         for file in files {
             let label = DiskLabel.plain(file.path)
-            if DiskFolders.isGone(file.path) { continue }  // deleted since the scan: nothing left to move (T113)
+            let key = WinDiskCategory.largeFiles.rawValue + ":" + file.path
+            func stays(_ problem: DiskProblem) { failures.append(DiskFailure(label: label, problems: [problem], key: key)) }
+            // Deleted since the scan: no failure (T113), and nothing that was moved (T223, B6).
+            if DiskFolders.isGone(file.path) { failures.append(DiskFailure(label: label, problems: [], key: key, freed: 0)); continue }
             guard let real = DiskFolders.finalPath(file.path),
-                  WinLargeFiles.isRemovable(file.path, resolved: real, depth: depth, places: places, drives: drives) else {
-                failures.append(DiskFailure(label: label, problems: [.outsideTheSafeFolders(file.path)])); continue
+                  WinLargeFiles.isRemovable(file.path, resolved: real, depth: depth, places: places, drives: drives, offered: offered) else {
+                stays(.outsideTheSafeFolders(file.path)); continue
             }
             guard let now2 = current(file.path),
                   WinLargeFiles.unchanged(scanned: file, nowTouched: now2.touched, nowBytes: now2.bytes, depth: depth, now: now) else {
-                failures.append(DiskFailure(label: label, problems: [.touchedSinceTheScan(file.path)])); continue
+                stays(.touchedSinceTheScan(file.path)); continue
             }
-            if let open = openIn(file.path), !open.isEmpty {
-                failures.append(DiskFailure(label: label, problems: [.refused(.held(WinPieceHold(restartDeletes: 0, openIn: open)))])); continue
-            }
-            if let refusal = DiskFolders.recycle(file.path) { failures.append(DiskFailure(label: label, problems: [.refused(refusal)])) }
+            if let hold = hold(open: openIn(file.path)) { stays(.refused(.held(hold))); continue }
+            if let refusal = DiskFolders.recycle(file.path) { stays(.refused(refusal)) }
         }
         return failures
     }

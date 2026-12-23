@@ -77,11 +77,41 @@ import Testing
         #expect(page.helpersStarting == nil && page.helpersKeptOff == nil)
     }
 
+    /// T206: OneDrive's three jobs offered Enable long after the app had been deleted, and nothing said that they start nothing.
+    @Test func aProgramThatIsNoLongerThereIsSaidOnlyWhenTheDiskSaysSo() throws {
+        let folder = FileManager.default.temporaryDirectory.path + "/pulse-gone-\(UUID().uuidString)", fm = FileManager.default
+        defer { try? fm.removeItem(atPath: folder) }
+        try fm.createDirectory(atPath: folder + "/shut", withIntermediateDirectories: true)
+        #expect(fm.createFile(atPath: folder + "/there", contents: Data()) && fm.createFile(atPath: folder + "/shut/in", contents: Data()))
+        try fm.createSymbolicLink(atPath: folder + "/link", withDestinationPath: folder + "/nothing")
+        #expect(BackgroundProbe.isGone(folder + "/OneDrive.app/Contents/MacOS/OneDrive") && BackgroundProbe.isGone(folder + "/link") && BackgroundProbe.isGone(folder + "/there/x"))
+        #expect(!BackgroundProbe.isGone(folder + "/there"))
+        #expect(!BackgroundProbe.isGone(nil) && !BackgroundProbe.isGone("sh") && !BackgroundProbe.isGone("/Volumes/NotThere-\(UUID().uuidString)/x"), "nothing the disk can say")
+        // An app he moved to a disk that is not connected now, by the link it left.
+        try fm.createSymbolicLink(atPath: folder + "/Big.app", withDestinationPath: "/Volumes/NotThere-\(UUID().uuidString)/Big.app")
+        try fm.createSymbolicLink(atPath: folder + "/Again.app", withDestinationPath: "Big.app")
+        #expect(!BackgroundProbe.isGone(folder + "/Big.app/Contents/MacOS/Big") && !BackgroundProbe.isGone(folder + "/Again.app/Contents/MacOS/Big"))
+        try fm.setAttributes([.posixPermissions: 0], ofItemAtPath: folder + "/shut")
+        defer { try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder + "/shut") }
+        #expect(!BackgroundProbe.isGone(folder + "/shut/none"), "a folder Steinra may not look into")
+    }
+
+    @Test func aHelperWhoseProgramIsGoneStartsNothing() {
+        func entry(_ label: String, gone: Bool) -> BackgroundProbe.Entry {
+            BackgroundProbe.Entry(item: LaunchItem(plist: ["Label": label, "RunAtLoad": true], path: "/L/\(label).plist", domain: .userAgent),
+                                  state: .unknown, disabled: false, programGone: gone)
+        }
+        #expect(BackgroundProbe.startingCount([entry("a", gone: false), entry("b", gone: true)]) == 1)
+    }
+
     /// Open at login read "missing value" under GeminiAppLauncher, whose app macOS cannot find (seen 2026-12-19).
     @Test func anEntryWhoseAppIsGoneHasNoPathAndMatchesNoRunningApp() {
         let items = LoginItems.parse("GeminiAppLauncher\tmissing value\nzoom.us\t/Applications/zoom.us.app\n")
         #expect(items.map(\.path) == ["", "/Applications/zoom.us.app"])
         #expect(LoginItems.apps(for: items[0], among: [slack]).isEmpty)
+        // And the row says that it starts nothing (T206).
+        let marked = LoginItems.marked(LoginItems.parse("GeminiAppLauncher\tmissing value\nX\t/Applications/NotThere-\(UUID().uuidString).app\nFinder\t/System/Library/CoreServices/Finder.app\n"))
+        #expect(marked.map(\.isGone) == [true, true, false] && LoginItems.startingCount(marked) == 1)
     }
 
     /// Two entries named "Slack" (a copy in ~/Applications): deleting by name took the first, maybe not the pressed row.

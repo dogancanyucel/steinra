@@ -99,6 +99,17 @@ import Testing
         #expect(c.levels.isEmpty && c.steps.isEmpty)
     }
 
+    /// T240: a build that asked y or n was let go as a talk; a job again ten minutes later, red memory left it alone for good and eased off others instead.
+    @Test func aJobGivenBackIsEasedOffAgainLater() {
+        var c = Conductor()
+        _ = c.step(jobs: loose, pressure: .critical, now: Self.t0)
+        #expect(c.step(jobs: loose, pressure: .critical, now: Self.t0 + step) == .pause(newest))
+        #expect(c.giveBack(newest) == .paused && c.giveBack(newest) == nil && c.levels.isEmpty && c.steps.isEmpty)
+        #expect(c.step(jobs: loose, pressure: .critical, now: Self.t0 + 2 * step) == .slow(newest))
+        _ = c.spare(newest)
+        #expect(c.giveBack(newest) == nil && c.step(jobs: loose, pressure: .critical, now: Self.t0 + 3 * step) == .slow(command), "his own word on it stays")
+    }
+
     @Test func resetHandsBackEverythingItDid() {
         var c = Conductor()
         _ = c.step(jobs: loose, pressure: .critical, now: Self.t0)

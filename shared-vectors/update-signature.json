@@ -1,0 +1,21 @@
+{
+  "about" : "T204: an update's signature, checked by both systems. ECDSA P-256 over SHA-256 of `statement`; signature = r and s, 32 bytes each, base64; publicKey = x and y, 32 bytes each, base64. The key was thrown away.",
+  "bytes" : 36,
+  "content" : "Steinra test update, not a program.\n",
+  "publicKey" : "y9jpq0OgspoMBxfx8FvNHtM5Z/qVKlmopisbYNEcrzR2PTlDBunEpE4y2W4kDFVdvuEpADiPmXTPF3uyjVdNmg==",
+  "rows" : [
+    {
+      "signature" : "DwhJu6gr46ljI8hYZ4p/Awuq9fuOCx8dfu5oin2IKgO85/EBZAbXa5HyTl/3GqgdTB0781Wj1tgir5Fcl1+5ew==",
+      "statement" : "Steinra update\nmac\n0.1.6\n36\n90da960c6cb5406e575fd0daaed4ff96e3ef2e832b96f31345607d523c3fedcb\n",
+      "system" : "mac",
+      "version" : "0.1.6"
+    },
+    {
+      "signature" : "LGGAW3iMSWy8V/xsWzYwt3xyhAmKmklJIUkcn0yPfIy9RuiqwlTU8q3mH4w8l1VggiVIWqqpsGuyzv7Tk3TgFg==",
+      "statement" : "Steinra update\nwindows\n0.1.10\n36\n90da960c6cb5406e575fd0daaed4ff96e3ef2e832b96f31345607d523c3fedcb\n",
+      "system" : "windows",
+      "version" : "0.1.10"
+    }
+  ],
+  "sha256" : "90da960c6cb5406e575fd0daaed4ff96e3ef2e832b96f31345607d523c3fedcb"
+}

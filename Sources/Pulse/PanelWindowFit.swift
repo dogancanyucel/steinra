@@ -27,7 +27,7 @@ private struct PanelWindowFit: ViewModifier {
 }
 
 /// Hands over the window this view lands in; SwiftUI gives no other way to reach a `MenuBarExtra`'s window.
-private struct WindowFinder: NSViewRepresentable {
+struct WindowFinder: NSViewRepresentable {
     let found: (NSWindow?) -> Void
 
     final class Probe: NSView {

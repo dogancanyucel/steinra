@@ -3,8 +3,15 @@ import IOKit
 import PulseCore
 
 /// Reads the `AppleSmartBattery` registry entry. Works in the App Sandbox (measured 2026-11-12).
-/// nil on a Mac without a battery.
 public enum BatteryProbe {
+    /// Whether the Mac has none. `read` is nil then, and also when macOS did not answer: that was shown as "no battery" (T206).
+    public static var isAbsent: Bool {
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
+        guard service != 0 else { return true }
+        IOObjectRelease(service)
+        return false
+    }
+
     public static func read() -> BatterySnapshot? {
         let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
         guard service != 0 else { return nil }

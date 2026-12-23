@@ -66,6 +66,8 @@ $needed.Values | ForEach-Object { Copy-Item $_ (Join-Path $stage 'runtime') }
 Copy-Item (Join-Path $repo 'Resources\Strings\*.json') (Join-Path $stage 'Strings') -Exclude 'notes.json'
 # AppVersion(lines:) reads these two keys (ThisAppTests ties this line, as install.ps1's).
 Set-Content -Path (Join-Path $stage 'version.txt') -Encoding ascii -Value "CFBundleShortVersionString=$version", "CFBundleVersion=$build"
+# A released copy updates itself (WinUpdate.releaseLine); a draft and install.ps1's copy have no such line and do not.
+if (-not $Draft) { Add-Content -Path (Join-Path $stage 'version.txt') -Encoding ascii -Value 'SteinraRelease=1' }
 Copy-Item (Join-Path $PSScriptRoot 'startup-task.ps1') $stage
 
 $staged = (Get-ChildItem $stage -Recurse -File | Measure-Object Length -Sum).Sum

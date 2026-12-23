@@ -13,6 +13,7 @@ import Testing
         // free read "needs 12.0 GB, 15.0 GB free").
         #expect(GateWords.reason(.memory(need: 12 << 30, available: 15 << 30, startsAt: 16 << 30)) == "needs 16.0 GB, 15.0 GB free")
         #expect(GateWords.reason(.memory(need: 12 << 30, available: 9 << 30)) == "needs 12.0 GB, 9.0 GB free", "an old state")
+        #expect(GateWords.reason(.memory(need: 12 << 30, available: 5 << 30, startsAt: 14 << 30, promised: true)) == "needs 14.0 GB, Windows can give 5.0 GB", "not free memory (J7)")
         #expect(GateWords.reason(.gpuBusy(percent: 97)) == "GPU 97% busy")
         #expect(GateWords.reason(.gpuJobStarting) == "another GPU job is starting")
         #expect(GateWords.reason(.pressure(.critical)) == "Memory pressure")
@@ -21,6 +22,7 @@ import Testing
         #expect(GateWords.reason(.gamerMode) == "Gamer mode")
         // T133: a job that fits, held while the first nears its start.
         #expect(GateWords.reason(.nearLine(first: "nw-p2-export", gap: 3 << 30)) == "held so nw-p2-export can start first; it needs 3.0 GB more")
+        #expect(GateWords.reason(.nearLine(first: "nw-p2-export", gap: 0)) == "held so nw-p2-export can start first", "nothing is short (T209)")
         // T116: Windows' heat is its hottest sensor, not a SoC: T105's sentence names it.
         #if os(Windows)
         #expect(GateWords.reason(.heat(celsius: 99.4)) == "too hot: 99°C")

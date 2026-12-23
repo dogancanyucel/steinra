@@ -79,12 +79,20 @@ public enum Grouper {
         }
     }
 
+    /// WebKit's helpers together (a page's content, its network, its drawing), of Safari and of every app with a web view: a key, which
+    /// PulseText words. "com.apple.WebKit.WebContent keeps taking memory" stood in an alert (T206).
+    public static let webContent = "com.apple.WebKit"  // not words: a key; PulseText words it
+    static func isWebContent(_ path: String) -> Bool { path.contains("/com.apple.WebKit.") }
+    /// The name a leak alert keeps: a WebKit helper's own, since closing the page frees that page's memory and none of the helpers all
+    /// pages share.
+    public static func leakName(_ path: String, shown name: String) -> String { isWebContent(path) ? String(path.lastPathPart) : name }
+
     /// Display name: the outer app's name without ".app", else the executable's file name.
     public static func displayName(of path: String) -> String {
         if let app = outerApp(of: path) {
             return String(app.lastPathPart).replacingSuffix(".app", with: "")
         }
-        return String(path.lastPathPart)
+        return isWebContent(path) ? webContent : String(path.lastPathPart)
     }
 
     static let browserApps: Set<String> = ["Safari", "Google Chrome", "Google Chrome Canary", "Firefox", "Arc", "Brave Browser",  // not words: apps' names
@@ -107,7 +115,7 @@ public enum Grouper {
         if let appName, browserApps.contains(appName) { return .browsers }
         // WebKit's content processes serve Safari and every app with a web view; they live in /System, so they are
         // checked before the system rule — the owner reads them as "browser memory".
-        if path.contains("/com.apple.WebKit.") { return .browsers }
+        if isWebContent(path) { return .browsers }
         if exe.hasPrefix("python") || pythonAINames.contains(exe) || path.contains("/site-packages/") { return .pythonAI }
         if appName == "Blender" || exe.hasPrefix("unrealeditor") || exe.hasPrefix("shadercompileworker")
             || exe == "unrealtrace" || exe == "crashreportclient" && path.contains("Epic") {

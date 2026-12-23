@@ -25,9 +25,22 @@ import Testing
         #expect(SSDRow.otherHome.title == "Others under 1.0 GB")
     }
 
+    /// T206: Overview's kinds of memory came to 37.6 GB on a 32 GB Mac beside "27.6 GB" in use, and nothing said why.
+    @Test func memoryByKindExplainsASumPastWhatIsInUse() {
+        #expect(MemoryWords.byKind(sum: 38, used: 28)?.hasPrefix("Compressed and swapped memory counts at its full size here") == true)
+        #expect(MemoryWords.byKind(sum: 28, used: 28) == nil && MemoryWords.byKind(sum: 38, used: nil) == nil)
+    }
+
     @Test func aClosedFolderSaysWhyItHasNoSize() {
         let closed = SSDLine(row: .home("Desktop"), bytes: nil, state: .needsAccess, path: "/Users/me/Desktop")
         #expect(SSDWords.size(closed) == "Needs Full Disk Access")
+    }
+
+    /// T206: the card said that macOS keeps Desktop, Documents and Downloads closed, though he had allowed all three.
+    @Test func theCardNamesOnlyTheFoldersThatStayClosed() {
+        let all = SSDWords.accessOff(granted: [], home: "/nowhere"), some = SSDWords.accessOff(granted: ["Desktop", "Documents", "Downloads"], home: "/nowhere")
+        #expect(all.hasPrefix("Without it, macOS keeps your Library, Desktop, Documents, Downloads, Pictures, Movies, and Music folders and the temporary files closed to Steinra"))
+        #expect(some.hasPrefix("Without it, macOS keeps your Library, Pictures, Movies, and Music folders and the temporary files closed to Steinra"))
     }
 
     @Test func thePrintoutAddsUpToTheSSD() {

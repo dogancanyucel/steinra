@@ -54,11 +54,11 @@ import Testing
                 == .grant("build"))
     }
 
-    /// The 10-minute window in which later jobs may pass the first counts from when the first came due.
-    @Test func thePassingWindowCountsFromTheDueTime() {
+    /// Come due and without room, it holds no later job that fits, like any first in the line (owner, 2026-12-14).
+    @Test func aDueTimedJobWithoutRoomHoldsNoJobThatFits() {
         let first = Self.timed("big", asked: 0, at: 100, gb: 30)
         let small = GateTests.request("small", at: 150, gb: 2)
-        let now = Self.t0 + 650  // 650 s after it was set, 550 s after it came due
+        let now = Self.t0 + 650
         #expect(Gate.next(waiting: [first, small], running: [], reading: GateTests.reading(freeGB: 10), now: now) == .grant("small"))
     }
 
@@ -176,7 +176,7 @@ import Testing
 
     @Test func eachTimedJobIsToldOnceAndNoneAgainAfterARelaunch() {
         let a = TimedJob(id: "a", name: "render", at: Self.t0), b = TimedJob(id: "b", name: "model", at: Self.t0)
-        var notices = TimedNotices()
+        var notices = TimedNotices(last: nil)
         // The first look learns what was set before Steinra started: those were told already.
         #expect(notices.toTell([a]).isEmpty)
         #expect(notices.toTell([a, b]) == [b])
@@ -184,6 +184,34 @@ import Testing
         #expect(notices.toTell([b]).isEmpty)
         let alert = TimedNotices.alert(b, now: Self.t0)
         #expect(alert.kind == .timedJob && alert.key == "timed-b" && alert.facts == .timedJob(job: "model", at: Self.t0))
+    }
+
+    /// T205: set in the seconds between the last Steinra's last look and its closing mark, or while none ran, a job was taken for told: the
+    /// last state's own list says which were.
+    @Test func aJobTheLastSteinraNeverListedIsTold() {
+        func job(_ id: String) -> TimedJob { TimedJob(id: id, name: id, at: Self.t0 + 9000) }
+        var last = GateState(time: Self.t0 + 3, availableRAM: nil, pressure: .unknown, gpuBusy: nil,
+                             waiting: [.init(id: "told", name: "told", place: 1, wait: .timed(at: Self.t0 + 9000))], running: [])
+        last.closedBy = .backSoon
+        var notices = TimedNotices(last: last)
+        #expect(notices.toTell([job("told"), job("between"), job("away")]).map(\.id) == ["between", "away"])
+        #expect(notices.toTell([job("told"), job("between"), job("later")]).map(\.id) == ["later"])
+        var first = TimedNotices(last: nil)
+        #expect(first.toTell([job("told")]).isEmpty, "a first start learns what is there")
+    }
+
+    /// T205: when the next look must not go by an old process list.
+    @Test func aLookThatDecidesReadsAFreshList() {
+        func state(_ wait: GateWait?, paused: Bool = false) -> GateState {
+            GateState(time: Self.t0, availableRAM: nil, pressure: .normal, gpuBusy: nil, waiting: wait.map { [.init(id: "w", name: "w", place: 1, wait: $0)] } ?? [],
+                      running: [.init(id: "r", name: "r", pid: 1, gpu: true, needRAM: 1, grantedAt: Self.t0, paused: paused)])
+        }
+        #expect(!state(nil).wantsFreshList(asked: ["r"], now: Self.t0))
+        #expect(state(nil).wantsFreshList(asked: ["r", "new"], now: Self.t0), "nobody has judged it yet")
+        #expect(state(nil, paused: true).wantsFreshList(asked: ["r"], now: Self.t0) && state(.gamerMode).wantsFreshList(asked: ["r", "w"], now: Self.t0))
+        #expect(!state(nil, paused: true).wantsFreshList(asked: ["r"], now: Self.t0, listTellsPauses: false), "the Mac's kernel says so")
+        let timed = state(.timed(at: Self.t0 + 60))
+        #expect(!timed.wantsFreshList(asked: ["r", "w"], now: Self.t0) && timed.wantsFreshList(asked: ["r", "w"], now: Self.t0 + 60), "its time has come")
     }
 
     @Test func theNoticeIsNotCountedAsTroubleInTheWeeklyReport() {

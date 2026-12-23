@@ -28,6 +28,33 @@ import WinSDK
         #expect(row.cpuNanos > 0)
         #expect(row.bytes > 1 << 20)
         #expect(!row.isSuspended)
+        // A client writes its key into the gate's file as it reads it of itself: to the last digit the one the list has (T223, G3-1).
+        let written = try JSONDecoder().decode(JobKey.self, from: JSONEncoder().encode(WorkProbe.key(me)))
+        #expect(written == JobKey(pid: me, started: row.started))
+    }
+
+    /// T229: a process's own word of who started it, of a 64-bit program and a 32-bit one, and of this very process against what it knows of itself.
+    @Test func aProcessSaysWhichChatStartedIt() throws {
+        let mine = try #require(WorkProbe.environment(Int32(GetCurrentProcessId())))
+        let known = ProcessInfo.processInfo.environment
+        // Counted first: a red line prints what it compared, and an environment may hold a key.
+        let missing = known.filter { !mine.contains($0.key + "=" + $0.value) }.count
+        #expect(missing == 0 && known.count > 5, "\(known.count) known, \(mine.count) read")
+        #expect(WorkProbe.lines(Array("A=1\0B=2\0\0CLAUDE_CODE_SESSION_ID=old\0".utf16).flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] }) == ["A=1", "B=2"], "behind the end")
+        for (folder, chat) in [("System32", true), ("SysWOW64", true), ("System32", false)] {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "C:\\Windows\\\(folder)\\cmd.exe")
+            p.arguments = ["/c", "ping -n 30 127.0.0.1 >nul"]
+            p.environment = known.filter { !$0.key.hasPrefix("CLAUDE") }.merging(chat ? ["CLAUDE_CODE_SESSION_ID": "s-1", "CLAUDE_CODE_HOST_SESSION_ID": "h-1"] : [:]) { $1 }
+            p.standardOutput = FileHandle.nullDevice
+            p.standardError = FileHandle.nullDevice
+            try p.run()
+            defer { p.terminate() }
+            let key = WorkProbe.key(p.processIdentifier)
+            #expect(WorkProbe.startedBy(key) == (chat ? .chat(["s-1", "h-1"]) : .noChat), "\(folder)")
+            _ = WorkProbe.endTree(key)
+        }
+        #expect(WorkProbe.startedBy(JobKey(pid: 4, started: Date())) == nil, "Windows' own does not say")
     }
 
     /// T184: a read keeps each settled process's path (`PathMemo`), and the path a later read gives from it is the one
@@ -53,6 +80,33 @@ import WinSDK
         #expect(link.path.isEmpty)
     }
 
+    /// T205: Windows numbers every start; that, not the clock, says which of two processes came first.
+    @Test func aStartsNumberTellsAReusedPidFromAClockSetBack() throws {
+        let child = Process()
+        child.executableURL = URL(fileURLWithPath: "C:\\Windows\\System32\\PING.EXE")
+        child.arguments = ["-n", "20", "127.0.0.1"]
+        child.standardOutput = FileHandle.nullDevice
+        try child.run()
+        defer { child.terminate() }
+        let me = Int32(bitPattern: GetCurrentProcessId()), pid = child.processIdentifier
+        let mine = try #require(WorkProbe.order(of: me)), its = try #require(WorkProbe.order(of: pid))
+        #expect(mine < its)
+        // As after a clock set back: this process seems the younger one.
+        let now = Date()
+        var list = [WinProcess(pid: me, ppid: 0, path: "a", started: now + 3600), WinProcess(pid: pid, ppid: me, path: "b", started: now)]
+        WorkProbe.readOrders(&list)
+        #expect(list.map(\.order) == [mine, its])
+        #expect(WinWork.tree(of: me, in: list) == [me, pid])
+        let all = try #require(WorkProbe.read())
+        #expect(all.first { $0.pid == pid }?.order == its && all.filter { $0.order != nil }.count > all.count / 2)
+        // Asked once for its life; a process that took the pid is asked anew.
+        var asked: [Int32] = [], two = [WinProcess(pid: 8, ppid: 0, path: "a", started: now), WinProcess(pid: 12, ppid: 0, path: "b", started: now)]
+        let kept = WorkProbe.number(&two, known: [:]) { asked.append($0); return UInt64($0) }
+        two[1].started = now + 1
+        let next = WorkProbe.number(&two, known: kept) { asked.append($0); return 99 }
+        #expect(asked == [8, 12, 12] && two.map(\.order) == [8, 99] && next.count == 2)
+    }
+
     @Test func pauseResumeFolderAndArgumentsOnABusyChild() throws {
         let folder = FileManager.default.temporaryDirectory
         let child = Process()
@@ -64,6 +118,14 @@ import WinSDK
         let pid = child.processIdentifier
         Sleep(1500)
         func row() -> WinProcess? { WorkProbe.read()?.first { $0.pid == pid } }
+        /// `setPaused` waits 0.1 s at most; with every core taken a busy thread stops later than that (a render beside the suite, 2026-12-22).
+        func stops() -> Bool {
+            for _ in 0..<200 {
+                if row()?.isSuspended == true { return true }
+                Sleep(50)
+            }
+            return false
+        }
         let read0 = try #require(row())
         #expect(!read0.isSuspended)
         // Another start time is another process that got the pid: nothing reaches it.
@@ -72,7 +134,7 @@ import WinSDK
         #expect(WorkProbe.setPaused(true, [stranger]) == 0)
         #expect(WorkProbe.end([stranger]) == 0)
         #expect(WorkProbe.setPaused(true, [read0]) == 1)
-        #expect(row()?.isSuspended == true)
+        #expect(stops())
         let cpu = row()?.cpuNanos ?? 0
         Sleep(500)
         #expect(row()?.cpuNanos == cpu)  // paused: no CPU time at all
@@ -96,7 +158,7 @@ import WinSDK
         #expect(WorkProbe.slowState(key)?.priority == before.priority)
         #expect(WorkProbe.slowState(key)?.eco == false)
         #expect(WorkProbe.pause([key]) == [key])
-        #expect(row()?.isSuspended == true)
+        #expect(stops())
         WorkProbe.resume([key])
         #expect(row()?.isSuspended == false)
         // Ends a paused process too.
@@ -134,8 +196,12 @@ import WinSDK
         let rows = try #require(WorkProbe.read())
         let keys = shells.map { p in JobKey(pid: p.processIdentifier, started: rows.first { $0.pid == p.processIdentifier }?.started) }
         try #require(keys.allSatisfy { $0.started > 0 }, "each shell is still waiting on its sleeper")
-        let start = Date()
         #expect(WorkProbe.pause(keys) == keys)
+        // The wait alone is timed, the part T173 bounded: it ends at 100 ms plus one look even if a process never reads
+        // as stopped. The whole pause, Windows' own suspending included, once took 4.5 s in a full parallel suite beside
+        // a render, and passed alone three times at 90 % CPU (2026-12-20); suspending is not this test's to time.
+        let start = Date()
+        WorkProbe.waitUntilStopped(Set(keys.map(\.pid)))
         let took = Date().timeIntervalSince(start)
         #expect(took < 0.5, "one bounded wait, took \(took) s")
         let after = try #require(WorkProbe.read())
@@ -194,6 +260,37 @@ import WinSDK
         #expect(!WorkProbe.readsPipe(99_999_999), "gone: no pipe")
     }
 
+    /// A 32-bit program's folder and input come from its own 32-bit PEB: the 64-bit PEB's copy read `C:\WINDOWS\` for
+    /// Windows' 32-bit `py.exe` working in a session's folder, so `WinWork.find` gave its job no session (measured
+    /// 2026-12-20, T188). SysWOW64's PING and findstr are 32-bit on every 64-bit Windows.
+    @Test func aThirtyTwoBitProgramsFolderAndInputAreItsOwn() throws {
+        let wow = "C:\\Windows\\SysWOW64\\"
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("t188-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func start(_ name: String, _ arguments: [String], input: Any) throws -> Process {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: wow + name)
+            p.arguments = arguments
+            p.currentDirectoryURL = folder
+            p.standardInput = input
+            p.standardOutput = FileHandle.nullDevice
+            p.standardError = FileHandle.nullDevice
+            try p.run()
+            return p
+        }
+        let feed = Pipe()
+        let ping = try start("PING.EXE", ["-n", "30", "127.0.0.1"], input: FileHandle.nullDevice)
+        let findstr = try start("findstr.exe", ["zz"], input: feed)
+        defer { ping.terminate(); findstr.terminate() }
+        Sleep(500)
+        let native = folder.withUnsafeFileSystemRepresentation { $0.map { String(cString: $0) } } ?? ""
+        for p in [ping, findstr] {
+            #expect(WinWork.normalisedFolder(try #require(WorkProbe.folder(p.processIdentifier))) == WinWork.normalisedFolder(native))
+        }
+        #expect(WorkProbe.readsPipe(findstr.processIdentifier) && !WorkProbe.readsPipe(ping.processIdentifier))
+    }
+
     /// T189: what `WinWork.find` needs to place a Git Bash program whose forked parent exited - its parent really gone,
     /// its folder the one its shell was in (Cygwin keeps Windows' current folder in step), and its runtime told apart
     /// from a Windows program by its folder's DLL.
@@ -228,9 +325,16 @@ import WinSDK
             tail = (WorkProbe.read() ?? []).first { members.contains($0.pid) && WinWork.exe($0.path) == "tail.exe" }
         }
         let found = try #require(tail, "tail -f runs")
-        let all = WorkProbe.read() ?? []
-        #expect(WinWork.parent(of: found, in: Dictionary(all.map { ($0.pid, $0) }, uniquingKeysWith: { a, _ in a })) == nil,
-                "the bash forked for it has exited")
+        // It ends right after it has started the program: a first look under load came in between (T223).
+        var forked: WinProcess?, looked = false
+        repeat {
+            if let all = WorkProbe.read() {  // no list from Windows says nothing of who has gone (T223, G3-8)
+                looked = true
+                forked = WinWork.parent(of: found, in: Dictionary(all.map { ($0.pid, $0) }, uniquingKeysWith: { a, _ in a }))
+            }
+            if forked != nil || !looked { Sleep(100) }
+        } while (forked != nil || !looked) && Date() < deadline
+        #expect(looked && forked == nil, "the bash forked for it has exited")
         #expect(WinWork.normalisedFolder(try #require(WorkProbe.folder(found.pid))) == WinWork.normalisedFolder(folder.path))
         #expect(WorkProbe.isCygwin(found.path) && WorkProbe.isCygwin(bash))
         #expect(!WorkProbe.isCygwin("C:\\Windows\\System32\\cmd.exe") && !WorkProbe.isCygwin("cmd.exe"))

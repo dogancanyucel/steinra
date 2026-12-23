@@ -19,6 +19,9 @@ nonisolated(unsafe) var crashReading = false
 nonisolated(unsafe) var crashGeneration = 0
 /// The rows as drawn, so a row's buttons act on the crash they were drawn for.
 nonisolated(unsafe) var drawnCrashes: [Crashes.Record] = []
+/// The crashes whose Windows report is still on the disk, looked up once a read: each paint asked the disk up to four
+/// times a row, 800 times for a full list (T202, G5-14). The button looks again when pressed.
+nonisolated(unsafe) var crashesWithReport: Set<String> = []
 
 let crashWorkMessage = UINT(WM_APP) + 20
 
@@ -27,18 +30,8 @@ let crashFile: CrashFile? = Settings.folder.map {
     CrashFile(store: StoredJSON(url: URL(fileURLWithPath: $0 + "\\crashes.json"), fresh: Crashes.Log.empty))  // not words: a file name
 }
 
-final class CrashInbox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var latest: (generation: Int, log: Crashes.Log, readable: Bool)?
-    func put(_ generation: Int, _ log: Crashes.Log, _ readable: Bool) { lock.lock(); latest = (generation, log, readable); lock.unlock() }
-    func take() -> (generation: Int, log: Crashes.Log, readable: Bool)? {
-        lock.lock(); defer { lock.unlock() }
-        let out = latest
-        latest = nil
-        return out
-    }
-}
-let crashInbox = CrashInbox()
+struct CrashNews: Sendable { var log: Crashes.Log, readable: Bool, reports: Set<String> }
+let crashInbox = NewestInbox<CrashNews>()
 
 /// The rail's dot: crashes listed that the owner has not seen on the page.
 var unseenCrashes: Int { crashLog.map(Crashes.unseen) ?? 0 }
@@ -52,15 +45,17 @@ func startCrashRead(thenSeen: Bool) {
     Thread {
         let build = CrashEvents.ownStamp().map { WinCrashes.OwnBuild(stamp: $0, version: version) }
         let read = file.update(found: CrashEvents.found(build: build), thenSeen: thenSeen)
-        crashInbox.put(generation, read.log, read.readable)
+        let reports = Set(read.log.records.filter { CrashEvents.reportPath($0) != nil }.map(\.id))
+        crashInbox.put(generation, CrashNews(log: read.log, readable: read.readable, reports: reports))
         PostMessageW(HWND(bitPattern: window), crashWorkMessage, 0, 0)
     }.start()
 }
 
 func takeCrashNews() {
-    guard let news = crashInbox.take(), news.generation == crashGeneration else { return }
+    guard let (generation, news) = crashInbox.take(), generation == crashGeneration else { return }
     crashLog = news.log
     crashReadable = news.readable
+    crashesWithReport = news.reports
     crashReading = false
     if let mainWindow { InvalidateRect(mainWindow, nil, false) }
 }
@@ -105,12 +100,12 @@ func drawCrashes(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     let now = Date()
     let showTitle = t(.commonShowInExplorerWindows), bugTitle = t(.sidebarReportBug)
     for (index, r) in drawnCrashes.enumerated() {
-        let report = CrashEvents.reportPath(r)
-        let title = Format.moment(r.date, from: now) + " · " + CrashWords.part(r.part)
+        let hasReport = crashesWithReport.contains(r.id)
+        let title = factLine([Format.moment(r.date, from: now), CrashWords.part(r.part)])
         let facts = CrashWords.facts(r)
-        let gone = report == nil ? t(.crashesReportGoneWindows) : nil
+        let gone = hasReport ? nil : t(.crashesReportGoneWindows)
         let bugW = p.width(bugTitle, 12, FW_SEMIBOLD) + 28
-        let showW = report == nil ? 0 : p.width(showTitle, 12, FW_SEMIBOLD) + 28 + 8
+        let showW = !hasReport ? 0 : p.width(showTitle, 12, FW_SEMIBOLD) + 28 + 8
         let textX = pad + 14 + 22 + 12, textW = inner - (textX - pad) - 14 - bugW - showW - 16
         let lines = [facts, gone].compactMap { $0 }.filter { !$0.isEmpty }
         let detailH = lines.reduce(0.0) { $0 + wrappedHeight(p.context, $1, p.f(12, FW_NORMAL), width: textW * p.k) / p.k + 3 }
@@ -121,7 +116,7 @@ func drawCrashes(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         // The card first: it is opaque, and the buttons sit on it.
         if shows { p.card(p.box(pad, y, inner, h)) }
         let bug = p.pill(bugTitle, x: pad + inner - 14, y: y + 12, fromRight: true, kind: .plain, draw: shows)
-        let show = report.map { _ in p.pill(showTitle, x: bug.x / p.k - p.originX - 8, y: y + 12, fromRight: true, kind: .plain, draw: shows) }
+        let show = hasReport ? p.pill(showTitle, x: bug.x / p.k - p.originX - 8, y: y + 12, fromRight: true, kind: .plain, draw: shows) : nil
         if shows {
             let icon = p.box(pad + 14, y + 13, 20, 20)
             p.canvas.icon(.exclamationOctagon, x: icon.x, y: icon.y, size: icon.w, Ink.red)

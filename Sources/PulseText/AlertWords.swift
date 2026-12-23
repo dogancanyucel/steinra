@@ -23,7 +23,7 @@ extension Alert {
         case .leak(let app, _, _, _): return tf(.alertLeakTitle, ["app": appName(app)])
         case .timedJob: return t(.alertTimedJobTitle)
         case .stuckReporter(let app, _, _): return tf(.alertStuckTitle, ["app": app])
-        case .memoryWait(let job, _, _, let waited): return tf(.alertMemoryWaitTitle, ["job": job, "time": Format.duration(Double(waited))])
+        case .memoryWait(let job, _, _, let waited, _): return tf(.alertMemoryWaitTitle, ["job": job, "time": Format.duration(Double(waited))])
         }
     }
 
@@ -46,16 +46,17 @@ extension Alert {
             text = tf(.alertJobMemoryBody, ["used": Format.gigabytes(used), "need": Format.gigabytes(need)])
         case .jobTime(_, let elapsed, let typical):
             text = tf(.alertJobTimeBody, ["elapsed": Format.duration(elapsed), "typical": Format.duration(typical)])
-        case .leak(_, let from, let to, let hours):
-            text = tf(.alertLeakBody, ["from": Format.bytes(from), "to": Format.bytes(to),
+        case .leak(let app, let from, let to, let hours):
+            // Nobody can quit a web page's process: closing the page ends it.
+            text = tf(app.hasPrefix(Grouper.webContent + ".WebContent") ? .alertLeakBodyPage : .alertLeakBody, ["from": Format.bytes(from), "to": Format.bytes(to),
                                        "time": Format.duration(Double(hours) * 3600)])
         case .timedJob(let job, let at):
             // The day is named when it is not the day the job was set: "03:00" read on the page next week would mislead.
             text = tf(.alertTimedJobBody, ["job": job, "time": Format.moment(at, from: time)])
         case .stuckReporter(_, let percent, let minutes):
             text = StuckWords.body(percent: percent, minutes: minutes)
-        case .memoryWait(_, let startsAt, let free, _):
-            text = tf(.alertMemoryWaitBody, ["need": Format.bytes(startsAt), "free": Format.bytes(free)])
+        case .memoryWait(_, let startsAt, let free, _, let promised):
+            text = tf(promised == true ? .alertCommitWaitBodyWindows : .alertMemoryWaitBody, ["need": Format.bytes(startsAt), "free": Format.bytes(free)])
         }
         return kind == .selftest ? tf(.alertTestBody, ["body": text]) : text
     }

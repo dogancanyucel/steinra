@@ -72,6 +72,12 @@ import WinSDK
     /// A service only an administrator may change refuses Steinra's own try as "not permitted" - the answer that
     /// sends the action to Windows' prompt - and with no elevated line it stops there, changing nothing.
     @Test func adminOnlyServiceRefusesTheOwnersRights() throws {
+        // From an administrator's terminal the call would succeed and turn Windows Update off for real (T202, G6-3).
+        var token: HANDLE?, elevation = TOKEN_ELEVATION(), length: DWORD = 0
+        try #require(OpenProcessToken(GetCurrentProcess(), DWORD(TOKEN_QUERY), &token))
+        defer { CloseHandle(token) }
+        try #require(GetTokenInformation(token, TokenElevation, &elevation, DWORD(MemoryLayout<TOKEN_ELEVATION>.size), &length))
+        try #require(elevation.TokenIsElevated == 0, "run the suite without administrator rights")
         let read = BackgroundItems.read(windowsFolder: windows)
         // Windows Update's service: Microsoft's, every machine has it, no user may reconfigure it.
         let item = try #require(read.items.first { $0.kind == .service && $0.key.lowercased() == "wuauserv" })

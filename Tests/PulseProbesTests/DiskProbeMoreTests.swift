@@ -83,8 +83,10 @@ import Testing
     @Test func anEngineIsInUseWhileAProjectNamesIt() throws {
         defer { try? fm.removeItem(atPath: home) }
         let e58 = home + "/Shared/Epic Games/UE_5.8", e59 = home + "/Shared/Epic Games/UE_5.9"
-        try file("/Shared/Epic Games/UE_5.8/Engine/Binaries/a", bytes: 4_096)
-        try file("/Shared/Epic Games/UE_5.9/Engine/Binaries/a", bytes: 4_096)
+        for v in ["5.8", "5.9"] {
+            try file("/Shared/Epic Games/UE_\(v)/Engine/Binaries/a", bytes: 4_096)
+            try file("/Shared/Epic Games/UE_\(v)/" + DiskRules.engineMarker, "{}")
+        }
         try launcher([(e58, "UE_5.8"), (e58, "FabPlugin_5.8"), (e59, "UE_5.9"), (home + "/Shared/Gone/UE_5.7", "UE_5.7")])
         try file("/Desktop/Projects/Game/unreal/Game.uproject", #"{"EngineAssociation": "5.9"}"#)
         try file("/Desktop/Projects/Game/unreal/Saved/Old.uproject", #"{"EngineAssociation": "5.8"}"#)
@@ -106,7 +108,7 @@ import Testing
     @Test func removingAnEngineTakesItOffTheLaunchersList() throws {
         defer { try? fm.removeItem(atPath: home) }
         let e58 = home + "/Shared/Epic Games/UE_5.8", e59 = home + "/Shared/Epic Games/UE_5.9"
-        try dir("/Shared/Epic Games/UE_5.8"); try dir("/Shared/Epic Games/UE_5.9")
+        for v in ["5.8", "5.9"] { try file("/Shared/Epic Games/UE_\(v)/" + DiskRules.engineMarker, "{}") }
         try launcher([(e58, "UE_5.8"), (e58, "FabPlugin_5.8"), (e59, "UE_5.9")])
         let file = DiskRules.launcherInstalled(home: home)
         let before = try Data(contentsOf: URL(fileURLWithPath: file))
@@ -172,6 +174,125 @@ import Testing
         #expect(row.paths == [home + "/Library/Caches/Steamish/blob"])
         #expect(row.use.state == .notUsed(days: 100))
         #expect(row.ticked)
+    }
+
+    /// T206: the JetBrains programs and Android Studio keep the old versions of his own files in ~/Library/Caches: offered whole
+    /// with the caches, ticked after two quiet weeks, and a running PyCharm did not hold its maker's folder.
+    @Test func localHistoryIsNeitherOfferedNorMoved() throws {
+        defer { try? fm.removeItem(atPath: home) }
+        let jb = "/Library/Caches/JetBrains", big = Int(DiskRules.libraryCacheMinimumBytes) + 1_000_000
+        try file(jb + "/PyCharm2026.2/caches/blob", bytes: big)
+        try file(jb + "/PyCharm2026.2/LocalHistory/changes.storageData", bytes: 40_000)
+        try file(jb + "/DataGrip2026.2/index", bytes: 4_096)
+        try age(jb, days: 40)
+        let row = try #require(DiskProbe.scan(.libraryCaches, home: home).items.first)
+        #expect(row.paths == ["/DataGrip2026.2", "/PyCharm2026.2/caches"].map { home + jb + $0 } && row.ticked)
+        #expect(try #require(row.bytes) < UInt64(big + 40_000))
+        let log = Log()
+        for p in [jb, jb + "/PyCharm2026.2", jb + "/PyCharm2026.2/LocalHistory"] {
+            let forged = DiskItem(category: .libraryCaches, target: home + jb, label: "x", paths: [home + p], bytes: 1, ticked: true)
+            #expect(DiskProbe.remove([forged], home: home, actions: actions(log)).failed.first?.problems == [.outsideTheSafeFolders(home + p)])
+        }
+        let pyCharm = AIModels.RunningCommand(path: "/Applications/PyCharm.app/Contents/MacOS/pycharm", args: [])
+        #expect(DiskProbe.remove([row], home: home, actions: actions(log, processes: [pyCharm])).failed.first?.problems == [.refused(.appRunning("PyCharm"))])
+        #expect(log.all.isEmpty)
+        #expect(DiskProbe.remove([row], home: home, actions: actions(log)).done == [row.id] && log.all == row.paths.map { "trash " + $0 })
+    }
+
+    /// T206: with the emulators kept elsewhere (ANDROID_AVD_HOME), or one that names an image not listed, no image is unused.
+    @Test func imagesAreUnknownWhereTheEmulatorsAreNotSeen() throws {
+        defer { try? fm.removeItem(atPath: home) }
+        try file("/Library/Android/sdk/system-images/android-35/google_apis/arm64-v8a/system.img", bytes: 4_096)
+        #expect(DiskProbe.scan(.androidImages, home: home).items.map(\.use.state) == [.unknown])
+        try file("/.android/avd/Odd.ini", "path=\(home)/.android/avd/Odd.avd\n")
+        try file("/.android/avd/Odd.avd/config.ini", "image.sysdir.1=/Volumes/Big/images/android-35/\n")
+        #expect(DiskProbe.scan(.androidImages, home: home).items.map(\.ticked) == [false])
+        // An emulator made since the scan names the image: it stays.
+        let image = home + "/Library/Android/sdk/system-images/android-35/google_apis/arm64-v8a", log = Log()
+        try file("/.android/avd/Odd.avd/config.ini", "image.sysdir.1=system-images/android-35/google_apis/arm64-v8a/\n")
+        let old = DiskItem(category: .androidImages, target: image, label: "x", paths: [image], bytes: 1, ticked: true, use: DiskUse(.noEmulatorUsesIt, now: Date()))
+        #expect(DiskProbe.remove([old], home: home, actions: actions(log)).failed.first?.problems == [.touchedSinceTheScan(image)] && log.all.isEmpty)
+    }
+
+    /// A project outside the two folders looked in, as the editor's own list of the last ones names it.
+    @Test func aProjectElsewhereHoldsItsEngine() throws {
+        defer { try? fm.removeItem(atPath: home) }
+        try file("/Elsewhere/Game/Game.uproject", #"{"EngineAssociation":"5.9"}"#)
+        try file("/Library/Application Support/Epic/UnrealEngine/5.9/Saved/Config/MacEditor/EditorSettings.ini",
+                 "RecentlyOpenedProjectFiles=(ProjectName=\"\(home)/Elsewhere/Game/Game.uproject\",LastOpenTime=2026.12.16-04.38.52)\nRecentlyOpenedProjectFiles=(ProjectName=\"\(home)/Gone.uproject\",LastOpenTime=2026.12.16-04.38.52)\n")
+        let read = DiskProbe.unrealProjects(home: home)
+        #expect(read.found.map(\.name) == ["Game"] && read.found.map(\.version) == ["5.9"] && read.unread.isEmpty)
+    }
+
+    /// T206: a project on a disk that is not connected: its engine, 45 GB, was ticked as nobody's. And one made since the scan holds
+    /// its engine at the press.
+    @Test func anEngineWhoseProjectNobodyCanSeeIsNotTicked() throws {
+        defer { try? fm.removeItem(atPath: home) }
+        let e58 = home + "/Shared/Epic Games/UE_5.8", data = "/Library/Application Support/Epic/UnrealEngine/5.8", settings = data + "/Saved/Config/MacEditor/EditorSettings.ini"
+        try file("/Shared/Epic Games/UE_5.8/" + DiskRules.engineMarker, "{}")
+        try launcher([(e58, "UE_5.8")])
+        func row() throws -> DiskItem { try age(data, days: 60); return try #require(DiskProbe.scan(.unrealEngines, home: home).items.first) }
+        try file(settings, "RecentlyOpenedProjectFiles=(ProjectName=\"/Volumes/\(UUID().uuidString)/G/G.uproject\",LastOpenTime=2026.12.16-04.38.52)\n")
+        let away = try row()
+        #expect(away.use.state == .unknown && !away.ticked)
+        try file(settings, "")
+        let free = try row(), log = Log()
+        #expect(free.ticked)
+        try file("/Desktop/Projects/New/New.uproject", #"{"EngineAssociation": "5.8"}"#)
+        #expect(DiskProbe.remove([free], home: home, actions: actions(log)).failed.first?.problems == [.touchedSinceTheScan(e58)] && log.all.isEmpty)
+        var told = free
+        told.use = DiskUse(.projectsUseIt(["New"]), now: Date())
+        #expect(DiskProbe.remove([told], home: home, actions: actions(log)).done == [told.id], "he was told that a project uses it")
+    }
+
+    /// T237: the disk with its project was taken out after the scan had said when it was last used; and a list nobody can write is found out before the engine moves.
+    @Test func anEngineIsAskedAboutAgainBeforeAnythingMoves() throws {
+        defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: (DiskRules.launcherInstalled(home: home) as NSString).deletingLastPathComponent); try? fm.removeItem(atPath: home) }
+        let e58 = home + "/Shared/Epic Games/UE_5.8", data = "/Library/Application Support/Epic/UnrealEngine/5.8", settings = data + "/Saved/Config/MacEditor/EditorSettings.ini"
+        try file("/Shared/Epic Games/UE_5.8/" + DiskRules.engineMarker, "{}")
+        try launcher([(e58, "UE_5.8")])
+        try file(settings, "")
+        try age(data, days: 60)
+        let free = try #require(DiskProbe.scan(.unrealEngines, home: home).items.first), log = Log()
+        #expect(free.ticked && free.use.fact != nil, "set up")
+        let away = "RecentlyOpenedProjectFiles=(ProjectName=\"/Volumes/\(UUID().uuidString)/G/G.uproject\",LastOpenTime=2026.12.16-04.38.52)\n"
+        try file(settings, away)
+        #expect(DiskProbe.remove([free], home: home, actions: actions(log)).failed.first?.problems == [.touchedSinceTheScan(e58)] && log.all.isEmpty)
+        // The look at the projects comes first and takes seconds: a Launcher that begins during it is seen, since it is asked about after it (T240).
+        let launcher = AIModels.RunningCommand(path: "/Applications/Epic Games Launcher.app/Contents/MacOS/EpicGamesLauncher", args: [])
+        #expect(DiskProbe.remove([free], home: home, actions: actions(log, processes: [launcher])).failed.first?.problems == [.touchedSinceTheScan(e58)], "the projects are asked first")
+        try file(settings, "")
+        #expect(DiskProbe.remove([free], home: home, actions: actions(log, processes: [launcher])).failed.first?.problems == [.refused(.appRunning("Epic Games Launcher"))] && log.all.isEmpty)
+        let list = DiskRules.launcherInstalled(home: home), folder = (list as NSString).deletingLastPathComponent
+        try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder)
+        #expect(!DiskProbe.remove([free], home: home, actions: actions(log)).failed.isEmpty && log.all.isEmpty, "nothing moved: its list cannot be written")
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder)
+        // He was told that nobody knows who uses it, and ticked it all the same.
+        try file(settings, away)
+        try age(data, days: 60)
+        let unknown = try #require(DiskProbe.scan(.unrealEngines, home: home).items.first)
+        #expect(unknown.use.fact == nil && DiskProbe.remove([unknown], home: home, actions: actions(log)).done == [unknown.id])
+        #expect(DiskRules.engineInstalls(launcherJSON: try #require(fm.contents(atPath: list))).isEmpty)
+    }
+
+    /// T199 (the laptop's 7d91e6d8): uv clones its cache into every project, and pnpm gives a file a second name there. The row
+    /// says what deleting the cache gives back, not what its files hold.
+    @Test func aCacheSharedWithProjectsCountsOnlyWhatIsItsOwn() throws {
+        defer { try? fm.removeItem(atPath: home) }
+        let mb = 1_048_576, cache = home + "/.cache/uv/archive"
+        for (name, size) in [("cloned", 6 * mb), ("own", 2 * mb), ("linked", 4 * mb), ("twice", mb)] {
+            try file("/.cache/uv/archive/" + name, bytes: size)
+            let f = try #require(FileHandle(forWritingAtPath: cache + "/" + name))
+            fsync(f.fileDescriptor)
+            try f.close()
+        }
+        try dir("/project")
+        try #require(clonefile(cache + "/cloned", home + "/project/cloned", 0) == 0)
+        try fm.linkItem(atPath: cache + "/linked", toPath: home + "/project/linked")
+        try fm.linkItem(atPath: cache + "/twice", toPath: cache + "/twice too")
+        #expect(Uninstaller.size(of: cache) >= UInt64(12 * mb), "what the files hold")
+        let row = try #require(DiskProbe.scan(.devCaches, home: home).items.first { $0.target == home + "/.cache/uv" })
+        #expect((UInt64(3 * mb)...UInt64(3 * mb + mb / 2)).contains(row.bytes ?? 0), "its own two, the one with both names inside once: \(row.bytes ?? 0)")
     }
 
     // MARK: T140 - Android emulators
@@ -257,5 +378,49 @@ import Testing
         #expect(log.all == ["erase " + avd, "erase " + ini])
         #expect(out.erased == 7)
         #expect(out.movedToTrash == 0)
+        // Its folder went for good and its `.ini` did not: that is no "not removed" (T206).
+        var half = actions(log)
+        half.erase = { if $0 == ini { throw CocoaError(.fileWriteNoPermission) }; try FileManager.default.removeItem(atPath: $0) }
+        let rest = DiskProbe.remove([row], home: home, actions: half)
+        #expect(rest.partly.count == 1 && rest.failed.isEmpty && rest.done.isEmpty)
+    }
+
+    /// T196: the Launcher's list is a file any program can write. Naming ~/Documents (even with the engine's version file put in
+    /// it), a folder that holds no engine or one reached through a link, it offered that folder as an engine version, ticked it
+    /// when old and moved it to the Trash whole.
+    @Test func aFolderTheListOnlyClaimsIsAnEngineIsNeitherShownNorMoved() throws {
+        defer { try? fm.removeItem(atPath: home) }
+        try file("/Documents/" + DiskRules.engineMarker, "{}")
+        try file("/Shared/photos/a.jpg", "x")
+        try file("/Real/UE_5.6/" + DiskRules.engineMarker, "{}")
+        try fm.createSymbolicLink(atPath: home + "/Shared/UE_5.6", withDestinationPath: home + "/Real/UE_5.6")
+        let claimed = [home + "/Documents", home + "/Shared/photos", home + "/Shared/UE_5.6", home, "/Users"]
+        try launcher(claimed.map { ($0, "UE_5.6") })
+        #expect(DiskProbe.scan(.unrealEngines, home: home).items.isEmpty)
+        let log = Log()
+        for folder in claimed {
+            let row = DiskItem(category: .unrealEngines, target: folder, label: "5.6", paths: [folder], bytes: 9, ticked: true)
+            #expect(DiskProbe.remove([row], home: home, actions: actions(log)).failed.first?.problems == [.outsideTheSafeFolders(folder)], "\(folder)")
+        }
+        #expect(log.all.isEmpty)
+        try launcher([(home + "/Real/UE_5.6", "UE_5.6")])
+        #expect(DiskProbe.scan(.unrealEngines, home: home).items.count == 1, "the engine itself is listed")
+    }
+
+    /// T196: Documents moved to another disk and linked back is still Documents when picked there.
+    @Test func aPersonalFolderMovedOffTheHomeFolderIsKnownWhereItIs() throws {
+        defer { try? fm.removeItem(atPath: home); try? fm.removeItem(atPath: home + "-disk") }
+        try dir("/Desktop")
+        try fm.createDirectory(atPath: home + "-disk/Documents/Old", withIntermediateDirectories: true)
+        try fm.createSymbolicLink(atPath: home + "/Documents", withDestinationPath: home + "-disk/Documents")
+        let there = DiskProbe.realPath(home + "-disk/Documents")
+        #expect(OwnFolderList.movedPersonal(home: home) == [there])
+        // Nor is it an engine, whatever is put in it and written into the Launcher's list; one kept inside it is.
+        for folder in [there, there + "/Old"] {
+            try fm.createDirectory(atPath: folder + "/Engine/Build", withIntermediateDirectories: true)
+            fm.createFile(atPath: folder + "/" + DiskRules.engineMarker, contents: Data("{}".utf8))
+        }
+        let named = (there as NSString).resolvingSymlinksInPath
+        #expect(!DiskProbe.isEngine(named, home: home) && DiskProbe.isEngine(named + "/Old", home: home))
     }
 }

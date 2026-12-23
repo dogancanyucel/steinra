@@ -91,6 +91,55 @@ import Testing
         #expect(commands.first?.name == "python3" && commands.first?.detail == "Terminal")
     }
 
+    /// Logged in from another machine: macOS's own programs alone stand above that shell, so its jobs had no row (T232). Root's half of the login comes first.
+    @Test func aCommandStartedOverSSHHasItsRow() throws {
+        let login = Self.tree + [Self.row(700, 1, "/usr/libexec/sshd-session", uid: 0, mb: 0), Self.row(701, 700, "/usr/libexec/sshd-session"), Self.row(702, 701, "/bin/zsh"),
+                                 Self.row(703, 702, "/opt/homebrew/bin/python3", cpu: 20)]
+        let work = Self.find(login)
+        let job = try #require(work.first { $0.pid == 703 })
+        #expect(job.kind == .command && job.detail == "ssh" && job.session == nil && !job.isLeftBehind)
+        #expect(Set(work.map(\.pid)) == Set(Self.find().map(\.pid)).union([703]), "neither the login nor its shell is a job")
+        // The older macOS's one program for both halves.
+        let older = Self.tree + [Self.row(710, 1, "/usr/sbin/sshd"), Self.row(711, 710, "/bin/bash"), Self.row(712, 711, "/opt/homebrew/bin/ffmpeg", cpu: 20)]
+        #expect(Self.find(older).first { $0.pid == 712 }?.detail == "ssh")
+    }
+
+    /// One command under a login from another computer: under its shell, or right under the login, for a shell becomes its last command.
+    static func overSSH(_ path: String, _ words: [String], shell: String? = nil, terminal: Bool = false) -> [WorkItem] {
+        let login = [row(720, 1, "/usr/libexec/sshd-session", uid: 0, mb: 0), row(721, 720, "/usr/libexec/sshd-session")] + (shell.map { [row(723, 721, $0)] } ?? [])
+        return ActiveWork.find(tree + login + [row(722, shell == nil ? 721 : 723, path, cpu: 20)], previous: [:], interval: 5, myUID: me,
+                               atTerminal: { terminal && $0 == (shell == nil ? 722 : 723) }, cwd: { _ in nil }, arguments: { $0 == 722 ? words : nil }).filter { 720...723 ~= $0.pid }
+    }
+
+    /// A copy's or a fetch's other end is no job of this Mac's (T233); the `git` and the `scp` he types into such a login are (T235).
+    @Test func theOtherHalfOfACopyOverSSHIsNoJobAndHisOwnIs() {
+        let git = "/Applications/Xcode.app/Contents/Developer/usr/bin/git"
+        for shell in [nil, "/bin/bash", "/opt/homebrew/bin/fish"] {
+            for (path, words) in [("/usr/libexec/sftp-server", ["/usr/libexec/sftp-server"]), ("/usr/bin/scp", ["scp", "-r", "-t", "."]), ("/usr/bin/scp", ["scp", "-f", "x"]),
+                                  ("/usr/bin/rsync", ["rsync", "--server", "-logDtpr", "."]), ("/usr/libexec/rsync/rsync.samba", ["rsync", "--server", "."]), ("/opt/homebrew/bin/mosh-server", ["mosh-server", "new"]),
+                                  (git, [git + "-upload-pack", "x"]), (git, ["git-receive-pack", "x"]), (git, ["git", "upload-pack", "x"])] {
+                #expect(Self.overSSH(path, words, shell: shell).isEmpty, "\(words)")
+            }
+            #expect(Self.overSSH("/usr/bin/rsync", ["rsync", "-a", "/a", "/b"], shell: shell).map(\.detail) == ["ssh"])
+        }
+        for (path, words) in [(git, [git, "gc", "--aggressive"]), (git, ["git", "clone", "https://x/y"]), (git, ["git"]), ("/usr/bin/scp", ["scp", "film.mov", "nas:"])] {
+            #expect(Self.overSSH(path, words, shell: "/bin/zsh", terminal: true).map(\.detail) == ["ssh"], "\(words)")
+        }
+    }
+
+    /// T235: a backup that ran through this Mac (`ssh mac 'borg serve'`), a login (`nc` of a ProxyCommand): each joined his run order by itself and was held there, and the other
+    /// computer's end broke off. What has no terminal talks over the connection; what he types into a login is a job like in a tab.
+    @Test func whatAnotherComputerRunsHereIsHisToAdd() throws {
+        func managed(_ work: [WorkItem], added: Bool = false) -> Bool { !ActiveWork.autoManaged(work) { _ in added }.isEmpty }
+        for (path, words) in [("/usr/bin/nc", ["nc", "nas", "22"]), ("/opt/homebrew/bin/borg", ["borg", "serve"]), ("/opt/homebrew/bin/python3", ["python3", "train.py"]), ("/bin/cat", ["cat"])] {
+            for shell in [nil, "/bin/bash"] {
+                let work = Self.overSSH(path, words, shell: shell)
+                #expect(work.map(\.detail) == ["ssh"] && !managed(work) && managed(work, added: true), "\(words): it has its row and its buttons")
+            }
+            #expect(managed(Self.overSSH(path, words, shell: "/bin/zsh", terminal: true)) && managed(Self.overSSH(path, words, terminal: true)), "\(words): typed, or `ssh -t`")
+        }
+    }
+
     @Test func onlyTheOwnersProcessesAreListed() {
         #expect(!Self.find().contains { $0.pid == 42900 }, "root's login is only a link in the chain")
     }
@@ -122,6 +171,18 @@ import Testing
             .filter { $0.kind == .command }.map(\.pid)
         #expect(!pids.contains(70))
         #expect(pids.contains(71))
+    }
+
+    /// T196: after the clock is set back, every job started before that has its start ahead of now. Read as "younger than ten
+    /// seconds", the running jobs left My jobs (and the run order) until the clock was back where it had been.
+    @Test func aJobStartedBeforeTheClockWasSetBackKeepsItsRow() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        var tool = Self.row(71, 42901, "/usr/bin/caffeinate-free-tool"), film = Self.row(72, 87770, "/opt/homebrew/bin/ffmpeg")
+        tool.started = now.addingTimeInterval(3600)
+        film.started = now.addingTimeInterval(3600)
+        let work = ActiveWork.find(Self.tree + [tool, film], previous: [:], interval: 0, myUID: Self.me, now: now, cwd: { _ in nil })
+        #expect(work.contains { $0.pid == 71 && $0.kind == .command })
+        #expect(work.contains { $0.pid == 72 && $0.kind == .render })
     }
 
     /// A render Pulse paused uses no CPU; it must keep its row so the owner can resume it.
@@ -207,6 +268,35 @@ import Testing
         #expect(abs((job.cpuPercent ?? 0) - 100) < 0.01, "the row shows its tree's CPU, not the idle shell's")
     }
 
+    /// T207: the same job with its `steinra run` killed: launchd has it, the gate still counts it. Its row was the step of the moment, whose
+    /// Stop ended that step while the script went on to the next, and an order could take it.
+    @Test func aGateJobWhoseClientWasKilledKeepsItsRow() throws {
+        let rows = Self.tree + [Self.row(302, 1, "/bin/zsh"), Self.row(303, 302, "/opt/homebrew/bin/python3", cpu: 10, mb: 900)]
+        func find(_ gateNames: [Int32: String]) -> [WorkItem] {
+            ActiveWork.find(rows, previous: Self.before.merging([303: 5 * Self.s]) { a, _ in a }, interval: 5, myUID: Self.me, gateNames: gateNames, underLaunchd: { $0.pid == 302 ? .leftBehind : nil }, cwd: { _ in nil })
+        }
+        #expect(find([:]).contains { $0.pid == 303 }, "set up: what its steps are to a list that does not know the job")
+        let work = find([302: "trellis"]), job = try #require(work.first { $0.pid == 302 })
+        #expect(job.name == "trellis" && job.viaGate && !job.joinsOrder && job.treePIDs == [302, 303] && !work.contains { $0.pid == 303 })
+        #expect(!find([42950: "tab"]).contains { $0.pid == 42950 && $0.viaGate }, "a pid the gate named once and that is another tab's program now")
+        #expect(ActiveWork.startedByGate(302, rows: rows, gateJobs: [302]) && ActiveWork.startedByGate(303, rows: rows, gateJobs: [302]))
+        #expect(!ActiveWork.startedByGate(303, rows: rows) && !ActiveWork.startedByGate(42950, rows: rows, gateJobs: [302]))
+    }
+
+    /// T207: read right before the gate judges, the list still called a Blender begun since the read before no render: its processor time is
+    /// known only at the second read, and a GPU job started beside it.
+    @Test func aRenderBegunSinceTheLastReadCountsForTheGateAtOnce() {
+        func began(_ arguments: [String]?, before: UInt64? = nil, uid: UInt32 = Self.me, _ path: String = "/Applications/Blender.app/Contents/MacOS/Blender") -> Bool {
+            let rows = Self.tree + [Self.row(610, 87768, path, uid: uid, cpu: 12)]
+            let previous = Dictionary(uniqueKeysWithValues: Self.tree.map { ($0.pid, $0.cpuNanos) }).merging(before.map { [610: $0] } ?? [:]) { a, _ in a }
+            return ActiveWork.renderBegan(rows, previous: previous, myUID: Self.me) { $0 == 610 ? arguments : nil }
+        }
+        #expect(began(["blender", "-b", "x.blend", "-a"]) && began(nil, "/Users/Shared/Epic Games/UE_5.8/Engine/Binaries/Mac/UnrealEditor-Cmd"))
+        #expect(!began(["blender"]) && !began(nil), "a window he opened, and one that says nothing of itself")
+        #expect(!began(["blender", "-b", "x.blend"], before: 1), "once it was read, what it uses decides")
+        #expect(!began(["blender", "-b", "x.blend"], uid: 0) && !began(["python3", "-b"], "/opt/homebrew/bin/python3"))
+    }
+
     @Test func aRenderUnderHeavyRunUnderTheGateIsOneRenderRowNamedByTheGate() throws {
         // The owner's rule: `steinra run --gpu -- heavy-run.sh run … -- blender -b …` → heavy_run.py (exec'd) → Blender.
         let rows = Self.tree + [Self.row(31300, 87768, Self.steinra),
@@ -267,8 +357,7 @@ import Testing
         let job = try #require(work.first { $0.pid == 5103 })
         #expect(job.kind == .render && job.viaGate && !job.joinsOrder)
         #expect(!work.contains { $0.pid == 5101 || $0.pid == 5102 })
-        let tiles = JobTileCounts(reservations: [], wrapperRenders: [5101], pausedWrapperRenders: [], guardPaused: 0, work: [job])
-        #expect(tiles.renders == 1, "two rows of one render")
+        #expect(job.wrapper == 5101, "one render, one row of My jobs' card (`JobCardsTests`)")
     }
 
     @Test func aRowKeepsItsIdentityWhenItsKindFlips() {
@@ -449,6 +538,13 @@ import Testing
         #expect(name(["python3", "-X", "dev", "s.py"]) == "s")
         #expect(name(["node", "--require", "./hook.js", "app.js"]) == "app")
         #expect(name(["ruby", "-I", "lib", "bin/foo"]) == "foo")
+        // T228: seen on My jobs, 2026-12-23: a row named by the code of a one-liner. The e of `-pie` is a backup file's ending: what follows is a script.
+        for code in [["perl", "-ne", "BEGIN{$|=1} print"], ["perl", "-lane", "print $F[0]"], ["perl", "-0777pe", "s/a/b/"], ["perl", "-nE", "say"], ["perl", "-neprint", "log.txt"], ["perl", "-w", "-pi", "-e", "s/a/b/", "x.txt"],
+                     ["ruby", "-ne", "print"], ["ruby", "-lane", "p $F"]] { #expect(name(code) == nil, "\(code)") }
+        #expect(name(["perl", "-CSD", "-ne", "print if /é/"]) == nil && name(["perl", "-CS", "bin/fix.pl"]) == "fix" && name(["perl", "-CIOE", "bin/fix.pl"]) == "fix" && name(["perl", "-lCSE", "bin/fix.pl"]) == "fix",
+                "the rest of the word is -C's own: perl refuses any other letter there (T235)")
+        #expect(name(["perl", "-pie", "bin/fix.pl"]) == "fix" && name(["perl", "-Mstrict", "-Ilib/e", "bin/fix.pl"]) == "fix" && name(["perl", "-w", "bin/gen.pl"]) == "gen")
+        #expect(name(["ruby", "-pie", "bin/fix.rb"]) == "fix" && name(["ruby", "-W", "bin/gen.rb"]) == "gen")
         #expect(name(["node", "/opt/homebrew/lib/node_modules/@google/gemini-cli/dist/index.js"]) == "gemini-cli")
         #expect(name(["python3", "/Users/o/agents/coder/__main__.py"]) == "coder")
         #expect(name(["python3"]) == nil, "a REPL")
@@ -456,6 +552,7 @@ import Testing
         #expect(name(["python3", "-I", "agent.py"]) == "agent", "Python's -I takes no value")
         #expect(name(["uv", "run", "--with", "rich", "agent.py"]) == "agent")
         #expect(name(["uv", "run", "-p", "3.12", "agent.py"]) == "agent", "uv's -p is a version, not inline code")
+        #expect(name(["uv", "run", "--extra", "dev", "--group", "gpu", "-w", "rich", "train.py"]) == "train" && name(["bun", "run", "-i", "agent.ts"]) == "agent", "uv's flags with a value are uv's alone")
         #expect(name(["uv", "run", "python", "agent.py"]) == "agent")
         #expect(name(["node", "-p", "1+1"]) == nil, "Node's -p is inline code")
         #expect(name(["node", "/opt/homebrew/lib/node_modules/npm/bin/npm-cli.js", "run", "dev"]) == "npm")
@@ -852,9 +949,14 @@ import Testing
 
     /// S3: a render under render-run has no row here, and with no CPU known heat never eased it off.
     @Test func aWrappedRendersCPUIsItsTreesOwn() {
-        let cpu = ActiveWork.cpuPercent(under: [87770, 4242], rows: Self.tree, previous: Self.before, interval: 5, now: Self.now)
-        #expect(cpu.keys.sorted() == [87770] && abs((cpu[87770] ?? 0) - 473) < 0.01)
-        #expect(ActiveWork.cpuPercent(under: [87770], rows: Self.tree, previous: Self.before, interval: 60, now: Self.now).isEmpty)
+        let use = ActiveWork.use(under: [87770, 4242], rows: Self.tree, previous: Self.before, interval: 5, now: Self.now)
+        #expect(use.keys.sorted() == [87770] && abs((use[87770]?.cpuPercent ?? 0) - 473) < 0.01)
+        #expect(use[87770]?.bytes == ProcessTree.members(of: 87770, rows: Self.tree, myUID: Self.me, otherRoots: [], never: []).reduce(0) { $0 + $1.footprint })
+        // T224: one render-run inside another: the Blender under both is the inner one's.
+        let nested = ActiveWork.use(under: [11211, 87770], rows: Self.tree, previous: Self.before, interval: 5, now: Self.now)
+        #expect(nested[87770]?.bytes == use[87770]?.bytes && (nested[11211]?.bytes ?? 0) < 1 << 30)
+        let late = ActiveWork.use(under: [87770], rows: Self.tree, previous: Self.before, interval: 60, now: Self.now)
+        #expect(late[87770]?.cpuPercent == nil && late[87770]?.bytes == use[87770]?.bytes, "its memory is known without a read before")
     }
 
     @Test func blendersOfAnyNameAndClaudeCodeFromNpmAreRecognised() {
@@ -893,12 +995,174 @@ import Testing
         let batch = Self.old(Self.row(34103, 42901, "/opt/homebrew/bin/python3", cpu: 9)), prompt = Self.old(Self.row(34104, 42901, "/opt/homebrew/bin/python3"))
         let arguments: [Int32: [String]] = [34102: ["python3", "/Users/o/bin/hermes"], 34103: ["python3", "train.py"], 34104: ["python3"]]
         let work = ActiveWork.find(Self.tree + [codex, hermes, batch, prompt], previous: [:], interval: 5, myUID: Self.me, now: Self.now,
-                                   cwd: { _ in nil }, arguments: { arguments[$0] })
+                                   atTerminal: { $0 == 34104 }, cwd: { _ in nil }, arguments: { arguments[$0] })
         func managed(_ added: Set<Int32> = []) -> Set<Int32> { Set(ActiveWork.autoManaged(work) { added.contains($0.pid) }.map(\.pid)) }
         #expect(Set(work.map(\.pid)).isSuperset(of: [34101, 34102, 34103]), "all are listed, with their buttons")
         #expect(!work.contains { $0.pid == 34104 }, "a bare prompt is no job")
         #expect(managed().contains(34103) && managed().isDisjoint(with: [34101, 34102]))
         #expect(managed([34101]).contains(34101))
+    }
+
+    /// T236: an agent whose name Steinra does not know (`ollama run`), an editor that `git commit` opened: batch jobs by their names, paused in the middle of a talk.
+    @Test func aProgramThatReadsTheKeysItselfIsTalkedTo() throws {
+        let ollama = Self.row(34201, 42901, "/opt/homebrew/bin/ollama", cpu: 9), git = Self.row(34202, 42901, "/usr/bin/git"), vim = Self.row(34203, 34202, "/usr/bin/vim", cpu: 9)
+        let build = Self.row(34204, 42901, "/usr/bin/make", cpu: 9), film = Self.row(34205, 42901, "/opt/homebrew/bin/python3", cpu: 9), ffmpeg = Self.row(34206, 34205, "/opt/homebrew/bin/ffmpeg", cpu: 9)
+        let session = Self.row(34207, 87768, "/opt/homebrew/bin/node", cpu: 9), jobs: Set<Int32> = [34201, 34202, 34204, 34205, 34207]
+        /// - at: seconds after the first look. - piped: programs whose input is no terminal. - renders: ffmpeg runs under the film's script, for this many seconds.
+        func look(_ keys: Set<Int32>, last: [WorkItem] = [], at s: Double, piped: Set<Int32> = [], renders: Double? = 600) -> [WorkItem] {
+            let rows = [ollama, git, vim, build, film, session].map { Self.old($0) } + (renders.map { [Self.old(ffmpeg, $0 - s)] } ?? [])
+            return ActiveWork.find(Self.tree + rows, previous: [:], interval: 5, myUID: Self.me, now: Self.now + s, last: last, atTerminal: { !piped.contains($0) }, readsKeys: { keys.contains($0) }, cwd: { _ in nil })
+        }
+        func talks(_ work: [WorkItem]) -> Set<Int32> { Set(work.filter(\.isTalk).map(\.pid)) }
+        func managed(_ work: [WorkItem]) -> Set<Int32> { Set(ActiveWork.autoManaged(work) { _ in false }.map(\.pid)).intersection(jobs) }
+        let first = look(jobs, at: 0), second = look(jobs.subtracting([34204]), last: first, at: 5)
+        #expect(talks(first).isEmpty && managed(first) == jobs, "one look alone says nothing: a build that asked y or n")
+        #expect(talks(second) == [34201, 34202] && managed(second) == [34204, 34205, 34207], "ffmpeg's q is no talk, and a session's command has no terminal of his")
+        #expect(talks(look(jobs, last: first, at: 5, piped: [34201])) == [34202, 34204], "the reader of a pipe only shares the terminal")
+        // ffmpeg may begin between the list and the question, or be gone by then: the script is a film's all the same.
+        let short = look([34205], at: 0, renders: 2), after = look([34205], last: short, at: 5, renders: nil)
+        #expect(talks(look([34205], last: after, at: 10, renders: nil)).isEmpty)
+        // Some agents give the terminal back while they answer; ten minutes later it is a job again.
+        let answers = look([], last: second, at: 400), over = look([], last: answers, at: 700)
+        #expect(talks(answers) == [34201, 34202] && talks(over).isEmpty && managed(over) == jobs)
+        #expect(ActiveWork.autoManaged(second) { $0.pid == 34201 }.contains { $0.pid == 34201 }, "he may add it")
+    }
+
+    /// T240: `make chat` starts codex. One ffmpeg under it, or ten minutes in line mode, ended the talk, and the order held it in the middle of an answer.
+    @Test func aKnownAgentUnderAWrapperIsTalkedToWhateverItRuns() throws {
+        let make = Self.row(34221, 42901, "/usr/bin/make"), codex = Self.row(34222, 34221, "/opt/homebrew/bin/node", cpu: 9), ffmpeg = Self.row(34223, 34222, "/opt/homebrew/bin/ffmpeg", cpu: 9)
+        let label = Self.row(34224, 42901, "/opt/homebrew/bin/python3", cpu: 9), gemini = Self.row(34225, 34224, "/opt/homebrew/bin/node", cpu: 9), clip = Self.row(34226, 34224, "/opt/homebrew/bin/ffmpeg", cpu: 9)
+        let arguments: [Int32: [String]] = [34222: ["node", "/x/bin/codex"], 34224: ["python3", "label.py"], 34225: ["node", "/x/bin/gemini", "-p", "?"]]
+        func look(_ rows: [ProcessRow], keys: Bool, last: [WorkItem], at s: Double) -> [WorkItem] {
+            ActiveWork.find(Self.tree + rows.map { Self.old($0) }, previous: [:], interval: 5, myUID: Self.me, now: Self.now + s, last: last, atTerminal: { _ in true },
+                            readsKeys: { $0 == 34221 && keys }, cwd: { _ in nil }, arguments: { arguments[$0] })
+        }
+        func talks(_ work: [WorkItem]) throws -> Bool {
+            let row = try #require(work.first { $0.pid == 34221 }), managed = !ActiveWork.autoManaged([row]) { _ in false }.isEmpty
+            #expect(row.isTalk != managed)
+            return row.isTalk
+        }
+        var work = look([make, codex], keys: true, last: [], at: 0)
+        #expect(try !talks(work), "its name alone begins none")
+        let looks: [(Double, [ProcessRow], Bool)] = [(5, [make, codex], true), (10, [make, codex, ffmpeg], true), (15, [make, codex], true), (700, [make, codex], false), (705, [make, codex, ffmpeg], false)]
+        for (s, rows, keys) in looks {
+            work = look(rows, keys: keys, last: work, at: s)
+            #expect(try talks(work), "at \(s) s")
+        }
+        // Codex starts itself anew: gone for one look, there at the next; the ten minutes count from the last keys.
+        let again = look([make, codex], keys: true, last: work, at: 710)
+        #expect(try talks(look([make], keys: false, last: again, at: 715)) && talks(look([make], keys: false, last: again, at: 1_300)))
+        #expect(try !talks(look([make], keys: false, last: again, at: 710 + 601)), "it is gone: a job again")
+        #expect(try !talks(look([make, Self.row(34227, 34221, "/opt/homebrew/bin/ffmpeg", cpu: 9)], keys: true, last: again, at: 715)), "a film make itself cuts once codex is gone")
+        // Steinra began while the film ran: the keys count all the same.
+        let begun = look([make, codex, ffmpeg], keys: true, last: [], at: 0)
+        #expect(try !talks(begun) && talks(look([make, codex, ffmpeg], keys: true, last: begun, at: 5)))
+        // Make cut a film itself first: that counts no more once codex runs.
+        let own = Self.row(34223, 34221, "/opt/homebrew/bin/ffmpeg", cpu: 9), cut = look([make, own], keys: true, last: look([make, own], keys: true, last: [], at: 0), at: 5)
+        #expect(try !talks(cut) && !talks(look([make], keys: true, last: look([make], keys: true, last: cut, at: 10), at: 15)))
+        #expect(try talks(look([make, codex], keys: true, last: look([make, codex], keys: true, last: cut, at: 10), at: 15)))
+        // A script of his with an agent and a film in it, and nobody at the keys.
+        var batch = look([label, gemini, clip], keys: false, last: [], at: 0)
+        for s in [5.0, 10, 700] { batch = look([label, gemini, clip], keys: false, last: batch, at: s) }
+        let row = try #require(batch.first { $0.pid == 34224 })
+        #expect(!row.isTalk && row.runsAgent && !ActiveWork.autoManaged([row]) { _ in false }.isEmpty)
+    }
+
+    /// T240: `codex | tee log` is a talk by codex's name; a render in the pipeline ends only one that was told by the keys.
+    @Test func aPipelineLedByAnAgentStaysATalk() throws {
+        let codex = Self.old(Self.row(34231, 42901, "/opt/homebrew/bin/codex", cpu: 90), pgid: 7), tee = Self.old(Self.row(34232, 42901, "/usr/bin/tee"), pgid: 7)
+        let film = Self.old(Self.row(34234, 42901, "/opt/homebrew/bin/python3", cpu: 9), pgid: 7)
+        for (other, parent) in [(tee, codex.pid), (film, film.pid)] {
+            let work = ActiveWork.find(Self.tree + [codex, other, Self.old(Self.row(34233, parent, "/opt/homebrew/bin/ffmpeg", cpu: 9))], previous: [:], interval: 5, myUID: Self.me, now: Self.now,
+                                       pipes: { [codex.pid: PipeEnds(input: nil, output: 9), other.pid: PipeEnds(input: 9, output: nil)][$0] }, atTerminal: { _ in true }, cwd: { _ in nil })
+            let line = try #require(work.first { $0.pid == codex.pid })
+            #expect(line.pipeline == [other.pid] && line.treePIDs.contains(34233) && line.isTalk && ActiveWork.autoManaged([line]) { _ in false }.isEmpty)
+        }
+    }
+
+    /// T239: a script of his that calls an agent is no talk, nor is one that runs under `script`, which gives its command a terminal of its own; a pipeline with a render in it is a render.
+    @Test func aJobThatOnlyUsesAnAgentOrATerminalStaysAJob() throws {
+        let label = Self.row(34211, 42901, "/opt/homebrew/bin/python3", cpu: 9), gemini = Self.row(34212, 34211, "/opt/homebrew/bin/node", cpu: 9)
+        let script = Self.row(34213, 42901, "/usr/bin/script"), train = Self.row(34214, 34213, "/opt/homebrew/bin/python3", cpu: 9), claude = Self.row(34215, 34213, Self.cli)
+        let work = ActiveWork.find(Self.tree + [label, gemini, script, train, claude].map { Self.old($0) }, previous: [:], interval: 5, myUID: Self.me, now: Self.now, atTerminal: { _ in true }, readsKeys: { $0 == 34213 },
+                                   cwd: { _ in nil }, arguments: { [34211: ["python3", "label.py"], 34212: ["node", "/x/bin/gemini", "-p", "?"], 34214: ["python3", "train.py"]][$0] })
+        #expect(work.first { $0.pid == 34211 }?.isTalk == false && Set(ActiveWork.autoManaged(work) { _ in false }.map(\.pid)).isSuperset(of: [34211, 34214]))
+        #expect(!work.contains { $0.pid == 34213 } && work.first { $0.pid == 34214 }?.detail == "Terminal" && work.first { $0.pid == 34215 }?.kind == .claudeSession)
+        let line = [Self.old(Self.row(34216, 42901, "/opt/homebrew/bin/python3", cpu: 90), pgid: 7), Self.old(Self.row(34217, 42901, "/opt/homebrew/bin/ffmpeg", cpu: 9), pgid: 7)]
+        func film(_ last: [WorkItem], _ s: Double) throws -> WorkItem {
+            try #require(ActiveWork.find(Self.tree + line, previous: [:], interval: 5, myUID: Self.me, now: Self.now + s, last: last, pipes: { [34216: PipeEnds(input: nil, output: 9), 34217: PipeEnds(input: 9, output: nil)][$0] },
+                                         atTerminal: { _ in true }, readsKeys: { $0 == 34216 }, cwd: { _ in nil }).first { $0.pid == 34216 })
+        }
+        let one = try film([], 0), two = try film([one], 5)
+        #expect(two.pipeline == [34217] && two.hasRendered && !two.isTalk && !ActiveWork.autoManaged([two]) { _ in false }.isEmpty)
+    }
+
+    /// T224: eight chats, and "Stop Claude Code?" for each of them.
+    @Test func aChatIsCalledByItsOwnNameInAQuestion() {
+        func item(_ kind: WorkItem.Kind, _ detail: String) -> WorkItem { WorkItem(kind: kind, name: "Claude Code", detail: detail, cpuPercent: nil, bytes: 0, started: nil, pid: 1) }
+        #expect(item(.claudeSession, "Cairn").called == "Claude Code · Cairn" && item(.claudeSession, "").called == "Claude Code" && item(.command, "Terminal").called == "Claude Code")
+    }
+
+    /// T224: heavy-run waited an hour for memory. Its command, the first process it started, tells when the work began; its later looks at the memory do not.
+    @Test func aHeavyJobKnowsWhenItsCommandBegan() throws {
+        let holder = Self.old(Self.row(34161, 87768, Self.python, cpu: 9), 3_660), command = Self.old(Self.row(34162, 34161, Self.blender, cpu: 9), 60), look = Self.old(Self.row(34163, 34161, "/usr/bin/vm_stat"), 1)
+        func hold(_ rows: [ProcessRow]) throws -> HeavyHold? {
+            try #require(ActiveWork.find(Self.tree + rows, previous: [:], interval: 5, myUID: Self.me, heavyNames: [34161: "trellis"], now: Self.now, cwd: { _ in nil }).first { $0.pid == 34161 }).heavy
+        }
+        #expect(try hold([holder, command, look]) == HeavyHold(name: "trellis", began: Self.now.addingTimeInterval(-60)))
+        #expect(try hold([holder]) == HeavyHold(name: "trellis", began: nil))
+        // render-run around it, under the render's own name; a hold of another name is one of its steps.
+        let script = Self.old(Self.row(34160, 1, "/bin/bash"), 4_000), under = Self.old(Self.row(34161, 34160, Self.python), 3_660)
+        func runs(_ name: String) -> [Int32: HeavyHold] {
+            RenderRuns.read([34160], rows: [script, under, command], work: [], heavyNames: [34161: "trellis"], names: [34160: name], arguments: { _ in nil }).heavy
+        }
+        #expect(runs("trellis") == [34160: HeavyHold(name: "trellis", began: Self.now.addingTimeInterval(-60))] && runs("film").isEmpty)
+    }
+
+    /// `npx @openai/codex` and `uvx aider`: the agent is a child of the program that fetched it, whose row stands for both.
+    @Test func anAgentStartedByAPackageRunnerIsHisToo() throws {
+        let node = "/opt/homebrew/bin/node", python = "/opt/homebrew/bin/python3"
+        let rows = [Self.row(34121, 42901, node), Self.row(34122, 34121, node), Self.row(34123, 34122, "/Users/o/.npm/_npx/1/node_modules/@openai/codex/vendor/codex", cpu: 9),
+                    Self.row(34131, 42901, "/opt/homebrew/bin/uvx"), Self.row(34132, 34131, python, cpu: 9), Self.row(34141, 42901, node), Self.row(34142, 34141, node, cpu: 9)].map { Self.old($0) }
+        // npm names its process itself: one word, and empty ones after it.
+        let arguments: [Int32: [String]] = [34121: ["npm exec @openai/codex", "", ""], 34122: ["node", "/Users/o/.npm/_npx/1/node_modules/.bin/codex"], 34131: ["uvx", "aider"],
+                                            34132: ["python", "/Users/o/.cache/uv/x/bin/aider"], 34141: ["npm exec vite", "", ""], 34142: ["node", "/Users/o/web/node_modules/.bin/vite"]]
+        let work = ActiveWork.find(Self.tree + rows, previous: [:], interval: 5, myUID: Self.me, now: Self.now, cwd: { _ in nil }, arguments: { arguments[$0] })
+        #expect(Set(work.map(\.pid)).isSuperset(of: [34121, 34131, 34141]) && !work.contains { [34122, 34123, 34132, 34142].contains($0.pid) }, "set up: one row each")
+        #expect(Set(ActiveWork.autoManaged(work) { _ in false }.map(\.pid)).intersection([34121, 34131, 34141]) == [34141])
+        #expect(Set(work.filter(\.isTalk).map(\.pid)) == [34121, 34131], "and the order lets go of a row that had joined before (`RunOrder.letGo`)")
+        // npm still fetches it, or waits for "Ok to proceed?": the row joined his order by itself, and the talk that followed was paused (T233).
+        for (words, his) in [(["npm exec @openai/codex@latest", "", ""], true), (["node", "/opt/homebrew/bin/npx", "--yes", "@google/gemini-cli"], true), (["npm exec @anthropic-ai/claude-code", "", ""], true),
+                             (["npm exec vite", "", ""], false), (["node", "/x/server.js", "codex"], false)] {
+            let alone = ActiveWork.find(Self.tree + [Self.old(Self.row(34161, 42901, node))], previous: [:], interval: 5, myUID: Self.me, now: Self.now, cwd: { _ in nil }, arguments: { $0 == 34161 ? words : nil })
+            #expect(try #require(alone.first { $0.pid == 34161 }).isTalk == his, "\(words)")
+        }
+        // The program it was asked for and its packages say so, under the names npm and PyPI have them by.
+        for words in [["uvx", "--from", "aider-chat", "aider"], ["bun", "x", "opencode"], ["npm exec opencode-ai", "", ""], ["npm exec @openai/codex exec fix the vite build", "", ""], ["bunx", "@factory/cli@latest"],
+                      ["/opt/homebrew/bin/uv", "tool", "uvx", "--python", "3.12", "--from=open-interpreter", "interpreter"], ["uv", "tool", "run", "--with", "x", "aider-chat[browser]==0.86"], ["uv", "run", "aider"],
+                      ["node", "/x/lib/node_modules/npm/bin/npx-cli.js", "-p", "@google/gemini-cli", "sh"], ["node", "/x/yarn-4.5.0.cjs", "dlx", "cline"], ["npm exec @github/copilot", "", ""],
+                      ["node", "/x/bin/npm", "--loglevel", "error", "exec", "opencode-ai"]] {
+            #expect(ActiveWork.fetchesAgent(words), "\(words)")
+        }
+        // An agent's name behind it is that program's own word: such a job stood outside his order (T235).
+        for words in [["npm exec tsx bench.ts gemini", "", ""], ["npm exec eslint src/interpreter", "", ""], ["npm exec vite build apps/copilot", "", ""], ["npm exec vitest run claude", "", ""],
+                      ["uv", "run", "train.py", "--model", "x", "qwen"], ["uv", "run", "train.py"], ["uvx", "--with", "aider-chat", "ruff"], ["npm run gemini", "", ""], ["npm install codex", "", ""], ["npm exec", "", ""], ["uvx", "--from"], []] {
+            #expect(!ActiveWork.fetchesAgent(words), "\(words)")
+        }
+        // Under a Claude Code session it is that session's job, managed like its others.
+        let inSession = ActiveWork.find(Self.tree + [Self.old(Self.row(34151, 87768, node)), Self.old(Self.row(34152, 34151, node, cpu: 9))], previous: [:], interval: 5, myUID: Self.me,
+                                        now: Self.now, cwd: { _ in nil }, arguments: { [34151: ["npm exec codex", ""], 34152: ["node", "/x/bin/codex"]][$0] })
+        #expect(ActiveWork.autoManaged(inSession) { _ in false }.contains { $0.pid == 34151 })
+    }
+
+    /// `python3 <<EOF`, `python3 < x.py` and `… | python3` have no arguments either, but their program comes from a file or a
+    /// pipe: agents run long jobs so, and in 0.1.5 none had a row (T194, seen live 2026-12-20).
+    @Test func aPythonFedItsProgramWithoutArgumentsIsAJob() {
+        let fed = Self.old(Self.row(34111, 42901, "/opt/homebrew/bin/python3", cpu: 9)), inSession = Self.old(Self.row(34112, 87768, "/opt/homebrew/bin/python3", cpu: 9))
+        let work = ActiveWork.find(Self.tree + [fed, inSession], previous: [:], interval: 5, myUID: Self.me, now: Self.now,
+                                   cwd: { _ in nil }, arguments: { [34111, 34112].contains($0) ? ["python3"] : nil })
+        #expect(Set(work.map(\.pid)).isSuperset(of: [34111, 34112]))
+        #expect(Set(ActiveWork.autoManaged(work) { _ in false }.map(\.pid)).isSuperset(of: [34111, 34112]))
     }
 
     /// render-run's script renders while another of its steps waits at the gate: a render does run.
@@ -975,10 +1239,10 @@ import Testing
 
     // MARK: - T149 (owner, 2026-12-19): jobs in tmux or screen, and ones left behind by their session
 
-    static func look(_ rows: [ProcessRow], launchd: [Int32: UnderLaunchd] = [:], args: [Int32: [String]] = [:],
-                     previous: [Int32: UInt64] = [:]) -> [WorkItem] {
+    static func look(_ rows: [ProcessRow], launchd: [Int32: UnderLaunchd] = [:], args: [Int32: [String]] = [:], previous: [Int32: UInt64] = [:],
+                     chats: [Int32: String] = [:], folders: [Int32: String] = [:]) -> [WorkItem] {
         ActiveWork.find(tree + rows.map { old($0) }, previous: previous, interval: previous.isEmpty ? 0 : 5, myUID: me, home: "/Users/o",
-                        now: now, underLaunchd: { launchd[$0.pid] }, cwd: { _ in nil }, arguments: { args[$0] })
+                        now: now, underLaunchd: { launchd[$0.pid] }, chatName: { chats[$0] }, cwd: { folders[$0] }, arguments: { args[$0] })
     }
     static let python = "/opt/homebrew/Cellar/python@3.14/3.14.2/Frameworks/Python.framework/Versions/3.14/Resources/Python.app/Contents/MacOS/Python"
     static func managed(_ w: WorkItem, added: Bool = false) -> Bool { !ActiveWork.autoManaged([w]) { _ in added }.isEmpty }
@@ -1002,7 +1266,7 @@ import Testing
 
     /// An editor, a pager or an ssh session in a tab or a pane is the owner's, not a job red memory may freeze.
     @Test func whatTheOwnerSitsInFrontOfIsNoJob() {
-        let names = ["vim", "ssh", "less", "htop", "emacs-30.1", "gitstatusd-darwin-arm64", "make"]
+        let names = ["vim", "ssh", "less", "htop", "emacs-30.1", "gitstatusd-darwin-arm64", "psql", "lldb", "make"]
         let rows = names.enumerated().map { Self.row(34200 + Int32($0.offset), 42901, "/opt/homebrew/bin/" + $0.element) }
         #expect(Self.look(rows).filter { (34200..<34300).contains($0.pid) }.map(\.name) == ["make"])
     }
@@ -1098,5 +1362,128 @@ import Testing
         let job = try #require(Self.look([Self.row(34090, 1, Self.steinra), Self.row(34091, 34090, "/bin/bash"), Self.row(34092, 34091, Self.python)],
                                          launchd: [34090: .leftBehind]).first { $0.pid == 34091 })
         #expect(job.viaGate && job.isLeftBehind && !job.joinsOrder)
+    }
+
+    /// T210 (owner, 2026-12-22: which agent renders, its name is not written). The chain that ran: render-run's `start` → the render's script →
+    /// `steinra run` → heavy-run → Blender, launchd above it all, the session that started it at work beside it.
+    @Test func aRenderStartedApartFromItsSessionNamesItsAgent() throws {
+        let history = "/Users/o/Desktop/Projects/youtube-history"
+        let rows = [Self.row(35000, 1, "/bin/bash"), Self.row(35001, 35000, "/bin/zsh"), Self.row(35002, 35001, Self.steinra),
+                    Self.row(35003, 35002, Self.python), Self.row(35004, 35003, Self.blender, cpu: 120)]
+        func job(chats: [Int32: String], folders: [Int32: String], session: Bool = true) throws -> WorkItem {
+            try #require(Self.look(rows + (session ? [Self.row(35010, 725, Self.cli)] : []), launchd: [35000: .detached], previous: [35004: 100 * Self.s],
+                                   chats: chats, folders: folders).first { $0.pid == 35003 })
+        }
+        let named = try job(chats: [35010: "dogancanyucelhistory"], folders: [35000: history, 35010: history])
+        #expect(named.detail == "dogancanyucelhistory" && named.isLeftBehind && named.viaGate && named.kind == .render && named.session == nil)
+        #expect(try job(chats: [:], folders: [35000: history], session: false).detail == "youtube-history", "its session is gone: the project")
+        #expect(try job(chats: [:], folders: [35000: "/", 35003: history]).detail == "youtube-history", "the script went to / first: the job's own folder")
+        #expect(try job(chats: [35010: "x"], folders: [35000: "/private/tmp", 35010: history]).detail.isEmpty, "nobody's folder names nobody")
+        // Nobody asked the gate for it: the same.
+        let alone = try #require(Self.look([Self.row(35020, 1, Self.python), Self.row(35010, 725, Self.cli)], launchd: [35020: .detached],
+                                           chats: [35010: "Noodlewhy"], folders: [35020: history + "/tools", 35010: history]).first { $0.pid == 35020 })
+        #expect(alone.detail == "Noodlewhy" && alone.isLeftBehind && !Self.managed(alone), "a name makes it nobody's to manage")
+    }
+
+    /// T221: a render one agent runs in another project's folder. Its row says who started it; its card, asked by the folder, named the other's chat.
+    @Test func aJobWithoutARowIsNamedByWhoStandsAboveIt() {
+        let nw = "/Users/o/Desktop/Projects/noodlewhy", here = "/Users/o/Desktop/Projects/Macos Optimization"
+        let rows = [Self.row(35040, 725, Self.cli), Self.row(35041, 725, Self.cli), Self.row(35042, 35040, "/bin/zsh"), Self.row(35043, 35042, "/bin/bash"),
+                    Self.row(35044, 42901, "/bin/bash"), Self.row(35045, 1, "/bin/bash"), Self.row(35046, 35042, Self.steinra)]
+        var found: [JobOwners.Found] = []
+        _ = ActiveWork.find(Self.tree + rows.map { Self.old($0) }, previous: [:], interval: 0, myUID: Self.me, wrapped: [35043, 35044, 35045], home: "/Users/o", now: Self.now,
+                            chatName: { [35040: "steinra-agent", 35041: "Noodlewhy"][$0] }, asked: [35043, 35044, 35045, 35046, 99], owner: { found.append($0) },
+                            cwd: { [35040: here, 35041: nw, 35043: nw, 35044: nw, 35045: nw, 35046: nw][$0] })
+        let names = Dictionary(uniqueKeysWithValues: found.map { ($0.key.pid, $0.name) })
+        #expect(names == [35043: "Claude Code · steinra-agent", 35044: "Terminal", 35045: "Noodlewhy", 35046: "Claude Code · steinra-agent"])
+        #expect(found.filter { !$0.isAbove }.map(\.key.pid) == [35045], "only that one by its folder")
+        // T226: whose card each stands on.
+        let mine = JobOwner(name: "steinra-agent", chat: 35040)
+        #expect(Dictionary(uniqueKeysWithValues: found.map { ($0.key.pid, $0.owner) }) == [35043: mine, 35044: nil, 35045: JobOwner(name: "Noodlewhy", chat: 35041), 35046: mine])
+    }
+
+    /// T226: a row's card is its chat's, by the chat's own process; a job whose chat has closed keeps the name, and is that chat's again once it is open.
+    @Test func aRowKnowsWhoseCardItStandsOn() throws {
+        let nw = "/Users/o/Desktop/Projects/noodlewhy", script = Self.row(35060, 1, Self.python), chat = Self.row(35061, 725, Self.cli), other = Self.row(35062, 725, Self.cli)
+        let names: [Int32: String] = [35061: "Noodlewhy", 35062: "Shorts", 35063: "Noodlewhy"]
+        func look(_ rows: [ProcessRow], last: [WorkItem] = []) -> [WorkItem] {
+            ActiveWork.find(Self.tree + rows.map { Self.old($0) }, previous: [:], interval: 0, myUID: Self.me, home: "/Users/o", now: Self.now, last: last,
+                            underLaunchd: { _ in .detached }, chatName: { names[$0] }, cwd: { [35060, 35061, 35062, 35063].contains($0) ? nw : nil })
+        }
+        func owner(_ work: [WorkItem]) throws -> JobOwner? { try #require(work.first { $0.pid == 35060 }).owner }
+        let first = look([script, chat])
+        #expect(try owner(first) == JobOwner(name: "Noodlewhy", chat: 35061))
+        let closed = look([script, other], last: first)
+        #expect(try owner(closed) == JobOwner(name: "Noodlewhy", chat: 35061), "not the one beside it")
+        #expect(try owner(look([script, Self.row(35063, 725, Self.cli)], last: closed)) == JobOwner(name: "Noodlewhy", chat: 35063), "opened again")
+        // Under a session, from a terminal, and from an app.
+        let under = look([chat, Self.row(35064, 35061, "/bin/zsh"), Self.row(35065, 35064, "/opt/homebrew/bin/node"), Self.row(35066, 42901, "/opt/homebrew/bin/node")])
+        #expect(try #require(under.first { $0.pid == 35065 }).owner == JobOwner(name: "Noodlewhy", chat: 35061))
+        #expect(try #require(under.first { $0.pid == 35066 }).owner == nil && under.first { $0.pid == 35066 }?.detail == "Terminal")
+    }
+
+    /// T224: a chat closes, another opens in its folder, and My jobs is read for the first time: the render stood on the new chat's card. The job itself
+    /// says who started it: `bash` hides that on macOS, what it runs does not.
+    @Test func aJobSaysItselfWhichChatStartedIt() throws {
+        let nw = "/Users/o/Desktop/Projects/noodlewhy", script = Self.row(35070, 1, "/bin/bash"), blender = Self.row(35071, 35070, Self.blender, cpu: 9)
+        let mine = Self.row(35072, 725, Self.cli), other = Self.row(35073, 725, Self.cli), bare = Self.row(35074, 1, Self.python)
+        let folders: [Int32: String] = [35070: nw, 35071: nw, 35072: "/Users/o/elsewhere", 35073: nw, 35074: nw]
+        func owner(_ chats: [ProcessRow], said: StartedBy?, name: String = "Noodlewhy", of pid: Int32 = 35070, last: [WorkItem] = []) throws -> JobOwners.Found {
+            var found: [JobOwners.Found] = []
+            _ = ActiveWork.find(Self.tree + ([script, blender, bare] + chats).map { Self.old($0) }, previous: [:], interval: 0, myUID: Self.me, home: "/Users/o", now: Self.now, last: last,
+                                underLaunchd: { _ in .detached }, chatName: { [35072: name, 35073: "Shorts"][$0] }, chatIDs: { [35072: ["local_1", "s1"], 35073: ["local_2"]][$0] ?? [] },
+                                startedBy: { [35071, 35074].contains($0.pid) ? said : nil }, asked: [pid], owner: { found.append($0) }, cwd: { folders[$0] })
+            return try #require(found.first)
+        }
+        let its = try owner([mine, other], said: .chat(["local_1", "old session"]))
+        #expect(its.owner == JobOwner(name: "Noodlewhy", chat: 35072) && its.isAbove, "wherever that chat works, and through a /clear")
+        #expect(try owner([mine, other], said: .chat(["local_1"]), name: "Film").name == "Film", "renamed since")
+        // Its chat is closed: its project, never the chat beside it.
+        let closed = try owner([other], said: .chat(["local_1"]))
+        #expect(closed.owner == JobOwner(name: "noodlewhy") && !closed.isAbove)
+        // From a terminal whose tab is closed: his own.
+        #expect(try owner([other], said: .noChat).owner == JobOwner(name: "noodlewhy"))
+        // Hidden: the folder, as before.
+        #expect(try owner([other], said: nil).owner == JobOwner(name: "Shorts", chat: 35073))
+        #expect(try owner([mine, other], said: .chat(["s1"]), of: 35074).owner?.chat == 35072)
+    }
+
+    /// T224: a render he had typed in a terminal, and one whose chat was renamed, on their own rows.
+    @Test func aRowKeepsATerminalsJobHisAndFollowsAChatsNewName() throws {
+        let nw = "/Users/o/Desktop/Projects/noodlewhy", script = Self.row(35080, 1, Self.python), chat = Self.row(35081, 725, Self.cli)
+        func look(_ name: String, last: [WorkItem]) throws -> WorkItem {
+            try #require(ActiveWork.find(Self.tree + [script, chat].map { Self.old($0) }, previous: [:], interval: 0, myUID: Self.me, home: "/Users/o", now: Self.now, last: last,
+                                         underLaunchd: { _ in .detached }, chatName: { [35081: name][$0] }, cwd: { [35080: nw, 35081: nw][$0] }).first { $0.pid == 35080 })
+        }
+        var typed = WorkItem(kind: .command, name: "x", detail: "Terminal", cpuPercent: nil, bytes: 1, started: Self.old(script).started, pid: 35080)
+        let his = try look("Film", last: [typed])
+        #expect(his.owner == nil && his.detail == "Terminal")
+        typed.detail = "Film"
+        typed.owner = JobOwner(name: "Film", chat: 35081)
+        let renamed = try look("Film 2", last: [typed])
+        #expect(renamed.owner == JobOwner(name: "Film 2", chat: 35081) && renamed.detail == "Film 2")
+    }
+
+    /// T221: two chats in one folder, one closes: the render it left behind keeps the name it had.
+    @Test func aJobKeepsItsNameWhenAChatOfItsFolderCloses() throws {
+        let nw = "/Users/o/Desktop/Projects/noodlewhy", script = Self.row(35050, 1, Self.python), other = Self.row(35051, 725, Self.cli)
+        func look(_ rows: [ProcessRow], last: [WorkItem] = []) throws -> WorkItem {
+            try #require(ActiveWork.find(Self.tree + rows.map { Self.old($0) }, previous: [:], interval: 0, myUID: Self.me, home: "/Users/o", now: Self.now, last: last,
+                                         underLaunchd: { _ in .detached }, chatName: { [35051: "Shorts", 35052: "Noodlewhy"][$0] }, cwd: { [35050: nw, 35051: nw, 35052: nw][$0] })
+                .first { $0.pid == 35050 })
+        }
+        let both = try look([script, other, Self.row(35052, 725, Self.cli)])
+        let alone = try look([script, other])
+        #expect(both.detail == "noodlewhy" && alone.detail == "Shorts")
+        #expect(try look([script, other], last: [both]).detail == "noodlewhy")
+    }
+
+    /// T210: the owner named his chats; the folder's name ("ios -android games") did not tell him which one it was.
+    @Test func aSessionAndItsCommandsCarryTheChatsOwnName() {
+        let work = Self.look([Self.row(35030, 725, Self.cli), Self.row(35031, 35030, "/bin/zsh"), Self.row(35032, 35031, "/opt/homebrew/bin/node")],
+                             chats: [35030: "Gnomando"], folders: [35030: "/Users/o/Desktop/Projects/ios -android games", 11211: "/Users/o/noodlewhy"])
+        #expect(work.first { $0.pid == 35030 }?.detail == "Gnomando" && work.first { $0.pid == 35032 }?.detail == "Claude Code · Gnomando")
+        #expect(work.first { $0.pid == 35030 }?.folder == "/Users/o/Desktop/Projects/ios -android games", "its folder still finds its transcript")
+        #expect(work.first { $0.pid == 11211 }?.detail == "noodlewhy", "a chat with no name keeps its folder's")
     }
 }

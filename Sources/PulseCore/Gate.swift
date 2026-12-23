@@ -44,6 +44,10 @@ public struct GateRequest: Codable, Sendable, Equatable, Identifiable {
     /// When the job joined the line for real: its time for a timed job, else when it asked. The line is in this order,
     /// so a timed job set last night does not jump the jobs asked before it came due (DECISIONS 2026-11-20 T44).
     public var dueAt: Date { max(askedAt, startAfter ?? askedAt) }
+    /// A timed job before its time: not in the line yet. Judged by the time it was given, never by when it asked: once the
+    /// clock is set back every waiting job had asked "later than now", and was held as a timed one until the clock was
+    /// back where it had been (T196).
+    public func isEarly(at now: Date) -> Bool { startAfter.map { $0 > now } ?? false }
 }
 
 /// Steinra's answer to one request.
@@ -57,6 +61,9 @@ public struct GateGrant: Codable, Sendable, Equatable {
 public struct GateReading: Sendable, Equatable {
     /// Memory a new job can take while pressure stays normal (`MemorySnapshot.forJobs`: free plus inactive pages).
     public var availableRAM: UInt64?
+    /// What Windows can still promise: its commit limit (memory and page file) less all that programs have asked for, touched or not. At its end every
+    /// program's next ask fails, however much memory is free. nil on the Mac, which has no such limit.
+    public var commitFree: UInt64?
     public var pressure: PressureLevel
     /// The GPU's busy percent, averaged over the last few samples; nil when it could not be read.
     public var gpuBusy: Double?
@@ -78,7 +85,8 @@ public struct GateReading: Sendable, Equatable {
 
     public init(availableRAM: UInt64?, pressure: PressureLevel, gpuBusy: Double?, totalRAM: UInt64? = nil,
                 renderRunning: Bool = false, cpuBusy: Double? = nil, celsius: Double? = nil, hottestSoC: Double? = nil,
-                gamerMode: Bool = false) {
+                gamerMode: Bool = false, commitFree: UInt64? = nil) {
+        self.commitFree = commitFree
         self.availableRAM = availableRAM; self.pressure = pressure; self.gpuBusy = gpuBusy; self.totalRAM = totalRAM
         self.renderRunning = renderRunning; self.cpuBusy = cpuBusy; self.celsius = celsius
         self.hottestSoC = hottestSoC; self.gamerMode = gamerMode
@@ -89,10 +97,10 @@ extension GateReading {
     /// Windows' reading: its one temperature, the hottest sensor (T107), is both the idle start's `celsius` and `Heat`'s
     /// `hottestSoC` (T116), so the two rules never judge different sensors.
     public static func windows(availableRAM: UInt64?, pressure: PressureLevel, gpuBusy: Double?, totalRAM: UInt64?,
-                               renderRunning: Bool, cpuBusy: Double?, celsius: Double?, gamerMode: Bool) -> GateReading {
+                               renderRunning: Bool, cpuBusy: Double?, celsius: Double?, gamerMode: Bool, commitFree: UInt64?) -> GateReading {
         GateReading(availableRAM: availableRAM, pressure: pressure, gpuBusy: gpuBusy, totalRAM: totalRAM,
                     renderRunning: renderRunning, cpuBusy: cpuBusy, celsius: celsius, hottestSoC: celsius,
-                    gamerMode: gamerMode)
+                    gamerMode: gamerMode, commitFree: commitFree)
     }
 }
 
@@ -104,7 +112,9 @@ public enum GateWait: Sendable, Equatable, Codable {
     case heat(celsius: Double)
     /// `startsAt`: the free memory it starts at (`Gate.wanted`: its need plus the headroom) — what the owner is shown,
     /// since a row reading "needs 12 GB, 15 GB free" looked like a job that fits (T39). nil in a state written before.
-    case memory(need: UInt64, available: UInt64, startsAt: UInt64? = nil)
+    /// `promised`: true when `available` is what Windows can still promise (`GateReading.commitFree`), the smaller of the two then: called free
+    /// memory, it stood beside a page that shows more free (T223, J7). Else nil, so an older `steinra` reads the state it knows.
+    case memory(need: UInt64, available: UInt64, startsAt: UInt64? = nil, promised: Bool? = nil)
     /// The GPU is at or over `limit` (`Gate.gpuLimit`); nil in a state written before the limit was told.
     case gpuBusy(percent: Double, limit: Double? = nil)
     /// A GPU job started less than `Gate.warmup` ago and has not reached its load yet.
@@ -291,10 +301,11 @@ public enum Gate {
     /// first waits for memory, and ends when it starts, stops waiting for memory, or every job that fits is far from
     /// it; with no later job that fits, nothing is decided and an approach under way goes on.
     public static func nearLine(previous: NearLine?, waiting: [GateRequest], running: [Running], reading: GateReading,
-                                now: Date) -> NearLine? {
-        let line = ordered(waiting.filter { $0.dueAt <= now })
-        let why = reasons(waiting: line, running: running, reading: reading, now: now)
-        guard let first = line.first, let gap = gap(of: first, why) else { return nil }
+                                now: Date, owners: First = First()) -> NearLine? {
+        let line = ordered(waiting.filter { !$0.isEarly(at: now) }, first: owners.ids)
+        let why = reasons(waiting: line, running: running, reading: reading, now: now, owners: owners)
+        // The owner's first project has its own hold (`reasons`): both together held a job for twenty minutes.
+        guard let first = line.first, !owners.ids.contains(first.id), let gap = gap(of: first, why) else { return nil }
         let same = previous?.first == first.id ? previous : nil
         let fitting = line.dropFirst().filter { why[$0.id] == nil }
         if fitting.isEmpty { return same }
@@ -304,7 +315,7 @@ public enum Gate {
 
     /// How much more must be free before the first starts, when it waits for memory.
     static func gap(of first: GateRequest, _ why: [String: GateWait]) -> UInt64? {
-        guard case .memory(_, let available, let startsAt?) = why[first.id] else { return nil }
+        guard case .memory(_, let available, let startsAt?, _) = why[first.id] else { return nil }
         return startsAt > available ? startsAt - available : 0
     }
 
@@ -332,28 +343,40 @@ public enum Gate {
     /// - waiting: requests without a grant.
     /// - running: granted jobs whose client is still alive.
     /// - nearLine: the first's approach (`nearLine(previous:…)`); nil holds nobody.
+    /// - owners: the requests of the project the owner put first (T209): they stand before the others.
     public static func next(waiting: [GateRequest], running: [Running], reading: GateReading, now: Date,
-                            nearLine: NearLine? = nil) -> Decision {
-        let line = ordered(waiting)
+                            nearLine: NearLine? = nil, owners: First = First()) -> Decision {
+        let line = ordered(waiting, first: owners.ids)
         guard let first = line.first else { return .idle }
-        let why = reasons(waiting: line, running: running, reading: reading, now: now, nearLine: nearLine)
+        let why = reasons(waiting: line, running: running, reading: reading, now: now, nearLine: nearLine, owners: owners)
         if let starts = line.first(where: { why[$0.id] == nil }) { return .grant(starts.id) }
         return .wait(first.id, why[first.id] ?? .unread)
     }
 
     /// Why each waiting request does not start now; a request missing from the result may start. Each waits only for
     /// its own room (owner, 2026-12-14), never for a job asked before it - unless the first is near its start for
-    /// under `nearLineHold` of its approach (`nearLine`, T133).
+    /// under `nearLineHold` of its approach (`nearLine`, T133), or a job of the owner's first project waits, which holds every other for as
+    /// long at most (T209).
     public static func reasons(waiting: [GateRequest], running: [Running], reading: GateReading, now: Date,
-                               nearLine: NearLine? = nil) -> [String: GateWait] {
+                               nearLine: NearLine? = nil, owners: First = First()) -> [String: GateWait] {
         var why: [String: GateWait] = [:]
         // A timed job before its time is not in the line yet: it neither starts nor holds the line as its first.
-        for r in waiting where r.dueAt > now { why[r.id] = .timed(at: r.dueAt) }
-        let line = ordered(waiting.filter { $0.dueAt <= now })
+        for r in waiting where r.isEarly(at: now) { why[r.id] = .timed(at: r.dueAt) }
+        let line = ordered(waiting.filter { !$0.isEarly(at: now) }, first: owners.ids)
         guard let first = line.first else { return why }
         let (reading, loading) = judged(reading, running: running, now: now)
         for r in line {
-            if let own = room(need: r.need, gpu: r.gpu, reading: reading, loading: loading) { why[r.id] = own }
+            let heatHolds = !(owners.ignoresHeat && owners.ids.contains(r.id))
+            if let own = room(need: r.need, gpu: r.gpu, reading: reading, loading: loading, heatHolds: heatHolds) { why[r.id] = own }
+        }
+        // Said as T133's hold is: an older `steinra` that reads the state knows no other word for it, and would take Steinra for gone.
+        // Ten minutes of the held job's own waiting: counted by the first project's, each new job of it began them again, and with two agents
+        // on it another project's small job did not start in four hours.
+        if let waits = line.first(where: { owners.ids.contains($0.id) && why[$0.id] != nil }) {
+            let gap = gap(of: waits, why) ?? 0
+            for r in line where !owners.ids.contains(r.id) && why[r.id] == nil && max(r.dueAt, owners.since).isWithin(nearLineHold, of: now) {
+                why[r.id] = .nearLine(first: waits.name, gap: gap)
+            }
         }
         if let nearLine, nearLine.first == first.id, nearLine.since.isWithin(nearLineHold, of: now),
            let gap = gap(of: first, why) {
@@ -388,8 +411,9 @@ public enum Gate {
         return min(wanted, UInt64(Double(total) * maxShareWaitedFor))
     }
 
-    static func ordered(_ waiting: [GateRequest]) -> [GateRequest] {
-        waiting.sorted { ($0.dueAt, $0.id) < ($1.dueAt, $1.id) }
+    static func ordered(_ waiting: [GateRequest], first: Set<String> = []) -> [GateRequest] {
+        func rank(_ r: GateRequest) -> Int { first.contains(r.id) ? 0 : 1 }
+        return waiting.sorted { (rank($0), $0.dueAt, $0.id) < (rank($1), $1.dueAt, $1.id) }
     }
 
     /// A job let run less than `warmup` ago: still loading, so its need is held back and a GPU one blocks the next.
@@ -402,15 +426,18 @@ public enum Gate {
     /// The one room rule, for the gate's requests and for the run order's paused jobs (T30, owner 2026-11-16: "there is GPU and
     /// RAM, so why does it not start"): nil when a job needing `need` (and the GPU, when `gpu`) may start now, else why
     /// not. Unknown is never read as room.
-    public static func room(need: UInt64, gpu: Bool, reading: GateReading, loading: [Loading]) -> GateWait? {
+    public static func room(need: UInt64, gpu: Bool, reading: GateReading, loading: [Loading], heatHolds: Bool = true) -> GateWait? {
         if reading.gamerMode { return .gamerMode }
         if reading.pressure != .normal { return reading.pressure == .unknown ? .unread : .pressure(reading.pressure) }
-        if let c = reading.hottestSoC, Heat.isHot(c) { return .heat(celsius: c) }
-        guard let available = reading.availableRAM else { return .unread }
+        if heatHolds, let c = reading.hottestSoC, Heat.isHot(c) { return .heat(celsius: c) }
+        guard let physical = reading.availableRAM else { return .unread }
+        // The smaller of the two (T228, laptop 2026-12-23): a build started beside a render with 6 GB free, and 4 min later 2.4 GB were free and 0.3 GB
+        // left to promise, where its compiler could not go on. The page file, Windows' to grow, had not grown an hour later.
+        let available = min(physical, reading.commitFree ?? .max)
         let held = loading.reduce(UInt64(0)) { $0 + $1.need }
         let free = available > held ? available - held : 0
         let startsAt = wanted(need: need, totalRAM: reading.totalRAM, idle: idle(reading, loading: loading))
-        if free < startsAt { return .memory(need: need, available: free, startsAt: startsAt) }
+        if free < startsAt { return .memory(need: need, available: free, startsAt: startsAt, promised: available < physical ? true : nil) }
         if gpu {
             if loading.contains(where: \.gpu) { return .gpuJobStarting }
             guard let busy = reading.gpuBusy else { return .unread }
@@ -421,8 +448,8 @@ public enum Gate {
     }
 
     /// Where each waiting request stands, for the owner and for the agent waiting on it.
-    public static func places(waiting: [GateRequest]) -> [String: Int] {
-        Dictionary(uniqueKeysWithValues: ordered(waiting).enumerated().map { ($1.id, $0 + 1) })
+    public static func places(waiting: [GateRequest], first: Set<String> = []) -> [String: Int] {
+        Dictionary(uniqueKeysWithValues: ordered(waiting, first: first).enumerated().map { ($1.id, $0 + 1) })
     }
 }
 
@@ -437,22 +464,28 @@ public struct GateState: Codable, Sendable, Equatable {
         /// The folder the job was asked from: which project, so which agent, asked it (owner, 2026-12-13). Optional: a
         /// state written before reads as unknown.
         public var folder: String?
+        /// Its `steinra run`, for whose it is (T221). Optional for the same reason.
+        public var client: Int32?
+        /// That command stands still (Ctrl-Z, T231): it keeps its place, and is let run once it goes on. Optional for the same reason; its `wait` is nil.
+        public var isStopped: Bool?
         public init(id: String, name: String, place: Int, wait: GateWait?, need: UInt64? = nil, startsAt: UInt64? = nil,
-                    folder: String? = nil) {
+                    folder: String? = nil, client: Int32? = nil, isStopped: Bool? = nil) {
             self.id = id; self.name = name; self.place = place; self.wait = wait; self.need = need; self.startsAt = startsAt
-            self.folder = folder
+            self.folder = folder; self.client = client; self.isStopped = isStopped
         }
     }
     public struct Job: Codable, Sendable, Equatable {
         public var id: String, name: String, pid: Int32?, gpu: Bool, needRAM: UInt64, grantedAt: Date, paused: Bool
         /// T95: asked without `--gpu` but seen using the GPU (`GPUUse`). Optional: a state written before reads as no.
         public var gpuSeen: Bool?
-        /// As `Waiting.folder`.
-        public var folder: String?
+        /// As `Waiting.folder` and `Waiting.client`.
+        public var folder: String?, client: Int32?
+        /// Asked for the GPU, or seen on it.
+        public var onGPU: Bool { gpu || gpuSeen == true }
         public init(id: String, name: String, pid: Int32?, gpu: Bool, needRAM: UInt64, grantedAt: Date, paused: Bool,
-                    gpuSeen: Bool? = nil, folder: String? = nil) {
+                    gpuSeen: Bool? = nil, folder: String? = nil, client: Int32? = nil) {
             self.id = id; self.name = name; self.pid = pid; self.gpu = gpu; self.needRAM = needRAM
-            self.grantedAt = grantedAt; self.paused = paused; self.gpuSeen = gpuSeen; self.folder = folder
+            self.grantedAt = grantedAt; self.paused = paused; self.gpuSeen = gpuSeen; self.folder = folder; self.client = client
         }
     }
     public var time: Date
@@ -474,6 +507,14 @@ public struct GateState: Codable, Sendable, Equatable {
     /// written before.
     public var hottestSoC: Double?
 
+    /// T208: who uses the processor most, read only while a job waits for heat; nil otherwise, and in a state written before.
+    public var heatMakers: [HeatMaker]?
+    /// T228: as `GateReading.commitFree`, for `steinra status`; nil on the Mac, and in a state written before.
+    public var commitFree: UInt64?
+    /// T209: the folder of the project the owner put first, and until when; nil while he put none, and in a state written before.
+    public var firstProject: String?
+    public var firstUntil: Date?
+
     /// Who closed Steinra, which tells a waiting client what to do (`Gate.whileStale`).
     public enum ClosedBy: String, Codable, Sendable {
         /// The owner's Quit, which asked first while a job waited (owner, 2026-11-29): the waits end at once.
@@ -485,20 +526,37 @@ public struct GateState: Codable, Sendable, Equatable {
 
     public init(time: Date, availableRAM: UInt64?, pressure: PressureLevel, gpuBusy: Double?, waiting: [Waiting], running: [Job],
                 cancelled: [String]? = nil, closedBy: ClosedBy? = nil, gpuHolders: [GPUHolder]? = nil,
-                hottestSoC: Double? = nil) {
+                hottestSoC: Double? = nil, heatMakers: [HeatMaker]? = nil) {
         self.time = time; self.availableRAM = availableRAM; self.pressure = pressure; self.gpuBusy = gpuBusy
         self.waiting = waiting; self.running = running; self.cancelled = cancelled; self.closedBy = closedBy
-        self.gpuHolders = gpuHolders; self.hottestSoC = hottestSoC
+        self.gpuHolders = gpuHolders; self.hottestSoC = hottestSoC; self.heatMakers = heatMakers
+    }
+
+    /// The reading as the gate judges a waiting job by it (`Gate.judged`): a job of its own on the GPU counts as a render, whatever its
+    /// program is. The run order judged by the bare one and started a render the gate would have held (T205).
+    public func beside(_ reading: GateReading) -> GateReading {
+        var judged = reading
+        if running.contains(where: { $0.onGPU && !$0.paused }) { judged.renderRunning = true }
+        return judged
     }
 
     public func wasCancelled(_ id: String) -> Bool { cancelled?.contains(id) ?? false }
+
+    /// Whether the next look must judge by a process list read now: a job waits for room, a timed one's time has come, a request nobody has
+    /// judged is there, or a running job was told as paused. An old list let a GPU job in beside a render it did not know (T205).
+    /// - listTellsPauses: whether a pause is known by the list alone; the Mac asks its kernel, and a paused job had it read every look, for days.
+    public func wantsFreshList(asked: Set<String>, now: Date, listTellsPauses: Bool = true) -> Bool {
+        waitsForRoom || listTellsPauses && running.contains(where: \.paused) || !asked.isSubset(of: Set(waiting.map(\.id) + running.map(\.id)))
+            || waiting.contains { if case .timed(let at) = $0.wait { at <= now } else { false } }
+    }
 
     /// A job waits for room now — not a timed one before its time (T44): only these need the process list read every
     /// look (2.3 ms a read), which a job set for 03:00 would otherwise cost all evening.
     public var waitsForRoom: Bool {
         waiting.contains { w in
             if case .timed = w.wait { return false }
-            return true
+            // Nor one that stands still (Ctrl-Z): it is asked of the kernel, and had the list read every look for as long as it stood (T233).
+            return w.isStopped != true
         }
     }
 
@@ -529,6 +587,8 @@ public enum GateWaitEnd: String, Codable, Sendable, CaseIterable {
     case steinraGone
     /// The owner quit Steinra while it waited, after Steinra asked (T90).
     case steinraQuit
+    /// Its request left Steinra's folder while it waited: Steinra took this `steinra run` for one that had ended (T205).
+    case dropped
 
     /// The line the client prints and `job_status` shows. English: it is read by agents, not shown in the app.
     public var note: String {
@@ -537,6 +597,7 @@ public enum GateWaitEnd: String, Codable, Sendable, CaseIterable {
             "cancelled by the owner in Steinra (My jobs) — the job was not started; do not run it again unless the owner asks"  // not words: read by agents, never shown in the app
         case .stoppedWhileWaiting: "stopped while waiting — the job was not started"  // not words: read by agents
         case .steinraGone: "Steinra stopped answering — the job was not started"  // not words: read by agents
+        case .dropped: "Steinra no longer lists this job (it could not see this steinra process - started as administrator?) — the job was not started; run it again"  // not words: read by agents
         case .steinraQuit: "the owner quit Steinra — the job was not started; ask again when Steinra runs"  // not words: read by agents
         }
     }

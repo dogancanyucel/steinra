@@ -38,13 +38,16 @@ struct GroupHistoryCard: View {
                         Text(tf(.historyRecorded, ["recorded": Format.minutes(s.recordedMinutes), "total": total(span)]))
                             .font(.system(size: 11)).foregroundStyle(theme.dim)
                         rows(s)
+                        if let note = MemoryWords.byKind(sum: UInt64((s.bars.map { $0.meanGB.values.reduce(0, +) }.max() ?? 0) * 1_073_741_824), used: ProcessInfo.processInfo.physicalMemory) {
+                            Text(note).font(.system(size: 11)).foregroundStyle(theme.dim).fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 } else {
                     ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: 160)
                 }
             }
         }
-        .task(id: span) {
+        .whileSeen(id: span) {
             while !Task.isCancelled {
                 summary = await load(span)
                 try? await Task.sleep(for: .seconds(Self.refreshSeconds))
@@ -75,8 +78,7 @@ struct GroupHistoryCard: View {
         let values = ChartAxis.values(upTo: totals.max() ?? 0, count: 3)
         let digits = ChartAxis.digits(for: values)
         let top = max(values.last ?? 1, 0.0001)
-        let count = s.span == .month ? 5 : s.span == .week ? 7 : 6
-        return PlotFrame(from: from, to: end, values: values, times: ChartAxis.times(from: from, to: end, count: count),
+        return PlotFrame(from: from, to: end, values: values, times: s.ticks(),
                          valueText: { Format.gigabytes($0, digits: digits) },
                          timeText: { t in
                              let date = Date(timeIntervalSince1970: t)

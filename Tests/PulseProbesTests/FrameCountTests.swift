@@ -71,5 +71,8 @@ import PulseCore
         let before = try #require(ProcessProbe.started(pid)).addingTimeInterval(-60)
         try fm.setAttributes([.modificationDate: before], ofItemAtPath: file)
         #expect(JobsProbe.heavyLock(file) == nil && JobsProbe.reservations(in: dir).isEmpty)
+        // T196: a root process holds the pid now, and macOS does not tell when it started: heavy-run is never root's.
+        #expect(JobsProbe.isAlive(1) && ProcessProbe.started(1) == nil, "set up")
+        #expect(!JobsProbe.wrote(1, by: Date()))
     }
 }

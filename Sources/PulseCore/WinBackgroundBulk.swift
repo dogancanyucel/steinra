@@ -25,12 +25,12 @@ public enum WinBackgroundBulk {
     public static let requestName = "background-disable.txt"  // not words: a file's name
     public static let reportName = "background-disable-report.txt"  // not words: a file's name
 
-    /// `--disable-background <request> --background-report <report>`.
-    public static func elevatedArguments(request: String, report: String) -> [String] {
-        ["--disable-background", request, "--background-report", report]  // not words: flags
+    /// `--disable-background <request> --background-report <report> --request-sha256 <hex> --report-id <id>`.
+    public static func elevatedArguments(request: String, report: String, sha: String, reportID: String) -> [String] {
+        ["--disable-background", request, "--background-report", report] + ElevatedFiles.tie(sha: sha, reportID: reportID)  // not words: flags
     }
 
-    public static func elevatedFiles(_ arguments: [String]) -> (request: String, report: String)? {
+    public static func elevatedFiles(_ arguments: [String]) -> ElevatedFiles.Handoff? {
         ElevatedFiles.read(arguments, request: ("--disable-background", requestName), report: ("--background-report", reportName))  // not words: flags
     }
 

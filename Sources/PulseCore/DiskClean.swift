@@ -57,6 +57,9 @@ public struct DiskItem: Sendable, Equatable, Identifiable, Hashable {
     public var warning: DiskWarning?
     /// Whether it is still in use, and the fact that says so (T73).
     public var use: DiskUse
+    /// The Trash's row only: the file number of each of `paths`. A name in the Trash can be another file by the time it is
+    /// emptied, one moved there since, and that one is not what the row listed (T206).
+    public var numbers: [UInt64]? = nil
     public var id: String { category.rawValue + ":" + target }
     public init(category: DiskCategory, target: String, label: DiskLabel, paths: [String], bytes: UInt64?, ticked: Bool,
                 warning: DiskWarning? = nil, use: DiskUse = .unknown) {
@@ -74,6 +77,8 @@ public enum DiskLabel: Sendable, Hashable, ExpressibleByStringLiteral {
     case simulator(name: String, runtime: String, runtimeMissing: Bool)
     /// T134: an older simulator runtime Xcode downloaded ("iOS 26.5"), removed with `simctl runtime delete`.
     case simRuntime(String)
+    /// T197: a copy of a runtime macOS cannot open ("Unusable"), removed the same way.
+    case brokenSimRuntime(String)
     /// A local Time Machine snapshot, by its date name.
     case snapshot(String)
     /// The Trash as one row: how many entries it holds.
@@ -117,8 +122,17 @@ public enum DiskProblem: Sendable, Equatable {
 
 public struct DiskFailure: Sendable, Equatable {
     public var label: DiskLabel
+    /// Empty on Windows for a row that was gone by itself: no failure, but none of its size was moved (T223, B6).
     public var problems: [DiskProblem]
-    public init(label: DiskLabel, problems: [DiskProblem]) { self.label = label; self.problems = problems }
+    /// The row it belongs to (`WinDiskItem.tickKey`): two rows may read the same (T202, G2-11). nil on the Mac.
+    public var key: String?
+    /// What went although the rest did not (T211); nil when nothing did. The Mac counts it in its `Outcome`.
+    public var freed: UInt64?
+    /// A part of it went, whatever its size: "Not removed" would be false (T213).
+    public var partly: Bool
+    public init(label: DiskLabel, problems: [DiskProblem], key: String? = nil, freed: UInt64? = nil, partly: Bool = false) {
+        self.label = label; self.problems = problems; self.key = key; self.freed = freed; self.partly = partly
+    }
 }
 
 public enum DiskRules {
@@ -167,6 +181,11 @@ public enum DiskRules {
         let dir = androidAVDs(home: home), name = (folder as NSString).lastPathComponent
         guard folder == dir + "/" + name, name.hasSuffix(".avd"), name.count > 4, !name.hasPrefix("."), !name.contains("..") else { return nil }
         return (folder, dir + "/" + String(name.dropLast(4)) + ".ini")
+    }
+
+    /// The `.avd` folders an emulator's `.ini` names, in the order the emulator looks: `path=` is absolute, `path.rel=avd/<name>.avd` is relative to ~/.android.
+    public static func avdFolders(ini: String, home: String) -> [String] {
+        [iniValue("path", in: ini), iniValue("path.rel", in: ini).map { (androidAVDs(home: home) as NSString).deletingLastPathComponent + "/" + $0 }].compactMap { $0 }
     }
 
     /// Whether a process runs the emulator `id`: Android Studio and the `emulator` command pass `-avd <id>` (or `@<id>`)
@@ -219,6 +238,21 @@ public enum DiskRules {
         }
     }
 
+    /// A file every engine version holds, the Launcher's own and a source build alike.
+    public static let engineMarker = "Engine/Build/Build.version"  // not words: a path
+
+    /// Whether a folder the Launcher's list names is an engine's own: it holds the engine's version file, it is reached by its
+    /// own path, and it is no folder of the owner's as a whole. The list is a file any program can write: an entry naming
+    /// ~/Documents was shown as an engine version and moved to the Trash whole (T196; the laptop's b2bcc1b9).
+    /// - moved: where the owner's Documents and the like really are when a link in the home folder points elsewhere
+    ///   (`OwnFolders.refusal`). - resolve: the path with its links followed. - holds: whether a file is there.
+    public static func isEngineFolder(_ path: String, home: String, moved: [String], resolve: (String) -> String, holds: (String) -> Bool) -> Bool {
+        guard OwnFolders.isPlain(path), path.split(separator: "/").count >= 3, path != home, !home.hasPrefix(path + "/"),
+              !path.hasPrefix(home + "/") || OwnFolders.placeRefusal(path, home: home) == nil,
+              !moved.contains(where: { path == $0 || $0.hasPrefix(path + "/") }) else { return false }
+        return resolve(path) == path && holds(path + "/" + engineMarker)
+    }
+
     /// The Launcher's list without every entry installed at `location` (the engine and its plugins), keeping every
     /// other entry and key as they were; nil when the file is not the Launcher's JSON. Without this the Launcher shows a
     /// removed engine as installed, and its Launch button fails.
@@ -236,6 +270,23 @@ public enum DiskRules {
         return v
     }
 
+    /// Unreal writes a settings file as UTF-8, or as UTF-16 with its mark once it holds a letter outside ASCII: read as UTF-8 alone, a project under "Été" held no
+    /// engine on the Mac (T242).
+    public static func unrealText(_ data: Data) -> String {
+        data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]) ? String(data: data, encoding: .utf16) ?? "" : String(decoding: data, as: UTF8.self)
+    }
+
+    /// The projects an engine version's editor opened last, from its settings: `RecentlyOpenedProjectFiles=(ProjectName="<path>",…)`.
+    /// - isPath: a whole path as this system writes one.
+    public static func recentProjects(editorSettings: String, isPath: (String) -> Bool = { $0.hasPrefix("/") }) -> [String] {
+        editorSettings.split(whereSeparator: \.isNewline).compactMap { line in
+            guard line.hasPrefix("RecentlyOpenedProjectFiles="), let from = line.range(of: "ProjectName=\""),  // not words: a settings file's keys
+                  let to = line[from.upperBound...].firstIndex(of: "\"") else { return nil }
+            let path = String(line[from.upperBound..<to])
+            return isPath(path) && path.hasSuffix(".uproject") ? path : nil
+        }
+    }
+
     /// Unreal's own data folder for one engine version (`<unrealData>/5.9`): written each time that version runs, so
     /// its newest change dates the version's last use.
     public static func unrealVersionData(_ version: String, home: String) -> String { unrealData(home: home) + "/" + version }
@@ -248,6 +299,9 @@ public enum DiskRules {
         /// The tool's name, a product's name and never a word to translate.
         public var tool: String
     }
+
+    /// The tools that clone or hard-link their cache into every project: what deleting it gives back is less than its files hold.
+    public static let sharingTools: Set<String> = ["uv", "pnpm"]
 
     /// The developer tool caches offered, measured on this Mac 2026-12-15 (Gradle 3.7 GB + 0.4 GB, uv 2.4 GB, SwiftPM
     /// 0.8 GB, Cargo 0.4 GB, Go 0.1 GB). Left out on purpose: Go's module cache (`~/go/pkg/mod`), whose files Go makes
@@ -295,6 +349,28 @@ public enum DiskRules {
             && !name.hasPrefix(ThisApp.bundleID)
     }
 
+    /// The JetBrains programs and Android Studio keep Local History, the old versions of the owner's own files, among their caches
+    /// (`JetBrains/PyCharm2026.2/LocalHistory`): nothing makes it again, and the page says that nothing he made is lost (T206).
+    public static let localHistory = "LocalHistory"  // not words: a folder's name
+
+    /// Whether a process runs from something named after a cache folder: "Google" is held by /Applications/Google Chrome.app,
+    /// "media" not by /usr/libexec/mediaanalysisd.
+    public static func names(_ folder: String, in path: String) -> Bool {
+        path.split(separator: "/").contains { $0 == folder || $0.hasPrefix(folder + " ") || $0.hasPrefix(folder + ".") }
+    }
+
+    /// Whether the app a process belongs to is one of a maker's product folders: `PyCharm2026.2` is /Applications/PyCharm.app's,
+    /// `AndroidStudio2026.1.3` Android Studio's.
+    public static func isProduct(_ folders: [String], of path: String) -> Bool {
+        guard let app = path.split(separator: "/").first(where: { $0.hasSuffix(".app") })?.dropLast(4) else { return false }
+        func plain(_ s: some StringProtocol) -> String { s.lowercased().filter { $0 != " " } }
+        let name = plain(app)
+        return folders.contains { f in
+            let product = plain(f).reversed().drop { $0.isNumber || $0 == "." }
+            return product.count >= 3 && String(product.reversed()) == name
+        }
+    }
+
     /// T134: Unreal's Zen store, the DerivedDataCache's newer home (18 GB on this Mac, 2026-12-15); `Zen/Install`, the
     /// server itself, stays.
     public static func unrealZen(home: String) -> String { home + "/Library/Application Support/Epic/UnrealEngine/Common/Zen/Data" }
@@ -327,8 +403,9 @@ public enum DiskRules {
 
     /// The guard every path passes right before it is moved. A render folder is allowed only under ~/Desktop/Projects,
     /// only with its `FINISHED` file, and never the project folder itself (it must sit at least two levels below it).
+    /// - holdsHistory: whether a folder is an IDE's or a maker's that has `localHistory` in it.
     public static func isRemovable(_ path: String, home: String, hasFinishedFile: (String) -> Bool,
-                                   aiStores: AIModels.Stores? = nil,
+                                   aiStores: AIModels.Stores? = nil, holdsHistory: (String) -> Bool = { _ in false },
                                    resolve: (String) -> String = { ($0 as NSString).resolvingSymlinksInPath }) -> Bool {
         // Only plain absolute paths: "root//" or "root/" would name the root itself once something normalises them.
         guard path.hasPrefix("/"), !path.contains("//"), !path.hasSuffix("/"),
@@ -338,9 +415,12 @@ public enum DiskRules {
         // through a link, never pass.
         let caches = libraryCaches(home: home) + "/"
         for p in [path, real] where p.hasPrefix(caches) {
-            if isAppleCache(String(p.dropFirst(caches.count).split(separator: "/").first ?? "")) { return false }
+            let parts = p.dropFirst(caches.count).split(separator: "/")
+            if isAppleCache(String(parts.first ?? "")) || parts.contains(where: { $0 == localHistory }) || holdsHistory(p) { return false }
         }
         for root in roots(home: home, aiStores: aiStores) + [unrealCrashes(of: path, home: home)].compactMap({ $0 }) {
+            // /Users/Shared is every account's: the vault there made a link would carry the Trash into the folder it names.
+            if root.hasPrefix("/Users/Shared/"), resolve(root) != root { continue }
             let r = root + "/"
             if path.hasPrefix(r), path.count > r.count, real.hasPrefix(r) || real.hasPrefix(resolve(root) + "/") { return true }
         }
@@ -446,6 +526,8 @@ public enum DiskRules {
 
     public struct Simulator: Sendable, Equatable {
         public var udid: String
+        /// "com.apple.CoreSimulator.SimRuntime.iOS-27-2", as the runtime list names it too.
+        public var runtimeID = ""
         public var name: String
         public var runtime: String
         public var available: Bool
@@ -454,15 +536,21 @@ public enum DiskRules {
         public var booted: Bool = false
     }
 
-    /// `xcrun simctl list devices -j`.
-    public static func simulators(json: Data) -> [Simulator] {
+    /// The runtimes `xcrun simctl runtime list -j` knows, whatever their state; nil when it is not that list.
+    public static func runtimeIDs(json: Data) -> Set<String>? {
+        guard let root = try? JSONSerialization.jsonObject(with: json) as? [String: [String: Any]] else { return nil }
+        return Set(root.values.compactMap { $0["runtimeIdentifier"] as? String })
+    }
+
+    /// `xcrun simctl list devices -j`; nil when it is not that list, which is not the same as no simulator.
+    public static func simulators(json: Data) -> [Simulator]? {
         guard let root = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
-              let devices = root["devices"] as? [String: [[String: Any]]] else { return [] }
+              let devices = root["devices"] as? [String: [[String: Any]]] else { return nil }
         return devices.flatMap { runtime, list in
             list.compactMap { d in
                 guard let udid = d["udid"] as? String, UUID(uuidString: udid) != nil else { return nil }
                 let rt = runtimeName(runtime)
-                return Simulator(udid: udid, name: d["name"] as? String ?? "?", runtime: rt,
+                return Simulator(udid: udid, runtimeID: runtime, name: d["name"] as? String ?? "?", runtime: rt,
                                  available: d["isAvailable"] as? Bool ?? false, dataPath: d["dataPath"] as? String ?? "",
                                  lastBooted: d["lastBootedAt"] as? String, booted: d["state"] as? String == "Booted")
             }
@@ -476,43 +564,67 @@ public enum DiskRules {
         public var name: String
         public var bytes: UInt64?
         public var lastUsed: Date?
+        /// `state` "Unusable": macOS cannot open it, so no simulator starts on it.
+        public var isBroken = false
     }
 
     /// T134: the runtimes `xcrun simctl runtime list -j` calls deletable and ready, older than the newest version of
-    /// their own platform — the newest is what Xcode builds and runs on, so it is never offered.
+    /// their own platform — the newest is what Xcode builds and runs on, so it is never offered. T197: a broken copy too,
+    /// whatever its version, while a working copy of the same build stands beside it (a second watchOS 27.0 24R362,
+    /// "Cryptex Mount Preferred", held 3.8 GB unlisted, 2026-12-22). Only "Unusable" is broken: a runtime being downloaded
+    /// or verified is not "Ready" either. The newest version is counted from the working copies.
     public static func oldRuntimes(json: Data) -> [SimRuntime] {
         guard let root = try? JSONSerialization.jsonObject(with: json) as? [String: [String: Any]] else { return [] }
-        struct Seen { var runtime: SimRuntime; var platform: String; var version: [Int] }
+        struct Seen { var runtime: SimRuntime; var platform: String; var version: [Int]; var build: String? }
         let dates = ISO8601DateFormatter()
         let seen: [Seen] = root.values.compactMap { r in
-            guard r["deletable"] as? Bool == true, r["state"] as? String == "Ready",
+            let state = r["state"] as? String
+            guard r["deletable"] as? Bool == true, state == "Ready" || state == "Unusable",
                   let id = r["identifier"] as? String, UUID(uuidString: id) != nil,
                   let rid = r["runtimeIdentifier"] as? String, let platform = r["platformIdentifier"] as? String,
                   let version = r["version"] as? String else { return nil }
             let numbers = version.split(separator: ".").compactMap { Int($0) }
             let size = (r["sizeBytes"] as? NSNumber)?.uint64Value
             return Seen(runtime: SimRuntime(id: id, name: runtimeName(rid), bytes: size,
-                                            lastUsed: (r["lastUsedAt"] as? String).flatMap(dates.date(from:))),
-                        platform: platform, version: numbers)
+                                            lastUsed: (r["lastUsedAt"] as? String).flatMap(dates.date(from:)),
+                                            isBroken: state == "Unusable"),
+                        platform: platform, version: numbers, build: r["build"] as? String)
         }
-        let newest = Dictionary(seen.map { ($0.platform, $0.version) }, uniquingKeysWith: { $0.lexicographicallyPrecedes($1) ? $1 : $0 })
-        return seen.filter { $0.version.lexicographicallyPrecedes(newest[$0.platform] ?? []) }.map(\.runtime)
-            .sorted { ($0.name, $0.id) < ($1.name, $1.id) }
+        let working = seen.filter { !$0.runtime.isBroken }
+        let newest = Dictionary(working.map { ($0.platform, $0.version) }, uniquingKeysWith: { $0.lexicographicallyPrecedes($1) ? $1 : $0 })
+        return seen.filter { s in
+            if s.runtime.isBroken, let build = s.build, working.contains(where: { $0.platform == s.platform && $0.build == build }) { return true }
+            return s.version.lexicographicallyPrecedes(newest[s.platform] ?? [])
+        }
+        .map(\.runtime).sorted { ($0.name, $0.id) < ($1.name, $1.id) }
     }
 
-    /// "com.apple.CoreSimulator.SimRuntime.iOS-18-2" → "iOS 18.2".
+    /// "com.apple.CoreSimulator.SimRuntime.iOS-18-2" → "iOS 18.2"; one device's own ("iOS-27-2-iPhone19-4") names it as
+    /// Apple writes a model, "iOS 27.2 (iPhone19,4)" (it read "iOS 27.2.iPhone19.4", T197).
     static func runtimeName(_ id: String) -> String {
         let parts = (id.split(separator: ".").last.map(String.init) ?? id).split(separator: "-")
         guard let os = parts.first else { return id }
-        return parts.count > 1 ? os + " " + parts.dropFirst().joined(separator: ".") : String(os)
+        let version = parts.dropFirst().prefix { $0.allSatisfy(\.isNumber) }
+        let device = parts.dropFirst(1 + version.count)
+        return String(os) + (version.isEmpty ? "" : " " + version.joined(separator: "."))
+            + (device.isEmpty ? "" : " (" + device.joined(separator: ",") + ")")
     }
 
-    /// The ticks after a category is scanned again (Scan again, or the rescan after a removal): an item seen before
-    /// keeps the owner's tick or untick; only a new item takes the category's default. Re-ticking by default put a
-    /// DerivedData folder the owner had unticked back into the next "Clean up selected".
-    public static func ticks(_ ticked: Set<String>, rescanned g: DiskGroup, seenBefore: Set<String>) -> Set<String> {
-        var out = ticked.subtracting(seenBefore)
-        for i in g.items where seenBefore.contains(i.id) ? ticked.contains(i.id) : i.ticked { out.insert(i.id) }
+    /// The ticks after a category is scanned again (Scan again, or the rescan after a removal). A row seen before keeps the
+    /// owner's own tick or untick; only a new one takes the scan's. Re-ticking by default put a DerivedData folder the owner had
+    /// unticked back into the next "Clean up selected". A tick the scan itself had set goes when the scan would not set it any
+    /// more (the row is in use now, or its use unknown), and the Trash keeps its tick only while it holds the very same things:
+    /// after a clean-up it holds what was just moved, and the next press erased that for good (T206).
+    /// - before: the category as it was last read; one that could not be read since says nothing about his ticks.
+    public static func ticks(_ ticked: Set<String>, rescanned g: DiskGroup, before: DiskGroup?) -> Set<String> {
+        guard !g.saysNothing else { return ticked }
+        let old = Dictionary((before?.items ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var out = ticked.subtracting(old.keys)
+        for i in g.items {
+            guard let was = old[i.id] else { if i.ticked { out.insert(i.id) }; continue }
+            let changed = i.category == .trash && (was.paths != i.paths || was.numbers != i.numbers)
+            if ticked.contains(i.id), !changed, i.ticked || !was.ticked { out.insert(i.id) }
+        }
         return out
     }
 }
@@ -525,6 +637,8 @@ public struct DiskGroup: Sendable, Equatable {
     public init(category: DiskCategory, items: [DiskItem], note: DiskNote? = nil) {
         self.category = category; self.items = items; self.note = note
     }
+    /// The category could not be read at all: its rows are unknown, not gone.
+    public var saysNothing: Bool { items.isEmpty && note?.unread == true }
     /// nil when any item's size is unknown (snapshots), or the category could not be read (a private Trash, simctl or
     /// tmutil silent), so a total never pretends to be complete. An unread category once summed to 0: its section said
     /// "Zero KB" and the weekly scan record held 0, so the next readable scan showed the Trash "grown" by all it held.

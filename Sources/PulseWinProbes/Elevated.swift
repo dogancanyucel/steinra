@@ -10,7 +10,11 @@ public enum Elevated {
         case exited(UInt32)
         /// The owner said No to Windows' prompt.
         case cancelled
+        /// Nothing ran.
         case couldNotStart
+        /// It began, and Windows gives no process to wait for: what it did is unknown. As `couldNotStart` (T202, G6-8) it read as nothing done,
+        /// and the way back of a service that may be disabled went with it (T223).
+        case unwatched
         case timedOut
     }
 
@@ -28,7 +32,7 @@ public enum Elevated {
             info.lpParameters = arguments
             info.nShow = Int32(SW_HIDE)
             guard ShellExecuteExW(&info) else { return GetLastError() == DWORD(ERROR_CANCELLED) ? .cancelled : .couldNotStart }
-            guard let process = info.hProcess else { return .exited(0) }
+            guard let process = info.hProcess else { return .unwatched }
             defer { CloseHandle(process) }
             if WaitForSingleObject(process, seconds * 1000) == DWORD(WAIT_TIMEOUT) { return .timedOut }
             var code: DWORD = 0

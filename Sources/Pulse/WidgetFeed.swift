@@ -21,21 +21,33 @@ final class WidgetFeed {
 
     /// The status as it would be shown now — also "Get Mac status"'s answer, so Shortcuts and the widget never differ.
     func status(_ s: Sample?, slow: SlowCause, now: Date = Date()) -> WidgetStatus {
-        let gate = GateKeeper.shared.state
-        let gateJobs = (gate?.running ?? []).map { WidgetWords.Job(name: $0.name, since: $0.grantedAt, paused: $0.paused) }
-        // Renders and heavy jobs the gate did not start (render-run, heavy-run) — the menu bar's job row lists them too.
-        let named = Set(gateJobs.map(\.name))
-        let others = (s?.longJobs ?? []).filter { !named.contains($0.name) }
-            .map { WidgetWords.Job(name: $0.name, since: $0.started, paused: false) }
-        let running = (gateJobs + others).sorted { ($0.since ?? .distantFuture) < ($1.since ?? .distantFuture) }
+        let gate = GateKeeper.shared.state, control = WorkControl.shared, isOld = control.readOlder(than: Self.listAge * 2)
+        // An old list names what ended hours ago as running.
+        let running = WidgetWords.running(gate: gate?.running ?? [], long: s?.longJobs ?? [], listed: isOld ? [] : control.listed) { control.isPaused(pid: $0) }
         let cancelled = GateKeeper.shared.cancelled
         let waiting = (gate?.waiting ?? []).filter { !cancelled.contains($0.id) }.count
         return WidgetWords.status(now: now, memory: s?.memory, diskFree: s?.disk?.free, slow: slow, running: running,
-                                  waiting: waiting)
+                                  waiting: waiting, known: gate != nil && !isOld)
+    }
+
+    /// My jobs' list is read by its page, the run order and a waiting job; with none of them open the widget has it read at its own
+    /// quiet pace, and only while a widget of Steinra's is placed.
+    static let listAge = WidgetPacing.quietGap
+    private var asking = false
+    private func keepListFresh() {
+        guard !asking, WorkControl.shared.readOlder(than: Self.listAge) else { return }
+        asking = true
+        Task {
+            if await !((try? WidgetCenter.shared.currentConfigurations()) ?? []).isEmpty { await WorkControl.shared.readAndObserve() }
+            // Not asked again at every look where none is placed.
+            try? await Task.sleep(for: .seconds(60))
+            asking = false
+        }
     }
 
     func look(_ s: Sample, slow: SlowCause) {
         guard let folder else { return }
+        keepListFresh()
         let status = status(s, slow: slow, now: s.time)
         let step = pacing.step(status, now: s.time)
         guard step != .skip else { return }

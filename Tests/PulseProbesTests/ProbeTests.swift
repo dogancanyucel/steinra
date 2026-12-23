@@ -43,12 +43,87 @@ import Testing
         #expect(ProcessProbe.pipes(99_999_999) == PipeEnds(input: nil, output: nil), "gone: joined to nothing")
     }
 
+    /// What tells a prompt he types into from `python3 <<EOF`: the first reads a terminal, the second a file or a pipe.
+    @Test func onlyAProcessWhoseInputIsATerminalReadsOne() throws {
+        let master = posix_openpt(O_RDWR | O_NOCTTY)
+        try #require(master >= 0 && grantpt(master) == 0 && unlockpt(master) == 0)
+        let terminal = open(String(cString: try #require(ptsname(master))), O_RDWR | O_NOCTTY)
+        try #require(terminal >= 0)
+        defer { close(terminal); close(master) }
+        func reads(_ input: Any) throws -> Bool {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/bin/sleep")
+            p.arguments = ["20"]
+            p.standardInput = input
+            try p.run()
+            defer { p.terminate() }
+            return ProcessProbe.atTerminal(p.processIdentifier)
+        }
+        #expect(try reads(FileHandle(fileDescriptor: terminal, closeOnDealloc: false)))
+        #expect(try !reads(Pipe()))
+        #expect(try !reads(FileHandle.nullDevice))
+        #expect(try !reads(FileHandle(forReadingFrom: URL(fileURLWithPath: #filePath))))
+        #expect(!ProcessProbe.atTerminal(99_999_999), "gone")
+    }
+
+    /// T236: whom he talks to. A program in front of its terminal that gets every key as it is pressed; not one that only writes there, nor one behind it.
+    @Test func onlyAProgramInFrontOfATerminalWithoutLinesReadsTheKeys() throws {
+        /// `script` gives its command a terminal of its own; its sleeps, by how long they are told to.
+        func sleeps(_ count: Int, _ command: String, _ judge: ([String: Int32]) -> Void) throws {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/script")
+            p.arguments = ["-q", "/dev/null", "/bin/sh", "-c", command]
+            (p.standardInput, p.standardOutput) = (FileHandle.nullDevice, FileHandle.nullDevice)
+            try p.run()
+            defer { p.terminate() }
+            var found: [String: Int32] = [:]
+            for _ in 0..<200 where found.count < count {
+                usleep(20_000)
+                let rows = try #require(ProcessProbe().read(includeUnreadable: true)), under = ProcessTree.everything(under: p.processIdentifier, rows: rows, myUID: getuid())
+                found = Dictionary(under.filter { $0.path == "/bin/sleep" }.compactMap { r in ProcessProbe.arguments(r.pid)?.last.map { ($0, r.pid) } }, uniquingKeysWith: { a, _ in a })
+            }
+            try #require(found.count == count, "set up: \(found)")
+            judge(found)
+        }
+        try sleeps(2, "set -m; stty -icanon; /bin/sleep 21 & exec /bin/sleep 22") {
+            #expect(ProcessProbe.readsKeys($0["22"] ?? 0) && !ProcessProbe.readsKeys($0["21"] ?? 0), "in front, and in the background of the same terminal")
+        }
+        // A script without job control starts its `&` job in its own group: there the job's input tells them apart (T239).
+        try sleeps(2, "stty -icanon; /bin/sleep 24 & exec /bin/sleep 25") {
+            #expect(ProcessProbe.readsKeys($0["25"] ?? 0) && ProcessProbe.atTerminal($0["25"] ?? 0) && !ProcessProbe.atTerminal($0["24"] ?? 0))
+        }
+        try sleeps(1, "exec /bin/sleep 23") { #expect(!ProcessProbe.readsKeys($0["23"] ?? 0), "whole lines: it only writes") }
+        #expect(!ProcessProbe.readsKeys(getpid()) && !ProcessProbe.readsKeys(99_999_999), "no terminal, and gone")
+    }
+
     @Test func cpuNeedsTwoReadingsThenGivesAPercentage() async throws {
         let p = SystemProbe()
         #expect(p.cpuPercent() == nil)
-        try await Task.sleep(for: .milliseconds(300))
+        try await Task.sleep(for: .milliseconds(600))
         let c = try #require(p.cpuPercent())
         #expect(c >= 0 && c <= 100)
+    }
+
+    /// T206: a page that opens cuts a sample short, and the next one's share covered the few milliseconds between the two; it stood on
+    /// the card for 5 s and went into History.
+    @Test func aShareOfTheProcessorIsNotTakenOverAFewMilliseconds() async throws {
+        let p = SystemProbe(), start = ContinuousClock.now
+        #expect(p.cpuPercent(at: start) == nil)
+        try await Task.sleep(for: .milliseconds(300))
+        let whole = try #require(p.cpuPercent(at: start + .seconds(2)))
+        try await Task.sleep(for: .milliseconds(80))
+        #expect(p.cpuPercent(at: start + .seconds(2.4)) == whole, "the last answer stands")
+        #expect(p.cpuPercent(at: start + .seconds(2.6)) != nil)
+        // The time of the first look counts from it, not from the one that was not taken.
+        #expect(SystemProbe.leastWindow == 0.5)
+    }
+
+    /// T206: macOS answers 0, not nothing, when the service that counts what it could purge is not reached: "Startup disk is 0% free".
+    @Test func aZeroForWhatMacOSCouldFreeIsNoAnswer() throws {
+        #expect(SystemProbe.importantFree(0) == nil && SystemProbe.importantFree(nil) == nil && SystemProbe.importantFree(-1) == nil && SystemProbe.importantFree(200) == 200)
+        let said = try URL(fileURLWithPath: "/").resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity
+        let plain = try #require(said), read = try #require(SystemProbe().disk())
+        #expect(plain > 0 && read.free > UInt64(plain) / 2)
     }
 
     @Test func diskAndGPU() throws {
@@ -94,7 +169,7 @@ import Testing
         var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
         // A process may exec another program between the read and the question (a busy Mac, 2026-12-19): only a name
         // that stays wrong over three reads is the memo's fault.
-        var wrong: Set<JobKey>?
+        var wrong: Set<JobKey>?, said: [JobKey: String] = [:]
         for _ in 0..<3 {
             let rows = try #require(ProcessProbe.shared.read(includeUnreadable: true))
             var asked = 0, differ: Set<JobKey> = []
@@ -102,12 +177,14 @@ import Testing
                 let len = proc_pidpath(row.pid, &buffer, UInt32(buffer.count))
                 guard len > 0, ProcessProbe.started(row.pid) == row.started else { continue }  // ended or pid reused
                 asked += 1
-                if row.path != String(decoding: buffer.prefix(Int(len)).map { UInt8(bitPattern: $0) }, as: UTF8.self) { differ.insert(JobKey(row)) }
+                let now = String(decoding: buffer.prefix(Int(len)).map { UInt8(bitPattern: $0) }, as: UTF8.self)
+                if row.path != now { differ.insert(JobKey(row)); said[JobKey(row)] = "\(row.path) is \(now)" }
             }
             #expect(asked > 10, "most processes are still there")
             wrong = wrong?.intersection(differ) ?? differ
         }
-        #expect(wrong == [], "a remembered path differs from macOS's")
+        // Seen once in the whole suite on a loaded Mac, never alone (2026-12-23): which process it was, it did not say.
+        #expect(wrong == [], "a remembered path differs from macOS's: \((wrong ?? []).compactMap { said[$0] })")
     }
 }
 

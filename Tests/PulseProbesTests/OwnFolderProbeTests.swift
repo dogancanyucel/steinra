@@ -1,6 +1,7 @@
 import Foundation
 import Synchronization
 import Testing
+import TestSupport
 @testable import PulseCore
 @testable import PulseProbes
 
@@ -13,12 +14,13 @@ import Testing
         var all: [String] { calls.withLock { $0 } }
     }
 
+    let made = TestFolder("pulse-own")
     let home: String
     var folder: String { home + "/Downloads" }
 
     init() throws {
         // Resolved: /var/folders is /private/var/folders, and the rules compare the real path with the home folder.
-        home = DiskProbe.realPath(FileManager.default.temporaryDirectory.path) + "/pulse-own-\(UUID().uuidString)"
+        home = DiskProbe.realPath(FileManager.default.temporaryDirectory.path) + "/" + made.url.lastPathComponent
         let fm = FileManager.default
         try fm.createDirectory(atPath: home + "/Downloads/sub", withIntermediateDirectories: true)
         fm.createFile(atPath: home + "/Downloads/big.zip", contents: Data(count: 100_000))
@@ -61,12 +63,10 @@ import Testing
     }
 
     @Test func theListIsKeptInSettingsAndRefusesWhatTheRulesRefuse() throws {
-        let suite = "steinra-test-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        #expect(OwnFolderList.add(folder, home: home, defaults: defaults) == nil)
-        #expect(OwnFolderList.add(folder, home: home, defaults: defaults)?.why == .alreadyAdded)
-        #expect(OwnFolderList.add(home + "/Library/Caches/x", home: home, defaults: defaults)?.why == .library)
+        let defaults = MemoryDefaults()
+        #expect(OwnFolderList.add(folder, home: home, offered: [], defaults: defaults) == nil)
+        #expect(OwnFolderList.add(folder, home: home, offered: [], defaults: defaults)?.why == .alreadyAdded)
+        #expect(OwnFolderList.add(home + "/Library/Caches/x", home: home, offered: [], defaults: defaults)?.why == .library)
         #expect(OwnFolderList.load(defaults) == [folder])
         OwnFolderList.remove(folder, defaults: defaults)
         #expect(OwnFolderList.load(defaults).isEmpty)

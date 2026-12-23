@@ -42,6 +42,9 @@ enum HealthAnswer: @unchecked Sendable {
 /// Touched only on the window's thread.
 nonisolated(unsafe) var healthFacts = HealthFacts()
 nonisolated(unsafe) var healthGeneration = 0
+/// The rows as drawn, so a press acts on the row it was drawn on: the battery row goes once a PC is known to have none,
+/// and a press before the next paint opened its neighbour's page (T202, G5-3).
+nonisolated(unsafe) var drawnHealthRows: [HealthRow] = []
 
 let healthWorkMessage = UINT(WM_APP) + 12
 
@@ -145,9 +148,8 @@ func healthButton(_ row: HealthRow) -> String {
 }
 
 func runHealthAction(_ index: Int) {
-    let rows = visibleHealthRows
-    guard index < rows.count else { return }
-    switch rows[index] {
+    guard index < drawnHealthRows.count else { return }
+    switch drawnHealthRows[index] {
     case .space: showPage(.disk)
     case .login: showPage(.login)
     case .smart: openAddress("ms-settings:disksandvolumes")
@@ -174,6 +176,7 @@ func drawHealth(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     let pad = 24.0, inner = width - 2 * pad
     var y = pad
     let rows = visibleHealthRows
+    drawnHealthRows = rows
     let refreshTitle = t(.commonRefresh)
     let refresh = p.pill(refreshTitle, x: pad + inner, y: y + 3, fromRight: true, kind: .plain)
     parts.append(Drawn(box: refresh, target: .healthRefresh) { refreshTitle })

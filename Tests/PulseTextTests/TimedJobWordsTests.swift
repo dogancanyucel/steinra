@@ -39,6 +39,10 @@ import Testing
                           facts: .memoryWait(job: "nw-p2-export", startsAt: 24 << 30, free: 17 << 30, waitedSeconds: 1800), time: Self.set)
         #expect(alert.titleText == "nw-p2-export has waited " + Format.duration(1800) + " for memory")
         #expect(alert.bodyText.hasPrefix("It starts when 24.0 GB is free; 17.0 GB is free now."))
+        // T223, J7: what Windows can still promise is not free memory; the page beside it shows more free.
+        let promised = Alert(kind: .memoryWait, key: "memwait-b",
+                             facts: .memoryWait(job: "suite", startsAt: 6 << 30, free: 3 << 29, waitedSeconds: 1800, promised: true), time: Self.set)
+        #expect(promised.bodyText.hasPrefix("It starts when Windows can give 6.0 GB; it can give 1.5 GB now, as the rest is reserved for open apps."))
         #expect(AlertKind.memoryWait.title == "Long wait for memory")
         #expect(WarningReason.current(holding: [.memoryWait], hot: false).isEmpty)
     }

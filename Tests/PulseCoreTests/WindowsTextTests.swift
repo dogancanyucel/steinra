@@ -47,6 +47,40 @@ import Testing
         #expect(cut.isEmpty, "a sentence on one line is cut in long languages: \(cut)")
     }
 
+    /// T200: a tracked caption drawn letter by letter broke Hindi's, Bengali's, Tamil's and Thai's shaping, so
+    /// `drawTracked` and the width it is laid out by ask `captionDrawnWhole` before spacing letters; each function's
+    /// window ends at its closing brace in the first column.
+    @Test func everyTrackedCaptionAsksWhetherItIsDrawnWhole() throws {
+        let glass = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources/PulseWin/Glass.swift"), encoding: .utf8)
+        func body(_ head: String) throws -> String {
+            let start = try #require(glass.range(of: head), "\(head) moved")
+            return String(glass[start.upperBound..<(try #require(glass.range(of: "\n}\n", range: start.upperBound..<glass.endIndex))).lowerBound])
+        }
+        for head in ["func drawTracked(", "func trackedTextWidth(_ context: HDC?"] {
+            let text = try body(head)
+            let asks = text.range(of: "captionDrawnWhole(")?.lowerBound, spaces = text.range(of: "text.map")?.lowerBound
+            #expect(asks != nil && spaces != nil && asks! < spaces!, "\(head) spaces letters before asking captionDrawnWhole")
+        }
+    }
+
+    /// T200: short facts on one line go through `factLine`, which isolates each fact on a mirrored page; facts joined by
+    /// hand with " · " read in each other's place in Arabic (the Mac's b134e0ca). Check lines say `not words`.
+    @Test func noWindowsPageJoinsFactsByHand() throws {
+        let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources")
+        let files = try FileManager.default.contentsOfDirectory(atPath: sources.appendingPathComponent("PulseWin").path)
+            .filter { $0.hasSuffix(".swift") }.map { "PulseWin/" + $0 } + ["PulseText/WinDiskWords.swift"]
+        var joined: [String] = []
+        for name in files {
+            let text = try String(contentsOf: sources.appendingPathComponent(name), encoding: .utf8)
+            for line in text.split(separator: "\n") where !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
+                if line.contains("\" · \"") && !line.contains("not words") { joined.append("\(name): \(line.trimmingCharacters(in: .whitespaces))") }
+            }
+        }
+        #expect(joined.isEmpty, "facts joined by hand; use factLine: \(joined)")
+    }
+
     /// A sentence the Windows app names must not name a Mac-only thing: Settings and the panel said "Menu bar" on
     /// Windows, which has none (2026-12-06; now "Top bar"), and T116 nearly said "the SoC" for a laptop's hottest sensor.
     /// "SSD" is every Mac's disk, not every PC's: the disk temperature read "SSD" on a PC that may have a hard disk (T113

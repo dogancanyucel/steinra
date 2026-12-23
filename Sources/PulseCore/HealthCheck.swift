@@ -149,9 +149,9 @@ public enum HealthCheck {
         return result
     }
 
-    public static func status(_ updates: Updates?) -> Status {
+    public static func status(_ updates: Updates?, now: Date = Date()) -> Status {
         guard let updates else { return .unknown }
-        return updates.waiting.isEmpty ? .good : .attention
+        return !updates.waiting.isEmpty ? .attention : UpdateChannels.isRecent(updates.checked, now: now) ? .good : .unknown
     }
 
     static func version(_ text: String) -> OperatingSystemVersion? {

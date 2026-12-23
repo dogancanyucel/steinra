@@ -43,6 +43,36 @@ import PulseWidgetData
         #expect(s.jobLines.last == "Waiting: 2")
     }
 
+    /// T206: the widget said "No jobs running" beside a My jobs page that listed a build in Terminal.
+    @Test func theWidgetNamesWhatMyJobsLists() throws {
+        func item(_ kind: WorkItem.Kind, _ name: String, _ detail: String = "", pid: Int32, ago: Double, paused: Bool = false, gate: Bool = false) -> WorkItem {
+            WorkItem(kind: kind, name: name, detail: detail, cpuPercent: nil, bytes: 0, started: now - ago, pid: pid, isPaused: paused, viaGate: gate)
+        }
+        func gate(_ name: String, pid: Int32?, ago: Double) -> GateState.Job {
+            GateState.Job(id: name, name: name, pid: pid, gpu: true, needRAM: 0, grantedAt: now - ago, paused: false)
+        }
+        let command = item(.command, "npm test", "Terminal", pid: 7, ago: 60)
+        let alone = WidgetWords.running(gate: [], long: [], listed: [command]) { _ in false }
+        let build = try #require(alone.first)
+        #expect(alone.count == 1 && build.name.hasPrefix("npm test") && build.since == now - 60 && !build.paused)
+        // Each once: a gate job is listed by its own row too, a heavy job by its reservation's name; a session is no job.
+        let all = WidgetWords.running(gate: [gate("bake", pid: 20, ago: 300)], long: [LongJob(name: "shot", pid: 30, kind: .render, started: now - 900, finishes: nil)],
+                                      listed: [command, item(.render, "blender", pid: 20, ago: 290), item(.command, "sh", pid: 21, ago: 290, gate: true),
+                                               item(.command, "shot", pid: 31, ago: 890), item(.claudeSession, "Claude Code", "x", pid: 40, ago: 5000)]) { $0 == 30 }
+        #expect(all.map(\.name) == ["shot", "bake", build.name], "oldest first")
+        #expect(all.map(\.paused) == [true, false, false])
+        #expect(WidgetWords.running(gate: [], long: [], listed: [item(.command, "a", pid: 8, ago: 9, paused: true)]) { _ in false }.first?.paused == true)
+    }
+
+    /// T206: a start before the gate's first look, or a list of processes macOS did not give, read "No jobs running".
+    @Test func jobsNobodyReadAreADashAndNeverNone() {
+        func lines(_ known: Bool, running: [WidgetWords.Job] = [], waiting: Int = 0) -> [String] {
+            WidgetWords.status(now: now, memory: nil, diskFree: nil, slow: .notKnown, running: running, waiting: waiting, known: known).jobLines
+        }
+        #expect(lines(false) == ["—"] && lines(true) == ["No jobs running"])
+        #expect(lines(false, waiting: 1) == ["Waiting: 1"] && lines(false, running: [WidgetWords.Job(name: "x", since: nil, paused: false)]).first?.hasPrefix("x") == true)
+    }
+
     @Test func theShortcutsAnswerHoldsEveryLineOfTheMediumWidget() {
         let s = WidgetWords.status(now: now, memory: memory(usedGB: 20, pressure: .normal), diskFree: 1_000_000_000,
                                    slow: .nothingFound, running: [], waiting: 1)
@@ -56,6 +86,25 @@ import PulseWidgetData
         for (level, copy) in [(PressureLevel.unknown, WidgetStatus.Pressure.unknown), (.normal, .normal), (.warning, .warning),
                               (.critical, .critical)] {
             #expect(WidgetStatus.Pressure(level) == copy)
+        }
+    }
+
+    /// T196: once old, the widget says the day beside the clock: "16:58" alone reads as today's.
+    @Test func theStatusCarriesTheDayItWasWritten() throws {
+        let s = WidgetWords.status(now: now, memory: nil, diskFree: nil, slow: .notKnown, running: [], waiting: 0)
+        let day = try #require(s.writtenDayText)
+        #expect(day.contains(s.writtenText) && day.count > s.writtenText.count && day.contains("Jan"), "\(day)")
+    }
+
+    /// T196: `brew uninstall --zap` leaves nothing of Steinra's: the widget keeps its own folders outside the app's.
+    @Test func theCasksZapNamesTheWidgetsFoldersToo() throws {
+        let cask = try String(contentsOf: ShortcutPhrasesTests.repo.appendingPathComponent("packaging/homebrew/steinra.rb"), encoding: .utf8)
+        let zap = try #require(cask.components(separatedBy: "zap trash: [").last?.components(separatedBy: "]").first)
+        let widget = ThisApp.bundleID + ".widgets"
+        for folder in ["Application Support/\(ThisApp.bundleID)", "Preferences/\(ThisApp.bundleID).plist",
+                       "Group Containers/\(WidgetStatus.appGroup)", "Containers/\(widget)",
+                       "Application Scripts/\(WidgetStatus.appGroup)", "Application Scripts/\(widget)"] {
+            #expect(zap.contains("\"~/Library/\(folder)\""), "\(folder)")
         }
     }
 

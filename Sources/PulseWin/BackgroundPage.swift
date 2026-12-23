@@ -1,6 +1,6 @@
 // Background items, the Mac's launchd page on Windows (T51), drawn in the Mac's look: the services and scheduled tasks
 // Windows runs without a window, third-party first, with the Mac's filter (Third-party / Microsoft / All) and tiles.
-// Stop, Disable and Enable each ask first, Microsoft's items twice; the untouchable services, per-user service copies
+// Stop, Disable and Enable each ask first, Stop and Disable of Microsoft's items twice; the untouchable services, per-user service copies
 // and boot/system services show "Protected" (DECISIONS "T51 Background items"). An action runs on a worker thread:
 // Windows' permission prompt may hold it. After a stop or disable, a program of the same vendor still open gets the
 // Mac's "still running" card with its Quit (the Docker lesson, 2026-11-12). The list is read when the page opens, on
@@ -8,12 +8,15 @@
 import Foundation
 import PulseCore
 import PulseGateKit
+import PulseStore
 import PulseText
 import PulseWinProbes
 import WinSDK
 
 /// The page's state; touched only on the window's thread. nil until the first read lands: unknown, never "nothing".
 nonisolated(unsafe) var bgRead: BackgroundItems.Read?
+/// The start types of the services Steinra disabled, as they were at that read (`startsBefore`).
+nonisolated(unsafe) var bgBefore: [String: WinServiceStart] = [:]
 nonisolated(unsafe) var bgReading = false
 /// Refresh pressed, or an action ended, while a read was out: one more read follows it.
 nonisolated(unsafe) var bgReadAgain = false
@@ -33,7 +36,7 @@ nonisolated(unsafe) var bgTicked: Set<String> = []
 let backgroundWorkMessage = UINT(WM_APP) + 14
 
 enum BackgroundNews: @unchecked Sendable {
-    case read(BackgroundItems.Read)
+    case read(BackgroundItems.Read, before: [String: WinServiceStart], running: Set<UInt32>?)
     case acted(WinBackgroundItem, WinBackgroundAction, Refusal?)
     /// The ticked rows disabled together, and those that were not, with why.
     case disabledMany([WinBackgroundItem], [(WinBackgroundItem, Refusal)])
@@ -59,34 +62,43 @@ func startBackgroundRead() {
     InvalidateRect(mainWindow, nil, false)
     let window = UInt(bitPattern: mainWindow), folder = windowsFolder
     Thread {
-        backgroundInbox.put(.read(BackgroundItems.read(windowsFolder: folder)))
+        backgroundInbox.put(.read(BackgroundItems.read(windowsFolder: folder), before: startsBefore(), running: RunningPrograms.read().map { Set($0.flatMap(\.pids)) }))
         PostMessageW(HWND(bitPattern: window), backgroundWorkMessage, 0, 0)
     }.start()
 }
 
+/// Services whose Disable gave no answer in time, until a read shows them disabled: it may still be done, so what they started as stays written down (T223).
+nonisolated(unsafe) var bgUnsure: Set<String> = []
+
 func takeBackgroundNews() {
     for news in backgroundInbox.take() {
         switch news {
-        case .read(let read):
-            bgRead = read
+        case .read(let read, let before, let running):
+            (bgRead, bgBefore) = (read, before)
+            // Disabled by now, it is no longer in doubt.
+            bgUnsure.subtract(read.items.filter { $0.kind == .service && $0.start == .disabled }.map(\.key))
+            if read.servicesUnread == nil { forgetStarts(after: read.items) }
+            // He closed it himself: Refresh still said it was running (T223).
+            if let open = bgStillOpen, let running, running.isDisjoint(with: open.program.pids) { bgStillOpen = nil }
             bgTicked = WinBackgroundBulk.ticks(bgTicked, after: read.items)
             bgReading = false
             if bgReadAgain { bgReadAgain = false; startBackgroundRead() }
         case .acted(let item, let action, let refusal):
             bgActing = false
+            if let refusal, action != .enable, item.kind == .service, !WinBackground.isSurelyRefused(refusal) { bgUnsure.insert(item.key) }
             if let refusal {
                 bgNews = tf(.bgNotDone, ["label": item.name, "reason": refusal.text])
             } else {
                 bgNews = action.done(item.name)
-                rememberStarts(after: action, on: [item])
+                if action == .enable { _ = rememberStarts(after: .enable, on: [item]) }  // kept, the next Disable writes over it
                 if action != .enable && !item.isMicrosoft { bgStillOpen = stillOpenProgram(of: item) }
             }
             startBackgroundRead()
         case .disabledMany(let items, let failures):
             bgActing = false
+            bgUnsure.formUnion(failures.filter { $0.0.kind == .service && !WinBackground.isSurelyRefused($0.1) }.map(\.0.key))
             let failed = Set(failures.map { WinBackgroundBulk.id($0.0) })
             let done = items.filter { !failed.contains(WinBackgroundBulk.id($0)) }
-            rememberStarts(after: .disable, on: done)
             bgTicked.subtract(done.map(WinBackgroundBulk.id))
             let lines = [WinBackgroundWords.disabledLine(done.map(\.name))].compactMap { $0 }
                 + failures.map { tf(.bgNotDone, ["label": $0.0.name, "reason": $0.1.text]) }
@@ -99,27 +111,45 @@ func takeBackgroundNews() {
 
 /// The start types services had before Steinra disabled them (`%LOCALAPPDATA%\Steinra\services-disabled.json`), so
 /// Enable puts each back; Windows forgets it once a service is Disabled.
-var servicesBeforeFile: URL? { Settings.folder.map { URL(fileURLWithPath: $0).appendingPathComponent("services-disabled.json") } }
-
-func startsBefore() -> [String: WinServiceStart] { WinBackground.decodeBefore(servicesBeforeFile.flatMap { try? Data(contentsOf: $0) }) }
-
-/// The file after a done action (`WinBackground.remembered`): written only when it changes.
-func rememberStarts(after action: WinBackgroundAction, on items: [WinBackgroundItem]) {
-    guard let url = servicesBeforeFile else { return }
-    let old = startsBefore()
-    let map = WinBackground.remembered(old, after: action, on: items)
-    guard map != old else { return }
-    if let folder = Settings.folder { _ = withWide(folder) { CreateDirectoryW($0, nil) } }
-    // Not written: Enable then sets Manual, which starts the service when something needs it - nothing breaks.
-    try? WinBackground.encodeBefore(map).write(to: url, options: .atomic)
+/// Missing, held or broken, the file reads as empty: Enable then sets Manual. A held one is asked again for up to 1 s
+/// and is never written over (W9's twin, 2026-12-20): it may name every service disabled before.
+/// Written before the act: for the ones Enable is offered for only when Steinra disabled them (T213) it is the only way back, and written after
+/// it a held file, or a Steinra that ended meanwhile, lost it for good (T223).
+var servicesBefore: StoredJSON<[String: WinServiceStart]>? {
+    Settings.folder.map { StoredJSON(url: URL(fileURLWithPath: $0).appendingPathComponent("services-disabled.json"), fresh: [:]) }
 }
 
-/// A vendor program still open after its service or task stopped, as Free up memory's rows know it (only one a normal
-/// quit reaches).
+func startsBefore() -> [String: WinServiceStart] { servicesBefore?.current(tries: 10, wait: 0.1) ?? [:] }
+
+/// The file after an action (`WinBackground.remembered`): written only when it changes. Why it could not be; nil when it stands.
+func rememberStarts(after action: WinBackgroundAction, on items: [WinBackgroundItem]) -> Refusal? {
+    guard items.contains(where: { $0.kind == .service }) else { return nil }
+    guard let file = servicesBefore, let old = file.forUpdate(tries: 10, wait: 0.1) else { return .systemCode(Int(ERROR_SHARING_VIOLATION)) }
+    let map = WinBackground.remembered(old, after: action, on: items)
+    guard map != old else { return nil }
+    do { try file.save(map) } catch { return Refusal(error) }
+    return nil
+}
+
+/// What was written down for a service that is not disabled now goes (`WinBackground.kept`). Not while an action is out or a newer read waits: this read may be
+/// from before it. A copy that only measures writes nothing.
+func forgetStarts(after items: [WinBackgroundItem]) {
+    guard !measuringCopy, !bgActing, !bgReadAgain, WinBackground.kept(bgBefore, after: items, unsure: bgUnsure) != bgBefore,
+          let file = servicesBefore, let old = file.forUpdate(tries: 1, wait: 0) else { return }
+    let map = WinBackground.kept(old, after: items, unsure: bgUnsure)
+    if map != old, (try? file.save(map)) != nil { bgBefore = map }
+}
+
+/// What was written down for a Disable that Windows refused goes again.
+func takeBackStarts(_ items: [WinBackgroundItem], before: [String: WinServiceStart]) {
+    guard !items.isEmpty, let file = servicesBefore, let old = file.forUpdate(tries: 10, wait: 0.1) else { return }
+    let map = WinBackground.takenBack(old, items, before: before)
+    if map != old { try? file.save(map) }  // kept, it only names a start type the service has
+}
+
+/// A vendor program still open after its service or task stopped (`WinBackground.stillOpen`).
 func stillOpenProgram(of item: WinBackgroundItem) -> WinFreeUp.Row? {
-    guard let programs = RunningPrograms.read(),
-          let open = WinBackground.related(item, among: programs, windowsFolder: windowsFolder) else { return nil }
-    return WinFreeUp.rows(programs, windowsFolder: windowsFolder, ownName: ownName).first { $0.program.path == open.path && $0.canQuit }
+    RunningPrograms.read().flatMap { WinBackground.stillOpen(item, among: $0, windowsFolder: windowsFolder, ownName: ownName) }
 }
 
 extension WinBackgroundAction {
@@ -167,18 +197,18 @@ func chooseBackgroundFilter(_ index: Int) {
     if let mainWindow { InvalidateRect(mainWindow, nil, false) }
 }
 
-/// Stop, Disable or Enable on a drawn row, after its confirmation (two for Microsoft's), on a worker thread.
+/// Stop, Disable or Enable on a drawn row, after its confirmations (`needsSecondConfirmation`), on a worker thread.
 func actOnDrawnBackground(_ index: Int, _ action: WinBackgroundAction) {
     guard !bgActing, index < drawnBgItems.count, let mainWindow else { return }
-    let item = drawnBgItems[index]
-    guard WinBackground.actions(for: item).contains(action) else { return }
+    // Held at this moment, the file reads as empty: the buttons were drawn by the last read.
+    let item = drawnBgItems[index], before = startsBefore()[item.key] ?? bgBefore[item.key]
+    guard WinBackground.actions(for: item, before: before).contains(action) else { return }
     guard confirm(title: action.confirmTitle(item.name), body: action.explanation(item) + "\n" + t(.commonWindowsMayAsk),
                   action: action.title) else { return }
-    if WinBackground.needsSecondConfirmation(item) {
+    if WinBackground.needsSecondConfirmation(item, action) {
         guard confirm(title: t(.commonAreYouSure), body: tf(.bgMicrosoftWarningWindows, ["label": item.name]),
                       action: action.title) else { return }
     }
-    let before = startsBefore()[item.key]
     let elevated = WinBackground.elevated(action, item, before: before).map { ($0.tool, WindowsCommandLine.join($0.arguments)) }
     bgActing = true
     bgNews = nil
@@ -186,7 +216,12 @@ func actOnDrawnBackground(_ index: Int, _ action: WinBackgroundAction) {
     InvalidateRect(mainWindow, nil, false)
     let window = UInt(bitPattern: mainWindow)
     Thread {
-        let refusal = BackgroundItems.perform(action, on: item, before: before, elevated: elevated, owner: window)
+        let kept = startsBefore()
+        let refusal = action == .disable
+            ? WinBackground.disabled(write: { rememberStarts(after: .disable, on: [item]) },
+                                     act: { BackgroundItems.perform(action, on: item, before: before, elevated: elevated, owner: window) },
+                                     takeBack: { takeBackStarts([item], before: kept) })
+            : BackgroundItems.perform(action, on: item, before: before, elevated: elevated, owner: window)
         backgroundInbox.put(.acted(item, action, refusal))
         PostMessageW(HWND(bitPattern: window), backgroundWorkMessage, 0, 0)
     }.start()
@@ -229,11 +264,14 @@ func disableTickedBackground() {
     let window = UInt(bitPattern: mainWindow)
     Thread {
         var failures: [(WinBackgroundItem, Refusal)] = [], denied: [WinBackgroundItem] = []
+        let kept = startsBefore(), unwritten = rememberStarts(after: .disable, on: items)
         for item in items {
+            if item.kind == .service, let unwritten { failures.append((item, unwritten)); continue }
             guard let refusal = BackgroundItems.perform(.disable, on: item, before: nil, elevated: nil, owner: window) else { continue }
             if refusal == .notPermitted { denied.append(item) } else { failures.append((item, refusal)) }
         }
         if !denied.isEmpty { failures += disableElevated(denied, owner: window) }
+        if unwritten == nil { takeBackStarts(failures.filter { WinBackground.isSurelyRefused($0.1) }.map(\.0), before: kept) }
         backgroundInbox.put(.disabledMany(items, failures))
         PostMessageW(HWND(bitPattern: window), backgroundWorkMessage, 0, 0)
     }.start()
@@ -247,18 +285,20 @@ func disableElevated(_ items: [WinBackgroundItem], owner: UInt) -> [(WinBackgrou
     }
     _ = withWide(folder) { CreateDirectoryW($0, nil) }  // fails harmlessly when the folder is already there
     let request = folder + "\\" + WinBackgroundBulk.requestName, report = folder + "\\" + WinBackgroundBulk.reportName
-    // A report left by an earlier run must never be read as this one's answer.
-    _ = withWide(report) { DeleteFileW($0) }
-    do { try WinBackgroundBulk.request(items).write(toFile: request, atomically: true, encoding: .utf8) } catch {
+    // A fresh empty report, so an earlier run's answer is never read as this one's; the copy writes only into it.
+    guard let reportID = ElevatedHandoff.newReport(report) else { return items.map { ($0, .couldNotStart(tool: ThisApp.name)) } }
+    let sha: String
+    do { sha = try ElevatedHandoff.writeRequest(WinBackgroundBulk.request(items), to: request) } catch {
         return items.map { ($0, Refusal(error)) }
     }
-    let run = Elevated.run(program, WindowsCommandLine.join(WinBackgroundBulk.elevatedArguments(request: request, report: report)),
-                           owner: owner, seconds: 120)
-    let answers = (try? String(contentsOfFile: report, encoding: .utf8)).map(WinGoneRules.decode) ?? [:]
+    let arguments = WinBackgroundBulk.elevatedArguments(request: request, report: report, sha: sha, reportID: reportID)
+    let run = Elevated.run(program, WindowsCommandLine.join(arguments), owner: owner, seconds: 120)
+    let answers = ElevatedHandoff.readReport(report, id: reportID).map(WinGoneRules.decode) ?? [:]
     let silent: Refusal = switch run {
     case .cancelled: .cancelled
     case .timedOut: .timedOut(tool: ThisApp.name, seconds: 120)
     case .couldNotStart: .couldNotStart(tool: ThisApp.name)
+    case .unwatched: .outputUnread(tool: ThisApp.name)
     case .exited(let code): .exitedSilently(tool: ThisApp.name, code: Int32(bitPattern: code))
     }
     return items.compactMap { item in
@@ -267,12 +307,12 @@ func disableElevated(_ items: [WinBackgroundItem], owner: UInt) -> [(WinBackgrou
     }
 }
 
-/// `--disable-background <request> --background-report <report>`, run elevated: reads the list itself, disables each
-/// asked row it still finds tickable, writes the report (the leftovers' line format), exits 0; 2 for a request it will
-/// not read.
+/// `--disable-background <request> --background-report <report> --request-sha256 <hex> --report-id <id>`, run elevated:
+/// reads the list itself, disables each asked row it still finds tickable, writes the report (the leftovers' line
+/// format), exits 0; 2 for a request it will not read - one rewritten since the page wrote it included (T202).
 func runBackgroundDisable() -> Int32 {
     guard let files = WinBackgroundBulk.elevatedFiles(arguments),
-          let text = try? String(contentsOfFile: files.request, encoding: .utf8) else { return 2 }
+          let text = ElevatedHandoff.readRequest(files.request, sha: files.sha) else { return 2 }
     let asked = WinBackgroundBulk.asked(text)
     guard !asked.isEmpty else { return 2 }
     let items = BackgroundItems.read(windowsFolder: windowsFolder).items
@@ -282,15 +322,14 @@ func runBackgroundDisable() -> Int32 {
         case .success(let item): (id, BackgroundItems.perform(.disable, on: item, before: nil, elevated: nil, owner: 0))
         }
     }
-    do { try WinGoneRules.encode(outcomes).write(toFile: files.report, atomically: true, encoding: .utf8) } catch { return 1 }
-    return 0
+    return ElevatedHandoff.writeReport(WinGoneRules.encode(outcomes), to: files.report, id: files.reportID) ? 0 : 1
 }
 
 func quitStillOpen() {
-    guard let row = bgStillOpen else { return }
+    // Cancel, or another Quit still out, leaves the card with its button (T223).
+    guard let row = bgStillOpen, quit(row) else { return }
     bgStillOpen = nil
     bgNews = nil
-    quit(row)
 }
 
 // MARK: - The page
@@ -406,14 +445,14 @@ func drawBackground(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         var right = pad + inner - 12
         let buttonY = y + 13
         var spoken = [item.name]
-        let actions = WinBackground.actions(for: item)
+        let actions = WinBackground.actions(for: item, before: bgBefore[item.key])
         var boxes: [(Box, WinBackgroundAction)] = []
         for action in actions.reversed() {
             let b = p.pill(action.title, x: right, y: buttonY, fromRight: true, kind: .plain, draw: shows)
             boxes.append((b, action))
             right = b.x / p.k - p.originX - 8
         }
-        if actions.isEmpty {
+        if actions.isEmpty, WinBackground.isProtected(item) {
             right = chip(p, t(.bgProtected), right: right, y: buttonY + 3, Ink.dim, draw: shows) - 8
             spoken.append(t(.bgProtected))
         }
@@ -452,9 +491,12 @@ func drawBackground(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     return (y + pad, parts)
 }
 
-/// The Mac's state chip: disabled first (it decides what happens next), then running / stopping / stopped.
+/// The Mac's state chip: disabled first (it decides what happens next), then running / stopping / stopped. Disabled is for the next
+/// start: Windows does not stop what runs, so one that still does says both (T212).
 func backgroundState(_ item: WinBackgroundItem) -> (String, UInt32) {
-    if !item.enabled { return (t(.bgStateDisabled), Ink.dim) }
+    // Windows counts one it is stopping as running: "Disabled, Running" stood over it in the colour of a running one (T223).
+    if item.stopping, !item.enabled { return (factLine([t(.bgStateDisabled), t(.bgStateStoppingWindows)]), Ink.amber) }
+    if !item.enabled { return item.running ? (factLine([t(.bgStateDisabled), t(.commonRunning)]), Rog.charge) : (t(.bgStateDisabled), Ink.dim) }
     if item.stopping { return (t(.bgStateStoppingWindows), Ink.amber) }
     return item.running ? (t(.commonRunning), Rog.charge) : (t(.bgStateStoppedWindows), Ink.dim)
 }

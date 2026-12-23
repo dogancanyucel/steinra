@@ -122,7 +122,7 @@ import Testing
             for p in item.paths {
                 let real = try #require(DiskFolders.finalPath(p), "\(p)")
                 #expect(WinDiskRules.isRemovable(p, resolved: real, local: places.local, home: places.home, aiStores: stores), "\(p)")
-                #expect(AIModelFolders.release(item, places, stores: stores) == nil, "\(p)")
+                #expect(AIModelFolders.release(item, places, stores: stores).problem == nil, "\(p)")
             }
         }
     }

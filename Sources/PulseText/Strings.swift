@@ -39,10 +39,15 @@ public enum Strings {
     /// the languages in use are held in memory (budget: < 60 MB steady).
     private static let loaded = Mutex<[Language: [String: String]]>([:])
 
-    static func table(for language: Language) -> [String: String] {
-        if let table = loaded.withLock({ $0[language] }) { return table }
+    static func table(for language: Language) -> [String: String] { table(for: language, in: loaded, read: { read($0) }) }
+
+    /// A table read empty - its file held right after an install, or not there - is not kept: kept, every screen showed
+    /// raw keys, or English, for the rest of the session (T202, G8-5). The next lookup reads it again.
+    static func table(for language: Language, in cache: borrowing Mutex<[Language: [String: String]]>,
+                      read: (Language) -> [String: String]) -> [String: String] {
+        if let table = cache.withLock({ $0[language] }) { return table }
         let table = read(language)
-        loaded.withLock { $0[language] = table }
+        if !table.isEmpty { cache.withLock { $0[language] = table } }
         return table
     }
 
@@ -167,6 +172,14 @@ public func capitals(_ text: String, language: Language = .current) -> String {
 public func captionTracking(_ text: String, _ points: Double) -> Double {
     text.unicodeScalars.contains { $0.properties.isAlphabetic && !$0.properties.isUppercase && !$0.properties.isLowercase
         && $0.properties.generalCategory == .otherLetter } ? 0 : points
+}
+
+/// Whether Windows' `drawTracked` draws `text` whole instead of letter by letter: GDI has no tracking, so a caption is
+/// spaced by drawing each letter alone, which breaks a joined script's shaping even at zero spacing (Hindi's top line,
+/// Thai's marks; T200) and on a mirrored page would set the letters in reverse. Whole when `captionTracking` gives it
+/// none or the page reads right to left.
+public func captionDrawnWhole(_ text: String, language: Language = .current) -> Bool {
+    language.writesRightToLeft || captionTracking(text, 1) == 0
 }
 
 /// Short facts on one line, "CPU 101% · 4.4 GB · 43s"; nil and empty ones left out. In a right-to-left language each

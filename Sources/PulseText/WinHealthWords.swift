@@ -40,9 +40,10 @@ public enum WinHealthWords {
         guard let u else { return t(.healthUpdatesUnknownWindows) }
         var lines: [String] = []
         if u.restart == true { lines.append(t(.healthUpdatesRestartWindows)) }
-        lines.append(u.waiting.isEmpty ? t(.healthUpdatesNone) : tf(.healthUpdatesWaiting, ["names": Format.list(u.waiting)]))
+        lines.append(!u.waiting.isEmpty ? tf(.healthUpdatesWaiting, ["names": Format.list(u.waiting)]) : t(u.isWhole || u.restart == true && !u.partly ? .healthUpdatesNone : .healthNotRead))
         if !u.optional.isEmpty { lines.append(tf(.healthUpdatesOptionalWindows, ["names": Format.list(u.optional)])) }
-        if let checked = u.checked { lines.append(tf(.healthUpdatesCheckedWindows, ["date": Format.day(checked)])) }
+        // Without a look there is no day to name, and "none waits" alone would sound sure.
+        if u.checked != nil || u.waiting.isEmpty { lines.append(tf(.healthUpdatesCheckedWindows, ["date": u.checked.map { Format.day($0) } ?? "\u{2014}"])) }
         return lines.joined(separator: "\n")
     }
 

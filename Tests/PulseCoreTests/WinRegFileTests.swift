@@ -44,5 +44,9 @@ import Testing
         #expect(text == "Windows Registry Editor Version 5.00\r\n\r\n[HKEY_CURRENT_USER\\Software\\Audacity]\r\n@=\"x\"\r\n"
                 + "\r\n[HKEY_CURRENT_USER\\Software\\Audacity\\Sub]\r\n")
         #expect(Array(WinRegFile.fileBytes("W").prefix(4)) == [0xFF, 0xFE, 0x57, 0x00])
+        // T223: asked where the text is made, so no caller can leave it out.
+        let name = "x\"=\"y\"\r\n[HKEY_LOCAL_MACHINE\\SOFTWARE\\X]"
+        #expect(WinRegFile.text([.init(path: "HKEY_CURRENT_USER\\Software\\A", values: [.init(name: name, type: 1, bytes: [])])]) == nil)
+        #expect(WinRegFile.text([.init(path: "HKEY_CURRENT_USER\\Software\\" + name, values: [])]) == nil)
     }
 }

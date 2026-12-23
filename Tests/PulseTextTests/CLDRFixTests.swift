@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+@testable import PulseCore
 @testable import PulseText
 
 /// T186: where CLDR's own words for a language are a placeholder or broken, `CLDRFixes` stands in. The sweep writes every
@@ -8,7 +9,7 @@ import Testing
 @Suite struct CLDRFixTests {
     /// English words a language's own unit or list words never are. A language whose own word is spelled the same
     /// (Afrikaans and Romanian "minute", French "minutes") is listed with it.
-    static let english = try! NSRegularExpression(pattern: #"\b(and|hours?|days?|minutes?|seconds?)\b"#, options: [.caseInsensitive])
+    static let english = try! NSRegularExpression(pattern: #"\b(and|months?|hours?|days?|minutes?|seconds?)\b"#, options: [.caseInsensitive])
     static let ownWords: [String: Set<String>] = ["af": ["minute"], "ro": ["minute"], "fr": ["minutes"], "ht": ["minutes"]]
 
     /// A joint word of two or more letters run into the next number, as Yoruba's "àti6" was. Arabic "و" and Hebrew "ו"
@@ -20,6 +21,7 @@ import Testing
         return spans.flatMap { [Format.duration($0, language: language), Format.shortDuration($0, language: language)] }
             + [0, 40, 66, 120, 125].map { Format.minutes($0, language: language) }
             + [7, 14, 30, 35, 90, 120].flatMap { [Format.days($0, language: language), Format.days($0, short: true, language: language)] }
+            + [OldFiles.Depth.quick, .deep].map { Format.months(OldFiles.months($0), language: language) }
             + [Format.list(["Xa", "Yb"], language: language), Format.list(["Xa", "Yb", "Zc"], language: language)]
     }
 
@@ -44,6 +46,7 @@ import Testing
         #expect(Format.list(["Xa", "Yb", "Zc"], language: .ug) == "\u{2068}Xa\u{2069}، \u{2068}Yb\u{2069} ۋە \u{2068}Zc\u{2069}")
         #expect(Format.duration(3_960, language: .la) == "1 h, 6 min" && Format.days(7, language: .la) == "7 d")
         #expect(Format.list(["Xa", "Yb", "Zc"], language: .la) == "Xa, Yb et Zc")
+        #expect(Format.months(3, language: .la) == "3 menses" && Format.months(12, language: .la) == "12 menses")
         #expect(Format.duration(3_960, language: .yo) == "1 wkt àti 6 ìṣ" && Format.list(["Xa", "Yb"], language: .yo) == "Xa àti Yb")
         #expect(Format.days(7, short: true, language: .yo) == "7 ọj", "Yoruba's narrow day put the number after the word")
     }

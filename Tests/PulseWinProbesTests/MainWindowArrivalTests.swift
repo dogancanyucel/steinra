@@ -12,7 +12,7 @@ import Testing
     /// The text from `start` up to the first `end` after it.
     static func window(_ text: String, from start: String, to end: String) throws -> String {
         let begin = try #require(text.range(of: start))
-        let stop = text.range(of: end, range: begin.upperBound..<text.endIndex)?.lowerBound ?? text.endIndex
+        let stop = try #require(text.range(of: end, range: begin.upperBound..<text.endIndex)).lowerBound
         return String(text[begin.upperBound..<stop])
     }
 

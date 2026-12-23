@@ -11,6 +11,69 @@ import Testing
         WinProgram(name: name, path: path, pids: [1], bytes: mb << 20, hasWindow: window, isForeground: false)
     }
 
+    /// T202 (G3-2): a windowless program holding a My jobs row's process - a render's ffmpeg, Git Bash's bash, the
+    /// py launcher, none on the name list - is the job's, never offered for Force Quit; and a saved choice of it is not
+    /// offered either. The same programs with no job are still offered.
+    @Test func aProgramHoldingAJobsProcessIsNeverOffered() {
+        var ffmpeg = Self.program("ffmpeg.exe", "C:\\tools\\ffmpeg.exe", 800, window: false)
+        ffmpeg.pids = [4242]
+        var bash = Self.program("bash.exe", "C:\\Program Files\\Git\\usr\\bin\\bash.exe", 20, window: false)
+        bash.pids = [5151, 5152]
+        let rows = Self.rows([ffmpeg, bash])
+        #expect(Self.lists(rows).background.map(\.name) == ["ffmpeg.exe", "bash.exe"], "no job: offered")
+        let held = Self.lists(rows, jobPIDs: [4242, 5152])
+        #expect(held.all.isEmpty, "\(held.all.map(\.name))")
+        let saved = GamerPick.Saved(ids: [WinGamerPick.id(ffmpeg), WinGamerPick.id(bash)], pauseJobs: false)
+        #expect(Self.offer(saved, rows, jobPIDs: [4242, 5152]).background.isEmpty)
+        // T223: never read yet is not "no job's".
+        #expect(Self.lists(rows, jobPIDs: nil).all.isEmpty && Self.offer(saved, rows, jobPIDs: nil).background.isEmpty)
+    }
+
+    static func offer(_ saved: GamerPick.Saved, _ rows: [WinFreeUp.Row], jobPIDs: Set<UInt32>? = []) -> (apps: [WinProgram], background: [WinProgram]) {
+        WinGamerPick.offer(saved, rows: rows, jobPIDs: jobPIDs, windowsFolder: windows, ownName: "Steinra.exe")
+    }
+
+    static func lists(_ rows: [WinFreeUp.Row], jobPIDs: Set<UInt32>? = []) -> WinGamerPick.Lists {
+        WinGamerPick.lists(rows, jobPIDs: jobPIDs, windowsFolder: windows, ownName: "Steinra.exe")
+    }
+
+    /// Two programs of one file name as Windows' list shows them: process 1 runs from the first place, 2 from the second, the bigger one.
+    static func twoMakers(_ a: String = "C:\\VendorA\\", _ b: String = "C:\\VendorB\\") -> WinProgram {
+        var helper = program("crash_handler.exe", a + "crash_handler.exe", 60, window: false)
+        helper.pids = [1, 2]
+        helper.each = [1: .init(path: helper.path, bytes: 10, hasWindow: false), 2: .init(path: b + "crash_handler.exe", bytes: 50, hasWindow: false)]
+        return helper
+    }
+
+    /// T223: the frame's own lines. One line for both makers' stood under the first one's path, and his saved tick on it ended the other one's too.
+    @Test func twoMakersProgramsAreTwoLines() {
+        let lists = Self.lists(Self.rows([Self.twoMakers(), Self.program("a.exe", "C:\\a.exe", 0, window: false)]))
+        #expect(lists.background.map(\.pids) == [[2], [1], [1]], "each with its own size, the biggest first")
+        #expect(lists.background.map(\.label) == ["crash_handler.exe · VendorB", "crash_handler.exe · VendorA", "a.exe"], "and he can tell which is which")
+        for (saved, pid) in [("vendora", 1), ("vendorb", 2)] as [(String, UInt32)] {
+            #expect(WinGamerPick.chosen(lists, ticked: ["c:\\\(saved)\\crash_handler.exe"]).background.map(\.pids) == [[pid]], "\(saved)")
+        }
+        #expect(Self.lists(Self.rows([Self.twoMakers()]), jobPIDs: [2]).background.map(\.pids) == [[1]], "the job is the other one's")
+        // The folder nearest to the file that differs, and the whole place where one lies above the other.
+        #expect(Self.twoMakers("C:\\Apps\\A\\bin\\", "C:\\Apps\\B\\bin\\").byPlace.map(\.folder) == ["A", "B"])
+        #expect(Self.twoMakers("C:\\bin\\", "C:\\bin\\old\\bin\\").byPlace.map(\.folder) == ["C:", "old"])
+        // One Windows gives no path for is on neither line; one maker's processes stay one.
+        var unknown = Self.twoMakers()
+        unknown.each[2]?.path = ""
+        #expect(unknown.byPlace.map(\.pids) == [[1]] && unknown.byPlace.first?.folder == nil && unknown.byPlace.first?.others == [2])
+        #expect(Self.twoMakers("C:\\A\\", "c:\\a\\").byPlace.map(\.pids) == [[1, 2]])
+    }
+
+    /// T223: two makers' programs of one file name. His choice is one place, and only what runs from there is offered.
+    @Test func theSavedPlaceIsOfferedAndNotTheOtherMakersProgram() {
+        let rows = Self.rows([Self.twoMakers()])
+        let a = Self.offer(GamerPick.Saved(ids: ["c:\\vendora\\crash_handler.exe"], pauseJobs: false), rows), b = Self.offer(GamerPick.Saved(ids: ["c:\\vendorb\\crash_handler.exe"], pauseJobs: false), rows)
+        #expect(a.background.map(\.pids) == [[1]] && b.background.map(\.pids) == [[2]])
+        #expect(b.background.first?.bytes == 50 && Self.offer(GamerPick.Saved(ids: ["c:\\vendorc\\crash_handler.exe"], pauseJobs: false), rows).background.isEmpty)
+        // The job is the other one's: this one may still go.
+        #expect(Self.offer(GamerPick.Saved(ids: ["c:\\vendora\\crash_handler.exe"], pauseJobs: false), rows, jobPIDs: [2]).background.map(\.pids) == [[1]])
+    }
+
     /// Free up memory's rows, biggest first, as the frame reads them.
     static func rows(_ programs: [WinProgram]) -> [WinFreeUp.Row] {
         WinFreeUp.rows(programs.sorted { $0.bytes > $1.bytes }, windowsFolder: windows, ownName: "Steinra.exe")
@@ -31,7 +94,7 @@ import Testing
             Self.program("svchost.exe", "C:\\WINDOWS\\System32\\svchost.exe", 200, window: false),
             Self.program("blender.exe", "C:\\Program Files\\Blender\\blender.exe", 600, window: false),  // protected
         ]
-        let lists = WinGamerPick.lists(Self.rows(programs))
+        let lists = Self.lists(Self.rows(programs))
         #expect(lists.apps.map(\.name) == ["chrome.exe"])
         #expect(lists.background.map(\.name) == ["OneDrive.exe"])
     }
@@ -40,7 +103,7 @@ import Testing
     @Test func eightEachBiggestFirstAndTicksArePaths() {
         let apps = (1...10).map { Self.program("app\($0).exe", "C:\\Apps\\app\($0).exe", UInt64(100 + $0)) }
         let tray = (1...9).map { Self.program("tray\($0).exe", "C:\\Tray\\tray\($0).exe", UInt64(50 + $0), window: false) }
-        let lists = WinGamerPick.lists(Self.rows(apps + tray))
+        let lists = Self.lists(Self.rows(apps + tray))
         #expect(lists.apps.count == GamerPick.shown && lists.background.count == GamerPick.shown)
         #expect(lists.apps.first?.name == "app10.exe" && lists.background.first?.name == "tray9.exe")
         // "app1" is not shown (the ninth and tenth biggest are left out): a tick on it asks nothing.
@@ -60,10 +123,10 @@ import Testing
             Self.program("sync.exe", "C:\\Tray\\sync.exe", 20, window: false),
             Self.program("notepad.exe", "C:\\WINDOWS\\notepad.exe", 30),
         ]
-        let offer = WinGamerPick.offer(saved, rows: Self.rows(programs))
+        let offer = Self.offer(saved, Self.rows(programs))
         #expect(offer.apps.map(\.name) == ["editor.exe"])
         #expect(offer.background.map(\.name) == ["sync.exe"])
-        #expect(WinGamerPick.offer(.none, rows: Self.rows(programs)).apps.isEmpty)
+        #expect(Self.offer(.none, Self.rows(programs)).apps.isEmpty)
     }
 
     /// The run order and the gate read the laptop's room with gamerMode: nothing starts, whatever the room.

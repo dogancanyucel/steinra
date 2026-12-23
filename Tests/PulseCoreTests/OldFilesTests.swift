@@ -16,6 +16,12 @@ import Testing
         #expect(OldFiles.lastTouched([nil, nil]) == nil)
     }
 
+    /// T206: a file listed before its folder was added to Your folders was counted in both until the next scan.
+    @Test func aFileInOneOfHisFoldersIsThatRowsAlone() {
+        let files = ["/Users/o/Movies/a.mov", "/Users/o/Movies old/b.mov"].map { DiskItem(category: .oldFiles, target: $0, label: .plain($0), paths: [$0], bytes: 1, ticked: false) }
+        #expect(OldFiles.outside(["/Users/o/Movies"], files).map(\.target) == ["/Users/o/Movies old/b.mov"] && OldFiles.outside([], files) == files)
+    }
+
     @Test func theQuickScanWantsThreeMonthsAndTheDeepOneTwelve() {
         #expect(OldFiles.isOld(ago(months: 3, days: 1), depth: .quick, now: now, calendar: cal))
         #expect(!OldFiles.isOld(ago(months: 2, days: 27), depth: .quick, now: now, calendar: cal))

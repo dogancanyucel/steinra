@@ -14,15 +14,25 @@ public enum DiskFolders {
         /// variables hold it now (Ollama reads both at its own start, docs.ollama.com FAQ). Read here with the other
         /// machine places, so a scan or a move built from made-up places never reads the real machine's store (T113).
         public var ollamaModels: [String]
-        public init(local: String, home: String, ollamaModels: [String] = []) {
-            self.local = local; self.home = home; self.ollamaModels = ollamaModels
+        /// `%ProgramData%` (T176): the Epic Games Launcher keeps its list of engines and its vault there. nil leaves both
+        /// out, never builds them on "".
+        public var programData: String?
+        /// The owner's Documents and the like where Windows keeps them now (T210); read here for the same reason.
+        public var personal: [String]
+        public var folders: WinUserFolders
+        public init(local: String, home: String, ollamaModels: [String] = [], programData: String? = nil, personal: [String] = [], folders: WinUserFolders? = nil) {
+            self.folders = folders ?? WinUserFolders(home: home)
+            self.local = local; self.home = home; self.ollamaModels = ollamaModels; self.programData = programData
+            self.personal = personal
         }
 
         /// `%LOCALAPPDATA%` and `%USERPROFILE%`; nil when Windows gives either one empty, so no root is ever built on "".
         public static func current() -> Places? {
             guard let local = environmentValue("LOCALAPPDATA"), let home = environmentValue("USERPROFILE"),
                   !local.isEmpty, !home.isEmpty else { return nil }
-            return Places(local: trimmed(local), home: trimmed(home), ollamaModels: ollamaVariables())
+            let programData = environmentValue("ProgramData").flatMap { $0.isEmpty ? nil : trimmed($0) }
+            return Places(local: trimmed(local), home: trimmed(home), ollamaModels: ollamaVariables(), programData: programData,
+                          personal: InstalledApps.personalFolders(), folders: InstalledApps.userFolders(home: trimmed(home)))
         }
 
         static func ollamaVariables() -> [String] {
@@ -45,57 +55,84 @@ public enum DiskFolders {
     }
 
     /// Each category's group, in `categories`' order (the page scans one at a time to say which it reads). `running`
-    /// holds the running programs' plain names (`WinProgram.plainName`).
-    public static func scan(_ places: Places, running: Set<String>, now: Date = Date(),
-                            categories: [WinDiskCategory] = WinDiskCategory.allCases) -> [WinDiskGroup] {
+    /// holds the running programs' plain names (`WinProgram.plainName`); `programPaths` their executables' paths, nil
+    /// when Windows gave no list (an engine is then never called unused while it may run, T176).
+    public static func scan(_ places: Places, running: Set<String>, programPaths: [String]? = nil, now: Date = Date(),
+                            categories: [WinDiskCategory] = WinDiskCategory.allCases, ownFolders: [String] = [],
+                            emulators: () -> [AIModels.RunningCommand]? = emulatorProcesses) -> [WinDiskGroup] {
         var groups: [WinDiskGroup] = []
         for category in categories {
+            if category == .ownFolders { groups.append(self.ownFolders(ownFolders, places, now: now)); continue }
             if category == .recycleBin { groups.append(recycleBin()); continue }
             if category == .aiModels { groups.append(AIModelFolders.scan(places, now: now)); continue }
+            if category == .androidEmulators { groups.append(androidEmulators(places, processes: emulators(), now: now)); continue }
+            if category == .androidImages { groups.append(androidImages(places, now: now)); continue }
+            if category == .unrealEngines { groups.append(unrealEngines(places, programPaths: programPaths, now: now)); continue }
             var items: [WinDiskItem] = []
             var note: WinDiskNote?
             var sawOne = false
-            for root in WinDiskRules.roots(local: places.local, home: places.home) where root.category == category {
+            for root in cacheRoots(category, places) {
                 guard let children = children(of: root.path) else {
                     if exists(root.path) { note = .folderUnread }
                     continue
                 }
                 var paths: [String] = [], walk = Walk(), newest: Date?
+                let shared = WinDiskRules.hardLinks(category, root: root.path) ? SharedFiles() : nil
                 for child in children {
-                    let w = measure(child.path, isFolder: child.isFolder)
-                    if category == .temp, !WinDiskRules.tempOffered(name: child.name, newestChange: w.newest, now: now) { continue }
+                    let w = measure(child.path, isFolder: child.isFolder, shared: shared)
+                    // Of what it could not list nobody knows the age (T223, B10).
+                    if category == .temp, !WinDiskRules.tempOffered(name: child.name, newestChange: w.unread ? nil : w.newest, now: now) { continue }
                     paths.append(child.path)
                     if let changed = w.newest, newest.map({ changed > $0 }) ?? true { newest = changed }
                     walk.bytes += w.bytes
                     walk.unread = walk.unread || w.unread
                 }
                 sawOne = sawOne || !children.isEmpty
+                walk.bytes += shared?.freed ?? 0
                 guard !paths.isEmpty else { continue }
-                let use = DiskUse(WinDiskRules.useFact(category, newest: newest, running: running), now: now)
-                items.append(WinDiskItem(category: category, label: .plain(shown(root.path, places)), paths: paths,
-                                         bytes: walk.unread ? nil : walk.bytes,
-                                         ticked: WinDiskRules.ticked(category, use: use), use: use))
+                let last = WinDiskRules.lastChange(newest, unread: walk.unread, now: now)
+                let use = DiskUse(WinDiskRules.useFact(category, root: root.path, newest: last, running: running), now: now)
+                items.append(WinDiskItem(category: category, label: .plain((root.tool.map { $0 + " · " } ?? "") + shown(root.path, places)),
+                                         paths: paths, bytes: walk.unread ? nil : walk.bytes,
+                                         ticked: WinDiskRules.ticked(category, use: use)
+                                             && !WinDiskRules.askedFirst(root.path, programData: places.programData)
+                                             && isItself(root.path),
+                                         use: use))
             }
             items = WinDiskRules.ordered(items)
-            if note == nil, items.isEmpty { note = category == .temp && sawOne ? .nothingOldEnough : .nothingCached }
-            if note == nil, let program = category.program, running.contains(program) { note = .programOpen(program) }
+            if note == nil, items.isEmpty {
+                note = category == .temp && sawOne ? .nothingOldEnough : category == .crashReports ? .noCrashReports : .nothingCached
+            }
+            let holders = cacheRoots(category, places).flatMap { WinDiskRules.holders(category, root: $0.path) }
+            if note == nil, let program = holders.first(where: running.contains) { note = .programOpen(program) }
             groups.append(WinDiskGroup(category: category, items: items, note: note))
         }
         return groups
     }
 
     /// `C:\Users\me\AppData\Local\pip\Cache` → `%LOCALAPPDATA%\pip\Cache`, the way Windows' own dialogs name it.
-    static func shown(_ path: String, _ places: Places) -> String {
-        for (base, name) in [(places.local, "%LOCALAPPDATA%"), (places.home, "%USERPROFILE%")]
+    public static func shown(_ path: String, _ places: Places) -> String {
+        let bases = [(places.local, "%LOCALAPPDATA%"), (places.home, "%USERPROFILE%")] + (places.programData.map { [($0, "%PROGRAMDATA%")] } ?? [])
+        for (base, name) in bases
         where path.lowercased().hasPrefix(base.lowercased() + "\\") {
             return name + path.dropFirst(base.count)
         }
         return path
     }
 
-    struct Child: Equatable { var name: String; var path: String; var isFolder: Bool }
+    /// - isLink: a link or junction: its target lies elsewhere, so a walk never goes in.
+    struct Child: Equatable { var name: String; var path: String; var isFolder: Bool; var isLink = false }
 
-    /// The direct children of a folder; nil when it is missing or cannot be listed.
+    /// An entry that stands for another place (Windows' name-surrogate mark in the reparse tag, which the listing gives in `dwReserved0`), as `WholeDriveWalk`
+    /// has it since T202. A folder of OneDrive's is a reparse point too and holds its own files: taken for a link it measured nothing and read as unused (T223, B9).
+    static func isLink(_ data: WIN32_FIND_DATAW) -> Bool { data.dwFileAttributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT) != 0 && data.dwReserved0 & 0x2000_0000 != 0 }
+    /// A file whose content lies in the cloud alone: it takes no room here.
+    static func isCloudOnly(_ data: WIN32_FIND_DATAW) -> Bool { data.dwFileAttributes & WholeDriveWalk.cloudOnly != 0 }
+
+    /// Whether a listing that stopped came to its end; any other error left entries unseen (T202, G2-8).
+    static func listedToTheEnd() -> Bool { GetLastError() == DWORD(ERROR_NO_MORE_FILES) }
+
+    /// The direct children of a folder; nil when it is missing or cannot be listed to its end.
     static func children(of folder: String) -> [Child]? {
         var data = WIN32_FIND_DATAW()
         let handle = withWide(folder + "\\*") {
@@ -108,21 +145,25 @@ public enum DiskFolders {
             let name = fileName(data)
             guard name != ".", name != ".." else { continue }
             out.append(Child(name: name, path: folder + "\\" + name,
-                             isFolder: data.dwFileAttributes & DWORD(FILE_ATTRIBUTE_DIRECTORY) != 0))
+                             isFolder: data.dwFileAttributes & DWORD(FILE_ATTRIBUTE_DIRECTORY) != 0,
+                             isLink: isLink(data)))
         } while FindNextFileW(handle, &data)
+        guard listedToTheEnd() else { return nil }
         return out.sorted { $0.name.lowercased() < $1.name.lowercased() }
     }
 
     /// The bytes and newest change under a path. A link or junction is counted as itself and never followed: its
     /// target is not in the cache, and following one could loop.
-    static func measure(_ path: String, isFolder: Bool) -> Walk {
+    /// `shared`: for a cache whose files are hard links into projects (`WinDiskRules.hardLinks`), each file's names are
+    /// counted there instead of its bytes here.
+    static func measure(_ path: String, isFolder: Bool, shared: SharedFiles? = nil) -> Walk {
         var walk = Walk()
         var data = WIN32_FIND_DATAW()
         let top = withWide(path) { FindFirstFileExW($0, FindExInfoBasic, &data, FindExSearchNameMatch, nil, 0) }
         guard top != INVALID_HANDLE_VALUE else { walk.unread = true; return walk }
         FindClose(top)
-        add(data, to: &walk)
-        guard isFolder, data.dwFileAttributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT) == 0 else { return walk }
+        add(data, path, to: &walk, shared)
+        guard isFolder, !isLink(data), data.dwFileAttributes & WholeDriveWalk.recallOnOpen == 0 else { return walk }
         var stack = [path]
         while let folder = stack.popLast() {
             let handle = withWide(folder + "\\*") {
@@ -132,19 +173,47 @@ public enum DiskFolders {
             repeat {
                 let name = fileName(data)
                 guard name != ".", name != ".." else { continue }
-                add(data, to: &walk)
+                add(data, folder + "\\" + name, to: &walk, shared)
+                // One kept in the cloud alone would be fetched as it is opened, and takes no room.
                 let attributes = data.dwFileAttributes
-                if attributes & DWORD(FILE_ATTRIBUTE_DIRECTORY) != 0, attributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT) == 0 {
+                if attributes & DWORD(FILE_ATTRIBUTE_DIRECTORY) != 0, attributes & WholeDriveWalk.recallOnOpen == 0, !isLink(data) {
                     stack.append(folder + "\\" + name)
                 }
             } while FindNextFileW(handle, &data)
+            if !listedToTheEnd() { walk.unread = true }
             FindClose(handle)
         }
         return walk
     }
 
-    static func add(_ data: WIN32_FIND_DATAW, to walk: inout Walk) {
-        if data.dwFileAttributes & DWORD(FILE_ATTRIBUTE_DIRECTORY) == 0 {
+    /// The files of a cache whose tool hard-links them into projects (uv, pnpm), each by its id with the names seen here:
+    /// removing the cache frees a file only when none of its names is outside. uv's cache read 189 MB where removing it
+    /// frees 59 MB (laptop, 2026-12-22).
+    final class SharedFiles {
+        private struct File { var seen: UInt32, links: UInt32, bytes: UInt64 }
+        private var files: [UInt64: File] = [:]
+
+        /// False when Windows does not open the file: its bytes then count where they lie.
+        func take(_ path: String) -> Bool {
+            let handle = withWide(path) {
+                CreateFileW($0, 0, DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE), nil, DWORD(OPEN_EXISTING),
+                            DWORD(FILE_FLAG_OPEN_REPARSE_POINT), nil)
+            }
+            guard let handle, handle != INVALID_HANDLE_VALUE else { return false }
+            defer { CloseHandle(handle) }
+            var info = BY_HANDLE_FILE_INFORMATION()
+            guard GetFileInformationByHandle(handle, &info) else { return false }
+            let id = UInt64(info.nFileIndexHigh) << 32 | UInt64(info.nFileIndexLow)
+            files[id, default: File(seen: 0, links: info.nNumberOfLinks,
+                                    bytes: UInt64(info.nFileSizeHigh) << 32 | UInt64(info.nFileSizeLow))].seen += 1
+            return true
+        }
+
+        var freed: UInt64 { files.values.reduce(0) { $0 + ($1.seen >= $1.links ? $1.bytes : 0) } }
+    }
+
+    static func add(_ data: WIN32_FIND_DATAW, _ path: String, to walk: inout Walk, _ shared: SharedFiles?) {
+        if data.dwFileAttributes & DWORD(FILE_ATTRIBUTE_DIRECTORY) == 0, !isCloudOnly(data), shared?.take(path) != true {
             walk.bytes += UInt64(data.nFileSizeHigh) << 32 | UInt64(data.nFileSizeLow)
         }
         let changed = date(data.ftLastWriteTime)
@@ -164,6 +233,10 @@ public enum DiskFolders {
         return Date(timeIntervalSince1970: Double(ticks) / 10_000_000 - 11_644_473_600)
     }
 
+    /// Whether the folder lies where its path says. A cache moved to another drive through a junction does not: the guard
+    /// moves nothing out of it (`WinDiskRules.isRemovable`), so its row is never ticked by a scan (T202, G2-10).
+    static func isItself(_ path: String) -> Bool { finalPath(path)?.lowercased() == path.lowercased() }
+
     static func exists(_ path: String) -> Bool {
         withWide(path) { GetFileAttributesW($0) } != INVALID_FILE_ATTRIBUTES
     }
@@ -176,6 +249,10 @@ public enum DiskFolders {
         return code == DWORD(ERROR_FILE_NOT_FOUND) || code == DWORD(ERROR_PATH_NOT_FOUND)
     }
 
+    /// Why a path `finalPath` could not open did not go: gone only when Windows says it is not there; a folder Steinra may
+    /// not open stays on the disk, and "already gone" would be false (T202, G1-9).
+    static func unreached(_ path: String) -> Refusal { isGone(path) ? .gone : .notPermitted }
+
     /// Where Windows really reaches through a path (links and junctions followed), in the plain `C:\…` form; nil when
     /// it cannot be opened. A network or device path keeps its prefix, so `WinDiskRules.isPlainPath` refuses it.
     public static func finalPath(_ path: String) -> String? {
@@ -185,7 +262,7 @@ public enum DiskFolders {
         }
         guard let handle, handle != INVALID_HANDLE_VALUE else { return nil }
         defer { CloseHandle(handle) }
-        var buffer = [WCHAR](repeating: 0, count: 1024)
+        var buffer = [WCHAR](repeating: 0, count: 32_768)  // the longest path Windows has: a long one read as gone (T202)
         let length = GetFinalPathNameByHandleW(handle, &buffer, DWORD(buffer.count), DWORD(FILE_NAME_NORMALIZED))
         guard length > 0, Int(length) < buffer.count else { return nil }
         let full = String(decoding: buffer.prefix(Int(length)), as: UTF16.self)
@@ -198,45 +275,157 @@ public enum DiskFolders {
         info.cbSize = DWORD(MemoryLayout<SHQUERYRBINFO>.size)
         guard SHQueryRecycleBinW(nil, &info) == S_OK else { return WinDiskGroup(category: .recycleBin, items: [], note: .recycleBinUnread) }
         guard info.i64NumItems > 0 else { return WinDiskGroup(category: .recycleBin, items: [], note: .recycleBinEmpty) }
-        let item = WinDiskItem(category: .recycleBin, label: .trashEntries(Int(info.i64NumItems)), paths: [],
+        var item = WinDiskItem(category: .recycleBin, label: .trashEntries(Int(info.i64NumItems)), paths: [],
                                bytes: UInt64(max(0, info.i64Size)), ticked: false,
                                use: DiskUse(WinDiskRules.useFact(.recycleBin, newest: nil, running: []), now: Date()))
+        item.inBin = binNames(count: Int(info.i64NumItems))
         return WinDiskGroup(category: .recycleBin, items: [item])
+    }
+
+    /// The Recycle Bin's entries on every drive, one `$I…` file each in this user's folder of it; nil unless they are as many as Windows counts.
+    static func binNames(count: Int) -> Set<String>? {
+        var names: Set<String> = []
+        for drive in LargeFiles.fixedDrives() {
+            for owner in children(of: String(drive.prefix(2)) + "\\$Recycle.Bin") ?? [] where owner.isFolder {
+                for entry in children(of: owner.path) ?? [] where entry.name.uppercased().hasPrefix("$I") { names.insert(entry.path) }
+            }
+        }
+        return names.count == count ? names : nil
     }
 
     /// Moves each path of the ticked items to the Recycle Bin, one at a time, so one locked file stops only itself.
     /// Each path is checked again right before it moves: inside its root by its final path, and for Temp still a week
-    /// old. Returns the failures, one per item; an empty list means everything went.
-    public static func moveToRecycleBin(_ items: [WinDiskItem], _ places: Places, now: Date = Date()) -> [DiskFailure] {
+    /// old. An emulator is the one row deleted for good instead (`removeEmulator`). Returns one line for each item that did not go whole,
+    /// without a problem for one that was gone by itself; an empty list means everything went.
+    public static func moveToRecycleBin(_ items: [WinDiskItem], _ places: Places, now: Date = Date(),
+                                        ownFolders: () -> [String] = { [] },
+                                        emulators: () -> [AIModels.RunningCommand]? = emulatorProcesses,
+                                        programs readPrograms: () -> [WinProgram]? = RunningPrograms.read) -> [DiskFailure] {
         var failures: [DiskFailure] = []
+        /// The running programs, read once and only when a row's program matters.
+        var asked = false, programs: [WinProgram]?
+        /// The program that opened a cache since the scan called it not in use.
+        func heldSince(_ item: WinDiskItem) -> DiskProblem? {
+            // The scan saw it run and he answered the question that said so. "Last used three days ago" is no yes to a cache whose program
+            // runs by now (T213, the Mac's T206).
+            guard item.use.fact?.saysItRuns != true, let first = item.paths.first, let cut = first.lastIndex(of: "\\") else { return nil }
+            let holders = WinDiskRules.holders(item.category, root: String(first[..<cut]))
+            guard !holders.isEmpty else { return nil }
+            if !asked { asked = true; programs = readPrograms() }
+            guard let programs else { return .refused(.processesUnread) }
+            guard let open = programs.first(where: { holders.contains($0.plainName) }) else { return nil }
+            return .refused(.appRunning(open.name.lowercased().hasSuffix(".exe") ? String(open.name.dropLast(4)) : open.name))
+        }
+        /// A row that did not go whole, with what went of it: one busy file of Temp's 300 read as nothing cleaned (T211).
+        func failure(_ item: WinDiskItem, _ problems: [DiskProblem], went: Int) -> DiskFailure {
+            var out = DiskFailure(label: item.label, problems: problems, key: item.tickKey, partly: went > 0)
+            guard went > 0, let bytes = there ?? item.bytes else { return out }
+            let left = measured(item)
+            out.freed = bytes > left ? bytes - left : nil
+            return out
+        }
+        /// What is there of a row now, counted as the row was: of a cache linked into projects only what removing it frees (T223, B13).
+        func measured(_ item: WinDiskItem) -> UInt64 {
+            let root = item.paths.first.map { String($0.prefix(upTo: $0.lastIndex(of: "\\") ?? $0.endIndex)) } ?? ""
+            let shared = WinDiskRules.hardLinks(item.category, root: root) ? SharedFiles() : nil
+            return item.paths.filter { !isGone($0) }.reduce(UInt64(0)) { $0 + measure($1, isFolder: isFolderPath($1), shared: shared).bytes } + (shared?.freed ?? 0)
+        }
+        /// What the row held as its own move began, where a part of it had gone by itself since the scan: of 80 GB he had deleted 79 himself, and 80 were said to
+        /// be moved (T223).
+        var there: UInt64?
+        /// What one row came to; nothing for one that went.
+        func note(_ item: WinDiskItem, _ problems: [DiskProblem], went: Int) {
+            if !problems.isEmpty { failures.append(failure(item, problems, went: went)) }
+            // Gone by itself since the scan: no failure (T113), but its whole size was said to be moved (T223, B6).
+            else if went == 0 { failures.append(DiskFailure(label: item.label, problems: [], key: item.tickKey, freed: 0)) }
+            else if let there { failures.append(DiskFailure(label: item.label, problems: [], key: item.tickKey, freed: there)) }
+        }
+        /// The images' facts, asked once before the first one goes: an image in use that he let go would make the others unknown.
+        var imageFact: ((String) -> DiskUseFact?)?
         // The model stores read again for this move, so a model in a moved store passes the guard (T109).
         let aiStores = items.contains { $0.category == .aiModels }
             ? AIModelFolders.stores(places, ollamaLog: AIModelFolders.ollamaLogs(local: places.local)) : nil
         for item in items where item.category != .recycleBin {
-            // A model held by its app, or Docker's whose index could not be rewritten, moves nothing (T103).
-            if item.category == .aiModels, let aiStores, let problem = AIModelFolders.release(item, places, stores: aiStores) {
-                failures.append(DiskFailure(label: item.label, problems: [problem])); continue
+            there = item.bytes != nil && item.paths.contains(where: isGone) ? measured(item) : nil
+            // A folder of the owner's (T178): its own guard against the list as it is now, never the cache roots'.
+            if item.category == .ownFolders {
+                let (problems, went) = moveOwnFolder(item, saved: ownFolders(), places)
+                note(item, problems, went: went)
+                continue
             }
-            var problems: [DiskProblem] = []
-            for path in item.paths {
-                // Gone since the scan (an installer cleaned its own Temp folder): nothing left to move, no failure.
-                if isGone(path) { continue }
-                guard let real = finalPath(path), WinDiskRules.isRemovable(path, resolved: real, local: places.local,
-                                                                           home: places.home, aiStores: aiStores) else {
+            // An emulator is deleted for good, never moved: the page asked a second time (T179, the Mac's T140).
+            if item.category == .androidEmulators {
+                let (problem, went) = removeEmulator(item, places, processes: emulators)
+                note(item, problem.map { [$0] } ?? [], went: went)
+                continue
+            }
+            // An engine version goes with the Launcher's record of it, after its own checks (T176).
+            if item.category == .unrealEngines {
+                let (problem, went) = removeEngine(item, places)
+                note(item, problem.map { [$0] } ?? [], went: went)
+                continue
+            }
+            // A model held by its app, or Docker's whose index could not be rewritten, moves nothing (T103).
+            var paths = item.paths
+            if item.category == .aiModels, let aiStores {
+                let released = AIModelFolders.release(item, places, stores: aiStores)
+                if let problem = released.problem { failures.append(DiskFailure(label: item.label, problems: [problem], key: item.tickKey)); continue }
+                paths = released.paths
+            }
+            // What the row says is asked again: a program that opened the cache since, an emulator that names the image by now.
+            if let held = heldSince(item) { failures.append(failure(item, [held], went: 0)); continue }
+            if item.category == .androidImages, let image = item.paths.first {
+                let fact = imageFact ?? imageFacts(places, imageFolders(places) ?? [])
+                imageFact = fact
+                if WinDiskRules.isUsedSince(item.use.fact, now: fact(image)) { failures.append(failure(item, [.touchedSinceTheScan(image)], went: 0)); continue }
+            }
+            var problems: [DiskProblem] = [], went = 0
+            for path in paths {
+                // A model is its manifest and the weights it names: without the first the rest stays, or the app lists one it cannot load.
+                if item.category == .aiModels, !problems.isEmpty { break }
+                // Gone since the scan (an installer cleaned its own Temp folder): nothing left to move, no failure. With its drive it is only out of reach.
+                if isGone(path) {
+                    if StartupItems.look(path) == nil { problems.append(.refused(.gone)) }
+                    continue
+                }
+                guard let real = finalPath(path), WinDiskRules.isRemovable(path, resolved: real, local: places.local, home: places.home,
+                                                                           programData: places.programData, aiStores: aiStores) else {
                     problems.append(.outsideTheSafeFolders(path)); continue
                 }
                 if item.category == .temp {
                     let name = String(path.split(separator: "\\").last ?? "")
                     let isFolder = withWide(path) { GetFileAttributesW($0) } & DWORD(FILE_ATTRIBUTE_DIRECTORY) != 0
-                    guard WinDiskRules.tempOffered(name: name, newestChange: measure(path, isFolder: isFolder).newest, now: now) else {
+                    let walk = measure(path, isFolder: isFolder)
+                    guard WinDiskRules.tempOffered(name: name, newestChange: walk.unread ? nil : walk.newest, now: now) else {
                         problems.append(.touchedSinceTheScan(path)); continue
                     }
                 }
-                if let refusal = recycle(path) { problems.append(.refused(refusal)) }
+                if let refusal = recycle(path) { problems.append(.refused(refusal)) } else { went += 1 }
             }
-            if !problems.isEmpty { failures.append(DiskFailure(label: item.label, problems: problems)) }
+            note(item, problems, went: went)
         }
         return failures
+    }
+
+    /// What keeps a path from going now, asked before anything of its row is touched: each file is opened for deletion, as the move opens it, and closed
+    /// again. nil when it can go, or is gone.
+    static func stays(_ path: String) -> Refusal? {
+        for file in (isFolderPath(path) ? AIModelFolders.files(in: path) : []) + [path] {
+            let handle = withWide(file) {
+                CreateFileW($0, DWORD(DELETE), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE), nil, DWORD(OPEN_EXISTING),
+                            DWORD(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT), nil)
+            }
+            if let handle, handle != INVALID_HANDLE_VALUE { CloseHandle(handle); continue }
+            switch GetLastError() {
+            case DWORD(ERROR_FILE_NOT_FOUND), DWORD(ERROR_PATH_NOT_FOUND): continue
+            case DWORD(ERROR_SHARING_VIOLATION):
+                let open = LargeFiles.openIn(file)
+                return .held(WinPieceHold(restartDeletes: 0, openIn: open ?? [], openUnread: open?.isEmpty ?? true))
+            case DWORD(ERROR_ACCESS_DENIED): return .notPermitted
+            case let code: return .systemCode(Int(code))
+            }
+        }
+        return nil
     }
 
     /// One path to the Recycle Bin through the shell, so Windows keeps it restorable. FOF_WANTNUKEWARNING makes Windows
@@ -253,6 +442,34 @@ public enum DiskFolders {
             if op.fAnyOperationsAborted.boolValue { return .cancelled }
             return code == 0 ? nil : .systemCode(Int(code))
         }
+    }
+
+    /// Clean up's order (T202, G2-1): the Recycle Bin, when its row is ticked, is emptied FIRST and only while it holds
+    /// nothing the confirmation did not count (`WinDiskItem.isStillTheBin`); the ticked rows are moved into it after. Emptied last, it took this clean-up's
+    /// own moves with it for good - Your folders, large files, an engine version - though the question said they would
+    /// stay in the bin; and whatever was deleted in Explorer after the scan went uncounted. A bin that holds something else, or cannot be
+    /// read, is left as it is and its row fails as changed since the scan.
+    public static func cleanUp(bin: WinDiskItem?, binName: String, readBin: () -> BinNow?, emptyBin: () -> Refusal?,
+                               move: () -> [DiskFailure]) -> (failures: [DiskFailure], bin: Refusal?) {
+        var failures: [DiskFailure] = [], refusal: Refusal?
+        if let bin {
+            if let now = readBin(), bin.isStillTheBin(entries: now.entries, bytes: now.bytes, names: now.names) {
+                refusal = emptyBin()
+            } else {
+                failures.append(DiskFailure(label: bin.label, problems: [.touchedSinceTheScan(binName)], key: bin.tickKey))
+            }
+        }
+        return (failures + move(), refusal)
+    }
+
+    /// What the Recycle Bin of every drive holds now; nil when Windows does not say.
+    public struct BinNow: Sendable { var entries: Int, bytes: UInt64, names: Set<String>? }
+    public static func recycleBinNow() -> BinNow? {
+        var info = SHQUERYRBINFO()
+        info.cbSize = DWORD(MemoryLayout<SHQUERYRBINFO>.size)
+        guard SHQueryRecycleBinW(nil, &info) == S_OK else { return nil }
+        let entries = Int(max(0, info.i64NumItems))
+        return BinNow(entries: entries, bytes: UInt64(max(0, info.i64Size)), names: binNames(count: entries))
     }
 
     /// Empties the Recycle Bin of every drive, after the page's second confirmation. Windows asks nothing more.

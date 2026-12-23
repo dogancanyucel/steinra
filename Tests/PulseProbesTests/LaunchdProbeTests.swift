@@ -46,6 +46,27 @@ import Testing
         #expect(job.isLeftBehind && job.name == "tail" && job.kind == .command)
     }
 
+    /// T206: a daemon's state was guessed from the processes: "daemon" for most of them, and a bash launchd had started made another job
+    /// run. launchd names the system's jobs to anybody.
+    @Test func everyDaemonsStateIsLaunchdsOwn() throws {
+        let system = try #require(LaunchdProbe.jobs(system: true)), mine = try #require(LaunchdProbe.jobs(system: false))
+        let pid = try #require(system["com.apple.opendirectoryd"] ?? nil)
+        #expect(ProcessProbe.path(pid) == "/usr/libexec/opendirectoryd" && mine["com.apple.opendirectoryd"] == nil)
+        #expect(system.count > 100 && system.values.contains { $0 == nil } && mine["com.apple.cfprefsd.xpc.agent"] != nil)
+        let entries = BackgroundProbe.read(), daemons = entries.filter { $0.item.domain.isDaemon }
+        #expect(!daemons.isEmpty && !entries.contains { $0.state == .unknown })
+        #expect(daemons.first { $0.item.label == "com.apple.opendirectoryd" }?.state.isRunning == true)
+        let again = try #require(LaunchdProbe.jobs(system: true))
+        for d in daemons where d.state.isRunning { #expect(system[d.item.label] ?? nil != nil || again[d.item.label] ?? nil != nil, "\(d.item.label)") }
+    }
+
+    /// The names nobody may stop are names of this Mac's jobs: Apple renames them, and a name that fits nothing protects nothing.
+    @Test func theProtectedNamesAreJobsOfThisMac() {
+        let here = Set(BackgroundProbe.items().map(\.label)), names = BackgroundPolicy.untouchable
+        let gone = names.filter { name in !here.contains(name) && !["agent", "daemon", "system", "reloaded"].contains { here.contains(name + "." + $0) } }
+        if #available(macOS 26, *) { #expect(gone == BackgroundPolicy.retired, "in this macOS under another name?") }
+    }
+
     @Test func launchdIsReadOnceForWhatItAlreadyCoversAndAgainForANewerProcess() {
         let reads = Mutex(0)
         let probe = LaunchdProbe { reads.withLock { $0 += 1 }; return [501, 502] }
@@ -57,6 +78,19 @@ import Testing
         #expect(reads.withLock { $0 } == 2)
         _ = probe.says(JobKey(pid: 501, started: later))
         #expect(reads.withLock { $0 } == 2, "known")
+    }
+
+    /// T196: with the clock set back an hour after launchd's list was read, a job launchd started since read as left behind by
+    /// a session, for good.
+    @Test func aClockSetBackDoesNotKeepAnOldList() {
+        let wall = Mutex(Date(timeIntervalSince1970: 1_800_000_000)), start = ContinuousClock.now, past = Mutex(0.0)
+        let pids = Mutex<Set<Int32>>([501])
+        let probe = LaunchdProbe(list: { pids.withLock { $0 } }, now: { wall.withLock { $0 } }, steady: { start + .seconds(past.withLock { $0 }) })
+        #expect(probe.says(JobKey(pid: 501, started: wall.withLock { $0 }.addingTimeInterval(-60))) == .launchdJob)
+        past.withLock { $0 = 120 }
+        wall.withLock { $0 = $0.addingTimeInterval(120 - 3600) }
+        pids.withLock { $0 = [501, 502] }
+        #expect(probe.says(JobKey(pid: 502, started: wall.withLock { $0 }.addingTimeInterval(-10))) == .launchdJob)
     }
 
     @Test func noListIsUnknownAndAskedAgain() {

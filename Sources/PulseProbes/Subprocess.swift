@@ -97,10 +97,20 @@ public enum Subprocess {
         if let timeout {
             if ended.wait(timeout: .now() + timeout) == .timedOut {
                 timedOut = Int(timeout.rounded())
+                // With everything it started: a shell script's own child ran on after its parent was said to be stopped.
+                let tree = tree(of: p.processIdentifier)
                 p.terminate()
-                if ended.wait(timeout: .now() + 2) == .timedOut {
-                    kill(p.processIdentifier, SIGKILL)
-                    ended.wait()
+                ProcessControl.send(.stop, to: Array(tree.dropFirst()))
+                let grace = DispatchTime.now() + 2
+                var over = ended.wait(timeout: grace) == .success
+                if !over { kill(p.processIdentifier, SIGKILL) }
+                while DispatchTime.now() < grace, tree.dropFirst().contains(where: ProcessProbe.alive) { usleep(50_000) }
+                ProcessControl.send(.forceQuit, to: Array(tree.dropFirst()))
+                // Not for ever: a tool stuck in the kernel (a disk that went away) does not end even then, and the page
+                // that asked waited with it.
+                if !over { over = ended.wait(timeout: .now() + 5) == .success }
+                if !over {
+                    return Result(outcome: .timedOut(seconds: Int(timeout.rounded())), stdout: "", stderr: "", complete: false)
                 }
             }
         } else {
@@ -116,6 +126,11 @@ public enum Subprocess {
         let text = { (b: Box) in read ? String(decoding: b.data, as: UTF8.self) : "" }
         return Result(outcome: timedOut.map { .timedOut(seconds: $0) } ?? .exited(p.terminationStatus),
                       stdout: text(outBox), stderr: text(errBox), complete: read)
+    }
+
+    /// The process and what it started, itself first; only the owner's.
+    private static func tree(of pid: Int32) -> [JobKey] {
+        ProcessTree.members(of: pid, rows: ProcessProbe.shared.read() ?? [], myUID: getuid(), otherRoots: [], never: [getpid()]).map(JobKey.init)
     }
 
     /// Two files already without a name: the tool writes on into them after Steinra is gone, and nothing is left behind.

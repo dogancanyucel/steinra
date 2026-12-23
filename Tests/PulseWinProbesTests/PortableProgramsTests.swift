@@ -36,7 +36,7 @@ import WinSDK
         let f = try Fixture()
         defer { f.cleanUp() }
         let started = ThreadClock.seconds()
-        let found = PortablePrograms.find(places: f.places, installed: InstalledApps.desktop())
+        let found = PortablePrograms.find(places: f.places, installed: InstalledApps.registered())
         let cpu = ThreadClock.seconds() - started
         let entry = try #require(found.first { $0.installLocation?.lowercased() == f.folder.lowercased() })
         #expect(entry.isPortable && entry.name == f.id && entry.estimatedBytes == 4)

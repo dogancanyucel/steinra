@@ -31,6 +31,7 @@ import PulseProbes
         #endif
         #expect(PlainError.text(NSError(domain: "x", code: 42, userInfo: [NSLocalizedDescriptionKey: "The operation couldn’t be completed."]))
                 == "\(system) refused (error 42)")
+        #expect(Refusal.processesUnread.text == "\(system) did not say which programs are running — try again.")
         #expect(Refusal.notPermitted.text == "\(system) did not allow \(ThisApp.name) to change it")
         // A guard's refusal: launchd's words are the Mac's only; Windows names Steinra's own safety rules.
         #if os(Windows)
@@ -39,6 +40,15 @@ import PulseProbes
         #expect(Refusal.unsafeLabel.text == "Refused: the label contains characters launchd does not use.")
         #endif
         #expect(Refusal.stillInstalled("OBS Studio").text == "OBS Studio is installed — this may still be its")
+    }
+
+    /// T223: "Windows refused (error 2147958010)" is a number no page of Windows' knows.
+    @Test func windowsErrorsReadAsWindowsWritesThem() {
+        #expect(Refusal.codeText(0x8007_3CFA, onWindows: true) == "0x80073CFA" && Refusal.codeText(5, onWindows: true) == "5")
+        #expect(Refusal.codeText(-43, onWindows: false) == "-43", "the Mac's own are written so")
+        #expect(Refusal.codeText(Int(Int32(bitPattern: 0x8007_0005)), onWindows: true) == "0x80070005", "access denied, as the Recycle Bin's call gives it")
+        #expect(Refusal.codeText(Int(Int32(bitPattern: 0xC000_0005)), onWindows: true) == "0xC0000005", "a crash's exit code")
+        #expect(Refusal.codeText(Int.min, onWindows: true) == String(Int.min))
     }
 
     /// The tool's failures in words: never empty, the tool's own stderr as it came.

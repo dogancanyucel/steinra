@@ -86,6 +86,13 @@ public enum SSDWords {
             + " · " + tf(.ssdFree, ["size": Format.diskBytes(v.free)])
     }
 
+    /// What stays closed while Full Disk Access is off, and how to turn it on. The folders by the names Finder shows for them.
+    /// - granted: `SSDRules.closedFolders`.
+    public static func accessOff(granted: Set<String>, home: String) -> String {
+        let folders = SSDRules.closedFolders(granted: granted).map { DiskWords.folderName(home + "/" + $0) }
+        return tf(.ssdAccessOffBody, ["app": ThisApp.name, "folders": Format.list(folders)])
+    }
+
     /// A line's size, or why it has none.
     public static func size(_ l: SSDLine) -> String {
         l.bytes.map { Format.diskBytes($0) } ?? t(.ssdNeedsAccess)

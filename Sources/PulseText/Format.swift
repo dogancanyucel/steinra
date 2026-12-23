@@ -1,4 +1,5 @@
 import Foundation
+import PulseCore
 
 /// Sizes, percents, temperatures and durations in the app's language (T20). The rules of what is shown stay the ones
 /// the owner saw in English — one decimal below 100 GB, MB below 1 GB, decimal units for the disk — and Foundation
@@ -7,12 +8,13 @@ import Foundation
 /// down by `scripts/format-tables.swift`: Windows' Foundation has no Measurement format style and no
 /// DateComponentsFormatter (T51), and one table on both platforms means the Mac's tests check what Windows shows.
 public enum Format {
-    /// "18.2 GB" — memory, in binary units as Activity Monitor counts them; one decimal below 100 GB, MB below 1 GB.
+    /// "18.2 GB" — memory, in binary units as Activity Monitor counts them; one decimal below 100 GB, MB below 1 GB, each
+    /// picked by the value as it will be written, as `diskBytes` picks its own: 1,023.6 MB is "1.0 GB", never "1,024 MB".
     public static func bytes(_ b: UInt64, language: Language = .current) -> String {
-        let gb = Double(b) / 1_073_741_824
-        if gb >= 100 { return size(gb, .gigabytes, digits: 0, language) }
-        if gb >= 1 { return size(gb, .gigabytes, digits: 1, language) }
-        return size(Double(b) / 1_048_576, .megabytes, digits: 0, language)
+        let gb = Double(b) / 1_073_741_824, mb = Double(b) / 1_048_576
+        if (gb * 10).rounded() >= 1_000 { return size(gb, .gigabytes, digits: 0, language) }
+        if mb.rounded() >= 1_024 { return size(gb, .gigabytes, digits: 1, language) }
+        return size(mb, .megabytes, digits: 0, language)
     }
 
     /// Disk sizes in decimal units, the way Finder and `df -H` show them, so the owner can compare the numbers. Below
@@ -44,7 +46,7 @@ public enum Format {
 
     /// A whole percent, "—" when not read.
     public static func percent(_ p: Double?, language: Language = .current) -> String {
-        p.map { percentText(Int($0.rounded()), language: language) } ?? "—"
+        p.flatMap(wholeNumber).map { percentText($0, language: language) } ?? "—"
     }
 
     /// A day in a sentence: "Nov 18, 2026", Turkish "18 Kas 2026" (the health check's backup and update dates, T33).
@@ -83,9 +85,10 @@ public enum Format {
 
     /// A count of months in a sentence: "3 months", Turkish "3 ay" (T45's scans) — DateComponentsFormatter's words,
     /// kept in `FormatTables.months` for the counts the scans use (`OldFiles.months`; a test ties each depth to one).
-    /// Another count reads as the number alone, never as a wrong unit.
+    /// Another count reads as the number alone, never as a wrong unit. `CLDRFixes` stands in for a language with none.
     public static func months(_ count: Int, language: Language = .current) -> String {
-        FormatTables.months[language.rawValue]?[count] ?? FormatTables.months[Language.en.rawValue]?[count]
+        CLDRFixes.months[language.rawValue]?[count] ?? FormatTables.months[language.rawValue]?[count]
+            ?? FormatTables.months[Language.en.rawValue]?[count]
             ?? count.formatted(.number.locale(language.locale))
     }
 

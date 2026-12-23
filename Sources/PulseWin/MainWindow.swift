@@ -59,32 +59,64 @@ func bugReportAddress(crash: String? = nil) -> String? {
                   crash: crash)?.absoluteString
 }
 
-/// The installed version from install.ps1's `version.txt` beside the exe; nil for a build run in place.
-let installedVersion: AppVersion? = {
+/// The folder this copy runs from.
+let programFolder: String? = {
     var buffer = [WCHAR](repeating: 0, count: 32_768)
     let length = GetModuleFileNameW(nil, &buffer, DWORD(buffer.count))
     guard length > 0 else { return nil }
-    let file = URL(fileURLWithPath: String(decoding: buffer.prefix(Int(length)), as: UTF16.self))
-        .deletingLastPathComponent().appendingPathComponent("version.txt")
-    return AppVersion(lines: try? String(contentsOf: file, encoding: .utf8))
+    return String(decoding: buffer.prefix(Int(length)), as: UTF16.self).split(separator: "\\").dropLast().joined(separator: "\\")
 }()
+private let versionFile = programFolder.flatMap { try? String(contentsOfFile: $0 + "\\version.txt", encoding: .utf8) }
+/// The installed version from `version.txt` beside the exe (install.ps1, make-installer.ps1); nil for a build run in place.
+let installedVersion = AppVersion(lines: versionFile)
+/// The maker's own Setup installed this copy: only such a one updates itself (T204).
+let releasedCopy = WinUpdate.isReleased(versionFile: versionFile)
 
-/// Opens an address (a web page, or a Windows Settings page) in its own app; Steinra itself connects to nothing.
+/// Opens an address (a web page, or a Windows Settings page) in its own app.
 func openAddress(_ address: String) {
     withWide("open") { verb in withWide(address) { _ = ShellExecuteW(nil, verb, $0, nil, nil, SW_SHOWNORMAL) } }
 }
 
-/// A file shown selected in a File Explorer window (the Mac's Show in Finder).
-func selectInExplorer(_ path: String) {
+/// File Explorer with these arguments. Windows' own by its full path: by its bare name, one planted in the current folder could be started instead (T202,
+/// G5-8; Leftovers' button kept the bare name until T223).
+func openExplorer(_ arguments: String) {
     withWide("open") { verb in
-        withWide("explorer.exe") { exe in
-            withWide("/select,\"" + path + "\"") { _ = ShellExecuteW(nil, verb, exe, $0, nil, SW_SHOWNORMAL) }
+        withWide(windowsFolder + "\\explorer.exe") { exe in
+            withWide(arguments) { _ = ShellExecuteW(nil, verb, exe, $0, nil, SW_SHOWNORMAL) }
         }
     }
 }
 
+/// A file shown selected in a File Explorer window (the Mac's Show in Finder).
+func selectInExplorer(_ path: String) { openExplorer("/select,\"" + path + "\"") }
+
 /// What a drawn part of the main window is, and the id of its reachable button.
 enum MainTarget: Equatable {
+    /// A screen reader reads it and a press does nothing: `activateMain`'s own last case, word for word (WindowPagesTests).
+    var isOnlyRead: Bool {
+        switch self {
+        case .card, .group, .message, .text, .row, .searchField, .version, .loginRow, .healthRow, .jobRow, .orderEntry, .gateRow, .updRow, .updAppRow, .updMakerRow, .crashRow: true
+        default: false
+        }
+    }
+
+    /// What a press in a measuring copy does all the same: it looks - at a page, a list read again, a folder in File Explorer - and ticks in its own
+    /// memory. Everything else acts on his PC; its Quit, Clean up and Add folder did (T223, F1-3 and B7). Every case is named, so a new one has to be decided.
+    var isLook: Bool {
+        switch self {
+        case .page, .link, .version, .optimize, .batterySettings, .windowsSettings, .card, .group, .message, .toggleSmall, .diskScan, .diskRow, .diskDeepScan, .diskShowInUse,
+             .diskUninstallApp, .diskPane, .driveMeasure, .loginRefresh, .loginRow, .healthRefresh, .healthRow, .healthAction, .jobRow, .orderEntry, .updatePage, .gateRow,
+             .unProgram, .unPiece, .unBack, .unLookNow, .goneOpen, .goneBack, .goneScan, .goneRow, .goneShow, .searchField, .bgRefresh, .bgFilter, .bgRow, .bgTickAll, .updCheck,
+             .updRow, .updAppRow, .updMakerRow, .histRange, .histSpan, .crashesRefresh, .crashRow, .crashShow, .crashReport, .reportRefresh, .reportShowFile,
+             .reportNotifySettings, .reportShowEarlier, .reportAllAlerts, .languageMenu, .languageChoice, .labelChip, .text, .row: true
+        case .whySlowAction, .force, .diskClean, .diskAddFolder, .diskRemoveFromList, .loginOff, .loginOn, .loginQuit, .jobPause, .jobStop, .jobForce, .jobAdd, .jobLeave,
+             .orderUp, .orderDown, .orderOut, .orderResumeAll, .conductorSwitch, .newVersionSwitch, .updateLook, .updateInstall, .gateCancel, .firstChoice, .firstOff,
+             .unUninstall, .unMove, .unRowUninstall, .goneMove, .bgAction, .bgQuit, .bgDisableTicked, .updInstall, .updAppInstall, .updAppQuit, .updMakerAct, .reportSave,
+             .reportIdea, .laptopMode, .laptopGPU, .laptopScreen, .laptopKeyboard, .chargeDown, .chargeUp, .dimmingDown, .dimmingUp, .lightingEffect, .lightingColour,
+             .lightingSpeed, .lightingColour2, .lightState, .visualMode, .visualTemperature, .visualGamut, .quit, .suggestedQuit, .gameMode, .gameModeOff, .gameGPUFix: false
+        }
+    }
+
     case page(RailPage), link(RailLink), version, optimize, whySlowAction, batterySettings, windowsSettings
     case card(Int), group(Int)
     case message, force, toggleSmall
@@ -93,6 +125,12 @@ enum MainTarget: Equatable {
     /// Clean up disk's large files (T97): Deep scan, Show on the folded In use part, and a program file's Uninstall… by
     /// its place among the rows that offer one.
     case diskDeepScan, diskShowInUse, diskUninstallApp(Int)
+    /// Your folders (T178): Add folder… in the header, and a row's minus by its place among the folders drawn.
+    case diskAddFolder, diskRemoveFromList(Int)
+    /// Clean up disk's left column (T180): a row by its place in the column, which shows its pane on the right.
+    case diskPane(Int)
+    /// Clean up disk's Disk pane (T181): Measure whole drive, and Measure again after it.
+    case driveMeasure
     /// Open at login's Refresh, and its rows, Don't open at login (or, on Steinra's own row while off, Open at login)
     /// and Quit now by their place in the drawn list.
     case loginRefresh, loginRow(Int), loginOff(Int), loginOn(Int), loginQuit(Int)
@@ -102,9 +140,11 @@ enum MainTarget: Equatable {
     /// running by their place in the drawn list; the run order's entries and their ↑ ↓ ✕ by their place in the order;
     /// Resume all and clear; the conductor's switch.
     case jobRow(Int), jobPause(Int), jobStop(Int), jobForce(Int), jobAdd(Int), jobLeave(Int)
-    case orderEntry(Int), orderUp(Int), orderDown(Int), orderOut(Int), orderResumeAll, conductorSwitch
+    case orderEntry(Int), orderUp(Int), orderDown(Int), orderOut(Int), orderResumeAll, conductorSwitch, newVersionSwitch, updateLook, updateInstall, updatePage
     /// The gate's waiting agents' jobs and their Cancel, by their place among the waiting rows shown (T51 part 4).
     case gateRow(Int), gateCancel(Int)
+    /// The project first card's projects by their place in `offeredProjects`, and its Turn off (T218).
+    case firstChoice(Int), firstOff
     case unProgram(Int), unPiece(Int), unBack, unUninstall, unLookNow, unMove
     /// Uninstall apps' row buttons, by the row's place among the programs shown.
     case unRowUninstall(Int)
@@ -127,7 +167,7 @@ enum MainTarget: Equatable {
     case crashesRefresh, crashRow(Int), crashShow(Int), crashReport(Int)
     /// Weekly report's Refresh, Save as file, Show in File Explorer, the notifications-off card's Open Settings, and its
     /// ideas' ticks by their place.
-    case reportRefresh, reportSave, reportShowFile, reportNotifySettings, reportIdea(Int)
+    case reportRefresh, reportSave, reportShowFile, reportNotifySettings, reportShowEarlier, reportAllAlerts, reportIdea(Int)
     /// Settings' language button, its choices by their place in `LanguageMenu.choices`, and the label's switches by
     /// their place in `LabelItem.allCases`.
     case languageMenu, languageChoice(Int), labelChip(Int)
@@ -161,46 +201,56 @@ enum MainTarget: Equatable {
         case .optimize: 210
         case .whySlowAction: 211
         case .batterySettings: 212
-        case .card(let index): 220 + Int32(index)
-        case .group(let index): 240 + Int32(index)
+        case .card(let index): MainIDBand.card.id(index)
+        case .group(let index): MainIDBand.group.id(index)
         case .message: 300
         case .force: 301
         case .toggleSmall: 302
         case .diskScan: 310
         case .diskClean: 311
-        case .diskRow(let index): 4000 + Int32(index)
+        case .diskRow(let index): MainIDBand.diskRow.id(index)
         case .diskDeepScan: 312
         case .diskShowInUse: 313
-        case .diskUninstallApp(let index): 4600 + Int32(index)
+        case .diskUninstallApp(let index): MainIDBand.diskUninstallApp.id(index)
+        case .diskAddFolder: 314
+        case .diskRemoveFromList(let index): MainIDBand.diskRemoveFromList.id(index)
+        case .diskPane(let index): MainIDBand.diskPane.id(index)
+        case .driveMeasure: 315
         case .loginRefresh: 320
-        case .loginRow(let index): 5000 + 3 * Int32(index)
+        case .loginRow(let index): MainIDBand.loginRow.id(index)
         // A row draws either Don't open at login or Open at login, so the two share its button's id.
-        case .loginOff(let index), .loginOn(let index): 5001 + 3 * Int32(index)
-        case .loginQuit(let index): 5002 + 3 * Int32(index)
+        case .loginOff(let index), .loginOn(let index): MainIDBand.loginRow.id(index, 1)
+        case .loginQuit(let index): MainIDBand.loginRow.id(index, 2)
         case .healthRefresh: 330
-        case .healthRow(let index): 6000 + 2 * Int32(index)
-        case .healthAction(let index): 6001 + 2 * Int32(index)
-        case .jobRow(let index): 7000 + 8 * Int32(index)
-        case .jobPause(let index): 7001 + 8 * Int32(index)
-        case .jobStop(let index): 7002 + 8 * Int32(index)
-        case .jobForce(let index): 7003 + 8 * Int32(index)
-        case .jobAdd(let index): 7004 + 8 * Int32(index)
-        case .jobLeave(let index): 7005 + 8 * Int32(index)
-        case .orderEntry(let index): 8000 + 4 * Int32(index)
-        case .orderUp(let index): 8001 + 4 * Int32(index)
-        case .orderDown(let index): 8002 + 4 * Int32(index)
-        case .orderOut(let index): 8003 + 4 * Int32(index)
+        case .healthRow(let index): MainIDBand.healthRow.id(index)
+        case .healthAction(let index): MainIDBand.healthRow.id(index, 1)
+        case .jobRow(let index): MainIDBand.jobRow.id(index)
+        case .jobPause(let index): MainIDBand.jobRow.id(index, 1)
+        case .jobStop(let index): MainIDBand.jobRow.id(index, 2)
+        case .jobForce(let index): MainIDBand.jobRow.id(index, 3)
+        case .jobAdd(let index): MainIDBand.jobRow.id(index, 4)
+        case .jobLeave(let index): MainIDBand.jobRow.id(index, 5)
+        case .orderEntry(let index): MainIDBand.orderEntry.id(index)
+        case .orderUp(let index): MainIDBand.orderEntry.id(index, 1)
+        case .orderDown(let index): MainIDBand.orderEntry.id(index, 2)
+        case .orderOut(let index): MainIDBand.orderEntry.id(index, 3)
         case .orderResumeAll: 340
         case .conductorSwitch: 341
-        case .gateRow(let index): 9000 + 2 * Int32(index)
-        case .gateCancel(let index): 9001 + 2 * Int32(index)
+        case .newVersionSwitch: 342
+        case .updateLook: 343
+        case .updateInstall: 344
+        case .updatePage: 345
+        case .gateRow(let index): MainIDBand.gateRow.id(index)
+        case .gateCancel(let index): MainIDBand.gateRow.id(index, 1)
+        case .firstChoice(let index): MainIDBand.firstChoice.id(index)
+        case .firstOff: 524
         case .unBack: 350
         case .unUninstall: 351
         case .unLookNow: 352
         case .unMove: 353
-        case .unProgram(let index): 12000 + Int32(index)
-        case .unRowUninstall(let index): 13000 + Int32(index)
-        case .unPiece(let index): 14000 + Int32(index)
+        case .unProgram(let index): MainIDBand.unProgram.id(index)
+        case .unRowUninstall(let index): MainIDBand.unRowUninstall.id(index)
+        case .unPiece(let index): MainIDBand.unPiece.id(index)
         // Every control id is in this one switch, the search box's too: an id two parts share sends one's clicks to
         // the other (T96: Show leftovers first took 354, the search box's, and its click went to the box).
         case .searchField: 354
@@ -208,37 +258,40 @@ enum MainTarget: Equatable {
         case .goneBack: 521
         case .goneScan: 522
         case .goneMove: 523
-        case .goneRow(let index): 40000 + 2 * Int32(index)
-        case .goneShow(let index): 40001 + 2 * Int32(index)
+        case .goneRow(let index): MainIDBand.goneRow.id(index)
+        case .goneShow(let index): MainIDBand.goneRow.id(index, 1)
         case .bgRefresh: 360
         case .bgQuit: 361
         case .bgFilter(let index): 362 + Int32(index)
         case .bgTickAll: 365
         case .bgDisableTicked: 366
-        case .bgRow(let index): 16000 + 4 * Int32(index)
-        case .bgAction(let index, let action): 16001 + 4 * Int32(index) + Int32(WinBackgroundAction.allCases.firstIndex(of: action) ?? 0)
+        case .bgRow(let index): MainIDBand.bgRow.id(index)
+        case .bgAction(let index, let action):
+            MainIDBand.bgRow.id(index, 1 + Int32(WinBackgroundAction.allCases.firstIndex(of: action) ?? 0))
         case .updCheck: 500
-        case .updRow(let index): 34000 + 2 * Int32(index)
-        case .updInstall(let index): 34001 + 2 * Int32(index)
+        case .updRow(let index): MainIDBand.updRow.id(index)
+        case .updInstall(let index): MainIDBand.updRow.id(index, 1)
         case .updAppQuit: 501
-        case .updAppRow(let index): 36000 + 2 * Int32(index)
-        case .updAppInstall(let index): 36001 + 2 * Int32(index)
-        case .updMakerRow(let index): 38000 + 2 * Int32(index)
-        case .updMakerAct(let index): 38001 + 2 * Int32(index)
+        case .updAppRow(let index): MainIDBand.updAppRow.id(index)
+        case .updAppInstall(let index): MainIDBand.updAppRow.id(index, 1)
+        case .updMakerRow(let index): MainIDBand.updMakerRow.id(index)
+        case .updMakerAct(let index): MainIDBand.updMakerRow.id(index, 1)
         case .histRange(let index): 370 + Int32(index)
         case .histSpan(let index): 375 + Int32(index)
         case .crashesRefresh: 530
-        case .crashRow(let index): 42000 + 3 * Int32(index)
-        case .crashShow(let index): 42001 + 3 * Int32(index)
-        case .crashReport(let index): 42002 + 3 * Int32(index)
+        case .crashRow(let index): MainIDBand.crashRow.id(index)
+        case .crashShow(let index): MainIDBand.crashRow.id(index, 1)
+        case .crashReport(let index): MainIDBand.crashRow.id(index, 2)
         case .reportRefresh: 380
         case .reportSave: 381
         case .reportShowFile: 382
         case .reportNotifySettings: 383
-        case .reportIdea(let index): 26000 + Int32(index)
+        case .reportShowEarlier: 384
+        case .reportAllAlerts: 385
+        case .reportIdea(let index): MainIDBand.reportIdea.id(index)
         case .languageMenu: 390
         case .labelChip(let index): 395 + Int32(index)
-        case .languageChoice(let index): 30000 + Int32(index)
+        case .languageChoice(let index): MainIDBand.languageChoice.id(index)
         case .laptopMode(let index): 400 + Int32(index)
         case .laptopGPU(let index): 410 + Int32(index)
         case .laptopScreen(let index): 415 + Int32(index)
@@ -255,10 +308,10 @@ enum MainTarget: Equatable {
         case .chargeUp: 406
         case .dimmingDown: 407
         case .dimmingUp: 408
-        case .text(let index): 28000 + Int32(index)
-        case .row(let index): 1000 + 2 * Int32(index)
-        case .quit(let index): 1001 + 2 * Int32(index)
-        case .suggestedQuit(let index): 3000 + Int32(index)
+        case .text(let index): MainIDBand.text.id(index)
+        case .row(let index): MainIDBand.row.id(index)
+        case .quit(let index): MainIDBand.row.id(index, 1)
+        case .suggestedQuit(let index): MainIDBand.suggestedQuit.id(index)
         }
     }
 }
@@ -267,7 +320,45 @@ enum MainTarget: Equatable {
 struct Drawn {
     var box: Box
     var target: MainTarget
+    /// The `ScrollRegion` it scrolls with, or nil for the page's own scroll.
+    var region: Int? = nil
     var name: () -> String
+}
+
+/// A part of a page that scrolls on its own (T180: Clean up disk's two columns between its header and its pinned
+/// selection): where it shows, in client pixels, and how tall its content is, in points. A page lists its regions each
+/// paint; the offsets outlive the paint in `regionScroll`, by id.
+struct ScrollRegion {
+    let id: Int
+    let box: Box
+    let content: Double
+    /// Page Up, Page Down, Home and End scroll it: the page's main content, when the page itself does not scroll.
+    var takesKeys = false
+}
+nonisolated(unsafe) var scrollRegions: [ScrollRegion] = []
+nonisolated(unsafe) var regionScroll: [Int: Double] = [:]
+
+/// A region's offset, kept inside what its content allows now (a list that grew shorter scrolls back).
+func regionOffset(_ id: Int, content: Double, view: Double) -> Double {
+    let fitted = PageScroll.clamped(regionScroll[id] ?? 0, content: content, view: view)
+    regionScroll[id] = fitted
+    return fitted
+}
+
+/// Scrolls the region under `point` (client pixels) by `points`; false when no region lies there, so the page scrolls.
+func scrollRegion(at point: (x: Double, y: Double), by points: Double, k: Double) -> Bool {
+    guard let region = scrollRegions.first(where: { point.x >= $0.box.x && point.x < $0.box.right && point.y >= $0.box.y && point.y < $0.box.bottom })
+    else { return false }
+    scrollRegion(region, by: points, k: k)
+    return true
+}
+
+func scrollRegion(_ region: ScrollRegion, by points: Double, k: Double) {
+    let now = regionScroll[region.id] ?? 0
+    let next = PageScroll.clamped(now + points, content: region.content, view: region.box.h / k)
+    guard next != now else { return }
+    regionScroll[region.id] = next
+    if let mainWindow { InvalidateRect(mainWindow, nil, false) }
 }
 
 nonisolated(unsafe) var currentPage = RailPage.overview
@@ -301,7 +392,7 @@ let mainBackdrop: Int32 = 1
 /// Points on a page, offset by the page's place and scroll, turned into client pixels.
 struct Painter {
     let context: HDC?
-    let canvas: GlassPixels
+    var canvas: GlassPixels
     let k: Double
     let window: HWND
     var originX = 0.0, originY = 0.0
@@ -310,12 +401,32 @@ struct Painter {
         Box(x: (originX + x) * k, y: (originY + y) * k, w: w * k, h: h * k)
     }
     func f(_ size: Int32, _ weight: Int32, _ face: String = Face.text) -> HFONT? { font(size, weight, face, for: window) }
-    /// Whether any of `b` shows between the title band and the window's bottom. A part scrolled away is still laid out
-    /// (its reachable button keeps its place for Tab and a screen reader) but not drawn: Free up memory drew all 40-odd
-    /// rows on every 5 s repaint, and the text alone was the biggest part of the open window's cost (2026-11-22).
+    /// Whether any of `b` shows between the title band and the window's bottom, and inside a clipped band. A part
+    /// scrolled away is still laid out (its reachable button keeps its place for Tab and a screen reader) but not drawn:
+    /// Free up memory drew all 40-odd rows on every 5 s repaint, and the text alone was the biggest part of the open
+    /// window's cost (2026-11-22).
     func isVisible(_ b: Box) -> Bool {
         let (c0, c1) = canvas.columns
-        return b.bottom > max(titleBand * k, Double(canvas.top)) && b.y < Double(canvas.bottom) && b.right > Double(c0) && b.x < Double(c1 + 1)
+        return b.bottom > max(titleBand * k, Double(canvas.top), Double(canvas.clipTop))
+            && b.y < min(Double(canvas.bottom), Double(canvas.clipBottom)) && b.right > Double(c0) && b.x < Double(c1 + 1)
+    }
+
+    /// `draw` with this painter moved down by `scrolled` points and every shape and word kept between `top` and
+    /// `bottom` (page points, before the move): a part of the page that scrolls on its own (T180). Shapes stop at the
+    /// band (`GlassPixels.clipTop`); themed text ignores a DC's clip region (DTT_COMPOSITED: a half-shown row's name
+    /// lay over the page's buttons, seen 2026-12-21), so every row outside the band is kept before and put back after.
+    func clipped<T>(top: Double, bottom: Double, scrolled: Double, _ draw: (Painter) -> T) -> T {
+        var inner = self
+        let band = box(0, top, 0, bottom - top)
+        inner.canvas.clipTop = max(canvas.clipTop, Int32(band.y.rounded()))
+        inner.canvas.clipBottom = min(canvas.clipBottom, Int32(band.bottom.rounded()))
+        inner.originY -= scrolled
+        // GDI may still hold text it was asked to draw: flushed, so the copy holds it and none lands after the put-back.
+        GdiFlush()
+        let above = canvas.rows(canvas.top, inner.canvas.clipTop)
+        let below = canvas.rows(inner.canvas.clipBottom, canvas.bottom)
+        defer { GdiFlush(); canvas.putBack(above); canvas.putBack(below) }
+        return draw(inner)
     }
     /// A text's width in points.
     func width(_ text: String, _ size: Int32, _ weight: Int32) -> Double { textWidth(context, text, f(size, weight)) / k }
@@ -371,8 +482,7 @@ struct Painter {
     private func eyebrowFit(_ caps: String, room: Double) -> CaptionFit {
         let chosen = f(10, FW_SEMIBOLD)
         let plain = textWidth(context, caps, chosen)
-        // Right-to-left captions are drawn whole and untracked (`drawTracked`).
-        let tracked = Language.current.writesRightToLeft ? plain : trackedTextWidth(context, caps, chosen, tracking: 1.6 * k)
+        let tracked = trackedTextWidth(context, caps, chosen, tracking: 1.6 * k)
         return CaptionFit.choose(tracked: tracked, plain: plain, room: room * k)
     }
 
@@ -385,7 +495,8 @@ struct Painter {
             let left = x + Double(index) * (row.tileWidth + TileRow.gap)
             let b = box(left, y, row.tileWidth, height)
             card(b)
-            fitted(tile.0, box(left + 14, y + 12, row.tileWidth - 28, 28), 22, FW_BOLD, tile.2)
+            // Down to 11 pt: four digits before a long unit ("1,000 megabytes" in Georgian) lost their end at 0.7 of 22 (2026-12-22).
+            fitted(tile.0, box(left + 14, y + 12, row.tileWidth - 28, 28), 22, FW_BOLD, tile.2, smallest: 11)
             eyebrow(tile.1, x: left + 14, y: y + TileRow.captionTop, room: row.captionRoom)
             parts.append(Drawn(box: b, target: .card(index)) { labelledText(tile.1, tile.0) })
         }
@@ -438,6 +549,14 @@ struct Painter {
         drawText(context, words, f(size, weight), b, flags | DT_END_ELLIPSIS, colour, mayCut: mayCut)
     }
 
+    /// One line ending in a folder, cut in its middle when it does not fit so the last folder stays whole (`PathCut`;
+    /// DT_PATH_ELLIPSIS does nothing in themed text). A machine's path, so `--fit-check` does not count its cut.
+    func pathText(_ words: String, _ b: Box, _ size: Int32, _ weight: Int32, _ colour: UInt32) {
+        let chosen = f(size, weight)
+        let cut = PathCut.middle(words) { textWidth(context, $0, chosen) <= b.w }
+        drawText(context, cut, chosen, b, DT_LEFT | DT_VCENTER | DT_END_ELLIPSIS, colour, mayCut: true)
+    }
+
     /// Wrapped text from the top of `b`; returns its height in points. `shrinks`: a word longer than `w` (GDI never
     /// breaks one) takes the largest size down to 0.7 of `size` at which it fits, as Tamil's one-word "connected" did
     /// in Overview's battery card (136 pt in 128, T185).
@@ -466,9 +585,10 @@ struct Painter {
     /// The Mac's `PillButton` in the ROG look: a small cut box with its title; returns its box. `x` is its left edge, or
     /// its right edge when `fromRight`. With `draw` false only the box is worked out (a pill scrolled out of view). The
     /// prominent pill's words are the warm orange: the accent itself on its own wash read 4.2 : 1, under 4.5.
+    /// - atMost: for a title that is a name, of any length: the box is no wider, and the name's end is cut inside it.
     func pill(_ title: String, x: Double, y: Double, fromRight: Bool = false, kind: PillKind, height: Double = 28,
-              draw: Bool = true) -> Box {
-        let w = width(title, 12, FW_SEMIBOLD) + 28
+              atMost: Double = .infinity, draw: Bool = true) -> Box {
+        let whole = width(title, 12, FW_SEMIBOLD) + 28, w = min(whole, atMost)
         let b = box(fromRight ? x - w : x, y, w, height)
         guard draw else { return b }
         let cut = Rog.smallCut * k
@@ -485,7 +605,11 @@ struct Painter {
         }
         if kind != .plain { canvas.fillCut(b, cut: cut, edge) { _ in 0.16 } }
         canvas.strokeCut(b, cut: cut, edge, alpha: kind == .plain ? 1 : 0.7, lineWidth: 1 * k)
-        drawText(context, title, f(12, FW_SEMIBOLD), b, DT_CENTER | DT_VCENTER, words)
+        if w < whole {
+            drawText(context, title, f(12, FW_SEMIBOLD), box(b.x / k - originX + 14, y, w - 28, height), DT_LEFT | DT_VCENTER | DT_END_ELLIPSIS, words, mayCut: true)
+        } else {
+            drawText(context, title, f(12, FW_SEMIBOLD), b, DT_CENTER | DT_VCENTER, words)
+        }
         return b
     }
 
@@ -522,7 +646,7 @@ func numberMessages(_ parts: [Drawn]) -> [Drawn] {
     return parts.map { part in
         guard part.target == .message else { return part }
         defer { next += 1 }
-        return Drawn(box: part.box, target: .text(next), name: part.name)
+        return Drawn(box: part.box, target: .text(next), region: part.region, name: part.name)
     }
 }
 
@@ -540,6 +664,7 @@ func paintMain(_ window: HWND) {
     var drawn: [Drawn] = []
     var scrolledBack = false
     defer { if scrolledBack { InvalidateRect(window, nil, false) } }
+    scrollRegions = []
     paintOnGlass(window) { context, canvas in
         drawPageGround(canvas, width: width, k: k)
         var page = Painter(context: context, canvas: canvas, k: k, window: window, originX: railWidth, originY: titleBand - scrollY)
@@ -585,7 +710,8 @@ func paintMain(_ window: HWND) {
     let view = Box(x: railWidth * k, y: titleBand * k, w: (width - railWidth) * k, h: (height - titleBand) * k)
     let railEdge = Int32((rail.width * k).rounded())
     var placed: Set<Int32> = []
-    for part in drawn {
+    // A row past its id band has no button (MainIDBand.none): its id would be another part's (T202).
+    for part in drawn where part.target.id < MainIDBand.none {
         // A part scrolled out of view keeps its button, moved off the window: Tab and a screen reader still reach
         // it, and its focus scrolls it into view (WM_COMMAND below). It never stays under the title band, where an
         // invisible button would catch a click meant for dragging the window; one cut by the bottom edge is cut too.
@@ -594,14 +720,23 @@ func paintMain(_ window: HWND) {
         var place = part.box.rect
         let onRail = part.box.x < view.x
         let offWindow = RECT(left: -20_000, top: place.top, right: -20_000 + place.right - place.left, bottom: place.bottom)
-        if !onRail, part.box.y < view.y - 1 || part.box.y >= view.bottom || place.right <= railEdge {
+        // A part of a region that scrolls on its own shows only inside its band: under the page's header or pinned
+        // footer it would take their clicks.
+        let band = part.region.flatMap { id in scrollRegions.first { $0.id == id } }.map { (top: $0.box.y, bottom: $0.box.bottom) }
+            ?? (top: view.y, bottom: view.bottom)
+        if !onRail, part.box.y < band.top - 1 || part.box.y >= band.bottom || place.right <= railEdge {
             place = offWindow
         } else if !onRail {
-            place.bottom = min(place.bottom, Int32(view.bottom))
+            place.bottom = min(place.bottom, Int32(band.bottom))
+            place.top = max(place.top, Int32(band.top))
             place.left = max(place.left, railEdge)
         }
         placeReachable(on: window, id: part.target.id, place: place, name: part.name)
         placed.insert(part.target.id)
+    }
+    let buttons = reachable[window] ?? [:]
+    clickOrder[window] = drawn.compactMap { part in
+        buttons[part.target.id].map { WindowOrder.Part(id: part.target.id, place: $0.place, pressable: !part.target.isOnlyRead) }
     }
     for id in placedMainIDs.subtracting(placed) { placeReachable(on: window, id: id, place: nil) { "" } }
     placedMainIDs = placed
@@ -658,6 +793,11 @@ func drawRail(_ p: Painter, height: Double) -> [Drawn] {
             let dot = p.box(8 + 12 + 3 + 13, y + (rowHeight - 18) / 2 - 2, 8, 8)
             p.canvas.fillRounded(dot, radius: 4 * p.k, Ink.red, alpha: 1)
         }
+        // Updates' dot while a newer Steinra is out (T204): no fault, so the accent and not the red.
+        if target == .link(.updates), newerVersion != nil {
+            let dot = p.box(8 + 12 + 3 + 13, y + (rowHeight - 18) / 2 - 2, 8, 8)
+            p.canvas.fillRounded(dot, radius: 4 * p.k, Rog.accent, alpha: 1)
+        }
         if rail.showsTitles {
             p.text(title, p.box(RailMotion.closedWidth - 8, y, width - RailMotion.closedWidth - 12, rowHeight), 13,
                    selected ? FW_SEMIBOLD : FW_NORMAL, Ink.white)
@@ -674,7 +814,9 @@ func drawRail(_ p: Painter, height: Double) -> [Drawn] {
     }
     for (index, link) in links.enumerated() {
         row(Double(links.count - 1 - index), fromBottom: true, icon: link.icon, title: link.title, selected: false,
-            target: .link(link)) { link.title }
+            target: .link(link)) {
+            link.title + (link == .updates ? newerVersion.map { ", " + newVersionTitle($0) } ?? "" : "")
+        }
     }
     // The installed version: "0.1.0" under the icons while closed, "Version 0.1.0 (463)" once open (the Mac's).
     if let version = installedVersion {
@@ -687,14 +829,17 @@ func drawRail(_ p: Painter, height: Double) -> [Drawn] {
     return parts
 }
 
+/// Whether he can see the main window: a minimized one is still visible to Windows (T202, G5-11).
+var mainSeen: Bool { mainWindow.map { IsWindowVisible($0) && !IsIconic($0) } ?? false }
+
 func showPage(_ page: RailPage) {
     currentPage = page
     scrollY = 0
     if let mainWindow {
         withWide(page.title) { _ = SetWindowTextW(mainWindow, $0) }
         InvalidateRect(mainWindow, nil, false)
-        // A hidden window reads when it is shown (WM_SHOWWINDOW): a toast's or the preview's page, shown next, reads once.
-        if IsWindowVisible(mainWindow) { readOnArrival(page) }
+        // A hidden or minimized window reads when it is shown (WM_SHOWWINDOW, WM_SIZE): a toast's or the preview's page, shown next, reads once.
+        if mainSeen { readOnArrival(page) }
     }
     refreshMain()
 }
@@ -709,13 +854,14 @@ func readOnArrival(_ page: RailPage) {
     if page == .uninstall && uninstallChosen == nil { if goneOpen { startGoneScan() } else { startUninstallRead() } }
     if page == .background { startBackgroundRead() }
     if page == .history { startGroupHistoryRead() }
-    if page == .report { startReportRead() }
+    if page == .report { reportShowsAllAlerts = false; startReportRead() }
     // Opening the page is seeing it: the rail's dot goes once this read lands (the Mac's CrashesView).
     if page == .crashes { startCrashRead(thenSeen: true) }
     if page == .laptop { lookAtLaptop() }
 }
 
 func activateMain(_ target: MainTarget) {
+    guard !measuringCopy || target.isLook else { return }
     switch target {
     case .page(let page): showPage(page)
     case .link(let link): if let address = link.address { openAddress(address) }
@@ -746,6 +892,10 @@ func activateMain(_ target: MainTarget) {
         diskInUseShown = true
         if let mainWindow { InvalidateRect(mainWindow, nil, false) }
     case .diskUninstallApp(let index): openUninstall(forDrawnApp: index)
+    case .diskAddFolder: pickOwnFolders()
+    case .diskRemoveFromList(let index): removeOwnFolder(index)
+    case .diskPane(let index): showDiskPane(index)
+    case .driveMeasure: startDriveMeasure()
     case .loginRefresh: startLoginRead()
     case .loginOff(let index): turnOffDrawnLogin(index)
     case .loginOn(let index): turnOnDrawnLogin(index)
@@ -762,7 +912,13 @@ func activateMain(_ target: MainTarget) {
     case .orderOut(let index): takeOutOrderEntry(index)
     case .orderResumeAll: resumeAllJobs()
     case .gateCancel(let index): cancelGateJob(index)
+    case .firstChoice(let index): putOfferedProjectFirst(index)
+    case .firstOff: putProjectFirst(nil)
     case .conductorSwitch: toggleConductor()
+    case .newVersionSwitch: toggleSelfUpdate()
+    case .updateLook: lookForUpdateNow()
+    case .updateInstall: installUpdateNow()
+    case .updatePage: openAddress(ThisApp.releases)
     case .unProgram(let index): chooseDrawnProgram(index)
     case .unRowUninstall(let index): uninstallDrawnProgram(index)
     case .unPiece(let index): togglePiece(index)
@@ -793,6 +949,8 @@ func activateMain(_ target: MainTarget) {
     case .reportRefresh: startReportRead()
     case .reportSave: saveReportFile()
     case .reportShowFile: showReportFile()
+    case .reportShowEarlier: showEarlierReport()
+    case .reportAllAlerts: showAllAlerts()
     case .crashesRefresh: startCrashRead(thenSeen: true)
     case .crashShow(let index): showCrashReport(index)
     case .crashReport(let index): reportCrash(index)
@@ -821,41 +979,33 @@ func activateMain(_ target: MainTarget) {
     }
 }
 
+nonisolated(unsafe) var mainMinimized = false
+
 /// Reads what the shown page needs: the programs (Free up memory's rows, Overview's groups) and the settling quit.
 func refreshMain() {
-    guard let mainWindow, IsWindowVisible(mainWindow) else { return }
-    // Clean up disk shows only its own scan, which changes when the owner presses Scan or a clean-up ends (both repaint
-    // through `takeDiskNews`): the 5 s process walk and repaint put the scanned page at 1.01-1.25 % of a core against
-    // the 1 % budget (2026-11-22). A quit still settling keeps the walk, so its answer is not lost.
-    // Health check, Uninstall apps and Background items are the same: read on opening and after their own buttons only.
-    // Weekly report too: it reads the week on opening, on Refresh and when an alert is logged. Update drivers & apps
-    // asks Windows Update only on its button.
-    // Laptop changes only on its own buttons, a power change, its GPU worker, and G-Helper starting or quitting or the
-    // GPU switched elsewhere (looked at each 5 s).
-    if currentPage == .laptop && asked == nil && forceOffer == nil { lookAtLaptop(); return }
-    if [.disk, .health, .uninstall, .background, .report, .updates, .crashes].contains(currentPage) && asked == nil && forceOffer == nil { return }
-    // History draws from the rings the strip fills; only its minute-log card reads, once a minute, off this thread.
-    if currentPage == .history && asked == nil && forceOffer == nil {
-        refreshHistory()
-        InvalidateRect(mainWindow, nil, false)
-        return
+    guard mainSeen else { return }
+    // Clean up disk, Health check, Uninstall apps, Background items, Weekly report and Update drivers & apps read on
+    // opening and after their own buttons only (`PageRead.nothing`); Laptop changes only on its buttons, a power change,
+    // its GPU worker, and G-Helper or the GPU switched elsewhere, looked at here. History draws from the rings the strip
+    // fills. My jobs reads its own walk and needs nothing of Free up memory's.
+    let read = currentPage.ownRead
+    switch read {
+    case .laptop: lookAtLaptop()
+    case .history: refreshHistory()
+    // The strip's 2 s tick may have just read them (an order on, memory short): one read serves both.
+    case .jobs: if jobReadAt.map({ !$0.isWithin(1.5, of: Date()) }) ?? true { readJobs() }
+    case .nothing, .repaint, .programs: break
     }
-    // Settings draws only the label, from the strip's own readings: a repaint, no process walk.
-    if currentPage == .settings && asked == nil && forceOffer == nil {
-        InvalidateRect(mainWindow, nil, false)
-        return
-    }
-    // My jobs reads its own walk (parents, CPU time, paused threads) and needs nothing of Free up memory's.
-    if currentPage == .jobs && asked == nil && forceOffer == nil {
-        // The strip's 2 s tick may have just read them (an order on, memory short): one read serves both.
-        if jobReadAt.map({ Date().timeIntervalSince($0) >= 1.5 }) ?? true { readJobs() }
-        InvalidateRect(mainWindow, nil, false)
+    guard currentPage.walksPrograms(quitWaiting: asked != nil || forceOffer != nil) else {
+        if read.repaints { InvalidateRect(mainWindow, nil, false) }
         return
     }
     // No process list from Windows (T108): the rows, the groups and a quit's answer stay as last read; an empty list
     // would say every program had quit.
     guard let programs = RunningPrograms.read() else { return }
-    rows = WinFreeUp.rows(programs, windowsFolder: windowsFolder, ownName: ownName)
+    // What the jobs run in is not suggested (T203): read again when older than half a minute, not at every 5 s step.
+    if currentPage == .freeUp, jobReadAt.map({ abs($0.timeIntervalSinceNow) > 30 }) ?? true { readJobs() }
+    rows = WinFreeUp.rows(programs, windowsFolder: windowsFolder, ownName: ownName, hosts: jobHostPIDs())
         .sorted { $0.program.bytes != $1.program.bytes ? $0.program.bytes > $1.program.bytes : $0.program.name < $1.program.name }
     settleQuit(programs)
     if currentPage == .overview { overviewGroups = WinGroups.summarize(programs, windowsFolder: windowsFolder) }
@@ -1020,6 +1170,9 @@ let mainProcedure: WNDPROC = { window, message, wParam, lParam in
     case diskWorkMessage:
         takeDiskNews()
         return 0
+    case driveWorkMessage:
+        takeDriveNews()
+        return 0
     case loginWorkMessage:
         takeLoginNews()
         return 0
@@ -1067,8 +1220,14 @@ let mainProcedure: WNDPROC = { window, message, wParam, lParam in
                 var area = RECT()
                 GetClientRect(window, &area)
                 let k = windowScale(window)
-                if part.box.bottom > Double(area.bottom) { scroll(by: (part.box.bottom - Double(area.bottom)) / k + 24) }
-                if part.box.y < titleBand * k { scroll(by: part.box.y / k - titleBand - 24) }
+                if let id = part.region, let region = scrollRegions.first(where: { $0.id == id }) {
+                    // A part of a region that scrolls on its own comes into view inside its band.
+                    if part.box.bottom > region.box.bottom { scrollRegion(region, by: (part.box.bottom - region.box.bottom) / k + 8, k: k) }
+                    if part.box.y < region.box.y { scrollRegion(region, by: (part.box.y - region.box.y) / k - 8, k: k) }
+                } else {
+                    if part.box.bottom > Double(area.bottom) { scroll(by: (part.box.bottom - Double(area.bottom)) / k + 24) }
+                    if part.box.y < titleBand * k { scroll(by: part.box.y / k - titleBand - 24) }
+                }
             }
             InvalidateRect(window, nil, false)
         default:
@@ -1081,9 +1240,26 @@ let mainProcedure: WNDPROC = { window, message, wParam, lParam in
         return 1  // the reachable buttons draw nothing: the page's drawing is their look
     case UINT(WM_MOUSEWHEEL):
         let delta = Double(Int16(truncatingIfNeeded: (wParam >> 16) & 0xFFFF))
-        scroll(by: -delta / 120 * 60)
+        // The wheel's point comes in screen pixels; a region under it scrolls instead of the page.
+        var point = POINT(x: Int32(Int16(truncatingIfNeeded: lParam & 0xFFFF)), y: Int32(Int16(truncatingIfNeeded: (lParam >> 16) & 0xFFFF)))
+        ScreenToClient(window, &point)
+        if !scrollRegion(at: (Double(point.x), Double(point.y)), by: -delta / 120 * 60, k: windowScale(window)) {
+            scroll(by: -delta / 120 * 60)
+        }
         return 0
     case UINT(WM_KEYDOWN):
+        // A page whose content scrolls in a region (Clean up disk's rows) scrolls it by the keys; others scroll whole.
+        if let region = scrollRegions.first(where: { $0.takesKeys }) {
+            let k = windowScale(window)
+            switch Int32(wParam) {
+            case VK_NEXT: scrollRegion(region, by: 400, k: k)
+            case VK_PRIOR: scrollRegion(region, by: -400, k: k)
+            case VK_HOME: scrollRegion(region, by: -(regionScroll[region.id] ?? 0), k: k)
+            case VK_END: scrollRegion(region, by: region.content, k: k)
+            default: break
+            }
+            return 0
+        }
         switch Int32(wParam) {
         case VK_NEXT: scroll(by: 400)
         case VK_PRIOR: scroll(by: -400)
@@ -1093,6 +1269,22 @@ let mainProcedure: WNDPROC = { window, message, wParam, lParam in
         }
         return 0
     case UINT(WM_SIZE):
+        // Minimized, the window still counts as visible and gets no WM_SHOWWINDOW: its 5 s walk of every process ran on
+        // for hours behind the taskbar (T202, G5-11). It stops as when hidden, and reads at once when it is back.
+        if wParam == WPARAM(SIZE_MINIMIZED) {
+            mainMinimized = true
+            KillTimer(window, runningTimer)
+            KillTimer(window, quitTimer)
+            resetRail(window)
+            return 0
+        }
+        if mainMinimized {
+            mainMinimized = false
+            PostMessageW(window, UINT(WM_TIMER), WPARAM(runningTimer), 0)
+            SetTimer(window, runningTimer, runningPaceMilliseconds, nil)
+            if asked != nil { SetTimer(window, quitTimer, quitPaceMilliseconds, nil) }
+            readOnArrival(currentPage)
+        }
         scroll(by: 0)
         InvalidateRect(window, nil, false)
         return 0

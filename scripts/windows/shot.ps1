@@ -2,8 +2,11 @@
 # window brought to the front first; computer-use's screenshot is scaled). Optionally scrolls the page first with
 # WM_MOUSEWHEEL notches, so a row below the fold can be judged too. Run outside the agent's sandbox.
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\windows\shot.ps1 -Out build\shots\page.png
-#        [-Class SteinraMain] [-Scroll <notches down>] [-Scale 0.5]
-param([Parameter(Mandatory = $true)][string]$Out, [string]$Class = 'SteinraMain', [int]$Scroll = 0, [double]$Scale = 1.0)
+#        [-Class SteinraMain] [-ProcessId <pid>] [-Scroll <notches down>] [-Scale 0.5]
+# -ProcessId: that process's window of the class, as a measuring copy beside the owner's Steinra has the same
+# classes (F4, 2026-12-20); without it the first window of the class, which may be his.
+param([Parameter(Mandatory = $true)][string]$Out, [string]$Class = 'SteinraMain', [int]$ProcessId = 0, [int]$Scroll = 0,
+      [double]$Scale = 1.0)
 Add-Type -AssemblyName System.Drawing
 Add-Type -TypeDefinition @'
 using System;
@@ -17,10 +20,25 @@ public static class SteinraShot {
   [DllImport("user32.dll")] public static extern IntPtr SendMessageW(IntPtr window, uint message, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr window);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int command);
+  public delegate bool EnumProc(IntPtr window, IntPtr data);
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc proc, IntPtr data);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassNameW(IntPtr window, System.Text.StringBuilder name, int size);
+  public static IntPtr FindOwn(string windowClass, uint process) {
+    IntPtr found = IntPtr.Zero;
+    EnumWindows((window, data) => {
+      uint owner; GetWindowThreadProcessId(window, out owner);
+      if (owner != process) return true;
+      var name = new System.Text.StringBuilder(256); GetClassNameW(window, name, name.Capacity);
+      if (name.ToString() != windowClass) return true;
+      found = window; return false;
+    }, IntPtr.Zero);
+    return found;
+  }
 }
 '@
 [SteinraShot]::SetProcessDPIAware() | Out-Null
-$window = [SteinraShot]::FindWindowW($Class, [NullString]::Value)
+$window = if ($ProcessId) { [SteinraShot]::FindOwn($Class, $ProcessId) } else { [SteinraShot]::FindWindowW($Class, [NullString]::Value) }
 if ($window -eq [IntPtr]::Zero) { "no $Class window (inside a sandbox, or Steinra not open)"; exit 1 }
 # A minimized window reports a 160x28 rectangle off screen (T97, 2026-12-05: the shot came back 160x28): restore it first.
 if ([SteinraShot]::IsIconic($window)) { [SteinraShot]::ShowWindow($window, 9) | Out-Null; Start-Sleep -Milliseconds 400 }

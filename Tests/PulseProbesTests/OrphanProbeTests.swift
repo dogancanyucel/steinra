@@ -24,13 +24,16 @@ import Testing
         defer { try? FileManager.default.removeItem(atPath: home) }
         try make("Caches/org.gone.app")
         try make("Preferences/org.gone.app.plist", file: true)
+        try make("Containers/org.gone.app")
+        try make("Preferences/com.android.Emulator.plist", file: true, age: 104)
         try make("Containers/com.alive.app.ShareExtension")
         try make("Application Support/com.vendor.install")
         try make("Caches/org.busy.tool", age: 1)
         let found = OrphanProbe.scan(home: home, isOwned: { $0 == "com.alive.app" }, vendorApps: ["com.vendor": "Vendor"], ownedGroups: [])
         let byID = Dictionary(uniqueKeysWithValues: found.map { ($0.id, $0) })
-        #expect(Set(byID.keys) == ["org.gone.app", "com.vendor.install", "org.busy.tool"])
-        #expect(byID["org.gone.app"]?.orphan.pieces.count == 2)
+        #expect(Set(byID.keys) == ["org.gone.app", "com.vendor.install", "org.busy.tool", "com.android.Emulator"])
+        #expect(byID["org.gone.app"]?.orphan.pieces.count == 3)
+        #expect(byID["com.android.Emulator"]?.orphan.reason == .unproven, "settings alone: no app is proven gone")
         #expect(byID["org.gone.app"]?.orphan.reason == .likely)
         #expect((byID["org.gone.app"]?.bytes ?? 0) >= 5000)
         #expect(byID["com.vendor.install"]?.orphan.reason == .vendorInstalled(app: "Vendor"))
@@ -51,7 +54,7 @@ import Testing
         let found = OrphanProbe.scan(home: home, isOwned: { _ in false }, vendorApps: [:], ownedGroups: []).map(\.orphan)
         let moved = Moved()
         // org.back.app was installed again after the scan: its folder must stay.
-        let r = OrphanProbe.remove(found, home: home, isOwned: { $0 == "org.back.app" }, moveToTrash: { moved.add($0) })
+        let r = OrphanProbe.remove(found, home: home, isOwned: { $0 == "org.back.app" }, ownedGroups: [], moveToTrash: { moved.add($0) })
         #expect(Set(moved.all) == [home + "/Library/Caches/org.gone.app", home + "/Library/Preferences/org.gone.app.plist"])
         #expect(r.moved == 2)
         #expect(r.kept == ["org.back.app"])
@@ -61,15 +64,17 @@ import Testing
     @Test func aPieceNotNamedAfterItsGroupOrOutsideTheSafeFoldersNeverMoves() throws {
         defer { try? FileManager.default.removeItem(atPath: home) }
         try make("Caches/org.gone.app")
-        let forged = Orphan(bundleID: "org.gone.app", pieces: [
+        var forged = Orphan(bundleID: "org.gone.app", pieces: [
             Leftover(kind: .cache, path: home + "/Library/Caches/org.other.app", match: .name),
             Leftover(kind: .cache, path: home + "/Documents/org.gone.app", match: .name),
             Leftover(kind: .cache, path: home + "/Library/Caches", match: .name),
-        ], reason: .likely, lastWritten: .distantPast)
+        ], reason: .unproven, lastWritten: Date())
         let moved = Moved()
-        let r = OrphanProbe.remove([forged], home: home, isOwned: { _ in false }, moveToTrash: { moved.add($0) })
+        func remove() -> OrphanProbe.Result { OrphanProbe.remove([forged], home: home, isOwned: { _ in false }, ownedGroups: [], moveToTrash: { moved.add($0) }) }
+        #expect(remove().failed.count == 3)
+        forged.reason = .likely
+        #expect(remove().changed == ["org.gone.app"], "one the scan would not tick")
         #expect(moved.all.isEmpty)
-        #expect(r.failed.count == 3)
     }
 
     @Test func aGroupInUseIsNeverMovedEvenWhenPassedIn() throws {
@@ -78,8 +83,103 @@ import Testing
         let found = OrphanProbe.scan(home: home, isOwned: { _ in false }, vendorApps: [:], ownedGroups: []).map(\.orphan)
         #expect(found.first?.section == .inUse)
         let moved = Moved()
-        let r = OrphanProbe.remove(found, home: home, isOwned: { _ in false }, moveToTrash: { moved.add($0) })
+        let r = OrphanProbe.remove(found, home: home, isOwned: { _ in false }, ownedGroups: [], moveToTrash: { moved.add($0) })
         #expect(moved.all.isEmpty)
         #expect(r.kept == ["org.busy.tool"])
+    }
+
+    /// T237: an app dragged to the Trash leaves its helper running and its startup job behind. Quiet for months, their folders were "not used", and ticked.
+    @Test func whatStillWorksInAFolderIsToldAndNotTickedByItself() throws {
+        defer { try? FileManager.default.removeItem(atPath: home) }
+        let script = home + "/Library/Application Support/org.gone.app/helper.sh"
+        try make("Containers/org.gone.app")
+        try make("Application Support/org.gone.app/helper.sh", file: true)
+        try Data("sleep 20; true\n".utf8).write(to: URL(fileURLWithPath: script))
+        for old in [script, (script as NSString).deletingLastPathComponent] { try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-90 * 86_400)], ofItemAtPath: old) }
+        func look() throws -> Orphan { try #require(OrphanProbe.scan(home: home, isOwned: { _ in false }, vendorApps: [:], ownedGroups: []).first).orphan }
+        let free = try look(), moved = Moved()
+        #expect(free.reason == .likely && free.pieces.count == 2, "set up")
+        func remove(_ row: Orphan) -> OrphanProbe.Result { OrphanProbe.remove([row], home: home, isOwned: { _ in false }, ownedGroups: [], moveToTrash: { moved.add($0) }) }
+        let helper = Process()
+        (helper.executableURL, helper.arguments) = (URL(fileURLWithPath: "/bin/sh"), [script])
+        try helper.run()
+        defer { helper.terminate() }
+        // macOS's sh starts another shell in its place: in that moment nobody can read its words (seen once in twenty runs, on a loaded Mac).
+        for _ in 0..<100 where ProcessProbe.arguments(helper.processIdentifier)?.contains(script) != true { usleep(20_000) }
+        let told = try look()
+        guard case .running(let program) = told.reason else { Issue.record("\(told.reason)"); return }
+        #expect(program.hasSuffix("sh"))
+        #expect(remove(free).changed == ["org.gone.app"] && moved.all.isEmpty, "it runs since the scan")
+        #expect(remove(told).moved == 2, "he was told, and ticked it")
+        helper.terminate()
+        helper.waitUntilExit()
+        // `cd` there and `./x`: only the working folder names it. And a folder that is a link to another one.
+        func working(in folder: String) throws -> Orphan.Reason {
+            let here = Process()
+            (here.executableURL, here.arguments, here.currentDirectoryURL) = (URL(fileURLWithPath: "/bin/sleep"), ["20"], URL(fileURLWithPath: folder))
+            try here.run()
+            defer { here.terminate(); here.waitUntilExit() }
+            return try look().reason
+        }
+        #expect(try working(in: (script as NSString).deletingLastPathComponent) == .running("sleep"))
+        // Inside the same folder of Library: one that leads out of it is never offered.
+        let away = home + "/Library/Caches/elsewhere"
+        try make("Caches/elsewhere")
+        try FileManager.default.createSymbolicLink(atPath: home + "/Library/Caches/org.gone.app", withDestinationPath: away)
+        let quiet = timeval(tv_sec: Int(Date().timeIntervalSince1970) - 90 * 86_400, tv_usec: 0)
+        try #require(lutimes(home + "/Library/Caches/org.gone.app", [quiet, quiet]) == 0, "the link is as old as the rest")
+        #expect(try working(in: away) == .running("sleep"))
+        try FileManager.default.removeItem(atPath: home + "/Library/Caches/org.gone.app")
+        try make("LaunchAgents")
+        let plist = try PropertyListSerialization.data(fromPropertyList: ["Label": "org.gone.helper", "ProgramArguments": [script]], format: .xml, options: 0)
+        try plist.write(to: URL(fileURLWithPath: home + "/Library/LaunchAgents/org.gone.helper.plist"))
+        #expect(try look().reason == .startedBy("org.gone.helper"))
+        let dead = try PropertyListSerialization.data(fromPropertyList: ["Label": "org.gone.helper", "ProgramArguments": [home + "/Gone.app/Contents/MacOS/helper", script]], format: .xml, options: 0)
+        try dead.write(to: URL(fileURLWithPath: home + "/Library/LaunchAgents/org.gone.helper.plist"))
+        #expect(try look().reason == .likely, "its program went with the app: it starts nothing")
+    }
+
+    /// T242: macOS keeps another app's container shut until he allows it ("access data from other apps"). Of a folder nobody can list only its own date is known, and every old
+    /// one was "not used", and ticked.
+    @Test func aFolderThatCannotBeListedIsNotCalledUnused() throws {
+        let shut = home + "/Library/Containers/org.gone.app", fm = FileManager.default
+        defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: shut); try? fm.removeItem(atPath: home) }
+        try make("Containers/org.gone.app")
+        try make("Preferences/org.gone.app.plist", file: true)
+        func look() throws -> Orphan { try #require(OrphanProbe.scan(home: home, isOwned: { _ in false }, vendorApps: [:], ownedGroups: []).first).orphan }
+        let free = try look(), moved = Moved()
+        #expect(free.tickedByDefault, "set up")
+        try fm.setAttributes([.posixPermissions: 0], ofItemAtPath: shut)
+        #expect(try look().reason == .unproven)
+        #expect(OrphanProbe.remove([free], home: home, isOwned: { _ in false }, vendorApps: [:], ownedGroups: [], moveToTrash: { moved.add($0) }).changed == ["org.gone.app"] && moved.all.isEmpty)
+    }
+
+    /// T242: what the scan had ticked goes only while it would tick it still. An app of the same maker's installed since may use the folder, and nobody had asked him.
+    @Test func whatTheScanTickedStaysOnceItsMakerHasAnApp() throws {
+        defer { try? FileManager.default.removeItem(atPath: home) }
+        try make("Containers/org.gone.app")
+        let maker = ["org.gone": "Gone Two"], moved = Moved()
+        func look(_ vendors: [String: String]) throws -> Orphan { try #require(OrphanProbe.scan(home: home, isOwned: { _ in false }, vendorApps: vendors, ownedGroups: []).first).orphan }
+        func remove(_ row: Orphan, _ vendors: [String: String]) -> OrphanProbe.Result {
+            OrphanProbe.remove([row], home: home, isOwned: { _ in false }, vendorApps: vendors, ownedGroups: [], moveToTrash: { moved.add($0) })
+        }
+        let ticked = try look([:]), his = try look(maker)
+        #expect(ticked.tickedByDefault && his.reason == .vendorInstalled(app: "Gone Two"), "set up")
+        #expect(remove(ticked, maker).changed == ["org.gone.app"] && moved.all.isEmpty)
+        #expect(remove(ticked, [:]).moved == 1 && remove(his, maker).moved == 1 && remove(his, [:]).moved == 1, "what he ticked himself, told of the maker's app, is his choice")
+    }
+
+    /// T206: the list may be days old. A folder a tool has written to since, or a group an app claims by now, stays.
+    @Test func whatChangedSinceTheScanStays() throws {
+        defer { try? FileManager.default.removeItem(atPath: home) }
+        try make("Containers/org.gone.app")
+        try make("Caches/org.woken.tool")
+        try make("Group Containers/group.org.claimed.app")
+        let found = OrphanProbe.scan(home: home, isOwned: { _ in false }, vendorApps: [:], ownedGroups: []).map(\.orphan)
+        try Data("x".utf8).write(to: URL(fileURLWithPath: home + "/Library/Caches/org.woken.tool/new"))
+        let moved = Moved()
+        let r = OrphanProbe.remove(found, home: home, isOwned: { _ in false }, ownedGroups: ["group.org.claimed.app"], moveToTrash: { moved.add($0) })
+        #expect(moved.all == [home + "/Library/Containers/org.gone.app"])
+        #expect(r.changed == ["org.woken.tool"] && r.kept == ["org.claimed.app"])
     }
 }

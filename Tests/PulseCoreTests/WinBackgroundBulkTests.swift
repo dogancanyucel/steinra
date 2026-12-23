@@ -47,11 +47,12 @@ import Testing
     /// The copy's files are read back only as absolute paths ending in their own names in one folder.
     @Test func theElevatedFilesMustSitInOneFolderUnderTheirNames() {
         let folder = #"C:\Users\x\AppData\Local\Steinra\"#
+        let sha = Sha256.hex([]), id = "0a1b2c3d-00000000000012ab"
         let good = WinBackgroundBulk.elevatedArguments(request: folder + WinBackgroundBulk.requestName,
-                                                       report: folder + WinBackgroundBulk.reportName)
-        #expect(WinBackgroundBulk.elevatedFiles(good) != nil)
+                                                       report: folder + WinBackgroundBulk.reportName, sha: sha, reportID: id)
+        #expect(WinBackgroundBulk.elevatedFiles(good)?.sha == sha)
         let elsewhere = WinBackgroundBulk.elevatedArguments(request: folder + WinBackgroundBulk.requestName,
-                                                            report: #"C:\Temp\"# + WinBackgroundBulk.reportName)
+                                                            report: #"C:\Temp\"# + WinBackgroundBulk.reportName, sha: sha, reportID: id)
         #expect(WinBackgroundBulk.elevatedFiles(elsewhere) == nil)
         #expect(WinGoneRules.elevatedFiles(good) == nil)
     }

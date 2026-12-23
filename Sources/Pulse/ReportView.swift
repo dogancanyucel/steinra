@@ -11,9 +11,18 @@ struct ReportView: View {
     @Environment(\.pulseTheme) private var theme
     @State private var report: WeeklyReport?
     @State private var ticked: Set<String> = []
+    /// How many ticks he pressed: a read begun before the last one does not know it, and its ticks are not taken.
+    @State private var tickEdits = 0
+    /// The last tick's save. The next one waits for it: a tick and its undo land in the order pressed.
+    @State private var tickSave: Task<Void, Never>?
     @State private var loading = false
     @State private var savedURL: URL?
-    @State private var saveError: String?
+    /// The last week with a saved report, while this one has none: Sunday's, told of by a notification that opens this page, could be
+    /// reached from no page from Monday on (T206).
+    @State private var earlier: (week: String, url: URL)?
+    @State private var showsAllAlerts = false
+    private static let alertsShown = 20
+    private var failed: FailedSave { .shared }
 
     private var week: String { WeeklyReport.weekID(report?.to ?? Date()) }
 
@@ -80,7 +89,7 @@ struct ReportView: View {
                         "factor": AlertEngine.jobTimeFactor.formatted(.number.locale(Language.current.locale)) + "×"]))
                         .font(.system(size: 12)).foregroundStyle(theme.dim).fixedSize(horizontal: false, vertical: true)
                 }
-                ForEach(recent.prefix(20)) { a in
+                ForEach(showsAllAlerts ? recent[...] : recent.prefix(Self.alertsShown)) { a in
                     HStack(alignment: .top, spacing: 10) {
                         Image(systemName: symbol(a.kind)).font(.system(size: 14)).foregroundStyle(color(a.kind)).frame(width: 20)
                         VStack(alignment: .leading, spacing: 2) {
@@ -91,6 +100,9 @@ struct ReportView: View {
                         Text(a.time, format: .relative(presentation: .named)).font(.system(size: 11)).foregroundStyle(theme.dim)
                     }
                     .accessibilityElement(children: .combine)
+                }
+                if !showsAllAlerts, recent.count > Self.alertsShown {
+                    PillButton(title: "+" + numberText(recent.count - Self.alertsShown)) { showsAllAlerts = true }
                 }
             }
         }
@@ -129,6 +141,12 @@ struct ReportView: View {
         Text(tf(.reportWeekLine, ["week": WeeklyReport.weekID(r.to), "recorded": Format.minutes(r.minutes),
                                   "total": Format.duration(Double(WeeklyReport.windowDays) * 86_400)]))
             .font(.system(size: 12)).foregroundStyle(theme.dim)
+        if let earlier {
+            HStack(spacing: 8) {
+                Text(tf(.notifyReportTitle, ["week": earlier.week])).font(.system(size: 12)).foregroundStyle(theme.text)
+                PillButton(title: t(.commonShowInFinder)) { NSWorkspace.shared.activateFileViewerSelecting([earlier.url]) }
+            }
+        }
         TileRow {
             StatTile(value: gb(r.memory.p95UsedGB), label: t(.reportTileMemory), color: Neon.cyan)
             StatTile(value: gb(r.memory.maxSwapGB), label: t(.reportTileSwap), color: Neon.amber)
@@ -147,8 +165,8 @@ struct ReportView: View {
         ForEach(r.notes.map(\.text), id: \.self) { n in
             Label(n, systemImage: "info.circle").font(.system(size: 12)).foregroundStyle(theme.dim)
         }
-        if let e = saveError {
-            Text(tf(.reportNotSaved, ["reason": e])).font(.system(size: 11)).foregroundStyle(Neon.amber)
+        if let last = failed.last, last.week == week {
+            Text(tf(.reportNotSaved, ["reason": last.why])).font(.system(size: 11)).foregroundStyle(Neon.amber)
         }
         if let url = savedURL {
             HStack(spacing: 8) {
@@ -221,12 +239,25 @@ struct ReportView: View {
         }
     }
 
+    /// The least a title keeps beside its figures: the longest word of any language's titles (Georgian's 122 pt). Where the
+    /// figures leave less, they stand under it; beside, two languages' titles were broken inside a word (T196).
+    private static let titleRoom: CGFloat = 124
+
     private func line(_ a: String, _ b: String, _ c: String) -> some View {
-        HStack {
-            Text(a).font(.system(size: 13)).foregroundStyle(theme.text).fixedSize(horizontal: false, vertical: true)
-            Spacer()
+        let title = Text(a).font(.system(size: 13)).foregroundStyle(theme.text).fixedSize(horizontal: false, vertical: true)
+        let figures = HStack {
             Text(c).font(.system(size: 11)).foregroundStyle(theme.dim).fixedSize()
             Text(b).font(.system(size: 13, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(theme.text).fixedSize()
+        }
+        return ViewThatFits(in: .horizontal) {
+            HStack {
+                title.frame(idealWidth: Self.titleRoom, maxWidth: .infinity, alignment: .leading)
+                figures
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                title
+                figures.frame(maxWidth: .infinity, alignment: .trailing)
+            }
         }
     }
 
@@ -244,13 +275,25 @@ struct ReportView: View {
 
     private func load() {
         loading = true
+        let began = tickEdits
         Task {
             let r = await monitor.makeReport()
             let store = monitor.store, w = WeeklyReport.weekID(r.to)
-            ticked = await store.ticked(w)
+            let kept = await store.ticked(w)
+            if tickEdits == began || report.map({ WeeklyReport.weekID($0.to) }) != w { ticked = kept }
             // The week's file, read from disk: the line used to live only in this view, so a look at another page lost
             // it, and Sunday's automatic file never showed here (T39 section 4).
-            savedURL = await store.hasReport(w) ? await store.reportURL(w) : nil
+            // After a Save that failed only one written since counts: "not saved" stood beside "Saved to" once Sunday's own was there (the laptop's T223, E11), and gone with an older
+            // file it left "Saved to" alone, of a file without what he had just ticked.
+            let url = await store.reportURL(w), last = await store.lastReport(before: w)
+            let lastURL = if let last { await store.reportURL(last) } else { nil as URL? }
+            let before = failed.last
+            // And one that failed while this was asked: the answer is of the older file. Nothing is awaited after it: a Save
+            // that failed in between had "Saved to" beside its "not saved", one that went the last week's file offered beside its own (T246).
+            let isSaved = await store.hasReport(w, savedSince: before.flatMap { $0.week == w ? $0.at : nil }) && (failed.last.map { $0.at == before?.at } ?? true)
+            if isSaved { failed.last = nil }
+            savedURL = isSaved ? url : nil
+            earlier = if !isSaved, let last, let lastURL { (last, lastURL) } else { nil }
             report = r
             loading = false
         }
@@ -258,16 +301,25 @@ struct ReportView: View {
 
     private func setTick(_ id: String, _ on: Bool) {
         if on { ticked.insert(id) } else { ticked.remove(id) }
-        let ids = ticked, week = week, store = monitor.store
-        Task { await store.setTicked(ids, week: week) }
+        tickEdits += 1
+        let week = week, store = monitor.store, before = tickSave
+        tickSave = Task { await before?.value; await store.setTick(id, on, week: week) }
     }
 
     private func save() {
         guard let r = report else { return }
         let md = r.markdown(ticked: ticked), week = week, store = monitor.store
         Task {
-            do { savedURL = try await store.saveReport(md, week: week); saveError = nil }
-            catch { savedURL = nil; saveError = PlainError.text(error) }  // a failed save was silent before
+            do { savedURL = try await store.saveReport(md, week: week); (failed.last, earlier) = (nil, nil) }
+            catch { savedURL = nil; failed.last = (week, Date(), PlainError.text(error)) }  // a failed save was silent before
         }
     }
+}
+
+/// His last Save that failed. It outlives the page, which is built anew at each look: after one at another page "Saved to" stood alone, over an older file without what he had just
+/// ticked (T242).
+@MainActor @Observable
+final class FailedSave {
+    static let shared = FailedSave()
+    var last: (week: String, at: Date, why: String)?
 }

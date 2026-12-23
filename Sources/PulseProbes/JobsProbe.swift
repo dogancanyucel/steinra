@@ -7,13 +7,6 @@ import Synchronization
 /// Reads the heavy-run / render-run state from disk (never writes it) and the running apps Pulse may suggest closing;
 /// `quit` ends the one the owner confirmed.
 public enum JobsProbe {
-    public struct Render: Sendable, Identifiable, Equatable {
-        public var state: RenderState
-        /// nil when render-run was given no output folder (HyperFrames): not counted, never 0.
-        public var framesDone: Int?
-        public var id: Int32 { state.pid }
-    }
-
     public struct Note: Sendable, Identifiable, Hashable {
         public var project: String
         public var text: String
@@ -27,12 +20,16 @@ public enum JobsProbe {
         public var lock: HeavyLock?
         public var reservations: [Reservation]
         public var paused: [PausedSession]
-        public var renders: [Render]
+        public var renders: [RenderRun]
         public var notes: [Note]
-        public var ledger: [LedgerRow]
+        /// heavy-run's ledger (`Ledger.runs`): how long the earlier runs of each name took.
+        public var heavyRuns: [String: [Double]]
+
+        /// Every process it names: a list of processes that lacks one was read before that one began.
+        public var pids: Set<Int32> { Set(renders.map(\.id) + reservations.map(\.pid) + (lock.map { [$0.pid] } ?? [])) }
 
         /// Nothing from heavy-run: what My jobs reads in T102's demo, which shows no file of the owner's.
-        public static let none = Snapshot(lock: nil, reservations: [], paused: [], renders: [], notes: [], ledger: [])
+        public static let none = Snapshot(lock: nil, reservations: [], paused: [], renders: [], notes: [], heavyRuns: [:])
     }
 
     static var heavyDir: String { NSHomeDirectory() + "/.claude/heavy" }
@@ -40,11 +37,11 @@ public enum JobsProbe {
     public static func read() -> Snapshot {
         let lock = heavyLock(heavyDir + "/lock.json")
         let paused = pausedSessions(in: heavyDir + "/paused", lock: lock)
-        // The ledger serves only the heavy card's ETA, drawn while a lock is held.
-        let ledger = lock == nil ? [] : ledgerFile.rows(heavyDir + "/ledger.csv")
-        return Snapshot(lock: lock, reservations: reservations(), paused: paused, renders: renders(), notes: notes(),
-                        ledger: ledger)
+        return Snapshot(lock: lock, reservations: reservations(), paused: paused, renders: renders(), notes: notes(), heavyRuns: ledgerFile.runs(heavyDir + "/ledger.csv"))
     }
+
+    /// heavy-run's lock alone, for a reader of the process list.
+    public static func lock() -> HeavyLock? { heavyLock(heavyDir + "/lock.json") }
 
     /// A JSON file and its date; nil when there is none or it is half written.
     private static func json(_ path: String) -> (json: [String: Any], modified: Date)? {
@@ -72,7 +69,9 @@ public enum JobsProbe {
     /// heavy-run that was killed: kill(pid, 0) alone drew a heavy job nobody ran and gave its name to another's row (T148).
     static func wrote(_ pid: Int32, by modified: Date, slack: TimeInterval = 2) -> Bool {
         guard isAlive(pid) else { return false }
-        return ProcessProbe.started(pid).map { $0 <= modified.addingTimeInterval(slack) } ?? true
+        // A start macOS will not tell is another user's process, root's as a rule: heavy-run is the owner's, so its pid was
+        // taken. Read as "may be", a killed heavy-run's lock stood on the page until that process ended (T196).
+        return ProcessProbe.started(pid).map { $0 <= modified.addingTimeInterval(slack) } ?? false
     }
 
     /// heavy-run's live reservations: also read by the run order's own tick, which names rows by them (T143).
@@ -82,20 +81,23 @@ public enum JobsProbe {
         ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.hasSuffix(".json") }
             .compactMap { name in
                 json(dir + "/" + name).flatMap { f in
-                    Reservation(json: f.json).flatMap { wrote($0.pid, by: f.modified) ? $0 : nil }
+                    Reservation(json: f.json).flatMap { wrote($0.pid, by: f.modified) || isHeavyRun(ProcessProbe.arguments($0.pid)) ? $0 : nil }
                 }
             }
     }
 
+    /// heavy-run itself holds the pid. After the clock was set back its file, written anew every 2 s, is older than its process, and
+    /// the job lost its name and its row's key until the clock had caught up (T205).
+    static func isHeavyRun(_ arguments: [String]?) -> Bool { arguments?.contains { ($0 as NSString).lastPathComponent == "heavy_run.py" } ?? false }
+
     /// Only what the alert rules need, without the renders, notes and skill table `read()` also parses: the lock, its
-    /// reservation and — only while a job runs — the ledger for its typical duration. nil when no job holds the lock
+    /// reservation and — only while a job runs — how long its earlier runs took. nil when no job holds the lock
     /// or it waits for memory (a waiting job takes nothing yet).
     public static func runningJob() -> RunningJob? {
         guard let lock = heavyLock(heavyDir + "/lock.json"), lock.running else { return nil }
         let reservation = json(heavyDir + "/reserved/\(lock.pid).json").flatMap { Reservation(json: $0.json) }
-        let ledger = ledgerFile.rows(heavyDir + "/ledger.csv")
         return RunningJob(name: lock.name, needGB: lock.needGB, usedGB: reservation?.usedGB, started: lock.started,
-                          typicalSeconds: Ledger.typicalSeconds(lock.name, rows: ledger))
+                          runs: PastRuns.heavy(lock.name, in: ledgerFile.runs(heavyDir + "/ledger.csv")), pid: lock.pid)
     }
 
     static let ledgerFile = LedgerFile()
@@ -110,14 +112,14 @@ public enum JobsProbe {
             .map { ($0 as NSString).resolvingSymlinksInPath }))
     }
 
-    public static func renders() -> [Render] { renders(in: renderDirs()) }
+    public static func renders() -> [RenderRun] { renders(in: renderDirs()) }
 
-    static func renders(in dirs: [String]) -> [Render] {
+    static func renders(in dirs: [String]) -> [RenderRun] {
         dirs.flatMap { dir in
-            ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.hasSuffix(".state") }.compactMap { f -> Render? in
+            ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.hasSuffix(".state") }.compactMap { f -> RenderRun? in
                 guard let text = try? String(contentsOfFile: dir + "/" + f, encoding: .utf8), let s = RenderState(text: text),
                       isRun(s) else { return nil }
-                return Render(state: s, framesDone: s.out.isEmpty ? nil : countFrames(outFolder(s), newerThan: s.stamp, started: s.start))
+                return RenderRun(state: s, framesDone: s.out.isEmpty ? nil : countFrames(outFolder(s), newerThan: s.stamp, started: s.start))
             }
         }
     }
@@ -167,8 +169,11 @@ public enum JobsProbe {
         return n
     }
 
-    /// "## Running now" lines from every project's contextwindows.md under ~/Desktop/Projects.
-    static func notes(root: String = NSHomeDirectory() + "/Desktop/Projects") -> [Note] {
+    /// Where the owner keeps his projects, each with its notes.
+    public static let notesRoot = NSHomeDirectory() + "/Desktop/Projects"
+
+    /// "## Running now" lines from every project's contextwindows.md under `notesRoot`.
+    static func notes(root: String = notesRoot) -> [Note] {
         let fm = FileManager.default
         let seen = notesSeen.withLock { $0 }
         var next: [String: NotesEntry] = [:]
@@ -206,7 +211,7 @@ public enum JobsProbe {
     @MainActor public static func candidates(processes: [ProcessRow]) -> [Candidate] {
         var byApp: [String: UInt64] = [:]
         for r in processes { if let app = Grouper.outerApp(of: r.path) { byApp[app, default: 0] += r.footprint } }
-        let front = NSWorkspace.shared.frontmostApplication?.bundleURL?.path
+        let front = FrontApp.path
         let apps = NSWorkspace.shared.runningApplications.compactMap { a -> Candidate? in
             guard a.activationPolicy == .regular, let path = a.bundleURL?.path else { return nil }
             return Candidate(name: a.localizedName ?? (path as NSString).lastPathComponent, appPath: path,
@@ -217,7 +222,7 @@ public enum JobsProbe {
 
     /// Every app macOS reports as running — Dock apps and background (menu bar, helper) apps — for `RunningList`.
     @MainActor public static func runningApps() -> [RunningApp] {
-        let front = NSWorkspace.shared.frontmostApplication?.bundleURL?.path
+        let front = FrontApp.path
         return NSWorkspace.shared.runningApplications.compactMap { a in
             guard let path = a.bundleURL?.path else { return nil }
             let policy: RunningApp.Policy = switch a.activationPolicy {
@@ -255,17 +260,43 @@ public enum JobsProbe {
             kill(pid, SIGTERM)
             kill(pid, SIGCONT)  // a paused service handles the TERM only once it runs again
         } else {
-            ProcessControl.quit(NSWorkspace.shared.runningApplications.filter {
-                isCopy(bundleID: $0.bundleIdentifier, path: $0.bundleURL?.path, of: c)
-            })
+            let running = NSWorkspace.shared.runningApplications
+            ProcessControl.quit(copies(of: c, among: running.map { ($0.bundleIdentifier, $0.bundleURL?.path) }).map { running[$0] })
         }
     }
 
-    /// The running copies of a candidate app: by bundle id, or — an app whose Info.plist names none — by its bundle's
-    /// path (T39: such an app was suggested, and its Quit matched nothing while the page said it had asked).
-    static func isCopy(bundleID: String?, path: String?, of c: Candidate) -> Bool {
-        c.bundleID.isEmpty ? path == c.appPath : bundleID == c.bundleID
+    /// Which of the running apps a candidate's Quit is for, by their places: the one at its path, which is the row he pressed. Every
+    /// Unreal version has one bundle id: Quit on the idle 5.8 closed the 5.9 a job ran in too, which the list had left out for that
+    /// job (T206). Moved since the list was read, it is found by its id; an app whose Info.plist names none only by its path (T39).
+    /// Still in its place and not running, it has ended by itself, and what runs under its id is another row's.
+    static func copies(of c: Candidate, among running: [(bundleID: String?, path: String?)],
+                       onDisk: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> [Int] {
+        let there = running.indices.filter { running[$0].path == c.appPath }
+        guard there.isEmpty, !c.bundleID.isEmpty, !onDisk(c.appPath) else { return there }
+        return running.indices.filter { running[$0].bundleID == c.bundleID }
     }
+}
+
+/// The app he uses: the one in front or, while that is Steinra itself, the one before it. Free up memory said "never suggested: the app
+/// in front" and suggested the one he had come from (T206).
+@MainActor public enum FrontApp {
+    private static var before: String?
+    private static var watch: NSObjectProtocol?
+
+    /// Once, at launch: from then on the app in front before Steinra is known.
+    public static func startWatching() {
+        guard watch == nil else { return }
+        before = NSWorkspace.shared.frontmostApplication?.bundleURL?.path
+        watch = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { note in
+            let path = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleURL?.path
+            MainActor.assumeIsolated { if let path, path != Bundle.main.bundleURL.path { before = path } }
+        }
+    }
+
+    static var path: String? {
+        inFront(NSWorkspace.shared.frontmostApplication?.bundleURL?.path, before: before, own: Bundle.main.bundleURL.path)
+    }
+    nonisolated static func inFront(_ front: String?, before: String?, own: String) -> String? { front == own ? before : front }
 }
 
 /// heavy-run's ledger, parsed again only when the file's date or size changes (T145, 2026-12-18: 1,940 rows, 138 KB,
@@ -273,16 +304,17 @@ public enum JobsProbe {
 final class LedgerFile: @unchecked Sendable {
     private let lock = NSLock()
     private var key: (path: String, date: Date, size: UInt64)?
-    private var parsed: [LedgerRow] = []
+    private var parsed: [String: [Double]] = [:]
 
-    func rows(_ path: String) -> [LedgerRow] {
+    /// `Ledger.runs` of the file; empty when there is none.
+    func runs(_ path: String) -> [String: [Double]] {
         guard let attrs = try? FileManager.default.attributesOfItem(atPath: path),
-              let date = attrs[.modificationDate] as? Date, let size = (attrs[.size] as? NSNumber)?.uint64Value else { return [] }
-        if let rows = lock.withLock({ key.map { $0.path == path && $0.date == date && $0.size == size } == true ? parsed : nil }) {
-            return rows
+              let date = attrs[.modificationDate] as? Date, let size = (attrs[.size] as? NSNumber)?.uint64Value else { return [:] }
+        if let known = lock.withLock({ key.map { $0.path == path && $0.date == date && $0.size == size } == true ? parsed : nil }) {
+            return known
         }
-        let rows = Ledger.parse((try? String(contentsOfFile: path, encoding: .utf8)) ?? "")
-        lock.withLock { key = (path, date, size); parsed = rows }
-        return rows
+        let runs = Ledger.runs(Ledger.parse((try? String(contentsOfFile: path, encoding: .utf8)) ?? ""))
+        lock.withLock { key = (path, date, size); parsed = runs }
+        return runs
     }
 }

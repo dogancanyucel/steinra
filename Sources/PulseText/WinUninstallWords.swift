@@ -35,8 +35,10 @@ public enum WinUninstallWords {
         }
         // Before the uninstaller the program is installed by nature; after it, still being so is why nothing is ticked.
         if after, let app = found.stillInstalled { out.append(tf(.lfVendor, ["app": app])) }
+        if after, let by = found.startedBy { out.append(tf(.lfStartedByWindows, ["name": by])) }
         if found.piece.match == .name { out.append(t(.unMatchedByName)) }
         if after && found.holdsPrograms { out.append(t(.unHoldsProgramsWindows)) }
+        if found.unread { out.append(t(.healthNotRead)) }
         if found.needsAdmin { out.append(t(.unAdminTag)) }
         return out
     }

@@ -78,6 +78,16 @@ import Testing
         #expect(WinUninstallRules.launch(#""C:\x\setup.exe" /I{AB}"#)?.arguments == "/I{AB}")
     }
 
+    /// T223: the reason was the first line PowerShell printed: "#< CLIXML".
+    @Test func aStoreAppsRefusalIsWindowsNumber() {
+        #expect(WinUninstallRules.storeRefusal("-2147009295\r\n", code: 1) == .gone)
+        #expect(WinUninstallRules.storeRefusal("a warning\r\n-2147024891\r\n", code: 1) == .notPermitted)
+        #expect(WinUninstallRules.storeRefusal("-2147009286", code: 1) == .systemCode(0x8007_3CFA))
+        for odd in ["", "#< CLIXML\r\n<Objs Version=\"1.1.0.1\">", "0"] {
+            #expect(WinUninstallRules.storeRefusal(odd, code: 1) == .exitedSilently(tool: "PowerShell", code: 1), "\(odd)")
+        }
+    }
+
     @Test func onlyPlainPackageNamesReachPowerShell() {
         #expect(WinUninstallRules.isSafePackageName("Microsoft.WindowsCalculator_11.2607.0.0_x64__8wekyb3d8bbwe"))
         #expect(WinUninstallRules.isSafePackageName("7EE7776C.LinkedInforWindows_3.0.43.0_x64__w1wdnht996qgy"))
@@ -206,6 +216,10 @@ import Testing
         // The owner unticks the shortcut; the next look keeps that, and a piece no longer found loses its tick.
         let again = WinUninstallRules.ticks(found: [after[1]], uninstalled: true, ticked: [folder.id], seen: first.seen)
         #expect(again.ticked.isEmpty)
+        // T214: a program was put into the folder since: its tick was the look's, not his. His own on such a piece stays.
+        let holds = [WinFoundPiece(piece: folder, bytes: 9, holdsPrograms: true, needsAdmin: true), after[1]]
+        #expect(WinUninstallRules.ticks(found: holds, uninstalled: true, ticked: first.ticked, seen: first.seen, before: after).ticked == [shortcut.id])
+        #expect(WinUninstallRules.ticks(found: holds, uninstalled: true, ticked: first.ticked, seen: first.seen, before: holds).ticked == first.ticked)
     }
 
     /// A program Windows still lists with its uninstaller there was not removed: nothing of it starts ticked. One whose
@@ -249,5 +263,41 @@ import Testing
         #expect(WinUninstallRules.isOwnShortcut(target: "C:\\Program Files\\Audacity\\Audacity.exe", installFolder: "C:\\Program Files\\Audacity"))
         #expect(!WinUninstallRules.isOwnShortcut(target: "C:\\Program Files\\AudacityTools\\x.exe", installFolder: "C:\\Program Files\\Audacity"))
         #expect(!WinUninstallRules.isOwnShortcut(target: "C:\\x.exe", installFolder: nil))
+    }
+}
+
+/// T202 (G1-8): an unquoted uninstall command ends where its program does, whatever its kind; one Steinra cannot read
+/// starts nothing and says nothing about the program being gone.
+@Suite struct UnquotedUninstallerTests {
+    @Test func aScriptInAFolderWithSpacesIsTakenWhole() {
+        #expect(WinUninstallRules.launch(#"C:\Program Files\Foo\uninstall.cmd /S"#)
+                == WinLaunch(file: #"C:\Program Files\Foo\uninstall.cmd"#, arguments: "/S"))
+        #expect(WinUninstallRules.launch(#"D:\My Tools\remove.BAT"#)?.file == #"D:\My Tools\remove.BAT"#)
+        #expect(WinUninstallRules.launch(#"C:\x.exeold\My App\un.exe -q"#)?.file == #"C:\x.exeold\My App\un.exe"#)
+        #expect(WinUninstallRules.launch(#"C:\Program Files\Foo\remove /S"#) == nil, "C:\\Program is never started")
+        #expect(WinUninstallRules.launch("winget uninstall x")?.file == "winget")
+        // T223: a bare command's argument is not its program: the uninstaller of an installed program read as gone.
+        #expect(WinUninstallRules.launch(#"cmd /c C:\ProgramData\Foo\un.cmd /S"#) == WinLaunch(file: "cmd", arguments: #"/c C:\ProgramData\Foo\un.cmd /S"#))
+        #expect(WinUninstallRules.launch("winget uninstall --id Zoom.Com")?.file == "winget" && WinUninstallRules.launch(#"cmd /c C:\Foo\un.exe"#)?.file == "cmd")
+        #expect(WinUninstallRules.launch("Docker Desktop.exe /x")?.file == "Docker Desktop.exe")
+        #expect(WinUninstallRules.launch(#"C:\Foo\tool --name x.exe"#) == nil, "x.exe is an argument")
+        #expect(WinUninstallRules.launch(#"C:/Program Files/Foo/un.exe /S"#)?.file == "C:/Program Files/Foo/un.exe")
+        #expect(WinUninstallRules.launch(#"\\server\my tools\un.exe /S"#)?.file == #"\\server\my tools\un.exe"#)
+    }
+
+    /// T223: a folder that could not be read whole may hold a program: his choice, never a tick of its own.
+    @Test func aFolderNotReadWholeStartsUnticked() {
+        let piece = WinPiece(kind: .installFolder, path: "C:\\ProgramData\\Vendor", match: .exact)
+        #expect(WinFoundPiece(piece: piece, bytes: 1, holdsPrograms: false, needsAdmin: true).tickedByDefault)
+        #expect(!WinFoundPiece(piece: piece, bytes: nil, holdsPrograms: false, needsAdmin: true, unread: true).tickedByDefault)
+    }
+
+    @Test func aCommandThatCannotBeReadIsNotGone() {
+        func why(_ command: String?) -> Refusal? {
+            WinUninstallRules.uninstallKeyRefusal(uninstallCommand: command, name: "Foo", exists: { _ in false })
+        }
+        #expect(why(#""C:\Program Files\Foo\un.exe"#) == .stillInstalled("Foo"), "an unclosed quote")
+        #expect(why(#"%Tools%\Foo\un.exe"#) == .stillInstalled("Foo"), "a variable Windows may fill in")
+        #expect(why(#"C:\Program Files\Foo\un.cmd"#) == nil && why(nil) == nil && why(" ") == nil)
     }
 }

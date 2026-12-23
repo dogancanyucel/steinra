@@ -163,6 +163,41 @@ public enum LaptopGPU: String, CaseIterable, Sendable {
         return first > 10 && second > 10
     }
 
+    /// Whether a switch Steinra starts by itself (start, the charger, game mode's end) may go without the question: only
+    /// for Optimized, whose whole point that is. An Eco the owner picked asks before the GPU goes off under his programs
+    /// (T202, G6-2: an Eco picked during game mode, or one whose question he cancelled, was switched unasked later).
+    public static func goesUnasked(automatic: Bool, choice: LaptopGPU?) -> Bool { automatic && choice == .optimized }
+
+    /// The pick kept after the owner cancelled the question to turn the GPU off: the one before it, else what the
+    /// firmware shows - never the Eco he said no to, which a later automatic switch would carry out unasked (T202, G6-2).
+    public static func afterCancel(choice: LaptopGPU?, before: LaptopGPU?, ecoNow: Bool?) -> LaptopGPU? {
+        guard choice == .eco else { return choice }
+        return before.flatMap { $0 == .eco ? nil : $0 } ?? (ecoNow == true ? .eco : .standard)
+    }
+
+    /// His pick while it is on its way to the firmware: what a No puts back. It ends with that pick. Kept past it, a No to the Eco that game
+    /// mode's end asks for brought back an Optimized he had left long before, which then turned the GPU off unasked (T223).
+    public struct Pick: Sendable, Equatable {
+        private var before: LaptopGPU?, waited = false, pending = false
+        public init() {}
+
+        /// - waiting: Optimized was waiting for the GPU to come free. Over a pick that game mode still holds back, the first one's stand: Eco
+        ///   pressed twice there, then No, made Standard of his Optimized.
+        public mutating func picked(over choice: LaptopGPU?, waiting: Bool) {
+            guard !pending else { return }
+            (before, waited, pending) = (choice, waiting, true)
+        }
+        /// Carried out, refused by the firmware, or nothing to switch; not while game mode holds it back.
+        public mutating func ended() { self = Pick() }
+        /// He said No. - waits: an Optimized put back goes on waiting if it was: forgotten, the GPU stayed on for the rest of the battery run. One
+        /// that was not waiting does not begin to: a minute later it turned off, unasked, the GPU he had just said No for (T223).
+        public mutating func refused(choice: LaptopGPU?, ecoNow: Bool?, pluggedIn: Bool?) -> (choice: LaptopGPU?, waits: Bool) {
+            defer { ended() }
+            let kept = LaptopGPU.afterCancel(choice: choice, before: before, ecoNow: ecoNow)
+            return (kept, waited && choice == .eco && kept == .optimized && ecoNow != true && kept?.wantsEco(pluggedIn: pluggedIn) == true)
+        }
+    }
+
     /// Turning the separate GPU off asks first when a program may lose work on it or a display would go dark; an unknown
     /// use asks too. Optimized's own switch on unplugging never asks: it waits (`waitsForEco`).
     public static func asksFirst(busy: Bool?, externalDisplay: Bool?) -> Bool {

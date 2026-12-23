@@ -98,13 +98,38 @@ import Testing
 
     @Test func aSimulatorIsDatedByTheNewerOfItsBootRecords() {
         let file = ago(10)
-        #expect(DiskUseRules.simulator(sim(booted: true), bootFile: ago(90), made: nil) == .simulatorRunning)
-        #expect(DiskUseRules.simulator(sim(available: false), bootFile: file, made: nil) == .runtimeGone)
-        #expect(DiskUseRules.simulator(sim(lastBooted: "2026-09-04T21:53:54Z"), bootFile: file, made: nil) == .started(file))
+        func fact(_ s: DiskRules.Simulator, bootFile: Date?, made: Date?, runtimes: Set<String>? = ["ios"]) -> DiskUseFact? {
+            DiskUseRules.simulator(s, bootFile: bootFile, made: made, runtimes: runtimes)
+        }
+        #expect(fact(sim(booted: true), bootFile: ago(90), made: nil) == .simulatorRunning)
+        #expect(fact(sim(lastBooted: "2026-09-04T21:53:54Z"), bootFile: file, made: nil) == .started(file))
+        // T206: "unavailable" is not "gone": only the list of runtimes says so, and what is gone is ticked and deleted for good.
+        var off = sim(available: false)
+        off.runtimeID = "ios"
+        #expect(fact(off, bootFile: file, made: nil) == nil, "its runtime is there, being verified or for another Xcode")
+        #expect(fact(off, bootFile: file, made: nil, runtimes: nil) == nil, "the list was not read")
+        #expect(fact(off, bootFile: file, made: nil, runtimes: ["watch"]) == .runtimeGone)
+        #expect(!DiskUseRules.ticked(.simulators, DiskUse(nil, now: ago(0))) && DiskUseRules.ticked(.simulators, DiskUse(.runtimeGone, now: ago(0))))
         let simctl = ISO8601DateFormatter().date(from: "2026-11-21T10:00:00Z")!
-        #expect(DiskUseRules.simulator(sim(lastBooted: "2026-11-21T10:00:00Z"), bootFile: ago(300), made: nil) == .started(simctl))
-        #expect(DiskUseRules.simulator(sim(), bootFile: nil, made: ago(50)) == .neverStarted(ago(50)))
-        #expect(DiskUseRules.simulator(sim(), bootFile: nil, made: nil) == nil)
+        #expect(fact(sim(lastBooted: "2026-11-21T10:00:00Z"), bootFile: ago(300), made: nil) == .started(simctl))
+        #expect(fact(sim(), bootFile: nil, made: ago(50)) == .neverStarted(ago(50)))
+        #expect(fact(sim(), bootFile: nil, made: nil) == nil)
+    }
+
+    /// T206: a paired device of which devicectl gives no version may be the one that runs it.
+    @Test func aDeviceWithoutAVersionLeavesItsSupportFilesUnknown() throws {
+        let json = #"{"result":{"devices":[{"hardwareProperties":{"platform":"iOS","productType":"iPhone18,5"},"deviceProperties":{"name":"Phone"}}]}}"#
+        let devices = try #require(DiskUseRules.devices(json: Data(json.utf8)))
+        #expect(DiskUseRules.deviceSupport("iPhone18,5 27.2.1 (24B156)", platform: "iOS", devices: devices) == nil)
+        #expect(DiskUseRules.deviceSupport("Watch7,5 13.0 (23R1)", platform: "watchOS", devices: devices) == .noDeviceRunsIt)
+        #expect(DiskUseRules.deviceSupport("iPhone17,1 27.2.1 (24B156)", platform: "iOS", devices: devices) == .noDeviceRunsIt, "another model")
+    }
+
+    /// T242: the page keeps a list for days, and a cache its own tool had emptied meanwhile was "5 GB moved to the Trash".
+    @Test func aSizeStandsForTenMinutes() {
+        let now = ago(0)
+        #expect(DiskUseRules.sizesStand(readAt: now.addingTimeInterval(-500), now: now) && DiskUseRules.sizesStand(readAt: nil, now: now))
+        #expect(!DiskUseRules.sizesStand(readAt: now.addingTimeInterval(-700), now: now) && !DiskUseRules.sizesStand(readAt: now.addingTimeInterval(9_000), now: now), "nor once the clock was set back")
     }
 
     @Test func theNewestArchiveOfEachAppIsInUse() {
@@ -127,7 +152,7 @@ import Testing
           {"deviceProperties": {}, "hardwareProperties": {"platform": "iOS"}}]}}
         """
         let devices = try #require(DiskUseRules.devices(json: Data(json.utf8)))
-        #expect(devices.map(\.name) == ["DY iPhone", "DY Watch"], "a device without its version is left out")
+        #expect(devices.map(\.name) == ["DY iPhone", "DY Watch"], "a device with neither version nor model is left out")
         let f = { (folder: String, platform: String) in DiskUseRules.deviceSupport(folder, platform: platform, devices: devices) }
         #expect(f("iPhone18,5 27.0.1 (24A446)", "iOS") == .noDeviceRunsIt, "the newest folder, still an older version")
         #expect(f("iPhone18,5 27.2.1 (24B156)", "iOS") == .deviceRunsIt("DY iPhone"))

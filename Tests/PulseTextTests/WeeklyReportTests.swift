@@ -56,6 +56,13 @@ import Testing
         #expect(r.batteryText == "Health 100% → 100%, cycles 10 → 12 this week")
     }
 
+    /// T196: "about 30 sec" was the first scan's time, of nine categories; twenty took 52 s on the owner's Mac (2026-12-15)
+    /// and eighteen 89 s on his laptop (2026-12-20).
+    @Test func theScanIdeaNamesTheMinuteAScanTakes() throws {
+        let scan = try #require(build(minutes(100, disk: (100, 1000))).ideas.first { $0.id == "disk:scan" })
+        #expect(scan.effort == "one button, about 1 min")
+    }
+
     /// A battery that counts no cycles (Windows' laptop reports 0, read as unknown): the line leaves cycles out.
     @Test func aBatteryWithoutCyclesSaysOnlyItsHealth() {
         var first = MinuteRecord(t: now.timeIntervalSince1970 - 7 * 86_400 + 60); first.batHealth = 69.7
@@ -121,6 +128,32 @@ import Testing
         #expect(!i.measured && i.gain.hasPrefix("ESTIMATE"))
         #expect(i.gain.contains("pressure alerts: 1"))
         #expect(r.memory.redMinutes == 40)
+    }
+
+    /// T206: an app's percentiles counted only the minutes it ran, so the idea named Blender for 20 GB in five calm minutes, and Python's
+    /// 30 GB in the red ones went unnamed. It names who held the most while memory ran short.
+    @Test func theIdeaNamesWhoHeldTheMemoryWhileItRanShort() throws {
+        func idea(_ recs: [MinuteRecord]) throws -> WeeklyReport.Idea { try #require(build(recs).ideas.first { $0.id.hasPrefix("close:") }) }
+        var recs = minutes(1500, red: 40)
+        for i in 1000..<1005 { recs[i].groups?["blenderUnreal"] = 20 }
+        #expect(try idea(recs).kind == .closeGroup(.browsers, heldGB: 5, redMinutes: 40, maxSwapGB: 1, pressureAlerts: 0))
+        #expect(build(recs).groups.first { $0.group == .blenderUnreal } == .init(group: .blenderUnreal, p95GB: 0, maxGB: 20, minutes: 5),
+                "not running, it held nothing")
+        for i in 0..<40 { recs[i].groups?["pythonAI"] = 30 }
+        for i in 40..<1500 { recs[i].groups?["blenderUnreal"] = 12 }
+        let python = try idea(recs)
+        #expect(python.id == "close:pythonAI" && python.what(.mac) == "Close Python / AI when memory runs short (it held 30.0 GB then)")
+        #expect(python.gain.contains("up to 30.0 GB freed") && python.gain.contains("pressure was red for 40 min"))
+    }
+
+    /// T206: with the swap past its line and no red minute, the idea said "pressure was red for 0 min" - and who held the memory then.
+    @Test func aWeekOfSwapAloneIsNotCalledRed() throws {
+        var recs = minutes(1500, swap: 1)
+        for i in 700..<800 { recs[i].swap = 9; recs[i].groups?["pythonAI"] = 14 }
+        let idea = try #require(build(recs).ideas.first { $0.id == "close:pythonAI" })
+        #expect(!idea.gain.contains("red") && idea.gain.contains("swap reached 9.0 GB"), "\(idea.gain)")
+        for i in recs.indices { recs[i].groups = nil }
+        #expect(!build(recs).ideas.contains { $0.id.hasPrefix("close:") }, "nobody read who held it")
     }
 
     @Test func aCalmWeekHasNoMemoryIdea() {
@@ -206,6 +239,28 @@ import Testing
         #expect(WeeklyReport.automaticDue(sunday, calendar: Self.utc) == sunday)
         #expect(WeeklyReport.automaticDue(sunday.addingTimeInterval(5 * 3600), calendar: Self.utc) == sunday)
         #expect(WeeklyReport.automaticDue(sunday.addingTimeInterval(7 * 3600), calendar: Self.utc) == nil)   // Monday 01:00
+    }
+
+    /// T206: after a flight west Sunday 18:00 comes a second time: the week's report was saved and told again.
+    @Test func aSecondSundayEveningMakesNoSecondReport() {
+        let sunday = Date(timeIntervalSince1970: 1_800_208_800), week = WeeklyReport.weekID(sunday)
+        #expect(WeeklyReport.automaticDue(sunday, calendar: Self.utc, made: week) == nil)
+        var west = Self.utc; west.timeZone = TimeZone(secondsFromGMT: -2 * 3600)!
+        let again = sunday.addingTimeInterval(2 * 3600)
+        #expect(WeeklyReport.automaticDue(again, calendar: west) == again && WeeklyReport.automaticDue(again, calendar: west, made: WeeklyReport.weekID(again)) == nil)
+        let before = WeeklyReport.weekID(sunday.addingTimeInterval(-7 * 86_400))
+        #expect(WeeklyReport.automaticDue(sunday, calendar: Self.utc, made: before) == sunday, "last week's does not count")
+    }
+
+    /// A failed save was tried at every look, the whole week rebuilt every 2 s (T202, G5-12).
+    /// An hour's wait lasted into Monday for one that failed at 23:10, and the week had no report (T223).
+    @Test func aFailedAutomaticReportWaitsFiveMinutes() {
+        #expect(WeeklyReport.mayTryAgain(failedAt: nil, now: now))
+        #expect(!WeeklyReport.mayTryAgain(failedAt: now, now: now))
+        #expect(!WeeklyReport.mayTryAgain(failedAt: now.addingTimeInterval(-4 * 60), now: now))
+        #expect(WeeklyReport.mayTryAgain(failedAt: now.addingTimeInterval(-300), now: now))
+        // The clock was set back: the failure lies in the future and holds nothing.
+        #expect(WeeklyReport.mayTryAgain(failedAt: now.addingTimeInterval(60), now: now))
     }
 
     @Test func scanGrowthComparesTheLastTwoScans() {

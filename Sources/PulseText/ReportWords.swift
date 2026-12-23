@@ -18,9 +18,10 @@ extension AppGroup {
     }
 }
 
-/// A process or app name as the lists show it: the memory no readable process holds has its own words.
+/// A process or app name as the lists show it: the memory no readable process holds has its own words, and so have WebKit's
+/// helpers ("com.apple.WebKit.WebContent" in an alert kept before 2026-12-22).
 public func appName(_ name: String) -> String {
-    name == RunningList.remainderName ? t(.groupKernelAndRoot) : name
+    name == RunningList.remainderName ? t(.groupKernelAndRoot) : name.hasPrefix(Grouper.webContent) ? t(.appWebContent) : name
 }
 
 extension AlertKind {
@@ -48,8 +49,8 @@ extension WeeklyReport.Idea {
     /// Windows names its own disk and its own caches (T51).
     public func what(_ system: HostSystem) -> String {
         switch kind {
-        case .closeGroup(let g, let p95, _, _, _):
-            tf(.ideaCloseWhat, ["group": g.title, "size": Format.gigabytes(p95)])
+        case .closeGroup(let g, let held, _, _, _):
+            tf(.ideaCloseWhat, ["group": g.title, "size": Format.gigabytes(held)])
         case .scanDisk:
             tf(system == .windows ? .ideaScanWhatWindows : .ideaScanWhat,
                ["percent": percentText(Int(WeeklyReportBuilder.diskFreeFractionToRecommend * 100))])
@@ -61,9 +62,10 @@ extension WeeklyReport.Idea {
     public var gain: String {
         var parts: [String]
         switch kind {
-        case .closeGroup(_, let p95, let red, let swap, let alerts):
-            parts = [tf(.ideaCloseGain, ["size": Format.gigabytes(p95)]),
-                     tf(.ideaCloseRed, ["time": Format.minutes(red)])]
+        case .closeGroup(_, let held, let red, let swap, let alerts):
+            parts = [tf(.ideaCloseGain, ["size": Format.gigabytes(held)])]
+            // The swap alone can bring the idea: "red for 0 min" said nothing.
+            if red > 0 { parts.append(tf(.ideaCloseRed, ["time": Format.minutes(red)])) }
             if let swap { parts.append(tf(.ideaCloseSwap, ["size": Format.gigabytes(swap)])) }
             if alerts > 0 { parts.append(tf(.ideaCloseAlerts, ["count": numberText(alerts)])) }
         case .scanDisk:
@@ -93,7 +95,8 @@ extension WeeklyReport.Idea {
     public var effort: String {
         switch kind {
         case .closeGroup: t(.ideaCloseEffort)
-        case .scanDisk: tf(.ideaScanEffort, ["time": Format.duration(30)])
+        // 52 s of twenty categories on the owner's Mac (2026-12-15), 89 s of eighteen on his laptop (2026-12-20).
+        case .scanDisk: tf(.ideaScanEffort, ["time": Format.duration(60)])
         case .cleanCaches: t(.ideaCachesEffort)
         }
     }
@@ -105,7 +108,7 @@ extension WeeklyReport.Idea {
             tf(system == .windows ? .ideaCloseCounterWindows : .ideaCloseCounter, ["group": g.title])
         case .scanDisk: t(.ideaScanCounter)
         case .cleanCaches(_, _, _, let free):
-            free.map { tf(.ideaCachesCounterFree, ["percent": percentText(Int(($0 * 100).rounded()))]) }
+            free.flatMap { wholeNumber($0 * 100) }.map { tf(.ideaCachesCounterFree, ["percent": percentText($0)]) }
                 ?? t(.ideaCachesCounterUnread)
         }
     }
@@ -235,7 +238,7 @@ extension WeeklyReport {
             for (k, v) in s.bytes.sorted(by: { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }).prefix(6) {
                 var line = "  - " + labelledText(WeeklyReport.categoryTitle(k, system), Format.diskBytes(v))
                 if let d = disk.scanGrowth[k], d != 0 {
-                    let change = (d > 0 ? "+" : "−") + Format.diskBytes(UInt64(abs(d)))
+                    let change = (d > 0 ? "+" : "−") + Format.diskBytes(d.magnitude)
                     line += " " + tf(.reportSinceScanBefore, ["change": change])
                 }
                 out += line + "\n"

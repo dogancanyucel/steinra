@@ -1,6 +1,6 @@
 cask "steinra" do
-  version "0.1.5"
-  sha256 "6f7e6cbcfe7ad3e00f21fe5ed2c5c92aa8d48236d8696fc4f7d535b86734ec6e"
+  version "0.1.6"
+  sha256 "f97fa5a2874763dd52e51e0683b044c901a0c6ac2bfbd57343fccb9f2b3c3369"
 
   url "https://github.com/dogancanyucel/steinra/releases/download/v#{version}/Steinra-#{version}.dmg"
   name "Steinra"
@@ -21,6 +21,7 @@ cask "steinra" do
     end
   end
 
+  auto_updates true
   depends_on arch: :arm64
   depends_on macos: :sequoia
 
@@ -37,7 +38,11 @@ cask "steinra" do
   }
 
   zap trash: [
+    "~/Library/Application Scripts/9V3ZFD8DXN.com.dogancanyucel.steinra",
+    "~/Library/Application Scripts/com.dogancanyucel.steinra.widgets",
     "~/Library/Application Support/com.dogancanyucel.steinra",
+    "~/Library/Containers/com.dogancanyucel.steinra.widgets",
+    "~/Library/Group Containers/9V3ZFD8DXN.com.dogancanyucel.steinra",
     "~/Library/Preferences/com.dogancanyucel.pulse.plist",
     "~/Library/Preferences/com.dogancanyucel.steinra.plist",
   ]
