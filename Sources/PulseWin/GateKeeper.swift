@@ -43,19 +43,34 @@ nonisolated(unsafe) var gateFirstHeatSince: Date?
 /// first.json was read: the first look takes up what the Steinra before this one kept.
 nonisolated(unsafe) var gateFirstRead = false
 
+/// What the gate's running jobs used of the processor over the last minute (T269, as on the Mac): while it is full a job waits for one of them that works on it.
+nonisolated(unsafe) var gateRecentUse = Gate.RecentUse()
+
+/// That use by the last read, in percent of a core, by the job's own process: its job object's own account (T277), without one its row and the rows of what runs in it. Left out: one no
+/// two reads tell of yet.
+private func gateProcessorUse() -> [Int32: Double] {
+    var use: [Int32: Double] = [:]
+    for pid in (gateState?.running ?? []).compactMap(\.pid) {
+        let own = jobControl.gateMembers[pid, default: []].union([pid])
+        let known = (jobItems ?? []).filter { own.contains($0.pid) }.compactMap(\.cpuPercent)
+        if let used = jobGateUse.whole[pid] ?? (known.isEmpty ? nil : known.reduce(0, +)) { use[pid] = used }
+    }
+    return use
+}
+
 /// How long the gate's jobs work and what the earlier ones took, by which My jobs says when one ends (T229, the Mac's T226).
 nonisolated(unsafe) var gateBook = GateBook()
 /// `job-runs.jsonl` beside Steinra's other files: an actor, so neither its reading nor its writing runs on the UI thread.
 let jobLedger: JobLedger? = Settings.folder.map { JobLedger(base: URL(fileURLWithPath: $0, isDirectory: true)) }
-private let pastInbox = NewestInbox<PastRuns>()
+private let pastInbox = NewestInbox<PastRuns?>()
 nonisolated(unsafe) private var pastAsked = false
 
-/// The ledger is read once, at the first look; what it said is taken up by the first look after that.
+/// The ledger is read at the first look; what it said is taken up by the first look after that, which asks again when it could not be read.
 private func readPastRuns() {
-    if let past = pastInbox.take()?.answer { gateBook.take(past) }
+    if let read = pastInbox.take() { pastAsked = !gateBook.take(read.answer) }
     guard !pastAsked, let jobLedger else { return }
     pastAsked = true
-    Task { pastInbox.put(0, await jobLedger.past()) }
+    Task { pastInbox.put(0, await jobLedger.pastIfRead()) }
 }
 
 /// The project he put first (T218, the Mac's T209), by his press in My jobs only. - folder: the project's own; nil ends it.
@@ -107,10 +122,8 @@ func lookAtGate(now: Date = Date()) {
         if jobItems == nil { r.renderRunning = true }
         return r
     } ?? GateReading(availableRAM: nil, pressure: .unknown, gpuBusy: nil)
-    if !gatePrunedAt.isWithin(3600, of: now) {
-        gatePrunedAt = now
-        gateFiles.pruneDone(now: now)
-    }
+    pruneGate(now: now)
+    if let jobReadAt { gateRecentUse.take(gateProcessorUse(), at: jobReadAt) }
     let paused = Set((gateState?.running ?? []).filter { j in
         guard let pid = j.pid else { return false }
         return (jobItems ?? []).contains { $0.pid == pid && jobControl.isPaused($0.key) }
@@ -121,12 +134,15 @@ func lookAtGate(now: Date = Date()) {
                              gpuHolders: { gateGPUWatch.holders(now: now) }, heatMakers: { makers }, gpuSeen: gateGPUSeen, nearLine: gateNearLine,
                              first: first, ignoresHeat: ignoresHeat,
                              place: { jobControl.place(of: $0) },
-                             gpuUse: { gateGPUUse($0, now: now) }, alive: WorkProbe.alive)
+                             gpuUse: { gateGPUUse($0, now: now) },
+                             cpuOf: { gateRecentUse.most($0) }, typical: { r in gateBook.past.flatMap { PastRuns.middle($0.of(r.name, in: r.folder)) } },
+                             held: { r in gateBook.held(r, runs: gateState?.running.contains { $0.id == r.id } ?? false) },
+                             took: { gateBook.took($0) },
+                             alive: WorkProbe.alive)
     gateGPUSeen = look.gpuSeen
     gateNearLine = look.nearLine
     let changed = gateState.map { !sameRows($0, look.state) } ?? true
     gateState = look.state
-    nameGateAskers()
     gateLooked = look.asked
     readPastRuns()
     let ended = gateBook.look(look.state.running, now: now, done: gateFiles.done)
@@ -147,6 +163,21 @@ func lookAtGate(now: Date = Date()) {
         if !look.granted.isEmpty || look.state.waiting.contains(where: { $0.client.map { jobOwners[$0] == nil } ?? false }) { readJobs() }
         InvalidateRect(mainWindow, nil, false)
     }
+}
+
+/// The first look, as soon as the strip stands (T262): it came with the first tick, two seconds after all the rest of the start, and an agent that asked
+/// meanwhile was told that no Steinra runs. The GPU is not known yet, which holds every job that wants it: the first tick looks again.
+func lookAtGateAtStart() {
+    lookAtGate()
+    gateLookedAt = .distantPast
+}
+
+/// The records of a week ago go once an hour, on a worker: the dates of all there are, 1,916 on 2026-12-24, were read on the window's thread, each hour and
+/// before the first look had said that Steinra runs (T262).
+private func pruneGate(now: Date) {
+    guard !gatePrunedAt.isWithin(3600, of: now) else { return }
+    gatePrunedAt = now
+    Thread { gateFiles.pruneDone(now: now) }.start()
 }
 
 /// The others make room for the project he put first, on a list a few seconds old at most while there is something to slow or give back.
@@ -181,10 +212,26 @@ func readPublishedGate(now: Date = Date()) {
     guard !gateLookedAt.isWithin(gatePace, of: now) else { return }
     gateLookedAt = now
     gateState = gateFiles.state()
-    nameGateAskers()
     readPastRuns()
     // For its page alone: his Steinra writes the lines.
     if let gateState { _ = gateBook.look(gateState.running, now: now, done: gateFiles.done) }
+}
+
+/// He ends these himself. A gate job among them has no whole run for the ledger, and its `steinra run` hears of it before the job is asked to close or ended, or its agent
+/// takes that for a failure and starts the job again (T258).
+/// - takeBack: none of them could be asked, and the job runs on.
+func tellGateHeStops(_ processes: [JobKey], takeBack: Bool = false) {
+    gateBook.endedByHim(processes.map(\.pid), takeBack: takeBack)
+    gateFiles.markStopped(processes, at: takeBack ? nil : Date())
+}
+
+func tellGateHeStops(_ tree: [WinProcess], takeBack: Bool = false) {
+    tellGateHeStops(tree.map { JobKey(pid: $0.pid, started: $0.started) }, takeBack: takeBack)
+}
+
+/// A program he closes on Free up memory: `steinra run -- game.exe` is one, and its job.
+func tellGateHeStops(_ program: WinProgram, takeBack: Bool = false) {
+    tellGateHeStops(program.pids.map { pid in JobKey(pid: Int32(bitPattern: pid), started: program.starts[pid].map { Date(timeIntervalSince1970: $0) }) }, takeBack: takeBack)
 }
 
 /// The gate's running jobs by their process's pid, so their rows say which job each is.
@@ -212,9 +259,8 @@ func cancelGateJob(_ index: Int) {
     // The demo's waiting row is made up: its Cancel would reach the real job drawn nowhere at the same place.
     guard !demoJobsShown else { return }
     // The rows as drawn (T166), and only one still waiting: a granted job is no longer the owner's to cancel here.
-    let waiting = drawnGateWaiting
-    guard index < waiting.count, shownGateWaiting.contains(where: { $0.id == waiting[index].id }) else { return }
-    sendGateCancels(gateCancels.ask(.init(id: waiting[index].id, name: waiting[index].name)))
+    guard let job = drawnGateWaiting[index], shownGateWaiting.contains(where: { $0.id == job.id }) else { return }
+    sendGateCancels(gateCancels.ask(.init(id: job.id, name: job.name)))
     if let mainWindow { InvalidateRect(mainWindow, nil, false) }
 }
 

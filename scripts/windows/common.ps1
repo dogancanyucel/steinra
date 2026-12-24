@@ -15,13 +15,19 @@ function Get-WindowsVersion([string]$Changelog) {
     return $null
 }
 
+# Every source a build reads. The package's file by its own path: `-Recurse` with a file's name looks for that name in every folder below, and a red
+# check's copy of the package under build\ read as a source saved during the suite, whose result was thrown away with its three reds unnamed (T285).
+function Get-BuildSources {
+    Get-ChildItem -Recurse -File -Path Sources, Tests -ErrorAction SilentlyContinue
+    Get-Item -LiteralPath Package.swift -ErrorAction SilentlyContinue
+}
+
 # A source saved while swift compiles can leave an object built from the file's older text but stamped later than the
 # save, so every later build keeps the stale object (T100; 2026-12-05 the T98 tests failed against a WinStartup.o older
 # in content than WinStartup.swift). Returns the sources written after $Since and stamps each now, so the next run
 # compiles them again; a run that returns any is invalid.
 function Test-SourcesChanged([datetime]$Since) {
-    $changed = @(Get-ChildItem -Recurse -File -Path Sources, Tests, Package.swift -ErrorAction SilentlyContinue |
-        Where-Object { $_.LastWriteTime -gt $Since })
+    $changed = @(Get-BuildSources | Where-Object { $_.LastWriteTime -gt $Since })
     $now = Get-Date
     foreach ($file in $changed) { $file.LastWriteTime = $now }
     return $changed
@@ -44,7 +50,7 @@ function Update-StaleStamps {
     $root = (Get-Location).Path
     $stale = @()
     $now = Get-Date
-    $rows = foreach ($file in Get-ChildItem -Recurse -File -Path Sources, Tests, Package.swift -ErrorAction SilentlyContinue) {
+    $rows = foreach ($file in Get-BuildSources) {
         $rel = $file.FullName.Substring($root.Length + 1)
         $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $file.FullName).Hash
         $was = $known[$rel]

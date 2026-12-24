@@ -11,6 +11,7 @@ public enum MakerUpdaters {
     public struct Found: Equatable, Sendable {
         public var updater: WinMakerUpdater
         public var target: String?
+        public init(updater: WinMakerUpdater, target: String?) { (self.updater, self.target) = (updater, target) }
     }
 
     /// The updaters for this PC's makers, Intel, NVIDIA, ASUS in that order. A few milliseconds (registry and two Start

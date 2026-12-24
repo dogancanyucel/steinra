@@ -15,21 +15,27 @@ nonisolated(unsafe) var meter: WinMeter?
 /// The Mac's alert rule; the strip turns red on what it holds, as the Mac's menu bar warning does. Each alert it returns
 /// is logged (Weekly report's list and the report) and shown as a toast (Toasts.swift), as the Mac notifies.
 nonisolated(unsafe) var alertEngine = AlertEngine()
+/// When memory last read red; nil for not since the start (`WinWarnings.takesSmall`).
+nonisolated(unsafe) var memoryShortAt: Date?
 /// Every new reading goes through the alert rule, wherever it was read (strip timer, preview, `--log`), so the red
 /// memory streak counts real time between readings.
 nonisolated(unsafe) var readings = WinReadings() {
     didSet {
         var input = WinWarnings.input(readings)
         input.biggestGroup = biggestGroup
-        for alert in alertEngine.evaluate(input, now: Date()) { raise(alert) }
+        if input.pressure == .critical { memoryShortAt = Date() }
+        for alert in alertEngine.evaluate(input, now: Date()) {
+            raise(alert)
+            if alert.kind == .pressure { tellOfCompression() }
+        }
     }
 }
 nonisolated(unsafe) var history = WinHistory()
 nonisolated(unsafe) var labelItems = LabelItems(stored: Settings.read(LabelItems.storageKey))
 
 let arguments = CommandLine.arguments
-/// `--force-warning` shows the red look on a healthy machine (a check, never a setting).
-let forceWarning = arguments.contains("--force-warning")
+/// `--force-warning` shows the red look on a healthy machine (a check, never a setting); `--fit-check` sets each reason in turn (FitStates.swift).
+nonisolated(unsafe) var forcedWarnings: Set<AlertKind> = arguments.contains("--force-warning") ? [.disk] : []
 
 func argument(_ name: String) -> String? {
     arguments.firstIndex(of: name).flatMap { $0 + 1 < arguments.count ? arguments[$0 + 1] : nil }
@@ -46,9 +52,7 @@ let measuringCopy = ["--measuring-copy", "--fit-check", "--paint-bench"].contain
 /// The reasons the label is red now, most urgent first: the Mac's T24 rule fed Windows' readings. Windows reports no
 /// thermal state an app can read, so heat is never a reason here (the Mac's `isHot` is Apple-only).
 var warnings: [WarningReason] {
-    var holding = alertEngine.holding
-    if forceWarning { holding.insert(.disk) }
-    return WarningReason.current(holding: holding, hot: false)
+    WarningReason.current(holding: alertEngine.holding.union(forcedWarnings), hot: false)
 }
 
 /// The Mac's label, in the app's language, from Windows' readings.

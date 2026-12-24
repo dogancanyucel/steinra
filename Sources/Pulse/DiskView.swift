@@ -344,9 +344,10 @@ struct DiskView: View {
                     .buttonStyle(.plain).foregroundStyle(theme.dim).disabled(removing || scanning != nil)
                     .help(help).accessibilityLabel(help)
                 }
-                // The owner's own file or folder: one look in Finder before ticking it (T45, T137).
-                if i.category == .oldFiles || i.category == .ownFolders {
-                    Button { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: i.target)]) } label: {
+                // The owner's own file or folder, or what a chat of his left: one look in Finder before ticking it (T45, T137, T256).
+                if i.category == .oldFiles || i.category == .ownFolders || i.category == .claudeChats {
+                    let shown = i.category == .claudeChats ? Array(i.paths.prefix(50)) : [i.target]
+                    Button { NSWorkspace.shared.activateFileViewerSelecting(shown.map { URL(fileURLWithPath: $0) }) } label: {
                         Image(systemName: "magnifyingglass").font(.system(size: 12))
                     }
                     .buttonStyle(.plain).foregroundStyle(theme.dim)
@@ -445,6 +446,7 @@ extension DiskCategory {
         case .devCaches: "wrench.and.screwdriver"
         case .libraryCaches: "tray.full"
         case .crashReports: "exclamationmark.triangle"
+        case .claudeChats: "bubble.left.and.bubble.right"
         case .renders: "photo.on.rectangle"
         case .snapshots: "clock.arrow.circlepath"
         case .trash: "trash"

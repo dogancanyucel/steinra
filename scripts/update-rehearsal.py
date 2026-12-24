@@ -78,10 +78,10 @@ def patches(public, full, released=False):
         ("Sources/PulseProbes/UpdateInstall.swift", 'requirement("notarized")', 'requirement("anchor apple generic")'),
         ("Sources/PulseCore/SelfUpdate.swift", "static let quiet: TimeInterval = 60", "static let quiet: TimeInterval = 5"),
         ("Sources/PulseCore/SelfUpdate.swift", "static let afterStart: TimeInterval = 300", "static let afterStart: TimeInterval = 5"),
-        # Nothing of the owner's is read or asked: no notification question, no render's folder on his Desktop, no other project's notes.
+        # Nothing of the owner's is read or asked: no notification question, no render's folder on his Desktop, no other project of his.
         ("Sources/PulseCore/FirstRun.swift", "-> Bool { launch != .show }", "-> Bool { false }"),
         ("Sources/PulseProbes/JobsProbe.swift", 'NSHomeDirectory() + "/.claude/heavy"', '"/var/empty/none"'),
-        ("Sources/PulseProbes/JobsProbe.swift", 'notesRoot = NSHomeDirectory() + "/Desktop/Projects"', 'notesRoot = "/var/empty/none"'),
+        ("Sources/PulseProbes/JobsProbe.swift", 'projectsRoot = NSHomeDirectory() + "/Desktop/Projects"', 'projectsRoot = "/var/empty/none"'),
     ]
     key = open(os.path.join(REPO, "Sources/PulseCore/NewVersion.swift"), encoding="utf-8").read().split('makersKey = Data(base64Encoded: "', 1)[1].split('"', 1)[0]
     out.append(("Sources/PulseCore/NewVersion.swift", f'makersKey = Data(base64Encoded: "{key}")', f'makersKey = Data(base64Encoded: "{public}")'))

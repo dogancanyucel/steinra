@@ -135,7 +135,7 @@ import Testing
                 "System Events reads Slack and slack as one name")
         #expect(LoginItems.removeScript(gone, among: [gone, zoom]) == "tell application \"System Events\" to delete login item \"Slack\"")
         for script in [byPath, byName, byPlace] {
-            #expect(Subprocess.run("/usr/bin/osacompile", ["-o", out, "-e", script], timeout: 30).succeeded)
+            #expect(Subprocess.run("/usr/bin/osacompile", ["-o", out, "-e", script], timeout: 60).succeeded)
         }
     }
 

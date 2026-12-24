@@ -37,6 +37,27 @@ public enum WindowOrder {
         return pressed(at: point, parts).map { $0 != GetDlgCtrlID(button) } ?? false
     }
 
+    /// The strip's window: over the others, with no place in the taskbar or in Alt+Tab, and no click brings it to the front. A click on the label took the keyboard from
+    /// the program he was in, and once a second one had closed the preview the strip kept it: what he typed went nowhere (T267; `focus-probe.ps1` clicks it).
+    public static let stripStyle = DWORD(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE)
+
+    /// A click on a button of the strip, which leaves the focus where it is. Windows' own button takes the focus as it is pressed, and with it its window becomes the active
+    /// one, whatever style that has: the strip had the keyboard after every click on its label (T267, tried live on build 1894). A press that ends beside the button is none.
+    public static func quietClick(_ button: HWND, _ message: UINT, _ point: LPARAM) -> LRESULT {
+        guard message == UINT(WM_LBUTTONUP) else { SetCapture(button); return 0 }
+        guard GetCapture() == button else { return 0 }
+        ReleaseCapture()
+        var area = RECT()
+        GetClientRect(button, &area)
+        let x = Int32(Int16(truncatingIfNeeded: point & 0xFFFF)), y = Int32(Int16(truncatingIfNeeded: (point >> 16) & 0xFFFF))
+        guard x >= 0, y >= 0, x < area.right, y < area.bottom, let parent = GetParent(button) else { return 0 }
+        // BN_CLICKED is 0: the id alone.
+        return SendMessageW(parent, UINT(WM_COMMAND), WPARAM(UInt16(truncatingIfNeeded: GetDlgCtrlID(button))), LPARAM(Int(bitPattern: button)))
+    }
+
+    /// Whether a window is one no click may bring to the front (`stripStyle`).
+    public static func staysBehind(_ window: HWND?) -> Bool { window.map { DWORD(bitPattern: GetWindowLongW($0, GWL_EXSTYLE)) & DWORD(WS_EX_NOACTIVATE) != 0 } ?? false }
+
     /// Where an always-on-top bar goes while Windows reports a full-screen program on its screen (ABN_FULLSCREENAPP):
     /// under every window, still shown - the program covers it, but a click-through full-screen layer Windows reports the
     /// same way (an agent's control frame, a screen-share border, a game overlay) leaves it in sight. Hiding it there

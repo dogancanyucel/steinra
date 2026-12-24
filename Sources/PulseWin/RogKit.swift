@@ -73,6 +73,7 @@ extension GlassPixels {
     /// A cut box's edge whose colour runs from the accent to the warm orange and back along it: the picked card's edge.
     /// Only the pixels near the edge are worked out.
     func strokeCutBlend(_ b: Box, cut: Double, lineWidth: Double) {
+        guard !drawsNothing else { return }
         let (c0, c1) = columns
         let y0 = max(Int32((b.y - 1).rounded(.down)), top), y1 = min(Int32((b.bottom + 1).rounded(.up)), bottom - 1)
         guard y0 <= y1 else { return }

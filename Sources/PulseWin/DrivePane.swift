@@ -168,8 +168,10 @@ func drawDriveRows(_ p: Painter, _ lines: [WinDriveLine], x: Double, y top: Doub
         if p.isVisible(b) {
             if n > 0 { p.canvas.fillRounded(p.box(x + 14, y, w - 28, 1), radius: 0, Rog.line, alpha: 1) }
             // A folder's or file's own name, possibly long: cut in its middle (`pathText`), never the words of a part.
-            if case .system = l.row { p.text(title, p.box(x + 14, y + 10, textW, 20), 13, FW_SEMIBOLD, Ink.white) }
-            else { p.pathText(title, p.box(x + 14, y + 10, textW, 20), 13, FW_SEMIBOLD, Ink.white) }
+            switch l.row {
+            case .system, .otherHome, .otherAppData, .otherRoot: p.fitted(title, p.box(x + 14, y + 10, textW, 20), 13, FW_SEMIBOLD, Ink.white)
+            default: p.pathText(title, p.box(x + 14, y + 10, textW, 20), 13, FW_SEMIBOLD, Ink.white)
+            }
             p.text((l.partly ? "\u{2265} " : "") + size, p.box(x + w - 14 - 120, y + 10, 120, 20), 12, FW_SEMIBOLD, Rog.warm,
                    DT_RIGHT | DT_VCENTER)
             if !under.isEmpty {

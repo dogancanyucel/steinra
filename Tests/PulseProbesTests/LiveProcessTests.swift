@@ -20,7 +20,7 @@ import TestSupport
     @Test func whetherAProcessStandsStillIsAskedOfTheKernel() throws {
         let sleep = try start(URL(fileURLWithPath: "/bin/sleep")), pid = sleep.processIdentifier
         defer { kill(pid, SIGKILL) }
-        func becomes(_ stopped: Bool) -> Bool { for _ in 0..<100 { if ProcessProbe.isStopped(pid) == stopped { return true }; usleep(20_000) }; return false }
+        func becomes(_ stopped: Bool) -> Bool { soon { ProcessProbe.isStopped(pid) == stopped } }
         #expect(!ProcessProbe.isStopped(pid))
         kill(pid, SIGSTOP)
         #expect(becomes(true))
@@ -34,9 +34,9 @@ import TestSupport
         // macOS looks a new program over in its first 0.1 to 0.3 s and ends it when its file goes meanwhile (26 of 30, measured
         // 2026-12-22); one that ran longer lives on. A loaded Mac takes longer, so a program that was ended is started again.
         var client: Process?
-        for wait: UInt32 in [400_000, 1_000_000, 3_000_000] {
+        for wait: UInt32 in [400_000, 1_000_000, 3_000_000, 15_000_000] {
             try FileManager.default.copyItem(at: URL(fileURLWithPath: "/bin/sleep"), to: copy)
-            try #require(Subprocess.run("/usr/bin/codesign", ["--force", "--sign", "-", copy.path], timeout: 30).succeeded)
+            try #require(Subprocess.run("/usr/bin/codesign", ["--force", "--sign", "-", copy.path], timeout: 60).succeeded)
             let started = try start(copy)
             usleep(wait)
             try FileManager.default.removeItem(at: copy)
@@ -71,5 +71,21 @@ import TestSupport
     @Test func heavyRunIsKnownByItsArguments() {
         #expect(JobsProbe.isHeavyRun(["Python", "-I", "/Users/o/.claude/hooks/heavy_run.py", "run"]))
         #expect(!JobsProbe.isHeavyRun(["python3", "train.py"]) && !JobsProbe.isHeavyRun(nil))
+    }
+
+    /// T281: what a shell has waited for stands on its own row, as macOS counts it.
+    @Test func whatAShellHasWaitedForIsRead() throws {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", "i=0; while [ $i -lt 300000 ]; do i=$((i+1)); done & wait; sleep 40"]
+        try p.run()
+        defer { kill(p.processIdentifier, SIGKILL) }
+        var row: ProcessRow?
+        soon {
+            row = ProcessProbe.shared.read()?.first { $0.pid == p.processIdentifier }
+            return row?.reapedNanos ?? 0 > 0
+        }
+        let read = try #require(row)
+        #expect(read.reapedNanos > 50_000_000 && read.reapedNanos > read.cpuNanos, "the loop's time, not the shell's own")
     }
 }

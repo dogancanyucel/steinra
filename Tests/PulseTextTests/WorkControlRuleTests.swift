@@ -16,7 +16,7 @@ import Testing
 
     /// T245: whether a chat works is asked of Claude Code's own file first.
     @Test func aChatsStateIsAskedOfItsOwnFile() throws {
-        #expect(try Self.body("func observe(rows:", to: "RenderRuns.read(").contains("SessionActivity.states(found, busy: busy, now: now, said: ChatNames.shared.state)"))
+        #expect(try Self.body("func observe(rows:", to: "RenderRuns.read(").contains("SessionActivity.states(found, busy: busy, unread: SessionActivity.unreadSessions(found), now: now, said: ChatNames.shared.state)"))
     }
 
     /// T207 (the laptop's T205): judged by the page's last list, a GPU job started beside a render that had begun since.
@@ -73,7 +73,9 @@ import Testing
         #expect(try Self.body("func recoverAfterCrash() {", to: "guard !keys.isEmpty").contains("let more = started(by: slowKeys, ProcessTree.children(rows), alive: living) + apart(from: slowKeys, since: nil)"))
         let conduct = try Self.body("func conduct(reading:", to: "private static func cause")
         #expect(conduct.contains("where conductor.levels[key] == nil && !firstYield.behind.contains(key) { unslow(key) }") && conduct.contains("if !firstYield.behind.contains(key) { unslow(key) }"))
-        #expect(conduct.contains("isFirst: firstYield.own.contains($0), isSlowed: firstYield.behind.contains($0))"))
+        // T288: with what each job holds; the order's own check runs on shells of a few MB, and counts them.
+        #expect(conduct.contains("Conductor.jobs(managed(), work: work, uses: renderUse, weighs: !byTest, place: { order.position(of: $0) }, isFirst: { firstYield.own.contains($0) },"))
+        #expect(conduct.contains("isSlowed: { firstYield.behind.contains($0) })"))
         #expect(conduct.contains("slowed[key] = reached + (slowed[key] ?? []).filter { !known.contains($0) }"), "a helper whose parent has ended is on the list alone")
         #expect(try Self.body("private func spare(_ key: JobKey) {", to: "\n    }").contains("behind = firstYield.leave(key, stands: GateKeeper.shared.first != nil)"))
         // A `steinra run` born under a slowed script was left in background mode with it, and so was the job it started hours later.
@@ -102,6 +104,30 @@ import Testing
         }
     }
 
+    /// T269: the gate holds a job for the processor only when the app says what the running ones use of it, and a use is known from two reads near each other.
+    @Test func theGateIsToldWhatItsJobsUseOfTheProcessor() throws {
+        let keeper = try JobsRedrawTests.source("Sources/Pulse/GateKeeper.swift")
+        let judge = try JobsRedrawTests.window(keeper, from: "private func judge(", to: "private func apply(")
+        #expect(judge.contains("if let read = control.processorUse(of: running.map(\\.pid)) { recentUse.take(read.use, at: read.at) }"))
+        #expect(judge.contains("cpuOf: { use.most($0) }, typical: { PastRuns.middle(past.of($0.name, in: $0.folder)) },"))
+        let use = try Self.body("func processorUse(of pids: [Int32])", to: "\n    }")
+        // T284: a step of a suite was logged with its own suite's loading against it.
+        #expect(try JobsRedrawTests.source("Sources/Pulse/GateKeeper.swift").contains("let line = Gate.startsAt(r, reading: reading, running: look.running.filter { $0.request.id != id }, now: now)"))
+        #expect(use.contains("guard cpuKnown, let lastRead else { return nil }") && use.contains("rows[pid] ?? renderUse[pid]?.cpuPercent"))
+    }
+
+    /// T271, and the laptop's T258 and T266: what a job held is counted while one runs and handed to the gate; his Stop is written down before the job hears of it.
+    @Test func theGateIsToldWhatItsJobsHoldAndWhomHeStopped() throws {
+        let judge = try JobsRedrawTests.window(JobsRedrawTests.source("Sources/Pulse/GateKeeper.swift"), from: "private func judge(", to: "private func apply(")
+        #expect(judge.contains("held: { past.memory($0.name, in: $0.folder) }, mostOf: { counted[$0] },") && judge.contains("mostMemory = most"))
+        for (button, end, send) in [("func stop(_ t: Target) {", "func forceQuit(", "ProcessControl.send(.stop, to: members)"), ("func forceQuit(_ t: Target) {", "func addToOrder(", "ProcessControl.send(.forceQuit, to: members)")] {
+            let body = try Self.body(button, to: end)
+            let told = try #require(body.range(of: "GateKeeper.shared.markStopped(members, at: Date())")), sent = try #require(body.range(of: send)), taken = try #require(body.range(of: "GateKeeper.shared.markStopped(members, at: nil)"))
+            #expect(told.upperBound < sent.lowerBound && sent.upperBound < taken.lowerBound, "\(button)")
+        }
+        #expect(try JobsRedrawTests.source("Sources/Pulse/Monitor.swift").contains("AlertEngine.wantsList(readAt: self.lastGroupRead, pressure: self.sample?.memory?.pressure ?? .unknown, now: Date())"))
+    }
+
     /// O1: skipped for a job with no place yet, the order took it in at 10 s and woke the owner's pause.
     @Test func theOwnersButtonsTakeAJobOutOfTheOrderEvenBeforeItHasAPlace() throws {
         for (button, end) in [("func pause(_ t: Target) -> Bool {", "func resume("), ("func resume(_ t: Target) {", "func stop("),
@@ -116,7 +142,7 @@ import Testing
 
     /// T235: an agent he talks to that stood in the order, or eased off, before anybody could tell is awake and at full speed at once; `RunOrderTests` runs the rule.
     @Test func aTalkIsLetGoBeforeTheOrderLooks() throws {
-        #expect(try Self.body("func observe(rows:", to: "forgetGone(readAt: readAt)").contains("        followSlowed()\n        letTalksGo()\n        apply(stepOrder(now: now))"))
+        #expect(try Self.body("func observe(rows:", to: "forgetGone(readAt: readAt)").contains("        followSlowed()\n        letTalksGo()\n        followGate()\n        apply(stepOrder(now: now))"))
         let go = try Self.body("private func letTalksGo() {", to: "\n    }")
         #expect(go.contains("let gone = next.letGo(agents)\n        if !gone.isEmpty { order = next }"))
         #expect(go.contains("Set(gone).union(agents.intersection(ownerOnly).filter { conductor.levels[$0] != nil }) {"))
@@ -141,8 +167,8 @@ import Testing
 
     /// O6: the tab's shell stops before its job and wakes after it, at quit and after a crash too (`held.json`).
     @Test func aTabsShellIsStoppedFirstAndWokenLast() throws {
-        let hold = try Self.body("private func hold(_ key: JobKey, pressed: Bool = false) -> Bool {", to: "private func release(")
-        let shell = try #require(hold.range(of: "tabShells(of: key")), job = try #require(hold.range(of: "to: pressed ? membersNow(of: key) : members(of: key)"))
+        let hold = try Self.body("private func hold(_ key: JobKey, pressed: Bool = false, steps: [JobKey] = []) -> Bool {", to: "private func release(")
+        let shell = try #require(hold.range(of: "tabShells(of: key")), job = try #require(hold.range(of: "to: ([key] + steps).flatMap { pressed ? membersNow(of: $0) : members(of: $0) }"))
         #expect(shell.upperBound < job.lowerBound)
         let release = try Self.body("private func release(_ key: JobKey) {", to: "private func wakeShell(")
         let woken = try #require(release.range(of: ".resume, to: members")), after = try #require(release.range(of: "wakeShell(of: key)"))
@@ -222,6 +248,17 @@ import Testing
     @Test func aJobTmuxWakesIsNeverPaused() throws {
         #expect(try Self.body("func pause(_ t: Target) -> Bool {", to: "spare(t.key)").contains("guard t.wokenBy == nil, t.pausable else { return false }"))
         #expect(try Self.body("func pauseAll() async -> Int? {", to: "func resumeAll()").contains("for t in targets where t.wokenBy == nil"))
+        // T284: a chat has its Pause in a menu, where it did nothing and said nothing.
+        let menu = try JobsRedrawTests.window(JobsRedrawTests.source("Sources/Pulse/WorkRows.swift"), from: "                Menu {", to: "} label: {")
+        let dimmed = try #require(menu.range(of: "if let app = target.wokenBy {")), pauses = try #require(menu.range(of: "} else {\n                        Button(t(.commonPause)) { control.pause(target) }"))
+        #expect(menu[dimmed.upperBound..<pauses.lowerBound].contains("Button(t(.commonPause)) {}.disabled(true)\n                        Text(tf(.workCannotPause, [\"app\": app]))"))
+        #expect(menu.components(separatedBy: "control.pause(").count == 2)
+    }
+
+    /// T284: of two reads that overlap, the older one ended last and put its projects, its owners and "a render began" back over the newer one's: the check stood below them.
+    @Test func anOlderReadThatEndsLastChangesNothing() throws {
+        let after = try Self.body("func observe(rows:", to: "private var living:").components(separatedBy: "        }.value\n")
+        #expect(after.count == 2 && after[1].hasPrefix("        // A newer reading may have been applied while this one waited.\n        guard freshness.newest?.isNewer(than: readAt) == false else { return }\n"))
     }
 
     /// The review: "Pause all" takes the order's waiting jobs out of it too; `WinJobsTests` runs the rule.
@@ -282,6 +319,18 @@ import Testing
         #expect(unslow.contains("unslowed[key] = members"))
     }
 
+    /// T286: Gradle's daemon is not born slowed, and serves the first project's build next; `BuildDaemonsTests` runs the rule. Read before the others are followed, or it stood on the list and ran on at full speed.
+    @Test func aBuildToolsDaemonIsSlowedWithTheJobItBuildsFor() throws {
+        let follow = try Self.body("private func followSlowed() {", to: "private func lendDaemons(")
+        let lent = try #require(follow.range(of: "let lent = lendDaemons(table, alive: alive)\n")), known = try #require(follow.range(of: "let apart = apart(from: Array(slowed.values.joined())"))
+        #expect(lent.upperBound == known.lowerBound || follow[lent.upperBound..<known.lowerBound].allSatisfy(\.isWhitespace))
+        #expect(follow.contains("var found = lent\n") && follow.contains("if found { saveSlowed() }"))
+        let lend = try Self.body("private func lendDaemons(", to: "/// `ProcessTree.leftBehind` for these")
+        #expect(lend.contains("ProcessControl.background(false, Array(turns.back))") && lend.contains("slowed[key, default: []] += ProcessControl.background(true, new)"))
+        // The gate counts what a job holds over the same list, also with My jobs closed.
+        #expect(try JobsRedrawTests.source("Sources/Pulse/GateKeeper.swift").contains("recent ?? ProcessProbe.shared.read(includeUnreadable: true)"))
+    }
+
     /// T196: what a job started since the last look ran on under "Paused" and survived its Stop.
     @Test func theOwnersPressReachesTheJobAsItIsNow() throws {
         #expect(try Self.body("func pause(_ t: Target) -> Bool {", to: "say(").contains("hold(t.key, pressed: true)"))
@@ -294,10 +343,11 @@ import Testing
         #expect(try Self.body("func stop(_ t: Target) {", to: "func forceQuit(").contains("let members = kept + stopReach(of: t.key)"),
                 "what a pause missed ends with the paused ones")
         // A place in the order pauses the jobs that wait: a script's render started since the last read ran on.
-        for (press, end) in [("func addToOrder(_ t: Target) {", "func removeFromOrder("), ("func move(_ key: JobKey, by offset: Int) {", "func leaveRunning(")] {
+        for (press, end) in [("func addToOrder(_ t: Target) {", "func removeFromOrder("), ("func move(_ key: JobKey, by offset: Int) {", "// MARK:"),
+                             ("func place(_ job: RunOrder.Entry, at index: Int, before: [RunOrder.Entry]) {", "func gatePlaces("), ("func removeFromOrder(_ key: JobKey) {", "func move(")] {
             #expect(try Self.body(press, to: end).contains("apply(stepOrder(now: Date()), pressed: true)"), "\(press)")
         }
-        #expect(try Self.body("private func apply(_ step: RunOrder.Step, pressed: Bool = false) {", to: "\n    }").contains("hold(key, pressed: pressed)"))
+        #expect(try Self.body("private func apply(_ step: RunOrder.Step, pressed: Bool = false) {", to: "\n    }").contains("hold(key, pressed: pressed, steps: steps(of: key))"))
         let now = try Self.body("private func membersNow(of key: JobKey)", to: "\n    }")
         let before = try #require(now.range(of: "let before = members(of: key)")), read = try #require(now.range(of: "ProcessProbe.shared.read("))
         #expect(before.upperBound < read.lowerBound, "a root that ended since leaves its children to the list before")
@@ -307,9 +357,13 @@ import Testing
     @Test func whatThePageSaysOfAPressLeavesByItself() throws {
         #expect(try Self.body("func stop(_ t: Target) {", to: "func forceQuit(").contains("\"time\": Format.duration(Self.forceAfter)]), stops: t.key)"))
         let observe = try Self.body("func observe(rows:", to: "private var living")
-        let gone = try #require(observe.range(of: "forgetGone(readAt: readAt)")), left = try #require(observe.range(of: "if let news, news.isOver(isStopping: { stopping[$0] != nil }) { self.news = nil }"))
+        let gone = try #require(observe.range(of: "forgetGone(readAt: readAt)")), left = try #require(observe.range(of: "if let news, news.isOver(isStopping: { stopping[$0] != nil }, isWaiting: { isQueued($0) }) { self.news = nil }"))
         #expect(gone.upperBound < left.lowerBound, "after the jobs that have ended are off the list")
-        #expect(try JobsRedrawTests.source("Sources/Pulse/ChatCards.swift").contains("if let news = control.news, !news.isOver(isStopping: { control.stopping[$0] != nil }) {"))
+        #expect(try JobsRedrawTests.source("Sources/Pulse/ChatCards.swift").contains("if let news = control.news, !news.isOver(isStopping: { control.stopping[$0] != nil }, isWaiting: { control.isQueued($0) }) {"))
+        // Each sentence on a turn names whose, or it stands for a minute whatever has become of it.
+        let file = try JobsRedrawTests.source("Sources/Pulse/WorkControl.swift")
+        let turns = file.split(separator: "\n").filter { $0.contains("PageNews(tf(.orderWaitsAs") || $0.contains("PageNews(tf(.orderRunsOn") }
+        #expect(turns.count == 3 && turns.allSatisfy { $0.contains("turn: .init(") } && file.components(separatedBy: "tf(.orderWaitsAs").count == 3)
     }
 
     /// T224: a job he ended himself is no whole run; a list read before a render began is read again; a chat is asked about by its own name.
@@ -321,7 +375,7 @@ import Testing
         #expect(read.upperBound < stamped.lowerBound, "the time is the list's own")
         #expect(control.contains("Target(key: w.key, name: w.called, isApp: "))
         let board = try JobsRedrawTests.source("Sources/Pulse/ChatCards.swift")
-        #expect(board.contains("isStopping: { control.stopping[$0] != nil })") && board.contains("renderHolds: control.renderRuns.heavy") && board.contains("row.script.flatMap { control.target(render: $0) }"))
+        #expect(board.contains("isStopping: { control.stopping[$0] != nil },") && board.contains("renderHolds: control.renderRuns.heavy") && board.contains("row.script.flatMap { control.target(render: $0) }"))
         #expect(board.contains("PutFirstMenu(projects: cards.rest, titles: control.agents.titles(cards.rest))"))
     }
 
@@ -331,14 +385,32 @@ import Testing
         let judge = try JobsRedrawTests.window(keeper, from: "private func judge(_ s: Sample) async {", to: "private func apply(")
         #expect(judge.contains("awake = lastLook.map { at.awakeSince($0) } ?? 0\n        lastLook = at"), "a lid closed for the night is no work")
         #expect(judge.contains("clocks.look(look.state.running, awake: awake, now: now, done: files.done)") && judge.contains("runs = clocks\n"))
-        #expect(judge.contains("for run in whole { past.add(run) }") && judge.contains("for run in whole { await ledger.append(run) }"))
+        #expect(judge.contains("keep(whole)") && keeper.contains("for run in whole { past.add(run) }") && keeper.contains("for run in whole { await ledger.append(run) }"))
         #expect(judge.contains("let whole = GateRuns.whole(ended, stopped: endedByHim)\n        endedByHim.formIntersection(look.state.running.compactMap(\\.pid))"), "asked before the job that is over is forgotten (T224)")
-        #expect(keeper.contains("Task { past = await ledger.past() }"))
+        // T252: a file another program held at the start was taken for one without runs, and what ended meanwhile was forgotten by the read.
+        #expect(keeper.contains("Task { await readPast() }") && keeper.contains("if let read = await ledger.pastIfRead() { past = read; break }") && !keeper.contains("ledger.past()"))
+        #expect(keeper.contains("guard endedEarly == nil else { endedEarly?.append(contentsOf: whole); return }"))
     }
 
     /// T196: a job outside a Terminal tab, killed while paused, left what it had started stopped for good.
     @Test func aPausedJobIsLookedAtWithThePageClosed() throws {
         let body = try Self.body("private func schedule() {", to: "private func refreshSoon()")
-        #expect(body.contains("held.isEmpty ? nil : Self.heldTick") && body.contains("Task.sleep(for: pace)"))
+        #expect(body.contains("held.isEmpty ? nil : Self.heldTick") && body.contains("Task.sleep(for: pace, tolerance: pace / 10)"))
+    }
+
+    /// T292: a job's end is judged before what he stopped is forgotten, his Stop is silent with the script around the job, and the list is read for new jobs with My jobs closed too.
+    @Test func aJobsEndIsHeardWithThePageClosedAndHisStopIsNot() throws {
+        #expect(try Self.body("func observe(rows:", to: "schedule()").contains("        hearEnds(now: now)\n        forgetGone(readAt: readAt)\n"))
+        for (start, end) in [("func stop(_ t: Target) {", "func forceQuit("), ("func forceQuit(_ t: Target) {", "func addToOrder(")] {
+            #expect(try Self.body(start, to: end).contains("        JobBell.shared.hush()\n"), "\(start)")
+        }
+        let hear = try Self.body("private func hearEnds(now: Date) {", to: "\n    }\n")
+        #expect(hear.contains("$0.kind.joinsOrder && !$0.isOwnersEditor && !$0.isOpenEditor && !$0.isTalk") && hear.contains("isStopped: { stopping[$0] != nil }"))
+        #expect(hear.contains("waits: renderRuns.waiting.contains($0.key.pid)") && hear.contains("isLeftBehind: $0.isLeftBehind"))
+        #expect(try Self.body("private func schedule() {", to: "ticker?.cancel()").contains("JobBell.chosen.pace.map { .seconds($0) }"))
+        #expect(try JobsRedrawTests.source("Sources/Pulse/PulseApp.swift").contains("            WorkControl.shared.recoverAfterCrash()\n            WorkControl.shared.listen()\n"))
+        let bell = try JobsRedrawTests.source("Sources/Pulse/JobBell.swift")
+        #expect(bell.contains("self.watched[key] != nil, !ProcessProbe.alive(key) else { return }"), "one that cannot be watched is told as ended at once")
+        #expect(bell.contains("eventMask: .exit") && bell.contains("guard !wasStopped else { ends.hush(at: now); return }"))
     }
 }

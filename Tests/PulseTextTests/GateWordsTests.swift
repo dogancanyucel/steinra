@@ -15,6 +15,7 @@ import Testing
         #expect(GateWords.reason(.memory(need: 12 << 30, available: 9 << 30)) == "needs 12.0 GB, 9.0 GB free", "an old state")
         #expect(GateWords.reason(.memory(need: 12 << 30, available: 5 << 30, startsAt: 14 << 30, promised: true)) == "needs 14.0 GB, Windows can give 5.0 GB", "not free memory (J7)")
         #expect(GateWords.reason(.gpuBusy(percent: 97)) == "GPU 97% busy")
+        #expect(GateWords.reason(.cpuBusy(percent: 97, behind: "suite")) == "CPU 97% busy", "T269")
         #expect(GateWords.reason(.gpuJobStarting) == "another GPU job is starting")
         #expect(GateWords.reason(.pressure(.critical)) == "Memory pressure")
         // Unknown is said, never left blank as if nothing held the job.

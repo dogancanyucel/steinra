@@ -203,6 +203,31 @@ import Testing
         #expect(j.conductor.levels[eased] != nil, "not spared for its whole life")
     }
 
+    /// T286: a full laptop rests between its two lines. A job red memory paused stays so there: awake 30 s later, its memory would strain the laptop again, and it would be
+    /// paused again. One it only slowed gets its speed back as after any calm, and the paused one goes on once there is room.
+    @Test func fullMemoryKeepsAPausedJobAndGivesASlowedOneItsSpeed() {
+        let w = Self.laptop()
+        var j = Self.jobs(w)
+        func look(_ seconds: [Double], _ pressure: PressureLevel, full: Bool = false) {
+            for s in seconds {
+                _ = Self.look(&j, w, at: s, nil)
+                j.conduct(pressure: pressure, on: true, isFull: full, now: Self.t0 + s)
+            }
+        }
+        look([0, 30, 60], .critical)
+        #expect(j.conductor.levels == [w.key(30): .paused, w.key(20): .slowed], "set up: \(w.log)")
+        look(Array(stride(from: 62, through: 600, by: 2)), .normal, full: true)
+        #expect(j.conductor.levels == [w.key(30): .paused], "\(w.log)")
+        #expect(j.isPaused(w.key(30)) && !j.isSlowed(w.key(20)))
+        look(Array(stride(from: 602, through: 630, by: 2)), .normal)
+        #expect(j.isPaused(w.key(30)), "the calm has not lasted yet")
+        look([632, 634], .normal)
+        #expect(!j.isPaused(w.key(30)) && j.isSlowed(w.key(30)), "\(w.log)")
+        look([664], .critical)
+        look([694], .critical, full: true)
+        #expect(j.conductor.levels == [w.key(30): .paused, w.key(20): .slowed], "red comes before full: \(w.log)")
+    }
+
     /// T167: Pause tells whether it reached the job; a job gone before the press is not reported paused.
     @Test func pauseSaysWhetherItReachedTheJob() {
         let w = Self.laptop()
@@ -213,6 +238,26 @@ import Testing
         #expect(j.pause(gone, now: Self.t0) == false)
         #expect(!j.isPaused(gone))
         #expect(j.pause(w.key(20), now: Self.t0) == true)
+    }
+
+    /// T229: "2m so far" is what a job has worked: every second it stood paused by Steinra is taken off, in as many pauses as there were.
+    @Test func whatAJobStoodPausedIsCounted() {
+        let w = Self.laptop(), key = w.key(20)
+        var j = Self.jobs(w)
+        _ = Self.look(&j, w, at: 0, nil)
+        #expect(j.pausedSeconds(key) == 0)
+        j.pause(key, now: Self.t0 + 3)
+        for s in [3.0, 5, 7] { _ = Self.look(&j, w, at: s, nil) }
+        #expect(j.pausedSeconds(key) == 4, "from its pause, not from the read before it")
+        j.resume(key)
+        _ = Self.look(&j, w, at: 100, nil)
+        #expect(j.pausedSeconds(key) == 4, "it works again")
+        j.pause(key, now: Self.t0 + 100)
+        _ = Self.look(&j, w, at: 110, nil)
+        #expect(j.pausedSeconds(key) == 14 && j.pausedSeconds(w.key(30)) == 0)
+        w.processes.removeAll { $0.pid == 20 }
+        _ = Self.look(&j, w, at: 112, nil)
+        #expect(j.pausedSeconds(key) == 0)
     }
 
     /// T169: Stop's let-go wakes a job paused from outside Steinra (Resource Monitor) too, so its window can answer.
@@ -528,8 +573,8 @@ import Testing
         j.add(w.key(20), now: Self.t0, reading: Self.room(1))
         j.move(w.key(20), by: -1, now: Self.t0, reading: Self.room(1))
         #expect(j.order.entries.map(\.key.pid) == [20, 10])
-        // The running one runs on, the new #1 waits for room (owner, 2026-12-19), then for nothing once it is alone.
-        #expect(j.held.keys.map(\.pid) == [20] && !j.isPaused(w.key(10)))
+        // The new #1 runs at once and what it displaced stands still behind it (owner, 2026-12-24, T290), then for nothing once it is out of the order.
+        #expect(j.held.keys.map(\.pid) == [10] && !j.isPaused(w.key(20)))
         j.remove(w.key(10))
         _ = Self.look(&j, w, at: 2, Self.room(1))
         #expect(j.held.isEmpty)
@@ -571,6 +616,27 @@ import Testing
         #expect(j.held.isEmpty)
         #expect(w.slowedNow.isEmpty)
         #expect(!w.anySuspended)
+    }
+
+    /// T285: the rows' memory reaches the conductor. The oldest and the newest hold next to nothing: the one between them, the only one at work, runs on.
+    @Test func redMemoryLeavesTheOneJobThatHoldsItRunningBesideSmallOlderOnes() {
+        func red(_ holds: [Int32: UInt64], only: ((JobKey) -> Bool)? = nil) -> [String] {
+            let w = Self.laptop()
+            var j = Self.jobs(w)
+            j.only = only
+            for s in [0, Conductor.stepEvery] {
+                let now = Self.t0 + s, rows = w.rows(at: now).map { r in var r = r; r.bytes = holds[r.pid] ?? 0; return r }
+                #expect(Set(rows.filter(\.joinsOrder).map(\.pid)) == [10, 20, 30], "set up")
+                _ = j.observe(processes: w.processes, work: rows, readAt: now, reading: nil)
+                j.conduct(pressure: .critical, on: true, now: now)
+            }
+            return w.log
+        }
+        let small: [Int32: UInt64] = [10: 85 << 20, 20: 6 * Self.gb, 30: 20 << 20]
+        #expect(red(small) == [])
+        #expect(red([10: 2 * Self.gb, 20: 6 * Self.gb, 30: 20 << 20]) == ["slow 20,21", "pause 20,21"], "an older one that holds memory stays the most needed")
+        #expect(red([20: 6 * Self.gb]) == ["slow 30", "pause 30"], "what was not read counts")
+        #expect(red(small, only: { _ in true }) == ["slow 30", "pause 30"], "a check's own small jobs count")
     }
 
     /// T164: a slowed job whose root ended while a member lives on (a `bash -c` root that exits, Blender running on) gets
@@ -864,6 +930,27 @@ import Testing
         var k = Self.jobs(fresh)
         _ = Self.look(&k, fresh, at: 0, nil)
         #expect(Set(k.stopMembers(of: fresh.key(30), before: [fresh.key(2)])) == Set([fresh.key(30), fresh.key(2)]))
+    }
+
+    /// T229: he stops a chat while a script it started three seconds ago has no row yet. By his answer it has one, with a Stop of its own, so it runs on, and all it started
+    /// with it; also when the chat ended by itself meanwhile, of which only its shell is left then.
+    @Test func aChatsStopLeavesWhatHasARowOfItsOwnByNow() {
+        let w = World([Self.p(40, 0, "C:\\Users\\me\\AppData\\Local\\claude-code\\2.1\\claude.exe", age: 900), Self.p(41, 40, Self.bash, age: 100),
+                       Self.p(42, 41, "C:\\Python\\python.exe", age: 3), Self.p(43, 42, "C:\\tools\\cc.exe", age: 2)])
+        var j = Self.jobs(w)
+        _ = Self.look(&j, w, at: 0, nil)
+        let before = j.members(of: w.key(40))
+        #expect(before.map(\.pid) == [40, 41, 42, 43] && w.rows(at: Self.t0).map(\.pid) == [40])
+        _ = Self.look(&j, w, at: 15, nil)
+        #expect(Set(w.rows(at: Self.t0 + 15).map(\.pid)) == [40, 42], "the script has its row")
+        #expect(j.stopMembers(of: w.key(40), before: before, ofChat: true).map(\.pid) == [40, 41])
+        #expect(j.stopMembers(of: w.key(40), before: before).map(\.pid) == [40, 41], "while the asked one lives, whatever it is")
+        let chat = w.key(40)
+        w.processes.removeAll { $0.pid == 40 }
+        _ = Self.look(&j, w, at: 16, nil)
+        #expect(w.rows(at: Self.t0 + 16).map(\.pid) == [42])
+        #expect(j.stopMembers(of: chat, before: before, ofChat: true).map(\.pid) == [41])
+        #expect(j.stopMembers(of: chat, before: before).map(\.pid) == [41, 42, 43], "what is left of another job is still its")
     }
 
     /// A command another app started is the owner's to order: it neither joins nor is eased off by itself.

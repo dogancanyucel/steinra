@@ -238,6 +238,7 @@ import WinSDK
         var p = places
         p.ollamaModels = [store]
         for folder in [store + "\\blobs", avd + "\\P.avd", places.home + "\\Films"] { try fm.createDirectory(atPath: folder, withIntermediateDirectories: true) }
+        try file(store + "\\blobs\\sha256-x")  // an empty one is a folder of his (T251)
         for folder in [store, places.home + "\\AI", avd, places.home + "\\.android"] { #expect(DiskFolders.ownFolderRefusal(folder, saved: [], p) == .alreadyOffered, "\(folder)") }
         #expect(DiskFolders.ownFolderRefusal(places.home + "\\Films", saved: [], p) == nil)
         for big in [store + "\\blobs\\sha256-x", avd + "\\P.avd\\userdata-qemu.img", places.home + "\\Films\\a.mkv"] {
@@ -265,8 +266,8 @@ import WinSDK
         try fm.removeItem(atPath: ai + "\\ComfyUI")
         #expect(LargeFiles.walk(places.home, hidden: true, places: w, own: DiskFolders.offeredElsewhere(p)).files.map(\.0) == [places.home + "\\Films\\a.mkv"])
         let page = try MeasuringCopyTests.source("DiskPage.swift")
-        #expect(page.contains("LargeFiles.scan(depth, places: winPlaces, own: mine, offered: DiskFolders.offeredElsewhere(places))"))
-        #expect(page.contains("LargeFiles.moveToRecycleBin(large, depth: depth, places: winPlaces, offered: DiskFolders.offeredElsewhere(places))"))
+        #expect(page.contains("LargeFiles.scan(depth, places: winPlaces, own: mine, offered: DiskFolders.keptOffLargeFiles(places), noEmulators: DiskFolders.mayMissAnEmulator(places))"))
+        #expect(page.contains("LargeFiles.moveToRecycleBin(large, depth: depth, places: winPlaces, offered: DiskFolders.keptOffLargeFiles(places),"))
         #expect(page.contains("diskSeen = WinDiskRules.seen(diskSeen, rescanned: g)") && page.contains("took = lastCleanSelection.filter { $0.category != .recycleBin || binWent }"))
         #expect(page.contains("ticksAfterCleanUp(diskTicked, cleaned: took, failed: stayed)") && page.contains("seenAfterCleanUp(diskSeen, cleaned: took, failed: stayed)"))
     }

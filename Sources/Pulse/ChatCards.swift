@@ -25,7 +25,7 @@ struct JobsBoard: View {
             ChatCards(cards: cards, times: times, control: control, asking: asking)
             if !demo, store.lastRead == nil, store.unread {
                 Text(t(.refusalProcessesUnread)).font(.system(size: 12)).foregroundStyle(theme.dim)
-            } else if isRead, cards.cards.allSatisfy({ $0.id == .other && !$0.rows.contains(where: \.isJob) }), store.snapshot?.notes.isEmpty ?? true {
+            } else if isRead, !cards.hasWork {
                 Text(t(.jobsNothingRunning)).font(.system(size: 12)).foregroundStyle(theme.dim)
             }
         }
@@ -37,7 +37,8 @@ struct JobsBoard: View {
         let cards = JobCards(work: control.work, states: control.sessions, waiting: gate.shown.waiting.filter { !gate.cancelled.contains($0.id) }, granted: granted,
                              renders: s?.renders ?? [], runs: control.renderRuns, uses: control.renderUse, reservations: reservations, lock: s?.lock,
                              owners: control.owners, agents: control.agents, projects: control.projects, first: gate.first, now: now,
-                             isPaused: { control.isPaused($0) }, isQueued: { control.isQueued($0) }, isStopping: { control.stopping[$0] != nil })
+                             isPaused: { control.isPaused($0) }, isQueued: { control.isQueued($0) }, isStopping: { control.stopping[$0] != nil },
+                             waitsFor: { control.waitsFor($0) }, stoodLong: { control.hasStoodLong($0) }, places: control.linePlaces(gate.shown.waiting), inOrder: control.order.entries.count)
         let times = JobTimes(past: gate.past, heavyRuns: s?.heavyRuns ?? [:], renderHolds: control.renderRuns.heavy,
                              granted: granted, gateWorked: { gate.worked($0) }, pausedFor: { control.pausedSeconds($0) },
                              renderPausedFor: { facts[$0]?.pausedFor ?? 0 }, now: now)
@@ -76,11 +77,14 @@ struct ChatCards: View {
     let times: JobTimes
     let control: WorkControl
     let asking: JobAsking
+    /// A made-up order for a picture (`LabelSelftest`); nil: his own.
+    var shown: RunOrder?
 
     var body: some View {
+        let ranked = cards.ranked.compactMap { control.entry($0) }, order = shown ?? control.order
         ForEach(cards.cards) { card in
             ChatCard(card: card, words: JobCardWords(card, isPaused: card.chat.map { control.isPaused($0.key) } ?? false),
-                     rows: card.rows.map { row in JobLine(row, times: times, control: control) }, control: control, asking: asking)
+                     rows: card.rows.map { row in JobLine(row, times: times, control: control, order: order, others: ranked) }, control: control, asking: asking)
         }
         if !cards.idle.isEmpty || !cards.rest.isEmpty {
             HStack(spacing: 10) {
@@ -145,7 +149,7 @@ private struct JobNews: View {
     let control: WorkControl
 
     var body: some View {
-        if let news = control.news, !news.isOver(isStopping: { control.stopping[$0] != nil }) {
+        if let news = control.news, !news.isOver(isStopping: { control.stopping[$0] != nil }, isWaiting: { control.isQueued($0) }) {
             Text(news.text).font(.system(size: 12)).foregroundStyle(theme.dim).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -165,10 +169,18 @@ struct JobLine: Equatable, Identifiable {
     var step: WorkControl.Target?
     /// The gate's request, for Cancel.
     var request: String?
+    /// What its Order button offers (T290); nil for a row that gets no place.
+    let places: OrderPlaces?
+    /// It stands still in the order until its turn; not one at the gate, whose row says why it waits.
+    let waits: Bool
     enum Tint { case plain, render, waiting }
 
-    @MainActor init(_ row: JobCards.Row, times: JobTimes, control: WorkControl) {
+    /// - others: the page's jobs as they are ranked, for the places this one can have.
+    @MainActor init(_ row: JobCards.Row, times: JobTimes, control: WorkControl, order: RunOrder, others: [RunOrder.Entry]) {
         id = row.id
+        let offered = control.entry(row).map { OrderPlaces($0, order: order, others: others) }
+        places = offered
+        waits = row.after != nil || offered?.place != nil && row.standing == .waiting
         words = JobRowWords(row, times: times)
         switch row.job {
         case .work(let w):
@@ -294,11 +306,12 @@ private struct ChatJobRow: View {
     @ViewBuilder private var buttons: some View {
         HStack(spacing: 6) {
             if let request = line.request {
+                if let places = line.places { OrderMenu(places: places, control: control) }
                 // No confirmation: a waiting job has run nothing and holds no memory, so nothing is lost; the agent is told and can ask again
                 // (DECISIONS 2026-11-17).
                 PillButton(title: t(.commonCancel), kind: .destructive) { if !DemoJobs.shown { GateKeeper.shared.cancel(id: request, name: line.name) } }
             }
-            if let target = line.target { JobControls(target: target, step: line.step, control: control, asking: asking) }
+            if let target = line.target { JobControls(target: target, step: line.step, places: line.request == nil ? line.places : nil, waits: line.waits, control: control, asking: asking) }
         }
     }
 

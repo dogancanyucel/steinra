@@ -180,4 +180,12 @@ import Testing
         let c = Self.cards(work, paused: [21, 22], queued: [22])
         #expect(c.cards[0].rows.map(\.standing) == [.running, .paused, .waiting] && (c.running, c.waiting, c.paused) == (1, 1, 1))
     }
+
+    /// T229: "Nothing is running" stands beside the Claude app's own row, and beside no other.
+    @Test func theClaudeAppAloneIsNoWork() {
+        let app = Self.job(9, "Claude", nil, kind: .claudeApp)
+        #expect(!Self.cards([]).hasWork && !Self.cards([app]).hasWork)
+        #expect(Self.cards([app, Self.job(20, "rsync", nil)]).hasWork)
+        #expect(Self.cards([app, Self.chat(1, "a", "a")]).hasWork)
+    }
 }

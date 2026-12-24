@@ -17,7 +17,32 @@ public enum JobName {
         String(String.UnicodeScalarView(path.unicodeScalars.map { turns($0) ? " " : $0 }))
     }
 
+    /// Unicode's own line and paragraph separators too: a folder's name may hold them on both systems, and a reader that splits lines there sees one of the
+    /// name's own. And the tag letters: nobody sees them, a model reads them (T283).
     private static func turns(_ s: Unicode.Scalar) -> Bool {
-        s.properties.generalCategory == .control || (0x202A...0x202E).contains(s.value) || (0x2066...0x2069).contains(s.value)
+        switch s.properties.generalCategory {
+        case .control, .lineSeparator, .paragraphSeparator: true
+        default: (0x202A...0x202E).contains(s.value) || (0x2066...0x2069).contains(s.value) || (0xE0000...0xE007F).contains(s.value)
+        }
+    }
+}
+
+extension GateState {
+    /// Its names as they may be shown. Steinra writes the file from requests it has tidied, but while it is closed the file is as much any program's word as a
+    /// request is: a name with line breaks in it printed lines of status of its own (T283, check A6 of the scan road).
+    public var tidied: GateState {
+        func name(_ s: String) -> String { JobName.tidy(s) ?? "?" }
+        var state = self
+        for i in state.running.indices { state.running[i].name = name(state.running[i].name) }
+        for i in state.waiting.indices {
+            state.waiting[i].name = name(state.waiting[i].name)
+            switch state.waiting[i].wait {
+            case .nearLine(let first, let gap)?: state.waiting[i].wait = .nearLine(first: name(first), gap: gap)
+            case .cpuBusy(let percent, let behind)?: state.waiting[i].wait = .cpuBusy(percent: percent, behind: name(behind))
+            case .behind(let job)?: state.waiting[i].wait = .behind(job: name(job))
+            default: break
+            }
+        }
+        return state
     }
 }

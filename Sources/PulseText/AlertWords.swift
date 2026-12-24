@@ -1,8 +1,9 @@
 import Foundation
 import PulseCore
 
-/// Windows' memory line as a percentage, "7%": the sentences that name the rule say its own number.
-public var windowsFloorText: String { percentText(Int((WinMemoryRule.availableFloor * 100).rounded())) }
+/// Windows' memory line as a percentage, "4%": the sentences that name the rule say its own number.
+/// - percent: nil in an alert from before T286, when it was one number for every PC.
+public func windowsFloorText(_ percent: Int?) -> String { percentText(percent ?? WinMemoryRule.percent(WinMemoryRule.availableFloor)) }
 
 /// An alert's title and body, written from its facts in the app's language when it is delivered or shown (T20). A
 /// line from before T20 has no facts and keeps the English words it was saved with.
@@ -32,10 +33,10 @@ extension Alert {
         guard let facts else { return body ?? "" }
         let text: String
         switch facts {
-        case .pressure(let secs, let biggest):
+        case .pressure(let secs, let biggest, let floor):
             let time = Format.duration(Double(secs))
             var parts = [system == .windows
-                ? tf(.alertPressureBodyWindows, ["time": time, "floor": windowsFloorText])
+                ? tf(.alertPressureBodyWindows, ["time": time, "floor": windowsFloorText(floor)])
                 : tf(.alertPressureBody, ["time": time])]
             if let b = biggest { parts.append(tf(.alertPressureBiggest, ["group": b.group.title, "size": Format.bytes(b.bytes)])) }
             parts.append(t(.alertPressureHint))

@@ -15,14 +15,36 @@ public struct GateBook: Sendable {
 
     public init() {}
 
-    /// The ledger as it was read.
-    public mutating func take(_ read: PastRuns) { past = read }
+    private var refusals = 0
+    /// Looks that ask for a ledger that is there and cannot be read; after them it counts as empty, or no run would be written down any more.
+    static let tries = 5
+
+    /// The ledger as it was read, nil when it could not be: a virus scanner holds it for a moment, and no job had an end until Steinra's next start (T229).
+    /// Returns whether to ask for it again.
+    @discardableResult
+    public mutating func take(_ read: PastRuns?) -> Bool {
+        if read == nil { refusals += 1 }
+        guard let known = read ?? (refusals < Self.tries ? nil : PastRuns()) else { return true }
+        past = known
+        return false
+    }
+
+    /// What a job the gate let run counts with where that is more than its agent asked: what its earlier runs held (T276, the Mac's T271). For its first minute that much is kept from
+    /// the others (`Gate.Loading`), whose free memory does not show yet what it takes. Its own start goes by its agent's ask, unlike on the Mac: in ten minutes the 16 GB laptop came to
+    /// 5 GB free in 23 of 100 tries, to 6 in 7 and to 7 in 2 (6,944 minutes, 2026-12-24), so a job that waited for all it once held would wait for good.
+    public func held(_ request: GateRequest, runs: Bool) -> UInt64? { runs ? past.flatMap { $0.memory(request.name, in: request.folder) } : nil }
+
+    /// What the earlier runs of any job held, for whether it is a small one (`Gate.smallNeed`, T286). Before the ledger was read that is not known, and nobody is small.
+    public func took(_ request: GateRequest) -> UInt64? { past.map { $0.memory(request.name, in: request.folder) } ?? .max }
 
     /// Seconds a running job has worked, as of the last look; nil for one the gate does not run.
     public func worked(_ pid: Int32) -> TimeInterval? { runs.worked(pid) }
 
     /// The owner stopped a job with these processes: how long it ran is no whole run's time, whatever it answers with.
-    public mutating func endedByHim(_ pids: [Int32]) { stopped.formUnion(pids) }
+    /// - takeBack: nothing of it could be asked: it runs on, and counts.
+    public mutating func endedByHim(_ pids: [Int32], takeBack: Bool = false) {
+        if takeBack { stopped.subtract(pids) } else { stopped.formUnion(pids) }
+    }
 
     /// One look's running jobs; returns the runs to write down now.
     /// - at: the look's moment on the clock that stands still while the PC sleeps: its sleep is no work.

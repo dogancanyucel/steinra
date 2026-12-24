@@ -28,6 +28,17 @@ public enum OneSteinra {
         return pid == 0 ? [] : [Int32(bitPattern: pid)]
     }
 
+    /// The message that asks the running Steinra to wake a job, whose own process it names.
+    public static let wakeMessage = "SteinraWakeJob"  // not words: a message's name
+
+    /// `steinra run` was stopped with Ctrl+C while its job stands paused: the job can answer only once it runs, and no other program can end a pause Steinra holds
+    /// (`WorkProbe.bind`, T278). false when no Steinra runs, with which its pauses have ended.
+    @discardableResult
+    public static func askToWake(_ job: Int32, stripClass: String = "SteinraStrip") -> Bool {  // not words: the strip's window class
+        guard let window = withWide(stripClass, { FindWindowW($0, nil) }) else { return false }
+        return PostMessageW(window, withWide(wakeMessage) { RegisterWindowMessageW($0) }, WPARAM(UInt32(bitPattern: job)), 0)
+    }
+
     /// Opens or creates the mutex `name`. The handle is never closed: holding it is what marks this Steinra as the
     /// running one. `stripClass` is the strip's window class, asked only when CreateMutexW fails in another way.
     public static func claim(_ name: String, stripClass: String) -> Claim {

@@ -31,7 +31,7 @@ public struct GateRuns: Sendable, Equatable {
             guard was.isWhole, let end = done(id), end.waitEnd == nil, end.stopped != true else { continue }
             let since = before.map { min(awake, max(0, end.endedAt.timeIntervalSince($0))) } ?? 0
             ended.append((JobRun(name: was.job.name, folder: was.job.folder ?? "", seconds: was.worked + (was.job.paused ? 0 : since),
-                                 exit: end.exitCode, ended: end.endedAt), was.job.pid))
+                                 exit: end.exitCode, ended: end.endedAt, memory: end.mostMemory ?? was.job.mostMemory), was.job.pid))
         }
         for job in running {
             let before = open[job.id], ran = now.timeIntervalSince(job.grantedAt)

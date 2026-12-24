@@ -66,6 +66,28 @@ import WinSDK
         #expect(try #require(files.state()).waiting.first?.need == Gate.mostNeed)
     }
 
+    /// T280: a suite's first step stood behind the memory kept for the suite itself, "1.8 GB free, short of its start" with 5.8 free.
+    @Test func aStepIsLetRunBesideTheSuiteItBelongsTo() throws {
+        var suite = request("suite", client: 101, at: 0), step = request("step", client: 102, at: 2), other = request("other", client: 103, at: 1)
+        (suite.needRAM, step.needRAM, other.needRAM, step.inside) = (4 * Self.gb, Self.gb, Self.gb, "suite")
+        try files.ask(suite)
+        let room = GateReading(availableRAM: 4 * Self.gb + Gate.margin, pressure: .normal, gpuBusy: 4)
+        #expect(GateDesk.look(files: files, reading: room, now: Self.t0, paused: []) { _ in true }.granted == ["suite"])
+        try files.ask(other)
+        try files.ask(step)
+        #expect(GateDesk.look(files: files, reading: room, now: Self.t0 + 5, paused: []) { _ in true }.granted == ["step"], "asked after the other, and let run before it")
+        #expect(try #require(files.state()).waiting.map(\.id) == ["other"])
+        // The line its row tells is the one it is judged by: beside its own suite alone the machine is idle.
+        var idle = GateReading(availableRAM: Self.gb / 2, pressure: .normal, gpuBusy: 4, totalRAM: 32 * Self.gb, cpuBusy: 5, celsius: 50)
+        try files.ask({ var two = step; two.id = "two"; return two }())
+        files.withdraw("step")
+        _ = GateDesk.look(files: files, reading: idle, now: Self.t0 + 10, paused: []) { _ in true }
+        let waiting = try #require(files.state()).waiting
+        #expect(waiting.first { $0.id == "two" }?.startsAt == Self.gb && waiting.first { $0.id == "other" }?.startsAt == Self.gb + Gate.margin)
+        idle.availableRAM = Self.gb
+        #expect(GateDesk.look(files: files, reading: idle, now: Self.t0 + 15, paused: []) { _ in true }.granted == ["two"])
+    }
+
     @Test func theFirstRequestIsGrantedAndTheStateTellsTheSecondItsPlace() throws {
         try files.ask(request("aa", client: 101, at: 0))
         try files.ask(request("bb", client: 102, at: 1))
@@ -256,9 +278,9 @@ import WinSDK
     /// The others run slowed only while the project he put first has work: a job of its own that stands still is none.
     @Test func aJobThatStandsStillIsNoWorkOfTheFirstProject() throws {
         try files.ask(request("aa", client: 101, at: 0))
-        let project = FirstProject(folder: "/Users/me/film", now: Self.t0), full = GateReading(availableRAM: 1 * Self.gb, pressure: .normal, gpuBusy: 0)
+        let project = FirstProject(folder: "/Users/me/film", now: Self.t0), hot = GateReading(availableRAM: 24 * Self.gb, pressure: .normal, gpuBusy: 0, hottestSoC: 101)
         for stands in [false, true] {
-            let look = GateDesk.look(files: files, reading: full, now: Self.t0 + 2, paused: [], first: project, place: { _ in "/Users/me/film" }, stopped: { _ in stands }) { _ in true }
+            let look = GateDesk.look(files: files, reading: hot, now: Self.t0 + 2, paused: [], first: project, place: { _ in "/Users/me/film" }, stopped: { _ in stands }) { _ in true }
             #expect(look.granted.isEmpty && look.firstHasWork == !stands)
         }
     }
@@ -492,6 +514,74 @@ import WinSDK
         (later.folder, later.startAfter) = ("/work/game", Self.t0 + 3600)
         try files.ask(later)
         #expect(!look(project, at: 4).firstHasWork)
+    }
+
+    /// T289: its job waited for memory the others held, and they ran some thirty times slower for it: put first, it waited the longer.
+    @Test func whileItsJobIsShortOfMemoryTheOthersRunAtFullSpeed() throws {
+        func ask(_ id: String, client: Int32) throws {
+            var r = request(id, client: client, at: 0)
+            (r.folder, r.needRAM) = ("/work/game", 8 * Self.gb)
+            try files.ask(r)
+        }
+        func look(free: UInt64, _ pressure: PressureLevel = .normal, celsius: Double? = nil, paused: Set<String> = [], at: TimeInterval = 2) -> GateDesk.Look {
+            GateDesk.look(files: files, reading: GateReading(availableRAM: free * Self.gb, pressure: pressure, gpuBusy: 0, hottestSoC: celsius), now: Self.t0 + at, paused: paused,
+                          first: FirstProject(folder: "/work/game", now: Self.t0)) { _ in true }
+        }
+        try ask("mine", client: 101)
+        #expect(!look(free: 4).firstHasWork && !look(free: 24, .warning).firstHasWork)
+        let both = look(free: 4, celsius: 101)
+        #expect(both.firstWaitsForHeat && !both.firstHasWork, "hot as well: cooler, it would not start either")
+        #expect(look(free: 24, celsius: 101).firstHasWork, "for heat they are slowed: that is what cools the chip")
+        #expect(look(free: 24).granted == ["mine"])
+        try ask("next", client: 102)
+        #expect(look(free: 4, at: 100).firstHasWork, "one of its runs")
+        #expect(!look(free: 4, paused: ["mine"], at: 101).firstHasWork, "he paused that one")
+    }
+
+    /// T290: the look holds what his order has behind another, its steps too, and says which jobs could not start whoever stood still for them.
+    @Test func whatHisOrderHoldsIsNotLetRun() throws {
+        for (id, at) in [("aa", 0.0), ("bb", 1)] { try files.ask(request(id, client: Int32(100 + Int(at)), at: at)) }
+        func look(free: UInt64, placed: [String] = [], behind: [String: String] = [:], at: TimeInterval) -> GateDesk.Look {
+            GateDesk.look(files: files, reading: GateReading(availableRAM: free * Self.gb, pressure: .normal, gpuBusy: 0), now: Self.t0 + at, paused: [], placed: placed, behind: behind) { _ in true }
+        }
+        let short = look(free: 1, at: 2)
+        #expect(short.granted.isEmpty && short.stuck == ["aa", "bb"])
+        let held = look(free: 24, placed: ["aa"], behind: ["aa": "film"], at: 3)
+        #expect(held.granted == ["bb"] && held.stuck.isEmpty && held.state.waiting.map(\.wait) == [.behind(job: "film")])
+        #expect(GateText.status(held.state, running: true, now: Self.t0).contains("the owner put it behind film in Steinra"))
+        #expect(look(free: 24, placed: ["aa"], at: 100).granted == ["aa"], "its turn")
+    }
+
+    /// T290: a step asked inside a job that stands still waits with it, and the others leave what he put first the memory for ten minutes from his press, not from their own asking.
+    @Test func hisOrderHoldsTheStepsAndCountsFromHisPress() throws {
+        var step = request("step", client: 103, at: 1), big = request("big", client: 102, at: 0)
+        step.inside = "suite"
+        big.needRAM = 20 * Self.gb
+        func look(free: UInt64, placed: [String], behind: [String: String] = [:], pressed: Date, at: TimeInterval) -> GateDesk.Look {
+            GateDesk.look(files: files, reading: GateReading(availableRAM: free * Self.gb, pressure: .normal, gpuBusy: 0), now: Self.t0 + at, paused: [], placed: placed, behind: behind, pressed: pressed) { _ in true }
+        }
+        try files.ask(step)
+        let held = look(free: 24, placed: ["suite"], behind: ["suite": "film"], pressed: Self.t0, at: 2)
+        #expect(held.granted.isEmpty && held.state.waiting.map(\.wait) == [.behind(job: "film")])
+        try files.ask(big)
+        let late = Gate.nearLineHold + 100
+        #expect(look(free: 12, placed: ["big"], pressed: Self.t0 + late - 5, at: late).granted.isEmpty, "pressed five seconds ago")
+        #expect(look(free: 12, placed: ["big"], pressed: Self.t0, at: late).granted == ["step"])
+    }
+
+    /// A press on a job of his order that is not at the gate had the first project's waiting job hold the others for ten minutes more.
+    @Test func aPressOnAJobElsewhereDoesNotHoldTheLineAnew() throws {
+        var mine = request("mine", client: 101, at: 0)
+        (mine.folder, mine.needRAM) = ("/work/game", 20 * Self.gb)
+        try files.ask(mine)
+        try files.ask(request("other", client: 102, at: 1))
+        let late = Gate.nearLineHold + 100
+        func look(first at: TimeInterval) -> [String] {
+            GateDesk.look(files: files, reading: GateReading(availableRAM: 12 * Self.gb, pressure: .normal, gpuBusy: 0), now: Self.t0 + late, paused: [],
+                          first: FirstProject(folder: "/work/game", now: Self.t0 + at), pressed: Self.t0 + late - 5) { _ in true }.granted
+        }
+        #expect(look(first: late - 60).isEmpty, "put first a minute ago, it holds them")
+        #expect(look(first: 0) == ["other"], "its ten minutes are over")
     }
 
     /// T221: an agent of the first project that asks from its scratch folder waited behind the others.

@@ -163,6 +163,27 @@ import TestSupport
         #expect(try listed().isEmpty)
     }
 
+    /// T274: an old ~/.android/avd left empty said "no emulator uses it" of images that emulators run which a variable keeps elsewhere, and they were ticked.
+    @Test func anImageIsNotCalledUnusedWhereAVariableMovesTheEmulators() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("avd-elsewhere-\(UUID().uuidString)").path, fm = FileManager.default
+        defer { try? fm.removeItem(atPath: home) }
+        try fm.createDirectory(atPath: home + "/.android/avd", withIntermediateDirectories: true)
+        func said(_ profile: String?, _ name: String = ".zshrc") throws -> DiskUseFact? {
+            try? fm.removeItem(atPath: home + "/" + name)
+            if let profile { try profile.write(toFile: home + "/" + name, atomically: true, encoding: .utf8) }
+            return DiskProbe.imageFact(home: home, ["/sdk/image"])("/sdk/image")
+        }
+        #expect(try said(nil) == .noEmulatorUsesIt)
+        #expect(try said("export ANDROID_HOME=\"$HOME/Library/Android/sdk\"\n# export ANDROID_AVD_HOME=/Volumes/x\n") == .noEmulatorUsesIt, "the SDK's own place, and a comment")
+        #expect(try said("alias a=b\n  export ANDROID_AVD_HOME=/Volumes/x\n") == nil)
+        #expect(try said(nil) == .noEmulatorUsesIt)
+        #expect(try said("set -gx ANDROID_USER_HOME /Volumes/x", ".profile") == nil, "in the other shells' files too")
+        #expect(DiskProbe.emulatorsAreElsewhere(home: "/nowhere", environment: ["ANDROID_EMULATOR_HOME": "/Volumes/x"]) && !DiskProbe.emulatorsAreElsewhere(home: "/nowhere", environment: ["ANDROID_AVD_HOME": ""]))
+        try fm.setAttributes([.posixPermissions: 0], ofItemAtPath: home + "/.profile")
+        try "nothing".write(toFile: home + "/.zshrc", atomically: true, encoding: .utf8)
+        #expect(DiskProbe.emulatorsAreElsewhere(home: home, environment: [:]), "one that cannot be read may name it")
+    }
+
     /// The scan had said that no emulator runs the image; by the press one of them cannot be read.
     @Test func anImageStaysOnceNobodyCanSayWhoRunsIt() throws {
         let images = "/Library/Android/sdk/system-images/", a = "android-35/google_apis/arm64-v8a", b = "android-34/default/arm64-v8a", log = Log()
@@ -266,6 +287,13 @@ import TestSupport
         #expect(problems(row(.ownFolders, home + "/AVD", avd), asked) == [.refused(.appRunning("Android Emulator"))])
         asked.processes = { nil }
         #expect(problems(row(.ownFolders, home + "/AVD", avd), asked) == [.refused(.processesUnread)])
+        // One macOS gives no arguments of may be this one, and a file of it held open says that it runs (T252).
+        asked.processes = { [AIModels.RunningCommand(path: "/x/emulator/qemu-system-aarch64", args: [])] }
+        #expect(problems(row(.ownFolders, home + "/AVD", avd), asked) == [.refused(.processesUnread)])
+        asked.processes = { [] }
+        let held = try #require(FileHandle(forReadingAtPath: avd + "/disk.img"))
+        #expect(problems(row(.ownFolders, home + "/AVD", avd), asked) == [.refused(.appRunning("Android Emulator"))])
+        try held.close()
         asked.processes = { [] }
         #expect(DiskProbe.remove([row(.ownFolders, home + "/AVD", avd)], home: home, actions: asked).done.count == 1 && !fm.fileExists(atPath: avd))
     }

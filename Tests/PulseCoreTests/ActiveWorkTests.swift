@@ -1448,6 +1448,77 @@ import Testing
         #expect(try owner([mine, other], said: .chat(["s1"]), of: 35074).owner?.chat == 35072)
     }
 
+    /// T249, found on Windows: a chat's script goes on after its shell has ended. What it asked for or ran stood on Other, under the script's name, though it says
+    /// itself which chat started it.
+    @Test func whatAChatsScriptStartsIsThatChatsToo() throws {
+        let nw = "/Users/o/Desktop/Projects/noodlewhy", cursor = "/Applications/Cursor.app/Contents/MacOS/Cursor"
+        let chat = Self.row(35090, 725, Self.cli), shell = Self.row(35092, 35091, "/bin/zsh"), client = Self.row(35093, 35092, Self.steinra), job = Self.row(35094, 35093, "/opt/homebrew/bin/node")
+        func look(said: StartedBy?, chats: [ProcessRow]? = nil, under parent: Int32 = 1, last: [WorkItem] = []) throws -> (asked: JobOwners.Found, row: WorkItem) {
+            var found: [JobOwners.Found] = []
+            let rows = (chats ?? [chat]) + [Self.row(35091, parent, Self.python), shell, client, job, Self.row(35095, 1, cursor)]
+            let work = ActiveWork.find(Self.tree + rows.map { Self.old($0) }, previous: [:], interval: 0, myUID: Self.me, gateNames: [35094: "nw-render"], home: "/Users/o", now: Self.now, last: last,
+                                       underLaunchd: { _ in .detached }, chatName: { [35090: "Noodlewhy"][$0] }, chatIDs: { [35090: ["local_1"]][$0] ?? [] },
+                                       startedBy: { [35093, 35094].contains($0.pid) ? said : nil }, asked: [35093], owner: { found.append($0) }, cwd: { _ in nw },
+                                       arguments: { $0 == 35091 ? ["python3", "pipeline.py"] : nil })
+            return (try #require(found.first), try #require(work.first { $0.pid == 35094 }))
+        }
+        let mine = JobOwner(name: "Noodlewhy", chat: 35090), its = try look(said: .chat(["local_1"]))
+        #expect(its.asked.owner == mine && its.asked.name == "Noodlewhy" && its.asked.isAbove, "the one that waits")
+        #expect(its.row.owner == mine && its.row.detail == "Noodlewhy" && its.row.byAppOrAgent == false, "the one that runs")
+        // Its chat is closed: its project.
+        #expect(try look(said: .chat(["local_1"]), chats: []).asked.owner == JobOwner(name: "noodlewhy"))
+        // His own script, or one macOS keeps silent about: by its name, on Other.
+        for said in [StartedBy.noChat, nil] {
+            let his = try look(said: said)
+            #expect(his.asked.name == "pipeline" && his.asked.owner == nil && his.row.detail == "pipeline" && his.row.owner == nil)
+        }
+        // Hidden at the first look, as a shell's is, and said at the next.
+        #expect(try look(said: .chat(["local_1"]), last: [try look(said: nil).row]).row.owner == mine)
+        // Under an app of his, which a chat may have opened, it is the app's.
+        let apps = try look(said: .chat(["local_1"]), under: 35095)
+        #expect(apps.asked.name == "Cursor" && apps.asked.owner == nil && apps.row.detail == "Cursor")
+    }
+
+    /// T250, what a fresh reader found in T249: a daemon that a chat once started runs the jobs he gives it from his own Terminal; a closed chat's job in nobody's folder.
+    @Test func theNearestIsAskedFirstAndAScriptIsNamedWhenNothingElseIs() throws {
+        let nw = "/Users/o/Desktop/Projects/noodlewhy", ffmpeg = "/opt/homebrew/bin/ffmpeg"
+        func look(_ said: [Int32: StartedBy], chat: String? = "Noodlewhy", folder: String? = nw, last: [WorkItem] = [], isRunningFFmpeg: Bool = true) throws -> (asked: JobOwners.Found, row: WorkItem) {
+            var found: [JobOwners.Found] = []
+            // launchd > pueued > zsh > steinra run > bash render.sh > ffmpeg
+            let rows = [Self.row(35101, 1, "/opt/homebrew/bin/pueued"), Self.row(35102, 35101, "/bin/zsh"), Self.row(35103, 35102, Self.steinra), Self.row(35104, 35103, "/bin/bash")]
+                + (isRunningFFmpeg ? [Self.row(35105, 35104, ffmpeg)] : []) + (chat == nil ? [] : [Self.row(35100, 725, Self.cli)])
+            let work = ActiveWork.find(Self.tree + rows.map { Self.old($0) }, previous: [:], interval: 0, myUID: Self.me, gateNames: [35104: "film"], home: "/Users/o", now: Self.now, last: last,
+                                       underLaunchd: { _ in .detached }, chatName: { $0 == 35100 ? chat : nil }, chatIDs: { $0 == 35100 ? ["local_1"] : [] },
+                                       startedBy: { said[$0.pid] }, asked: [35103], owner: { found.append($0) }, cwd: { $0 == 35100 ? nw : folder })
+            return (try #require(found.first), try #require(work.first { $0.pid == 35104 }))
+        }
+        let its = StartedBy.chat(["local_1"])
+        for (said, isRunning) in [([35101: its, 35103: .noChat, 35105: .noChat], true), ([35101: its, 35103: .noChat], false)] as [([Int32: StartedBy], Bool)] {
+            let his = try look(said, isRunningFFmpeg: isRunning)
+            #expect(his.asked.owner == nil && his.row.owner == nil && his.row.detail == "pueued", "his own, before and after the grant")
+        }
+        #expect(try look([35101: .noChat, 35103: its, 35105: its]).row.owner?.chat == 35100, "a chat's job in a daemon of his")
+        // Closed, in a folder that is no project's: "pueued" is more than an empty name.
+        let lost = try look([35103: its, 35105: its], chat: nil, folder: nil)
+        #expect(lost.asked.name == "pueued" && lost.row.detail == "pueued" && lost.row.owner == nil)
+        // A chat of the script's own name keeps its job once it is closed.
+        let row = try look([35103: its, 35105: its], chat: "pueued").row
+        #expect(row.owner == JobOwner(name: "pueued", chat: 35100))
+        #expect(try look([35103: its, 35105: its], chat: nil, last: [row]).row.owner == row.owner)
+    }
+
+    /// T250: a job that waits has no row to be remembered by. One an app had asked for stays the app's once that has quit, whatever chat its script names.
+    @Test func aWaitingJobOfAnAppStaysTheApps() {
+        let key = JobKey(pid: 7, started: Self.now), chat = JobOwner(name: "Noodlewhy", chat: 35090)
+        let now = JobOwners.Found(key: key, name: "Noodlewhy", isAbove: true, owner: chat, script: "pipeline")
+        for (before, stays) in [("Cursor", true), ("pipeline", false)] {
+            var owners = JobOwners()
+            owners.take([.init(key: key, name: before, isAbove: true, script: before == "pipeline" ? before : nil)])
+            owners.take([now])
+            #expect((owners.found(7)?.owner == nil) == stays && owners[7] == (stays ? "Cursor" : "Noodlewhy"))
+        }
+    }
+
     /// T224: a render he had typed in a terminal, and one whose chat was renamed, on their own rows.
     @Test func aRowKeepsATerminalsJobHisAndFollowsAChatsNewName() throws {
         let nw = "/Users/o/Desktop/Projects/noodlewhy", script = Self.row(35080, 1, Self.python), chat = Self.row(35081, 725, Self.cli)

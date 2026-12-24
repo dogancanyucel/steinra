@@ -65,6 +65,7 @@ extension QuitOffers.News {
         case .quit(let app): tf(.quitDone, ["app": app])
         case .stillOpen(let app): tf(.quitStillOpen, ["app": app])
         case .cameBack(let app): tf(.quitCameBack, ["app": app])
+        case .mayRunAJob(let app): factLine([app, t(.noteMayRunAJob)])
         }
     }
 }
@@ -81,12 +82,39 @@ extension LoginItems.Page.News {
         }
     }
 }
+
+extension SimulatorProbe.Answer {
+    /// Why the simulator he wanted closed stands open still; nil when it is closed.
+    public func refusal(of c: Candidate) -> String? {
+        switch self {
+        case .closed: nil
+        case .atWork: factLine([c.title, t(.noteSimulatorAtWork)])
+        case .refused(let why): factLine([c.title, why.text])
+        }
+    }
+}
 #endif
 
 extension Candidate {
     /// The app's name, or a background service's words: "Media analysis (restarts by itself)".
     public var title: String {
         servicePID == nil ? name : tf(.serviceRestarts, ["name": SafeServices.title(name)])
+    }
+    /// Why it stays open though he said yes: a job of his has begun in it since he was asked.
+    public var jobBegan: String { QuitOffers.News.mayRunAJob(title).text }
+    /// What his yes to several at once came to: those asked to quit, then a line for each that stays open.
+    public static func quitNews(_ asked: [Candidate], stay: [Candidate]) -> String {
+        let went = asked.isEmpty ? [] : [tf(.panelAskedToQuit, ["count": numberText(asked.count), "size": Format.bytes(asked.reduce(0) { $0 + $1.bytes })])]
+        return (went + stay.map(\.jobBegan)).joined(separator: "\n")
+    }
+    /// What his yes to several at once does: an app asks him to save, a simulator does not.
+    public static func quitBody(_ all: [Candidate]) -> String {
+        ([t(.jobsQuitBody)] + all.filter { $0.simulator != nil }.map { labelledText($0.title, t(.simulatorCloseBody)) }).joined(separator: "\n")
+    }
+    /// What his yes to "Quit …?" does.
+    /// - note: the row's, where it has one.
+    public func quitBody(note: RunningEntry.Note? = nil) -> String {
+        t(note == .buildHelper ? .noteBuildHelper : simulator != nil ? .simulatorCloseBody : servicePID != nil ? .jobsServiceRestarts : .jobsQuitBody)
     }
 }
 
@@ -132,6 +160,9 @@ extension RunningEntry.Note {
         case .toolOrJob: t(.noteToolOrJob)
         case .buildHelper: t(.noteBuildHelper)
         case .rootOnly: t(.noteRootOnly)
+        case .simulator(.atWork): t(.noteSimulatorAtWork)
+        case .simulator(.open(let app, _)): tf(.noteSimulatorOpen, ["app": app])
+        case .simulator(.empty): t(.noteSimulatorEmpty)
         }
     }
 }

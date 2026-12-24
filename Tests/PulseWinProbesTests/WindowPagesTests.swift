@@ -75,7 +75,7 @@ import Testing
         let install = try Self.body("SelfUpdate.swift", "private func install(")
         #expect(MeasuringCopyTests.before("guard saveUpdateRecord() else {", "Thread {", in: install) && MeasuringCopyTests.before("Thread {", "updateSwap.start()", in: install))
         let main = try MeasuringCopyTests.source("main.swift")
-        #expect(MeasuringCopyTests.before("startSelfUpdate()", "refreshLabel()", in: main[...]), "the gate's first state hides the last Steinra's crash")
+        #expect(MeasuringCopyTests.before("startSelfUpdate()", "lookAtGateAtStart()", in: main[...]), "the gate's first state hides the last Steinra's crash")
         #expect(MeasuringCopyTests.before("argument(WinUpdateSwap.flag)", "OneSteinra.claim(", in: main[...]))
     }
 
@@ -114,7 +114,59 @@ import Testing
         let jobs = try MeasuringCopyTests.source("JobsControl.swift")
         #expect(jobs.contains("func orderRoom(_ items: [WorkItem]) -> GateReading? { laptopRoom(items).map { gateState?.beside($0) ?? $0 } }"))
         #expect(jobs.components(separatedBy: "reading: orderRoom(").count == 4 && !jobs.contains("reading: laptopRoom("), "a press or a read judges the GPU by the bare reading")
-        #expect(read.contains("!asked.at.isWithin(jobAskedFor, of: now)"))
+        #expect(read.contains("asked in asked.at.isWithin(jobAskedFor, of: now) && "))
+    }
+
+    /// T269: the keeper hands the shared rule what it judges the turns by. Without `cpuOf` no job waited for the processor on Windows, and nothing said so.
+    @Test func theGateKnowsWhoWorksOnTheProcessor() throws {
+        let look = try Self.body("GateKeeper.swift", "func lookAtGate(")
+        #expect(look.contains("held: { r in gateBook.held(r, runs: gateState?.running.contains { $0.id == r.id } ?? false) },"), "T276: what a job that loads held before is kept from the others")
+        #expect(look.contains("cpuOf: { gateRecentUse.most($0) }, typical: { r in gateBook.past.flatMap { PastRuns.middle($0.of(r.name, in: r.folder)) } }"))
+        #expect(MeasuringCopyTests.before("readJobs()", "gateRecentUse.take(gateProcessorUse(), at: jobReadAt)", in: look) && MeasuringCopyTests.before("gateRecentUse.take(", "GateDesk.look(", in: look))
+        #expect(try Self.body("GateKeeper.swift", "func gateProcessorUse()").contains("jobControl.gateMembers[pid, default: []].union([pid])"), "a job whose steps work under other rows reads as idle")
+        #expect(try Self.body("GateKeeper.swift", "func gateProcessorUse()").contains("if let used = jobGateUse.whole[pid] ?? "), "T277: the job object's own account first")
+        let read = try Self.body("JobsControl.swift", "func readJobs()")
+        #expect(MeasuringCopyTests.before("jobGateUse = GateJobObject.use(accounts,", "WinWork.find(processes,", in: read) && read.contains("gateUse: jobGateUse.own,") && read.contains("gate: gateUse,"))
+    }
+
+    /// T266: while memory is red the groups are read between the minutes, and only they: the stuck reporters are judged from one minute's walk to the next, and the
+    /// battery is asked once a minute.
+    @Test func redMemoryReadsTheGroupsBetweenTheMinutes() throws {
+        let record = try Self.body("HistoryRecording.swift", "func recordHistory(")
+        #expect(record.contains("if isMinute || AlertEngine.wantsList(readAt: groupListedAt, pressure: WinWarnings.pressure(readings), now: now), groupInbox.begin() {\n        if isMinute { groupReadAt = now }\n        groupListedAt = now\n"))
+        #expect(record.contains("switch isMinute ? HealthReadings.battery() : nil {") && record.contains("let processes = isMinute ? WorkProbe.read() : nil"))
+    }
+
+    /// T267: the strip is made with the style the test of it uses, and its menu gives the front back.
+    @Test func theStripGivesTheKeysBack() throws {
+        #expect(try MeasuringCopyTests.source("main.swift").contains("strip = CreateWindowExW(WindowOrder.stripStyle, stripClass,"))
+        let menu = try MeasuringCopyTests.window(try MeasuringCopyTests.source("Strip.swift"), from: "case UINT(WM_RBUTTONUP):", to: "case UINT(WM_COMMAND):")
+        #expect(MeasuringCopyTests.before("closePreviewAtClick()", "let before = GetForegroundWindow()", in: menu), "the closed preview would get the front")
+        #expect(try MeasuringCopyTests.source("Strip.swift").contains("case UINT(WM_LBUTTONDOWN):\n        closePreviewAtClick()\n        return 0\n"), "a click beside the label leaves the preview open")
+        #expect(try MeasuringCopyTests.source("Strip.swift").contains("return LRESULT(MA_NOACTIVATE)\n    case UINT(WM_LBUTTONDOWN):"), "with the preview in front a click makes the strip the active window")
+        #expect(try MeasuringCopyTests.source("Reachable.swift").contains("guard let button, WindowOrder.staysBehind(GetParent(button)) else { return DefSubclassProc(button, message, wParam, lParam) }\n        return WindowOrder.quietClick(button, message, lParam)"))
+        #expect(MeasuringCopyTests.before("previewCameFrom = GetForegroundWindow()", "ShowWindow(window, SW_SHOW)", in: try Self.body("Preview.swift", "func togglePreview()")))
+        let hide = try Self.body("Preview.swift", "func hidePreview(")
+        #expect(MeasuringCopyTests.before("let hadFront = GetForegroundWindow() == window", "ShowWindow(window, SW_HIDE)", in: hide), "one that a click elsewhere had closed would take the front from it")
+        #expect(hide.contains("if hadFront, let from = previewCameFrom, IsWindowVisible(from), GetForegroundWindow() != from { SetForegroundWindow(from) }"))
+        #expect(try Self.body("Preview.swift", "func closePreviewAtClick()").contains("if let preview, IsWindowVisible(preview), !previewAsking { hidePreview(preview) }"))
+        #expect(MeasuringCopyTests.before("let before = GetForegroundWindow()", "SetForegroundWindow(window)", in: menu)
+                && MeasuringCopyTests.before("DestroyMenu(menu)", "if let before, before != window, GetForegroundWindow() == window { SetForegroundWindow(before) }", in: menu))
+    }
+
+    /// T262: for 16 s and more after a start `steinra status` said that no Steinra runs. The first look came with the first tick, and behind the dates of every
+    /// record there is.
+    @Test func aStartingSteinraAnswersItsAgentsAtOnce() throws {
+        let main = try MeasuringCopyTests.source("main.swift")[...], first = "if !measuringCopy { lookAtGateAtStart() }"
+        #expect(main.contains("ShowWindow(stripWindow, SW_SHOWNOACTIVATE)\n\nUpdateWindow(stripWindow)\n" + first + "\n"), "the strip waits for the look, or the look for something else")
+        for later in ["startCrashRead(", "listenForToastClicks()", "SetTimer(stripWindow, refreshTimer,"] {
+            #expect(MeasuringCopyTests.before(first, later, in: main), "the agents wait for \(later)")
+        }
+        #expect(MeasuringCopyTests.before("lookAtGate()", "gateLookedAt = .distantPast", in: try Self.body("GateKeeper.swift", "func lookAtGateAtStart(")),
+                "a job that wants the GPU waits out the pace once more")
+        let look = try Self.body("GateKeeper.swift", "func lookAtGate("), prune = try Self.body("GateKeeper.swift", "func pruneGate(")
+        #expect(look.contains("    pruneGate(now: now)\n") && !look.contains("pruneDone("), "the window's thread reads the date of every record")
+        #expect(prune.contains("Thread { gateFiles.pruneDone(now: now) }.start()"))
     }
 
     /// The text check measures the widest a size gets: with this PC's own numbers a cut showed only when 1,000 MB were in use (2026-12-22).
@@ -171,12 +223,100 @@ import Testing
         #expect(strip.contains("registerAppBar(anew: true)\n        askFullScreen()\n        sweepBand()") && strip.contains("setFullScreen(lParam != 0)"))
     }
 
+    /// T229: a line of facts in Arabic, Hebrew or Persian was drawn with an empty box for each of its isolates (`OlderMarks`): no text goes to GDI as it is,
+    /// to be measured or to be drawn, and no page draws by itself.
+    @Test func everyTextGoesToGDIWithTheMarksItKnows() throws {
+        let glass = try MeasuringCopyTests.source("Glass.swift")
+        #expect(!glass.contains("text.utf16") && glass.components(separatedBy: "gdiUnits(text)").count == 5)
+        #expect(glass.contains("func gdiUnits(_ text: String) -> [UInt16] { Array(OlderMarks.forGDI(text).utf16) }"))
+        for file in try FileManager.default.contentsOfDirectory(atPath: PauseReadsFirstTests.folder.path) where file.hasSuffix(".swift") && file != "Glass.swift" {
+            let source = try MeasuringCopyTests.source(file)
+            for call in ["DrawThemeTextEx(", "DrawTextW(", "GetTextExtentPoint32W("] { #expect(!source.contains(call), "\(file) draws by itself") }
+        }
+    }
+
     /// T223, D3: the page's own read took the made-up jobs' place, and "0 cuts" said nothing of the order's card.
     @Test func theFitCheckMeasuresItsMadeUpJobs() throws {
         let fit = Substring(try MeasuringCopyTests.source("FitCheck.swift"))
-        let jobs = try MeasuringCopyTests.window(String(fit), from: "let gateBefore = gateState", to: "showPage(.report)")
-        #expect(MeasuringCopyTests.before("showPage(.jobs)", "jobControl = fitOrderSample(now: now)", in: jobs) && MeasuringCopyTests.before("showPage(.jobs)", "gateAskers = Dictionary(", in: jobs))
-        #expect(MeasuringCopyTests.before("measureShownPage(", "if jobControl.order.entries.count != 2 || gateAskers.count != 20 { lines.append(", in: jobs))
+        let jobs = try MeasuringCopyTests.window(String(fit), from: "let controlBefore = jobControl", to: "turnTo(.report)")
+        #expect(MeasuringCopyTests.before("turnTo(.jobs)", "(jobsSample, jobControl) = (sample.page, sample.order)", in: jobs) && jobs.contains("for isFirst in [true, false] {"))
+        #expect(MeasuringCopyTests.before("measureShownPage(", "if jobControl.order.entries.count != 2 || jobControl.order.arriving.count != 1 || drawnJobs.isEmpty { lines.append(", in: jobs))
+    }
+
+    /// T260: each language opened every page anew. That began all its reads again, whose answers nobody took in, and Health check forgets the ones it has as it
+    /// is opened: it stood empty in all 106 languages, and "0 cuts" said nothing of its sentences.
+    @Test func theFitCheckReadsThePCOnceAndMeasuresHealthChecksSentences() throws {
+        let fit = try MeasuringCopyTests.source("FitCheck.swift")
+        let each = try MeasuringCopyTests.window(fit, from: "for language in mine {", to: "(fitCuts, measuredOnce) = (nil, nil)")
+        // Each sentence is measured once a language (T261), and only here: a normal paint keeps nothing.
+        #expect(MeasuringCopyTests.before("measuredOnce = [:]", "Language.choice = language", in: each))
+        let glass = try MeasuringCopyTests.source("Glass.swift")
+        #expect(glass.contains("nonisolated(unsafe) var measuredOnce: [MeasuredText: (w: Double, h: Double)]?\n"))
+        // What is known already selects no letters, so each text that is drawn selects its own, after it was measured.
+        let wrapped = try MeasuringCopyTests.window(glass, from: "func drawWrapped(", to: "\n}"), line = try MeasuringCopyTests.window(glass, from: "func drawText(", to: "\n}")
+        #expect(MeasuringCopyTests.before("wrappedHeight(context, text, chosen", "SelectObject(context, chosen)", in: wrapped) && MeasuringCopyTests.before("SelectObject(context, chosen)", "DrawThemeTextEx(", in: wrapped))
+        #expect(MeasuringCopyTests.before("SelectObject(context, chosen)", "DrawThemeTextEx(", in: line))
+        #expect(!each.contains("showPage(") && !each.contains("Read()") && !each.contains("serve("), "a language reads the PC again")
+        #expect(MeasuringCopyTests.before("healthFacts = sample", "measureShownPage(language, \"health+sample", in: each) && each.contains("healthFacts = healthBefore"))
+        let turn = try MeasuringCopyTests.window(fit, from: "func turnTo(", to: "\n    }")
+        #expect(turn.contains("currentPage = page") && turn.contains("scrollY = 0") && !turn.contains("showPage") && !turn.contains("read"))
+        // Shapes, letters and the buttons' twins are left out by one word, which no normal run says.
+        let main = try MeasuringCopyTests.source("MainWindow.swift")
+        #expect(fit.contains("drawsNothing = !arguments.contains(\"--fit-draw\")") && main.contains("mainDrawn = drawn\n    \n    guard !drawsNothing else { return }"))
+        #expect(try MeasuringCopyTests.source("Glass.swift").contains("nonisolated(unsafe) var drawsNothing = false"))
+        for file in try FileManager.default.contentsOfDirectory(atPath: PauseReadsFirstTests.folder.path) where file.hasSuffix(".swift") && file != "FitCheck.swift" {
+            let source = try MeasuringCopyTests.source(file).replacingOccurrences(of: "var drawsNothing = false", with: "")
+            #expect(!source.contains("drawsNothing ="), "\(file) turns the drawing off")
+        }
+        // What had not come in is no pass.
+        #expect(MeasuringCopyTests.before("while !missing().isEmpty", "var lines = missing().map", in: Substring(fit)))
+        for flag in ["loginReading", "uninstallReading", "bgReading", "crashReading", "reportLoading"] {
+            #expect(try MeasuringCopyTests.window(fit, from: "func missing()", to: "\n    }").contains(flag), "\(flag) is not waited for")
+        }
+        // Nothing is painted with its pixels before the reads either: 28 s of a debug copy's time went there (T261).
+        #expect(MeasuringCopyTests.before("drawsNothing = !arguments", "showPage(page)", in: Substring(fit)))
+    }
+
+    /// T261: the open rail is measured before it is drawn, with the bold the shown page's title has; the check opens it on every page.
+    @Test func theOpenRailTakesWhatItsTitlesNeed() throws {
+        let main = try MeasuringCopyTests.source("MainWindow.swift")
+        let rail = try MeasuringCopyTests.window(main, from: "func drawRail(", to: "\n}")
+        #expect(MeasuringCopyTests.before("rail.opensTo = railOpens(p)", "let width = rail.width", in: rail) && !rail.contains("RailMotion.openWidth"))
+        let opens = try MeasuringCopyTests.window(main, from: "func railOpens(", to: "\n}")
+        #expect(opens.contains("RailPage.allCases.map(\\.title) + RailLink.allCases.map(\\.title)") && opens.contains("p.width($0, 13, FW_SEMIBOLD)") && opens.contains("RailFit.open(widest:"))
+        #expect(try MeasuringCopyTests.source("FitStates.swift").contains("RailPage.allCases.map { page in FitState(page, \"rail open\", isFirstScreen: true) { rail = open } }"))
+    }
+
+    /// T265: the marks are in before the first sentence is read.
+    @Test func khmerAndLaoAreMarkedBeforeASentenceIsRead() throws {
+        let main = Substring(try MeasuringCopyTests.source("main.swift"))
+        #expect(MeasuringCopyTests.before("Strings.directory = catalogs", "Strings.prepare = ", in: main) && MeasuringCopyTests.before("Strings.prepare = ", "loadLanguagePick()", in: main))
+    }
+
+    /// T261: a state changes a page's own values: what one sets and `keepPages` does not keep would stand in every page and language after it.
+    @Test func whatAStateOfTheFitCheckSetsIsPutBack() throws {
+        let fit = try MeasuringCopyTests.source("FitCheck.swift"), states = try MeasuringCopyTests.source("FitStates.swift")
+        let loop = try MeasuringCopyTests.window(fit, from: "for state in states {", to: "fitCuts = FitCuts(")
+        for measured in ["measureScreen(", "measureShownPage(", "measurePreview("] {
+            #expect(MeasuringCopyTests.before("state.set()", measured, in: loop) && MeasuringCopyTests.before(measured, "putBack()", in: loop))
+        }
+        #expect(MeasuringCopyTests.before("fitWords(window, k)", "note(language, \"words\", k)", in: Substring(fit)))
+        // Every value a page keeps (`nonisolated(unsafe) var`) that stands on the left of a "=" in a state.
+        var values = Set<String>()
+        for file in try FileManager.default.contentsOfDirectory(atPath: PauseReadsFirstTests.folder.path) where file.hasSuffix(".swift") {
+            for found in try MeasuringCopyTests.source(file).matches(of: /(?m)^nonisolated\(unsafe\) (?:private )?var (\w+)/) { values.insert(String(found.output.1)) }
+        }
+        let kept = try MeasuringCopyTests.window(states, from: "func keepPages()", to: "\n}")
+        let made = String(states[try #require(states.range(of: "func fitStates(")).lowerBound...])
+        var set = Set<String>()
+        for line in made.components(separatedBy: "\n") {
+            for one in line.matches(of: #/\(((?:\w+(?:\.\w+)*, )+\w+(?:\.\w+)*)\) = |\b(\w+)(?:\.\w+)* = /#) {
+                set.formUnion((one.output.1 ?? one.output.2 ?? "").components(separatedBy: ", ").map { $0.components(separatedBy: ".")[0] })
+            }
+        }
+        set.formIntersection(values)
+        #expect(set.count >= 60, "\(set.count) values found")
+        for name in set.sorted() { #expect(kept.matches(of: try Regex("\\b\(name)\\b")).count == 2, "\(name) is set and not put back") }
     }
 
     /// T223: which Disable is in doubt, and that Leftovers' rows are asked as its scan asked them, Uninstall apps' as their rows said.

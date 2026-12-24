@@ -21,7 +21,7 @@ Every version, with its notes: [Releases](https://github.com/dogancanyucel/stein
 
 ### <img src="docs/images/os-macos.svg" alt="macOS" height="22"> Mac
 
-Download [Steinra-0.1.6.dmg](https://github.com/dogancanyucel/steinra/releases/download/v0.1.6/Steinra-0.1.6.dmg), open it, and drag Steinra to
+Download [Steinra-0.1.7.dmg](https://github.com/dogancanyucel/steinra/releases/download/v0.1.7/Steinra-0.1.7.dmg), open it, and drag Steinra to
 Applications. The app is signed with a Developer ID and notarized by Apple.
 
 Or with [Homebrew](https://brew.sh):
@@ -101,6 +101,11 @@ steinra status
 `--ram` is the most memory the job takes in GB (default 4); `--gpu` means it keeps the GPU busy. The command's output
 and exit code are its own. Exit code 75 means Steinra is not running.
 
+While the processor is full, jobs without `--gpu` take turns: builds and test suites run one after another instead of
+all at once. A job that has taken under two minutes in its last runs does not wait for a long one, and no job waits
+longer than half an hour for the processor. The command also works from the sandbox Claude Code runs an agent's
+commands in.
+
 A job can also be set for later. It runs once, at that time or as soon after it as the GPU and RAM allow:
 
 ```bash
@@ -153,7 +158,7 @@ More: [Stop AI agents and local models from freezing your Mac](docs/stop-agents-
   drivers & apps, on Windows) go online. There is no account, no analytics and no crash reporter.
 - What it records stays on your computer — on the Mac in `~/Library/Application Support/com.dogancanyucel.steinra/`,
   on Windows in your user's application data folder: per-minute history (35 days), alerts, disk scans, weekly
-  reports, and how long each job started with `steinra run` took.
+  reports, and how long each job started with `steinra run` took and, on Windows, the most memory it held.
 - To put your jobs on the card of the right Claude Code chat, it reads the small file Claude Code keeps for each running
   chat (its name and whether it works) and the dates of the chats' transcripts, never what was said in them.
 - **Nothing is closed or deleted without your click.** Force quit asks twice. Deleted files go to the Trash (the Recycle Bin on

@@ -20,6 +20,8 @@ let labelButtonID: Int32 = 20
 let appBarMessage = UINT(WM_APP) + 2
 /// A second Steinra launched while this one runs posts this to the strip and quits (main.swift): open the main window.
 let showMainMessage = RegisterWindowMessageW(wideForever("SteinraShowMain"))  // not words: a message's name
+/// A `steinra run` asks for its paused job to be woken (`OneSteinra.askToWake`).
+let wakeJobMessage = RegisterWindowMessageW(wideForever(OneSteinra.wakeMessage))
 /// The label's distance from the strip's right end, in points.
 let stripMargin: Int32 = 10
 
@@ -308,17 +310,29 @@ let stripProcedure: WNDPROC = { window, message, wParam, lParam in
     case UINT(WM_PAINT):
         paintStrip(window)
         return 0
+    case UINT(WM_MOUSEACTIVATE):
+        // The style alone holds the strip back only while another program is in front: with the preview there Windows let a click make the strip the active window
+        // (measured 2026-12-24, the button still down). The label asks here too.
+        return LRESULT(MA_NOACTIVATE)
+    case UINT(WM_LBUTTONDOWN):
+        closePreviewAtClick()
+        return 0
     case UINT(WM_RBUTTONUP):
+        // First: a preview that closed under the menu would be the window that gets the front back, unseen.
+        closePreviewAtClick()
         let menu = CreatePopupMenu()
         withWide(tf(.panelOpenApp, ["app": ThisApp.name])) { _ = AppendMenuW(menu, UINT(MF_STRING), menuOpen, $0) }
         AppendMenuW(menu, UINT(MF_SEPARATOR), 0, nil)
         withWide(tf(.panelQuitApp, ["app": ThisApp.name])) { _ = AppendMenuW(menu, UINT(MF_STRING), menuQuit, $0) }
         var cursor = POINT()
         GetCursorPos(&cursor)
+        // The menu closes at a click elsewhere only while its window is in front; the one that was in front before gets it, and his keys, back (T267).
+        let before = GetForegroundWindow()
         SetForegroundWindow(window)
         // Without TPM_RETURNCMD the choice arrives as WM_COMMAND (Swift imports the BOOL return, which loses the id).
         TrackPopupMenu(menu, UINT(TPM_RIGHTBUTTON), cursor.x, cursor.y, 0, window, nil)
         DestroyMenu(menu)
+        if let before, before != window, GetForegroundWindow() == window { SetForegroundWindow(before) }
         return 0
     case UINT(WM_COMMAND):
         // The menu's choice, and a test's posted choice.
@@ -328,6 +342,9 @@ let stripProcedure: WNDPROC = { window, message, wParam, lParam in
         return 0
     case showMainMessage:
         showMain()
+        return 0
+    case wakeJobMessage:
+        wakeForItsStop(Int32(truncatingIfNeeded: wParam))
         return 0
     case taskbarCreatedMessage:
         // A new Explorer knows no AppBar, so ABM_NEW is asked again even when the old Explorer had granted one. A copy
@@ -400,7 +417,10 @@ let stripProcedure: WNDPROC = { window, message, wParam, lParam in
         // stays so with nobody left to undo it; game mode's changes first, since they resume its own paused jobs. A
         // back-soon close keeps the owner's own pauses for the next Steinra (T174); every other way writes none.
         endGameMode(quitting: true)
-        JobsFile.kept.save(jobControl.wakeAll(keepingOwnerPauses: closingBy == .backSoon))
+        let kept = jobControl.wakeAll(keepingOwnerPauses: closingBy == .backSoon)
+        // Held by this process, they would run the moment it is gone (T278).
+        WorkProbe.leavePaused(kept.flatMap(\.processes))
+        JobsFile.kept.save(kept)
         PostQuitMessage(0)
         return 0
     default:

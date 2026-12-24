@@ -144,6 +144,7 @@ public enum DiskProbe {
             let roots = entries.map { ($0 + "/Saved/Crashes", CacheApp?.none) }
             let group = wholeCache(category, roots, now: now)
             return group.note == .nothingCached ? DiskGroup(category: category, items: [], note: .noCrashReports) : group
+        case .claudeChats: return claudeChats(home: home, now: now, state: claudeNow(home: home))
         case .simulators: return simulators(home: home, now: now)
         case .oldFiles: return oldFiles(.quick, home: home)
         case .renders: return renders(home: home, now: now)
@@ -165,7 +166,7 @@ public enum DiskProbe {
             let paths = names.filter { $0 != ".DS_Store" }.map { trash + "/" + $0 }
             guard !paths.isEmpty else { return DiskGroup(category: category, items: [], note: .trashEmpty) }
             var row = DiskItem(category: category, target: trash, label: .trashEntries(paths.count), paths: paths,
-                               bytes: paths.reduce(0) { $0 + Uninstaller.size(of: $1) }, ticked: false, use: DiskUse(.inTheTrash, now: now))
+                               bytes: ownBytes(of: paths), ticked: false, use: DiskUse(.inTheTrash, now: now))
             row.numbers = paths.map { fileNumber($0) ?? 0 }
             return DiskGroup(category: category, items: [row])
         }
@@ -478,6 +479,10 @@ public enum DiskProbe {
         /// The simulators running now by their UDIDs, and the local snapshots there are; nil when the tool did not say.
         public var bootedSimulators: @Sendable () -> Set<String>?
         public var snapshots: @Sendable () -> [String]?
+        /// Whether a program has a file open in one of these folders, asked right before an emulator goes (`ProcessProbe.hasOpenFile`); nil when nobody can say.
+        public var openFile: @Sendable ([String]) -> Bool?
+        /// T256: which chats run and which programs work in Claude's temporary folder, asked right before something there goes; nil when nobody can say.
+        public var claudeTemp: @Sendable (String) -> ClaudeTemp.Now?
 
         public static let mac = Actions(
             moveToTrash: { try FileManager.default.trashItem(at: URL(fileURLWithPath: $0), resultingItemURL: nil) },
@@ -497,7 +502,9 @@ public enum DiskProbe {
                 BackgroundProbe.run("/usr/bin/xcrun", ["simctl", "list", "devices", "-j"]).flatMap { DiskRules.simulators(json: Data($0.utf8)) }
                     .map { Set($0.filter(\.booted).map(\.udid)) }
             },
-            snapshots: { BackgroundProbe.run("/usr/bin/tmutil", ["listlocalsnapshots", "/"]).map(DiskRules.snapshotDates) })
+            snapshots: { BackgroundProbe.run("/usr/bin/tmutil", ["listlocalsnapshots", "/"]).map(DiskRules.snapshotDates) },
+            openFile: { ProcessProbe.hasOpenFile(under: $0) },
+            claudeTemp: { DiskProbe.claudeNow(home: $0) })
 
         public init(moveToTrash: @escaping @Sendable (String) throws -> Void, erase: @escaping @Sendable (String) throws -> Void,
                     run: @escaping @Sendable (String, [String]) -> (Int32, Refusal?), admin: @escaping @Sendable (String) throws -> Void,
@@ -508,11 +515,13 @@ public enum DiskProbe {
                     ownFolders: @escaping @Sendable () -> [String] = { [] },
                     offeredElsewhere: @escaping @Sendable (String) -> [String] = { _ in [] },
                     holdsProject: @escaping @Sendable (String) -> Bool = { OwnFolderList.holdsProject($0) },
-                    bootedSimulators: @escaping @Sendable () -> Set<String>? = { [] }, snapshots: @escaping @Sendable () -> [String]? = { nil }) {
+                    bootedSimulators: @escaping @Sendable () -> Set<String>? = { [] }, snapshots: @escaping @Sendable () -> [String]? = { nil },
+                    openFile: @escaping @Sendable ([String]) -> Bool? = { ProcessProbe.hasOpenFile(under: $0) },
+                    claudeTemp: @escaping @Sendable (String) -> ClaudeTemp.Now? = { _ in nil }) {
             self.moveToTrash = moveToTrash; self.erase = erase; self.run = run; self.admin = admin
             self.hasFinishedFile = hasFinishedFile; self.stillUntouched = stillUntouched; self.processes = processes
             self.aiStores = aiStores; self.ownFolders = ownFolders; self.offeredElsewhere = offeredElsewhere; self.holdsProject = holdsProject
-            self.bootedSimulators = bootedSimulators; self.snapshots = snapshots
+            self.bootedSimulators = bootedSimulators; self.snapshots = snapshots; self.openFile = openFile; self.claudeTemp = claudeTemp
         }
     }
 
@@ -573,6 +582,7 @@ public enum DiskProbe {
                     guard booted.contains(item.target) else { return nil }
                     if case .simulator(let name, _, _) = item.label { return .refused(.appRunning(name)) } else { return .refused(.appRunning(item.target)) }
                 }
+                if item.category == .derivedData, isBuiltSince(item, openFile: actions.openFile) { return .touchedSinceTheScan(item.target) }
                 guard let app = cacheApp(item.category, root: item.target, home: home) else { return nil }
                 if !askedRunning { askedRunning = true; running = actions.processes()?.map(\.path) }
                 guard let running else { return .refused(.processesUnread) }
@@ -601,6 +611,9 @@ public enum DiskProbe {
             case .androidEmulators:
                 let r = removeEmulator(item, home: home, actions: actions)
                 (problems, went, tore) = (r.problems, r.went, r.tore)
+            case .claudeChats:
+                let r = removeChats(item, home: home, now: now, actions: actions)
+                (problems, went, gone) = (r.problems, r.went, r.gone)
             case .snapshots:
                 if !DiskRules.isSnapshotDate(item.target) { problems.append(.notASnapshot) }
                 else if actions.run("/usr/bin/tmutil", ["deletelocalsnapshots", item.target]).0 != 0 {
@@ -629,8 +642,9 @@ public enum DiskProbe {
                     guard mayGo, OwnFolders.isChild(p, of: item.target), !OwnFolders.isOffered(p, offered(), resolve: realPath) else { problems.append(.outsideTheSafeFolders(p)); continue }
                     let moved = emulators.filter { OwnFolders.isOffered(p, $0.places, resolve: realPath) }
                     if !moved.isEmpty {
-                        guard let processes = actions.processes() else { problems.append(.refused(.processesUnread)); continue }
-                        if moved.contains(where: { avd in processes.contains { DiskRules.runsEmulator(avd.id, $0) } }) { problems.append(.refused(.appRunning("Android Emulator"))); continue }  // not words: the tool's name
+                        guard let processes = actions.processes(), let isOpen = actions.openFile(moved.flatMap(\.places)) else { problems.append(.refused(.processesUnread)); continue }
+                        if !isOpen, processes.contains(where: DiskRules.isUntoldEmulator) { problems.append(.refused(.processesUnread)); continue }
+                        if isOpen || moved.contains(where: { avd in processes.contains { DiskRules.runsEmulator(avd.id, $0) } }) { problems.append(.refused(.appRunning("Android Emulator"))); continue }  // not words: the tool's name
                     }
                     do { try actions.moveToTrash(p); went += 1 } catch where isGone(error) { gone += 1 } catch { problems.append(.refused(Refusal(error))) }
                 }
@@ -702,6 +716,13 @@ public enum DiskProbe {
         return out
     }
 
+    /// Whether a project was built since its row was read, or a build works in its folder now: "built 40 days ago" is no yes to moving that from under it (T284).
+    static func isBuiltSince(_ item: DiskItem, openFile: ([String]) -> Bool?) -> Bool {
+        if case .built(let said) = item.use.fact, let last = NSDictionary(contentsOfFile: item.target + "/info.plist")?["LastAccessedDate"] as? Date,
+           last > said.addingTimeInterval(1) { return true }
+        return openFile(item.paths) == true
+    }
+
     /// Those of a row's paths that are still there. Another file under a listed name of the Trash is not the one he saw listed (T206).
     private static func stillThere(_ item: DiskItem, _ paths: [String]) -> [String] {
         paths.enumerated().filter { i, p in
@@ -710,11 +731,12 @@ public enum DiskProbe {
         }.map(\.element)
     }
 
-    /// What stands of a row now, measured as its size was: of a cache that shares its files with every project only what deleting it gives back. Measured whole, what had
+    /// What stands of a row now, measured as its size was: of a cache that shares its files with every project, a chat's copies and the Trash only what deleting them gives back. Measured whole, what had
     /// stayed of uv's was more than the row had said, and nothing had been freed (the laptop's T223, B13; T242).
     static func measured(_ item: DiskItem, _ paths: [String], home: String) -> UInt64 {
         let there = stillThere(item, paths)
-        let isShared = item.category == .devCaches && DiskRules.devCacheRoots(home: home).contains { $0.path == item.target && DiskRules.sharingTools.contains($0.tool) }
+        let isShared = [.claudeChats, .trash].contains(item.category)
+            || item.category == .devCaches && DiskRules.devCacheRoots(home: home).contains { $0.path == item.target && DiskRules.sharingTools.contains($0.tool) }
         return isShared ? ownBytes(of: there) : there.reduce(0) { $0 + Uninstaller.size(of: $1) }
     }
 

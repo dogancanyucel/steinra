@@ -22,17 +22,37 @@ public enum WinGamerPick {
         WinFreeUp.rows(rows.flatMap(\.program.byPlace), windowsFolder: windowsFolder, ownName: ownName)
     }
 
-    /// The biggest first.
-    /// - jobPIDs: every process of every My jobs row (sessions too): a program holding one is a job's, listed with its
-    ///   Pause and Stop, never offered for Quit or Force Quit (T202, G3-2: a render's ffmpeg or Git Bash's bash, not on
-    ///   the name list, was offered, and Force Quit ended every process of that name).
-    ///   nil: they could not be read, so nothing is offered (T223).
-    public static func lists(_ rows: [WinFreeUp.Row], jobPIDs: Set<UInt32>?, windowsFolder: String, ownName: String) -> Lists {
-        guard let jobPIDs else { return Lists(apps: [], background: []) }
-        let free = lines(rows, windowsFolder: windowsFolder, ownName: ownName).filter { jobPIDs.isDisjoint(with: $0.program.pids) }
+    /// Whether no job of his runs in it. A program holding one is a job's, listed with its Pause and Stop, never offered for Quit or Force Quit (T202, G3-2: a render's ffmpeg or Git
+    /// Bash's bash, not on the name list, was offered, and Force Quit ended every process of that name). Asked again once he has said yes: the question may have stood for minutes, and
+    /// what a job began in meanwhile was ended with that job (T277).
+    /// - jobPIDs: every process of every My jobs row, sessions too. nil: they could not be read, so nothing is offered (T223).
+    public static func isFree(_ p: WinProgram, of jobPIDs: Set<UInt32>?) -> Bool { jobPIDs?.isDisjoint(with: p.pids) ?? false }
+
+    /// The biggest first, and every ticked one: past the eighth place a program of his saved choice was offered at each start of game mode with no line to untick it on (T277).
+    /// - jobPIDs: as `isFree` has it.
+    public static func lists(_ rows: [WinFreeUp.Row], jobPIDs: Set<UInt32>?, ticked: Set<String> = [], windowsFolder: String, ownName: String) -> Lists {
+        let free = lines(rows, windowsFolder: windowsFolder, ownName: ownName).filter { isFree($0.program, of: jobPIDs) }
             .sorted { a, b in (b.program.bytes, a.program.name, a.program.path) < (a.program.bytes, b.program.name, b.program.path) }
-        return Lists(apps: Array(free.filter(\.canQuit).map(\.program).prefix(GamerPick.shown)),
-                     background: Array(free.filter { isBackground($0) }.map(\.program).prefix(GamerPick.shown)))
+        func shown(_ all: [WinFreeUp.Row]) -> [WinProgram] { GamerPick.lines(all.map(\.program), named: ticked, id: id) }
+        return Lists(apps: shown(free.filter(\.canQuit)), background: shown(free.filter { isBackground($0) }))
+    }
+
+    /// Tick all; once every line is ticked, Untick all, which leaves nothing: a saved line that does not run now stood ticked on, and Save choice kept it (T277).
+    public static func tickAll(_ lists: Lists, ticked: Set<String>) -> Set<String> {
+        var choice = GamerPick.Choice(ticked: ticked)
+        choice.tickAll(lists.all.map(id))
+        return choice.ticked
+    }
+
+    /// What Save choice keeps: the ticks, and what the frame has closed since game mode began. Its tick goes with the quit and its line with the program, so his choice, quit first
+    /// and saved then, was stored empty under the word "Saved" (T277). Not told by its line: a program takes a moment to close, and stands there unticked until the next read.
+    public static func saving(ticked: Set<String>, closed: Set<String>) -> [String] { GamerPick.Choice(ticked: ticked, closed: closed).saved.ids }
+
+    /// A press on a line. His untick takes it out of his choice for good, closed by the frame or not.
+    public static func toggle(_ id: String, ticked: inout Set<String>, closed: inout Set<String>) {
+        var choice = GamerPick.Choice(ticked: ticked, closed: closed)
+        choice.toggle(id)
+        (ticked, closed) = (choice.ticked, choice.closed)
     }
 
     /// A windowless program the owner may end from the frame: not Windows' own, Steinra, Claude or a nameless one
@@ -57,9 +77,8 @@ public enum WinGamerPick {
     /// the processes that run from the saved place: told by the first one's path, the other maker's were ended too, or his own not offered (T223).
     public static func offer(_ saved: GamerPick.Saved, rows: [WinFreeUp.Row], jobPIDs: Set<UInt32>?, windowsFolder: String, ownName: String)
         -> (apps: [WinProgram], background: [WinProgram]) {
-        guard let jobPIDs else { return ([], []) }
         let want = Set(saved.ids)
-        let mine = lines(rows, windowsFolder: windowsFolder, ownName: ownName).filter { want.contains(id($0.program)) && jobPIDs.isDisjoint(with: $0.program.pids) }
+        let mine = lines(rows, windowsFolder: windowsFolder, ownName: ownName).filter { want.contains(id($0.program)) && isFree($0.program, of: jobPIDs) }
         return (mine.filter(\.canQuit).map(\.program), mine.filter { isBackground($0) }.map(\.program))
     }
 

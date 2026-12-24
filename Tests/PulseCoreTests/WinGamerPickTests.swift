@@ -33,8 +33,39 @@ import Testing
         WinGamerPick.offer(saved, rows: rows, jobPIDs: jobPIDs, windowsFolder: windows, ownName: "Steinra.exe")
     }
 
-    static func lists(_ rows: [WinFreeUp.Row], jobPIDs: Set<UInt32>? = []) -> WinGamerPick.Lists {
-        WinGamerPick.lists(rows, jobPIDs: jobPIDs, windowsFolder: windows, ownName: "Steinra.exe")
+    static func lists(_ rows: [WinFreeUp.Row], jobPIDs: Set<UInt32>? = [], ticked: Set<String> = []) -> WinGamerPick.Lists {
+        WinGamerPick.lists(rows, jobPIDs: jobPIDs, ticked: ticked, windowsFolder: windows, ownName: "Steinra.exe")
+    }
+
+    /// T277: his saved choice is offered from every program that runs, and the ones past the eighth place had no line: seen and unticked nowhere, offered each time.
+    @Test func whatIsTickedHasALine() {
+        let apps = (1...10).map { Self.program("app\($0).exe", "C:\\Apps\\app\($0).exe", UInt64(100 + $0)) }
+        let tray = (1...9).map { Self.program("tray\($0).exe", "C:\\Tray\\tray\($0).exe", UInt64(50 + $0), window: false) }
+        let ticked: Set = ["c:\\apps\\app1.exe", "c:\\apps\\app9.exe", "c:\\tray\\tray1.exe", "c:\\apps\\gone.exe"], lists = Self.lists(Self.rows(apps + tray), ticked: ticked)
+        #expect(lists.apps.map(\.name) == (3...10).reversed().map { "app\($0).exe" } + ["app1.exe"], "after the biggest eight, among which app9 has its line already")
+        #expect(lists.background.map(\.name) == (2...9).reversed().map { "tray\($0).exe" } + ["tray1.exe"])
+        let offer = Self.offer(GamerPick.Saved(ids: ticked.sorted(), pauseJobs: false), Self.rows(apps + tray)), chosen = WinGamerPick.chosen(lists, ticked: ticked)
+        #expect(chosen.apps == offer.apps && chosen.background == offer.background, "Quit ticked asks what the offer did")
+        #expect(Self.lists(Self.rows(apps), jobPIDs: [1], ticked: ticked).all.isEmpty, "a job's program is not offered, ticked or not")
+    }
+
+    /// T277: Quit ticked first, Save choice then: the next game offered nothing.
+    @Test func whatTheFrameHasClosedIsStillOfHisChoice() {
+        var ticked: Set = ["c:\\b.exe"], closed: Set = ["c:\\game bar.exe", "c:\\chat.exe"]
+        #expect(WinGamerPick.saving(ticked: ticked, closed: closed) == ["c:\\b.exe", "c:\\chat.exe", "c:\\game bar.exe"])
+        // It stayed open, or runs again: his tick and untick take it out, as they do any line.
+        WinGamerPick.toggle("c:\\chat.exe", ticked: &ticked, closed: &closed)
+        #expect(ticked == ["c:\\b.exe", "c:\\chat.exe"] && closed.count == 2)
+        WinGamerPick.toggle("c:\\chat.exe", ticked: &ticked, closed: &closed)
+        #expect(WinGamerPick.saving(ticked: ticked, closed: closed) == ["c:\\b.exe", "c:\\game bar.exe"])
+    }
+
+    @Test func untickAllLeavesNothing() {
+        let lists = Self.lists(Self.rows([Self.program("a.exe", "C:\\a.exe", 9), Self.program("b.exe", "C:\\b.exe", 5, window: false)]))
+        let some = WinGamerPick.tickAll(lists, ticked: ["c:\\a.exe", "c:\\gone.exe"])
+        #expect(some == ["c:\\a.exe", "c:\\b.exe", "c:\\gone.exe"], "a saved line that does not run now stays his")
+        #expect(WinGamerPick.tickAll(lists, ticked: some).isEmpty)
+        #expect(WinGamerPick.tickAll(Self.lists([]), ticked: ["c:\\gone.exe"]) == ["c:\\gone.exe"], "no line, nothing to untick")
     }
 
     /// Two programs of one file name as Windows' list shows them: process 1 runs from the first place, 2 from the second, the bigger one.

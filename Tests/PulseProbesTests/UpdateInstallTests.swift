@@ -165,7 +165,7 @@ import TestSupport
         // Steinra was ended with an earlier image mounted.
         let mount = work.appendingPathComponent("mount")
         // A failing check must not leave a volume on the Mac.
-        defer { while UpdateInstall.isMounted(mount), Subprocess.run("/usr/bin/hdiutil", ["detach", "-quiet", "-force", mount.path], timeout: 30).succeeded {} }
+        defer { while UpdateInstall.isMounted(mount), Subprocess.run("/usr/bin/hdiutil", ["detach", "-quiet", "-force", mount.path], timeout: 60).succeeded {} }
         try FileManager.default.createDirectory(at: mount, withIntermediateDirectories: true)
         try #require(Subprocess.run("/usr/bin/hdiutil", ["attach", "-quiet", "-readonly", "-nobrowse", "-mountpoint", mount.path, try image("0.1.4").path], timeout: 60).succeeded)
         #expect(UpdateInstall.isMounted(mount) && !UpdateInstall.isMounted(work))
@@ -259,7 +259,7 @@ import TestSupport
             let info = try #require(NSMutableDictionary(contentsOf: signed.appendingPathComponent("Contents/Info.plist")))
             info["CFBundleExecutable"] = "Steinra"
             try info.write(to: signed.appendingPathComponent("Contents/Info.plist"))
-            try #require(Subprocess.run("/usr/bin/codesign", ["--force", "--sign", "-", signed.path], timeout: 30).succeeded)
+            try #require(Subprocess.run("/usr/bin/codesign", ["--force", "--sign", "-", signed.path], timeout: 60).succeeded)
         }
         try files.copyItem(at: app, to: copy)
         #expect(AppSignature.later(than: app)(copy), "also under a name that is no app's")

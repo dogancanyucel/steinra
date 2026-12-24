@@ -32,6 +32,10 @@ import Testing
         #expect(Self.words(.work(late), by: Self.times([Self.gate(20, ran: 600)])).end == "past its typical 8m")
         #expect(Self.words(.work(late)).facts == "in the background · CPU 108% · 5.0 GB · 10m so far")
         #expect(Self.words(.work(Self.work(cpu: nil))).facts.hasPrefix("CPU … · 5.0 GB"))
+        // T272: the simulator a test runs in, whose memory and CPU are in the numbers.
+        var test = Self.work()
+        test.simulators = ["iPhone 18 Pro · iOS 27.2"]
+        #expect(Self.words(.work(test)).facts == "iPhone 18 Pro · iOS 27.2 · CPU 108% · 5.0 GB · 2m so far")
     }
 
     @Test func aPausedJobStandsAndTheClaudeAppHasNoEnd() {

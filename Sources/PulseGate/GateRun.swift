@@ -47,8 +47,8 @@ struct GateRun {
         let id = options.id ?? GateFiles.newID()
         /// Every way out once the id is known writes the done record first, so MCP's job_status reads how it ended
         /// (T39: an early exit wrote none, and job_status read "starting" for ever).
-        func end(_ code: Int32, _ waitEnd: GateWaitEnd? = nil, stopped: Bool? = nil) -> Int32 {
-            files.end(.init(id: id, exitCode: code, endedAt: Date(), waitEnd: waitEnd, stopped: stopped))
+        func end(_ code: Int32, _ waitEnd: GateWaitEnd? = nil, stopped: Bool? = nil, byOwner: Bool? = nil, most: UInt64? = nil) -> Int32 {
+            files.end(.init(id: id, exitCode: code, endedAt: Date(), waitEnd: waitEnd, stopped: stopped, byOwner: byOwner, mostMemory: most))
             return code
         }
         let startAfter: Date?
@@ -69,7 +69,7 @@ struct GateRun {
         var request = GateRequest(
             id: id, name: options.jobName, folder: folder,
             command: options.command, needRAM: options.ramGB.map { UInt64($0 * Double(1 << 30)) }, gpu: options.gpu,
-            client: Steinra.key(getpid()), askedAt: Date(), via: options.via, startAfter: startAfter)
+            client: Steinra.key(getpid()), askedAt: Date(), via: options.via, startAfter: startAfter, inside: GateClient.askedIn())
         // Before the request is there for the owner to cancel: a stop that came in between was dropped.
         let stop = GateStop()
         // An agent that read our lines through a pipe may be gone (`steinra run … 2>&1 | head -1`): macOS ends a process that writes to nobody before
@@ -93,6 +93,8 @@ struct GateRun {
             return end(128 + signalled, waitEnd)
         }
         let pid: pid_t
+        // The job's own steps that ask for themselves say whose they are (T269).
+        setenv(Gate.insideVariable, id, 1)
         switch spawn(options.command, defaults: stop.taken + pipes) {
         case .success(let p): pid = p
         case .failure(let e):
@@ -105,8 +107,15 @@ struct GateRun {
         // The job itself runs on (the laptop's 92464422).
         do { try files.ask(request) } catch { Steinra.say("could not tell Steinra the job's process: \(error.localizedDescription)") }
         return withExtendedLifetime(stop) {
-            let code = waitForChild(pid)
-            return end(code, stopped: stop.passedOn ? true : nil)
+            let ended = waitForChild(pid, id: id, asked: request.needRAM)
+            // Asked before `end`: with the request gone the next look takes the grant away. A stop its agent asked for itself is no news to it.
+            let byOwner = !stop.passedOn && files.wasStoppedByOwner(id, now: Date())
+            let code = end(ended.code, stopped: stop.passedOn || byOwner ? true : nil, byOwner: byOwner ? true : nil, most: ended.most)
+            if byOwner { Steinra.say(GateText.stoppedByOwner) }
+            // One that was stopped had not come to its most yet.
+            if !stop.passedOn, !byOwner, let most = ended.most,
+               let note = GateText.askNote(most: most, asked: request.needRAM, exit: code, physical: ProcessInfo.processInfo.physicalMemory) { Steinra.say(note) }
+            return code
         }
     }
 
@@ -147,12 +156,30 @@ struct GateRun {
         return rc == 0 ? .success(pid) : .failure(SpawnError(code: rc))
     }
 
-    private func waitForChild(_ pid: pid_t) -> Int32 {
-        var status: Int32 = 0
-        while waitpid(pid, &status, 0) == -1 {
-            if errno != EINTR { return 1 }
+    /// The job's exit code, and the most memory Steinra has seen it hold. Woken by the job's end at once; between, every 5 s (Steinra looks no oftener) it reads whether the job
+    /// stands paused, which its agent is told: it waited for a render that was paused because it filled the memory itself (T266).
+    private func waitForChild(_ pid: pid_t, id: String, asked: UInt64?) -> (code: Int32, most: UInt64?) {
+        let queue = kqueue()
+        defer { if queue >= 0 { close(queue) } }
+        var status: Int32 = 0, most: UInt64?, stood = false
+        while true {
+            let got = waitpid(pid, &status, queue >= 0 ? WNOHANG : 0)
+            if got == pid { break }
+            if got == -1, errno != EINTR { return (1, most) }
+            guard queue >= 0 else { continue }
+            var ends = kevent(ident: UInt(pid), filter: Int16(EVFILT_PROC), flags: UInt16(EV_ADD | EV_ONESHOT), fflags: NOTE_EXIT, data: 0, udata: nil)
+            var event = kevent(), limit = timespec(tv_sec: 5, tv_nsec: 0)
+            // One that has ended meanwhile is no error to stop at: `waitpid` says so.
+            guard kevent(queue, &ends, 1, &event, 1, &limit) == 0 else { continue }
+            guard let state = files.state(), state.isFresh(now: Date()), let job = state.running.first(where: { $0.id == id }) else { continue }
+            if let held = job.mostMemory { most = max(most ?? 0, held) }
+            if job.paused != stood {
+                stood = job.paused
+                Steinra.say(GateText.stands(stood, in: state, most: most, asked: asked))
+            }
         }
+        if let held = files.state()?.running.first(where: { $0.id == id })?.mostMemory { most = max(most ?? 0, held) }
         let signalled = status & 0x7f
-        return signalled == 0 ? (status >> 8) & 0xff : 128 + signalled
+        return (signalled == 0 ? (status >> 8) & 0xff : 128 + signalled, most)
     }
 }

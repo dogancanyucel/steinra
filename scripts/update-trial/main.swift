@@ -12,6 +12,13 @@ if given.count == 3, given[0] == "fetch", let version = NewVersion.Number(given[
     print("fetch=\(failure.map { "\($0)" } ?? "saved") seconds=\(String(format: "%.1f", Date().timeIntervalSince(began))) metered=\(MeteredConnection.isInUse())")
     exit(failure == nil ? 0 : 1)
 }
+// PulseUpdateTrial pause <pid>: pauses a program as Steinra does and stands until it is killed, for the test that the pause ends with it (T278, `BoundPauseTests`).
+if given.count == 2, given[0] == "pause", let pid = Int32(given[1]) {
+    let paused = WorkProbe.pause([WorkProbe.key(pid)]).count
+    FileHandle.standardOutput.write(Data("paused=\(paused)\n".utf8))
+    Thread.sleep(forTimeInterval: 60)
+    exit(0)
+}
 guard given.count == 7, let bytes = Int(given[4]), let key = Data(base64Encoded: given[5]) else { print("usage"); exit(2) }
 let swap = WinUpdateSwap(folder: given[0])
 let plan = WinUpdate.Plan(from: given[2], to: given[3], bytes: bytes, app: given[1])

@@ -1,5 +1,5 @@
-import Darwin
-import Foundation
+import AppKit
+import CryptoKit
 import PulseCore
 
 // The maker's own terminal tool (T204), never in a release. `make`, `backup` and `restore` are the owner's: they need his password
@@ -27,12 +27,9 @@ func onlyInTerminal() {
     guard isatty(STDIN_FILENO) == 1, isatty(STDOUT_FILENO) == 1 else { stop("this step is the owner's: run it in Terminal") }
 }
 
-/// Ctrl-C or a closed window must not leave the private half on the clipboard.
-let watched: [any DispatchSourceSignal] = [SIGINT, SIGTERM, SIGHUP].map { number in
-    signal(number, SIG_IGN)
-    let source = DispatchSource.makeSignalSource(signal: number, queue: .global())
-    source.setEventHandler { SecretClipboard().clear(); exit(128 + number) }
-    return source
+func saveCopy(of key: P256.Signing.PrivateKey) {
+    let clipboard = SecretClipboard()
+    withExtendedLifetime(ClipboardGuard(clipboard)) { UpdateKey.saveCopy(of: key, on: clipboard, ask: ask) }
 }
 
 let key = UpdateKey(), arguments = Array(CommandLine.arguments.dropFirst())
@@ -42,21 +39,15 @@ do {
         onlyInTerminal()
         let made = try key.make()
         say("The key is made and in your login keychain, as \"\(UpdateKey.label)\".")
-        watched.forEach { $0.resume() }
-        UpdateKey.saveCopy(of: made, ask: ask)
+        saveCopy(of: made)
         say("\nDone: the saved copy is right and the clipboard is empty.\nIts public half, which the app will hold:\n\(made.publicKey.rawRepresentation.base64EncodedString())")
     case ("backup", 1):
         onlyInTerminal()
-        let kept = try key.privateHalf()
-        watched.forEach { $0.resume() }
-        UpdateKey.saveCopy(of: kept, ask: ask)
+        saveCopy(of: try key.privateHalf())
         say("\nDone: the saved copy is right and the clipboard is empty.")
     case ("restore", 1):
         onlyInTerminal()
-        let saved = try UpdateKey.key(SecretClipboard().text ?? "")
-        guard saved.publicKey.rawRepresentation == NewVersion.makersKey else { throw UpdateKey.Trouble.notTheAppsKey }
-        try key.store(saved)
-        SecretClipboard().clear()
+        try key.restore()
         say("The key is in this Mac's login keychain and the clipboard is empty.")
     case ("show", 1):
         guard let half = try key.publicHalf() else { throw UpdateKey.Trouble.notMade }
@@ -66,6 +57,13 @@ do {
         guard let system = NewVersion.System(rawValue: arguments[2]), let version = NewVersion.Number(arguments[3]) else { stop(usage, 64) }
         say("macOS asks for your login password to sign \(arguments[1]) as \(ThisApp.name) \(version) for \(system.rawValue): press Allow, not Always Allow.")
         say("signed: \(try key.sign(URL(fileURLWithPath: arguments[1]), system: system, version: version).path)")
+    case ("hold", 2):   // For UpdateKeyTests alone: a stand-in on a pasteboard of the test's own, as `backup` holds the key, until a signal or the end of input.
+        let clipboard = SecretClipboard(board: NSPasteboard(name: .init(arguments[1])))
+        withExtendedLifetime(ClipboardGuard(clipboard)) {
+            clipboard.put("stand-in")
+            while readLine() != nil {}
+        }
+        clipboard.clear()
     default:
         stop(usage, 64)
     }

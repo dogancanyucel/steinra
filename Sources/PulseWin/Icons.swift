@@ -11,7 +11,7 @@ extension GlassPixels {
     /// the grid it was worked out on.
     func icon(_ icon: LineIcon, x: Double, y: Double, size: Double, _ colour: UInt32, alpha: Double = 1) {
         let pixels = Int(size.rounded())
-        guard pixels > 0 else { return }
+        guard pixels > 0, !drawsNothing else { return }
         let key = "\(icon)-\(pixels)"
         let mask: [Float]
         if let known = iconMasks[key] {

@@ -8,7 +8,7 @@ import PulseCore
 public enum AIModelFolders {
     public static func scan(_ places: DiskFolders.Places, now: Date = Date()) -> WinDiskGroup {
         let log = ollamaLogs(local: places.local)
-        let (models, unread) = models(places, stores: stores(places, ollamaLog: log))
+        let (models, unread, _) = models(places, stores: stores(places, ollamaLog: log))
         let processes = models.isEmpty ? [] : running() ?? []
         let loads = models.contains { $0.app == .ollama } ? AIModels.ollamaLoads(log) : [:]
         let items = models.map { m -> WinDiskItem in
@@ -22,10 +22,11 @@ public enum AIModelFolders {
 
     /// The models in the stores as their own indexes say now, and whether something of them could not be read. Asked again right
     /// before a model goes: another one may use its files by then (`WinAIModels.isStillWhole`).
-    static func models(_ places: DiskFolders.Places, stores: WinAIModels.Stores) -> (models: [AIModels.Model], unread: Bool) {
+    /// - closed: LM Studio's folders that could not be listed. The other apps' lie in the cache roots, read or not.
+    static func models(_ places: DiskFolders.Places, stores: WinAIModels.Stores) -> (models: [AIModels.Model], unread: Bool, closed: [String]) {
         let home = places.home, local = places.local
         var models: [AIModels.Model] = []
-        var unread = false
+        var unread = false, closed: [String] = []
         for store in stores.ollama {
             // Whose file a blob is, only all the manifests together say: with one unread, no model of the store is listed.
             if let manifests = ollamaManifests(store + "\\manifests"), manifests.values.allSatisfy({ AIModels.ollamaManifest($0) != nil }) {
@@ -42,11 +43,12 @@ public enum AIModelFolders {
         // LM Studio: <root>\<publisher>\<model>\, every file in it the model's; a folder with no weights right in it is
         // no model.
         for root in stores.lmStudio {
-            guard let publishers = listed(root, unread: &unread) else { continue }
+            guard let publishers = listed(root, unread: &unread) else { closed.append(root); continue }
             for publisher in publishers where publisher.isFolder {
-                guard let folders = listed(publisher.path, unread: &unread) else { continue }
+                guard let folders = listed(publisher.path, unread: &unread) else { closed.append(publisher.path); continue }
                 for m in folders where m.isFolder {
-                    let inside = files(in: m.path)
+                    let (inside, _, isWhole) = below(m.path)
+                    if !isWhole { unread = true; closed.append(m.path) }
                     guard AIModels.isLMStudioModel(inside, in: m.path) else { continue }
                     let model = AIModels.Model(app: .lmStudio, name: publisher.name + "/" + m.name, target: m.path,
                                                files: inside, paths: [m.path])
@@ -59,7 +61,7 @@ public enum AIModelFolders {
                 models.append(AIModels.Model(app: app, name: f.name, target: f.path, files: [f.path], paths: [f.path]))
             }
         }
-        return (models, unread)
+        return (models, unread, closed)
     }
 
     /// Where Ollama and LM Studio keep models now (T109). Ollama: `OLLAMA_MODELS` (`places.ollamaModels`) and every
@@ -154,28 +156,34 @@ public enum AIModelFolders {
         return kept.joined(separator: "\n")
     }
 
-    /// Every file below a model folder (what a running program may name), links never followed: two junctions back to
+    /// Every file and folder below a folder (what a running program may name), links never followed: two junctions back to
     /// the folder made the walk double at every level, and the scan never ended (T202, G2-5).
-    static func files(in folder: String) -> [String] {
-        var out: [String] = [], stack = [folder]
+    /// - isWhole: false when a folder could not be listed: taken for an empty one, an emulator with such a folder went in part, for good (T254).
+    static func below(_ folder: String) -> (files: [String], folders: [String], isWhole: Bool) {
+        var files: [String] = [], folders: [String] = [], isWhole = true, stack = [folder]
         while let f = stack.popLast() {
-            for k in DiskFolders.children(of: f) ?? [] {
-                if !k.isFolder { out.append(k.path) } else if !k.isLink { stack.append(k.path) }
+            guard let inside = DiskFolders.children(of: f) else { isWhole = false; continue }
+            for k in inside {
+                if !k.isFolder { files.append(k.path); continue }
+                folders.append(k.path)
+                if !k.isLink { stack.append(k.path) }
             }
         }
-        return out
+        return (files, folders, isWhole)
     }
 
     /// Right before a model goes (`DiskFolders.moveToRecycleBin`): who holds it now, read again, and Docker's index
     /// rewritten without it. No problem = its files may move. `stores`: read again for this move (`stores(_:)`).
     /// - paths: the model's own files as they are now: one it shared with a model that has just gone was in neither row, and stayed on the
     ///   disk on no page, weights and all (T214, the Mac's T206).
-    static func release(_ item: WinDiskItem, _ places: DiskFolders.Places, stores: WinAIModels.Stores) -> (problem: DiskProblem?, paths: [String]) {
+    static func release(_ item: WinDiskItem, _ places: DiskFolders.Places, stores: WinAIModels.Stores,
+                        running: () -> [AIModels.RunningCommand]? = { AIModelFolders.running() }) -> (problem: DiskProblem?, paths: [String]) {
         let index = WinAIModels.docker(home: places.home) + "\\models.json"
+        // Before who holds it is asked: every manifest is read for this, and a model loaded meanwhile lost its weights (T251).
+        let now = models(places, stores: stores)
         let step = WinAIModels.release(paths: item.paths, local: places.local, home: places.home, stores: stores,
                                        processes: running(), index: FileManager.default.contents(atPath: index))
         if let problem = step.problem { return (problem, []) }
-        let now = models(places, stores: stores)
         guard WinAIModels.isStillWhole(paths: item.paths, now: now.models, unread: now.unread) else { return (.touchedSinceTheScan(item.paths.first ?? ""), []) }
         let own = now.models.first { $0.paths.first == item.paths.first }?.paths ?? item.paths
         // Asked of each file before the first one goes: with its manifest gone or Docker's index rewritten, weights that were held stayed on the disk on no

@@ -158,6 +158,83 @@ import Testing
         #expect(atHome(Self.session) == JobOwner(name: "same", chat: 5904) && atHome(Self.session + [other]) == JobOwner(name: "same"))
     }
 
+    /// T229: `python red-check.py` runs on under a chat's bg-guard whose own shell is gone, and asks for a job (cairn's, 2026-12-23): the job is the chat's, as the script is.
+    /// It stood on "Other" under the script's name. An editor the chat opened hands the chat's ids on too, but has a window: what runs in it is his.
+    @Test func aScriptOfAChatHandsItsChatOn() throws {
+        let script = Self.p(82, 6699, Self.python, age: 300), shell = Self.p(81, 82, Self.bash, age: 200)
+        let client = Self.p(80, 81, Self.steinraExe, age: 60), step = Self.p(84, 80, Self.python, age: 50)
+        var waiting: JobOwners.Found?
+        func look(_ ps: [WinProcess], said: StartedBy?, window: Bool = false, last: [WorkItem] = []) throws -> WorkItem {
+            let rows = WinWork.find(ps + [script, shell, client, step], previous: [:], interval: 0, now: Self.t0, cwd: { _ in Self.steinra },
+                                    arguments: { [82: ["python.exe", "tools\\red-check.py"], 84: ["python.exe", "step.py"]][$0] }, hasWindow: { window && $0 == 82 },
+                                    chatName: { $0 == 5904 ? "one" : nil }, chatIDs: { $0 == 5904 ? ["a"] : [] }, startedBy: { _ in said }, last: last,
+                                    nameless: [80], owner: { found, _ in waiting = found }, home: "C:\\Users\\me")
+            return try #require(rows.first { $0.pid == 84 })
+        }
+        let one = JobOwner(name: "one", chat: 5904), session = Self.session + [Self.p(5905, 11564, Self.code, age: 1900)]
+        let ours = try look(session, said: .chat(["a"]))
+        #expect(ours.owner == one && ours.detail == "Claude Code · one" && ours.session == 5904, "\(ours)")
+        #expect(waiting?.owner == one && waiting?.isAbove == true, "while it waits: \(String(describing: waiting))")
+        let closed = try look([], said: .chat(["a"]), last: [ours])
+        #expect(closed.owner == one && closed.detail == "Claude Code · one" && closed.session == nil, "its chat closed, the name stays: \(closed)")
+
+        let his = try look(session, said: .chat(["a"]), window: true)
+        #expect(his.owner == nil && his.detail == "red-check" && his.session == nil && waiting?.name == "red-check", "in a window of his: \(his)")
+        #expect(try look(session, said: .noChat).detail == "red-check", "no chat stands behind the script")
+        let late = try look([], said: .chat(["a"]))
+        #expect(late.owner == JobOwner(name: "steinra") && late.detail == "steinra" && waiting?.owner == late.owner, "its chat had closed before it was first seen: its project (the Mac's T249)")
+        #expect(try look([], said: .chat(["a"]), last: [late]).owner == late.owner)
+        // The first read came before Windows showed what the job says: not his for good.
+        let early = try look(session, said: nil)
+        #expect(early.owner == nil && early.detail == "red-check")
+        #expect(try look(session, said: .chat(["a"]), last: [early]).owner == one)
+        // A terminal had started the script, and has closed since: his.
+        var typed = early
+        typed.detail = "Terminal"
+        #expect(try look(session, said: .chat(["a"]), last: [typed]).owner == nil)
+    }
+
+    /// T251 (the Mac's T250): a daemon a chat once started carries that chat for good; a job he gives it from his own terminal is his. Windows does not show what a Git
+    /// Bash program carries, so the job's own steps are asked, then what stands above it, the nearest first.
+    @Test func theNearestSaysWhoStartedAJob() throws {
+        let pueued = Self.p(90, 6700, "C:\\Tools\\pueued.exe", age: 900), shell = Self.p(91, 90, Self.bash, age: 200), client = Self.p(92, 91, Self.steinraExe, age: 60), step = Self.p(93, 92, Self.python, age: 50)
+        func look(_ said: [Int32: StartedBy], steps: [WinProcess]) throws -> (row: WorkItem, waiting: JobOwners.Found) {
+            var found: JobOwners.Found?
+            let rows = WinWork.find(Self.session + [pueued, shell, client] + steps, previous: [:], interval: 0, now: Self.t0, cwd: { _ in Self.steinra }, chatName: { $0 == 5904 ? "one" : nil },
+                                    chatIDs: { $0 == 5904 ? ["a"] : [] }, startedBy: { said[$0.pid] }, nameless: [92], owner: { f, _ in found = f }, home: "C:\\Users\\me")
+            return (try #require(rows.first { $0.pid == 93 }), try #require(found))
+        }
+        let its = StartedBy.chat(["a"])
+        for said in [[90: its, 93: .noChat], [90: its, 91: .noChat]] as [[Int32: StartedBy]] {
+            let his = try look(said, steps: [step])
+            #expect(his.row.owner == nil && his.row.detail == "pueued" && his.waiting.owner == nil && his.waiting.name == "pueued", "\(said): \(his)")
+        }
+        let chats = try look([90: .noChat, 93: its], steps: [step])
+        #expect(chats.row.owner?.chat == 5904 && chats.waiting.owner?.chat == 5904, "a chat's job in a daemon of his")
+        #expect(try look([90: its], steps: [step]).row.owner?.chat == 5904, "nobody nearer says anything")
+    }
+
+    /// T251 (the Mac's T250): a script in a window of his names the chat that opened the window. It is the window's, and stays so once that has closed: the script alone
+    /// was named, and the next read gave its job to the chat.
+    @Test func aJobOfAnAppStaysTheAppsOnceThatHasClosed() throws {
+        let cursor = Self.p(95, 6701, "C:\\Users\\me\\AppData\\Local\\Programs\\cursor\\Cursor.exe", age: 900), tmux = Self.p(95, 6701, "C:\\msys64\\usr\\bin\\tmux.exe", age: 900)
+        let terminal = Self.p(95, 6701, "C:\\Program Files\\WindowsApps\\WindowsTerminal.exe", age: 900)
+        let script = Self.p(96, 95, Self.python, age: 300), shell = Self.p(97, 96, Self.bash, age: 200), client = Self.p(98, 97, Self.steinraExe, age: 60), step = Self.p(99, 98, Self.python, age: 50)
+        for (above, windows, name) in [(cursor, [95], "Cursor"), (tmux, [], "tmux"), (terminal, [95], "Terminal")] as [(WinProcess, Set<Int32>, String)] {
+            var last: [WorkItem] = [], askers: [JobKey: String] = [:]
+            for (n, ps) in [[above], [], []].enumerated() as EnumeratedSequence<[[WinProcess]]> {
+                var found: JobOwners.Found?, asked: [JobKey: String] = [:]
+                last = WinWork.find(Self.session + ps + [script, shell, client, step], previous: [:], interval: 0, now: Self.t0, cwd: { _ in Self.steinra },
+                                    arguments: { [96: ["python.exe", "pipeline.py"], 99: ["python.exe", "step.py"]][$0] }, hasWindow: { windows.contains($0) }, chatName: { $0 == 5904 ? "one" : nil },
+                                    chatIDs: { $0 == 5904 ? ["a"] : [] }, startedBy: { _ in .chat(["a"]) }, last: last, askers: askers, nameless: [98],
+                                    owner: { f, row in found = f; asked[f.key] = row }, home: "C:\\Users\\me")
+                askers = asked
+                let row = try #require(last.first { $0.pid == 99 })
+                #expect(row.owner == nil && row.detail == name && found?.owner == nil && found?.name == name, "read \(n): \(row) \(String(describing: found))")
+            }
+        }
+    }
+
     /// T229: a chat works while a job of its own does; else what Claude Code says. A job only the folder gives to one of two chats says nothing of either.
     @Test func aChatWorksWhileItsJobDoes() {
         func item(_ kind: WorkItem.Kind, _ pid: Int32, session: Int32? = nil, owner: JobOwner? = nil) -> WorkItem {
@@ -167,6 +244,17 @@ import Testing
         let items = [item(.claudeSession, 1), item(.claudeSession, 2), item(.claudeSession, 3), item(.claudeSession, 4),
                      item(.command, 11, session: 1, owner: JobOwner(name: "one", chat: 1)), item(.command, 12, session: 2, owner: JobOwner(name: "steinra"))]
         #expect(WinWork.states(items) { [1: idle, 2: idle, 3: .working][$0] } == [1: .working, 2: idle, 3: .working], "the fourth: nobody can say")
+    }
+
+    /// T258: before its job's CPU is read nobody can say whether a chat works, and its card says neither.
+    @Test func aChatIsNotIdleWhileItsJobsCPUIsUnread() {
+        let idle = SessionActivity.State.idle(since: Self.t0)
+        func state(_ cpu: Double?, said: SessionActivity.State?, owner: JobOwner = JobOwner(name: "one", chat: 1)) -> SessionActivity.State? {
+            WinWork.states([WorkItem(kind: .claudeSession, name: "Claude Code", detail: "one", cpuPercent: nil, bytes: 0, started: nil, pid: 1),
+                            WorkItem(kind: .command, name: "game", detail: "", cpuPercent: cpu, bytes: 0, started: nil, pid: 11, session: 1, owner: owner)]) { _ in said }[1]
+        }
+        #expect(state(nil, said: idle) == nil && state(0, said: idle) == idle && state(20, said: idle) == .working && state(nil, said: .working) == .working)
+        #expect(state(nil, said: idle, owner: JobOwner(name: "steinra")) == idle, "one only the folder gives to it says nothing of it")
     }
 
     /// T229: under a session its chat's card, under a terminal none.
@@ -684,6 +772,34 @@ import Testing
         let top = WinWork.heatMakers(ps, previous: [1: 0, 2: 0, 3: 0, 4: 0, 5: 0], interval: 2, now: Self.t0) { [1: "C:\\Users\\me\\Cairn", 3: "C:\\Windows\\System32"][$0] }
         #expect(top == [HeatMaker(name: "blender", count: 2, percent: 900, folder: "C:\\Users\\me\\Cairn"), HeatMaker(name: "python", count: 1, percent: 250)])
         #expect(HeatMakers.line(top, home: "C:\\Users\\me") == "blender ×2 900 % (from ~\\Cairn), python 250 %")
+    }
+
+    /// T277: of a suite of short programs hardly one is there to be named: what runs in a job of the gate's goes by the job's name and its own account, once.
+    @Test func aGateJobThatKeepsTheLaptopHotIsNamedAsOne() {
+        func p(_ pid: Int32, _ path: String, _ seconds: Double) -> WinProcess { WinProcess(pid: pid, ppid: 1, path: path, cpuNanos: UInt64(seconds * 1e9), started: Self.t0.addingTimeInterval(-60)) }
+        let ps = [p(1, Self.python, 6), p(6, Self.python, 5), p(7, "C:\\x\\git.exe", 3), p(8, "C:\\x\\tool.exe", 2)]
+        let gate = [WinWork.GateUse(name: "kit-suite", percent: 512, members: [6, 7], folder: "C:\\Users\\me\\kit"), WinWork.GateUse(name: "waits", percent: 3, members: [9], folder: nil)]
+        let top = WinWork.heatMakers(ps, previous: [1: 0, 6: 0, 7: 0, 8: 0], interval: 2, now: Self.t0, gate: gate) { _ in nil }
+        #expect(HeatMakers.line(top, home: "C:\\Users\\me") == "kit-suite 512 % (from ~\\kit), python 300 %, tool 100 %")
+    }
+
+    /// T277: a compiler that lives for four seconds is at no two reads of the processes; what it has used since it began is its build's. A Blender window that opens is busy for a
+    /// moment and no render for it.
+    @Test func aProgramBegunSinceTheReadBeforeCountsForItsJob() throws {
+        func begun(_ pid: Int32, _ ppid: Int32, _ path: String, used: Double, ago: TimeInterval) -> WinProcess {
+            WinProcess(pid: pid, ppid: ppid, path: path, cpuNanos: UInt64(used * 1e9), started: Self.t0.addingTimeInterval(-ago))
+        }
+        let before = Self.session + [Self.p(70, 13584, Self.python, age: 60)]
+        let now = before + [begun(71, 70, "C:\\x\\cl.exe", used: 1.2, ago: 1.5), begun(72, 70, "C:\\x\\cl.exe", used: 9, ago: 30), begun(73, 70, "C:\\x\\cl.exe", used: 9, ago: -5),
+                            begun(80, 4, Self.blender, used: 1.9, ago: 1.5)]
+        func rows(_ interval: TimeInterval) -> [WorkItem] {
+            WinWork.find(now, previous: Dictionary(uniqueKeysWithValues: before.map { ($0.pid, $0.cpuNanos) }), interval: interval, now: Self.t0, cwd: { _ in Self.steinra },
+                         arguments: { [70: ["python.exe", "build.py"]][$0] }, home: "C:\\Users\\me")
+        }
+        let job = try #require(rows(2).first { $0.pid == 70 })
+        #expect(job.name == "build" && abs((job.cpuPercent ?? 0) - 60) < 0.01, "neither one that ran before and was not seen, nor one of a clock set back: \(job)")
+        #expect(!rows(2).contains { $0.pid == 80 })
+        #expect(rows(0).first { $0.pid == 70 }?.cpuPercent == nil, "the first read tells nothing")
     }
 
     /// T205: a recorder that starts with Windows (the Startup folder: Explorer starts it) is listed as a render, but only the owner puts it

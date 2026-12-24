@@ -276,39 +276,23 @@ import Testing
         #expect(s.run == command && s.wait == [render] && o.waitReason == .gamerMode)
     }
 
-    /// T148 S2 (owner 2026-12-19): moving the running #1 down never pauses it; the move decides only who starts next,
-    /// so the new #1 waits for room while the old one still runs, and starts when it comes or the old one ends.
-    @Test func movingTheRunningFirstDownNeverPausesIt() {
+    /// T290 (owner, 2026-12-24, in place of T148 S2's "never pauses it"): the running #1 moved down stands still, and the new one runs at once, whatever room there is.
+    @Test func movingTheRunningFirstDownHasItWait() {
         let short = Self.reading(freeGB: Gate.margin / Self.gb - 1)
-        func moved() -> RunOrder {
-            var o = RunOrder()
-            o.add(render, name: "a", gpu: true, present: [])
-            o.add(command, name: "b", gpu: false, present: [])
-            _ = o.step(living: [render, command], work: [], now: Self.t0, reading: short)
-            o.move(render, by: 1)
-            return o
-        }
-        var o = moved()
+        var o = RunOrder()
+        o.add(render, name: "a", gpu: true, present: [])
+        o.add(command, name: "b", gpu: false, present: [])
+        _ = o.step(living: [render, command], work: [], now: Self.t0, reading: short)
+        o.move(render, by: 1)
         var s = o.step(living: [render, command], work: [], now: Self.t0 + 1, reading: short)
-        #expect(s.run == nil && s.alsoRun == [render] && s.wait == [command], "the running job runs on, the new #1 is next")
-        #expect(!o.isRunning(command) && o.waitReason != nil && o.entries.map(\.key) == [command, render])
-        s = o.step(living: [render, command], work: [], now: Self.t0 + 3, reading: nil)
-        #expect(s.wait == [command] && o.waitReason == .unread, "no reading is not room")
-        s = o.step(living: [render, command], work: [], now: Self.t0 + 5, reading: Self.reading())
-        #expect(s.run == command && s.alsoRun == [render] && s.wait.isEmpty, "room came")
-        s = o.step(living: [render, command], work: [], now: Self.t0 + 7, reading: short)
-        #expect(s.run == command && s.alsoRun == [render], "let run, it is not paused again")
-
-        o = moved()
-        _ = o.step(living: [render, command], work: [], now: Self.t0 + 1, reading: short)
-        s = o.step(living: [command], work: [], now: Self.t0 + 3, reading: short)
-        #expect(s.run == command, "the old one ended: #1 runs")
-
-        o = moved()
-        _ = o.step(living: [render, command], work: [], now: Self.t0 + 1, reading: short)
+        #expect(s.run == command && s.wait == [render] && o.waitReason == .behind(job: "b") && o.entries.map(\.key) == [command, render])
+        s = o.step(living: [render, command], work: [], now: Self.t0 + 3, reading: Self.reading())
+        #expect(s.wait == [render], "room does not let it go on: its turn does")
         o.move(render, by: -1)
-        s = o.step(living: [render, command], work: [], now: Self.t0 + 3, reading: short)
-        #expect(s.run == render && s.wait == [command] && o.isRunning(render), "moved back: as before")
+        s = o.step(living: [render, command], work: [], now: Self.t0 + 5, reading: short)
+        #expect(s.run == render && s.wait == [command], "moved back: the other one waits")
+        s = o.step(living: [command], work: [], now: Self.t0 + 7, reading: short)
+        #expect(s.run == command && s.wait.isEmpty)
     }
 
     /// T148 B4 / O8: the clock set back an hour neither keeps a new job out for an hour nor a second render waiting.

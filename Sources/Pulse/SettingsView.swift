@@ -10,6 +10,7 @@ struct SettingsView: View {
     @AppStorage(PulseTheme.storageKey) private var theme = PulseTheme.graphite
     /// T30: the conductor; off, it undoes what it did on its next look (within 5 s).
     @AppStorage(WorkControl.conductorKey) private var conductorOn = true
+    @AppStorage(JobSound.key) private var jobSound = JobSound.standard
     @Environment(Monitor.self) private var monitor
     @Environment(\.pulseTheme) private var look
 
@@ -48,6 +49,20 @@ struct SettingsView: View {
                                             tf(.settingsConductorHeatNote, ["hot": Format.celsius(Heat.hotAt),
                                                                             "cool": Format.celsius(Heat.coolBelow)])]))
                     }
+                }
+                NeonCard {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Picker(t(.settingsJobSound), selection: $jobSound) {
+                            ForEach(JobSound.allCases, id: \.self) { Text($0.title).tag($0) }
+                        }
+                        .fixedSize()
+                        note(t(.settingsJobSoundNote))
+                    }
+                }
+                // The sound itself, so that he knows it when it comes.
+                .onChange(of: jobSound) {
+                    if jobSound != .off { JobBell.ring() }
+                    WorkControl.shared.listen()
                 }
             }
             // A form reads best narrow: the cards stop at 640 pt on a wide window instead of stretching their notes.

@@ -77,7 +77,7 @@ import WinSDK
         func room(_ celsius: Double?) -> GateWait? {
             Gate.room(need: 1 << 30, gpu: false,
                       reading: .windows(availableRAM: 12 << 30, pressure: .normal, gpuBusy: 10, totalRAM: 16 << 30,
-                                        renderRunning: false, cpuBusy: 10, celsius: celsius, gamerMode: false, commitFree: 14 << 30),
+                                        renderRunning: false, cpuBusy: 10, celsius: celsius, gamerMode: false, commitFree: 14 << 30, takesSmall: false),
                       loading: [])
         }
         #expect(room(WinMeter.hottest(70, Heat.hotAt)) == .heat(celsius: Heat.hotAt))
@@ -92,12 +92,12 @@ import WinSDK
         let promise = try #require(r.commitFree)
         #expect(promise > 0 && promise < r.total + (1 << 40), "\(promise)")
         let held = Gate.room(need: 4 << 30, gpu: false, reading: .windows(availableRAM: 12 << 30, pressure: .normal, gpuBusy: 10, totalRAM: 16 << 30, renderRunning: false, cpuBusy: 90,
-                                                                          celsius: 60, gamerMode: false, commitFree: 3 << 29), loading: [])
+                                                                          celsius: 60, gamerMode: false, commitFree: 3 << 29, takesSmall: false), loading: [])
         #expect(held == .memory(need: 4 << 30, available: 3 << 29, startsAt: 6 << 30, promised: true))
-        #expect(try MeasuringCopyTests.source("JobsControl.swift").contains("gamerMode: gameModeOn, commitFree: readings.commitFree)"))
+        #expect(try MeasuringCopyTests.source("JobsControl.swift").contains("gamerMode: gameModeOn, commitFree: readings.commitFree, takesSmall:"))
     }
 
-    /// Memory is critical under 7 % available, whatever share Task Manager calls "in use"; unread memory is unknown.
+    /// Memory is critical under 7 % available where Windows does not squeeze, whatever share Task Manager calls "in use"; unread memory is unknown.
     @Test func memoryIsCriticalUnderSevenPercentAvailable() {
         var r = WinReadings()
         r.total = 100; r.free = 7; r.used = 93
@@ -105,6 +105,79 @@ import WinSDK
         r.free = 6; r.used = 94
         #expect(WinWarnings.pressure(r) == .critical)
         #expect(WinWarnings.pressure(WinReadings()) == .unknown)
+        r.compression = .on
+        #expect(WinWarnings.pressure(r) == .critical, "a made-up PC of 100 bytes: the amount decides, and stays under the 7 %")
+    }
+
+    /// T286: the meter says whether Windows squeezes, as Windows' own list of programs has it, from its first reading on; the line and the alert's words go by it.
+    @Test func theLineHangsOnWhatTheMeterSaysOfCompression() throws {
+        let read = WinMeter().read(detailed: false)
+        #expect(read.compression != nil && read.compression == MemoryCompression.read())
+        var r = WinReadings()
+        (r.total, r.free) = (16_904_912_896, 900 << 20)  // the laptop, 5.6 % available
+        #expect(WinWarnings.pressure(r) == .critical && WinWarnings.input(r).floorPercent == 7)
+        r.compression = .on
+        #expect(WinWarnings.pressure(r) == .normal && WinWarnings.input(r).floorPercent == 4)
+        r.free = 640 << 20
+        #expect(WinWarnings.pressure(r) == .critical)
+        let page = try MeasuringCopyTests.source("ReportPage.swift")
+        #expect(page.contains("\"floor\": windowsFloorText(WinWarnings.floorPercent(readings))"), "Weekly report says this PC's line")
+    }
+
+    /// T286: under the line for a look or two memory is not red yet: full, so a paused job stays paused, and no small one starts. The meter counts how long.
+    @Test func memoryIsRedOnceItHasLasted() throws {
+        var r = WinReadings()
+        (r.total, r.free, r.compression) = (16_904_912_896, 640 << 20, .on)
+        #expect(WinWarnings.pressure(r) == .critical, "nobody counted")
+        for seconds in [0, 9.9] {
+            r.shortFor = seconds
+            #expect(WinWarnings.pressure(r) == .normal && WinWarnings.isFull(r) && !WinWarnings.takesSmall(r, shortAt: nil, now: Date()))
+        }
+        r.shortFor = WinMemoryRule.lasts
+        #expect(WinWarnings.pressure(r) == .critical && !WinWarnings.isFull(r))
+        r.free = 660 << 20
+        #expect(WinWarnings.pressure(r) == .normal, "over the line, however long it was under it")
+        // This very PC may be full while the suite runs: a small job starts there now.
+        let here = WinMeter().read(detailed: false)
+        #expect((here.shortFor != nil) == WinWarnings.isShort(here))
+        let meter = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Sources/PulseWinProbes/SystemReadings.swift"), encoding: .utf8)
+        #expect(meter.contains("r.shortFor = spell.take(WinWarnings.isShort(r), at: Double(GetTickCount64()) / 1000)"))
+    }
+
+    /// T286: between its two lines memory is full without strain, and the conductor is told so wherever it looks.
+    @Test func betweenTheTwoLinesMemoryIsFull() throws {
+        func isFull(_ freeMB: UInt64, _ compression: WinCompression?) -> Bool {
+            var r = WinReadings()
+            (r.total, r.free, r.compression) = (16_904_912_896, freeMB << 20, compression)
+            return WinWarnings.isFull(r)
+        }
+        #expect(isFull(900, .on))
+        #expect(!isFull(900, .off) && !isFull(900, nil), "red, where Windows does not squeeze")
+        #expect(!isFull(600, .on), "red here too")
+        #expect(!isFull(1_200, .on), "room")
+        #expect(!WinWarnings.isFull(WinReadings()), "unread")
+        let control = try MeasuringCopyTests.source("JobsControl.swift")
+        #expect(control.components(separatedBy: "jobControl.conduct(").count == 3)
+        #expect(control.components(separatedBy: "isFull: WinWarnings.isFull(readings), now:").count == 3)
+    }
+
+    /// T286: whether a full memory takes a small job, and that the gate is told so: of this reading, of the last red one, and of what a job's earlier runs held.
+    @Test func aFullMemoryTakesASmallJobOnlyWhileItIsCalm() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func takes(_ freeMB: UInt64, _ compression: WinCompression?, redAgo: TimeInterval? = nil) -> Bool {
+            var r = WinReadings()
+            (r.total, r.free, r.compression) = (16_904_912_896, freeMB << 20, compression)
+            return WinWarnings.takesSmall(r, shortAt: redAgo.map { now - $0 }, now: now)
+        }
+        #expect(takes(900, .on))
+        #expect(!takes(900, .off) && !takes(5_000, nil), "Windows makes no room there")
+        #expect(!takes(600, .on), "red")
+        #expect(!takes(900, .on, redAgo: 59) && takes(900, .on, redAgo: 60))
+        #expect(!takes(900, .on, redAgo: -30), "the clock was set back since: not known to be over")
+        #expect(!WinWarnings.takesSmall(WinReadings(), shortAt: nil, now: now), "unread")
+        #expect(try MeasuringCopyTests.source("JobsControl.swift").contains("takesSmall: conductorOn && WinWarnings.takesSmall(readings, shortAt: memoryShortAt, now: Date())"))
+        #expect(try MeasuringCopyTests.source("State.swift").contains("if input.pressure == .critical { memoryShortAt = Date() }"))
+        #expect(try MeasuringCopyTests.source("GateKeeper.swift").contains("took: { gateBook.took($0) }"))
     }
 
     /// The Mac's AlertEngine on Windows' input: the disk at once under 15 % free, memory only after 30 s critical, and
@@ -160,6 +233,39 @@ import WinSDK
         var calm = WinReadings()
         calm.total = total; calm.free = 5_581 << 20; calm.used = total - calm.free
         #expect(WinWarnings.pressure(calm) == .normal)
+    }
+
+    /// T286, measured on the laptop on 2026-12-24 with Windows' compression on (PLAN.md), available MB by second. Full: a program of 8 GB and a job of 1.5 GB beside it, each as
+    /// fast as alone; the Steinra of that day turned red over it, and let no other job run. Strained: three programs use more than RAM holds, and a round through their
+    /// memory takes 15 to 30 times as long. Red comes 30 s after the strain began, and stays through every second of it.
+    @Test func fullMemoryIsNoStrainWhereWindowsSqueezes() {
+        let total: UInt64 = 16_904_912_896
+        let full: [(Int, UInt64)] = [
+            (50, 1055), (51, 809), (52, 963), (53, 942), (54, 932), (55, 952), (56, 983), (57, 973), (58, 973), (59, 973), (60, 993), (61, 983),
+            (62, 983), (63, 973), (64, 983), (65, 973), (66, 973), (67, 983), (68, 973), (69, 952), (70, 973), (71, 1034), (72, 1034), (73, 1024),
+            (74, 1034), (75, 1034), (76, 1034), (77, 1044), (78, 1034), (79, 1024), (80, 1024), (81, 942), (82, 901), (83, 963), (84, 963),
+            (85, 963), (86, 963), (87, 963), (88, 963), (89, 963), (90, 952), (91, 1004), (92, 1014), (93, 1014), (94, 993), (95, 993), (96, 993),
+            (97, 993), (98, 983), (99, 983), (100, 963), (101, 973), (102, 973), (103, 973), (104, 973),
+        ]
+        let strained: [(Int, UInt64)] = [
+            (1, 6687), (2, 2417), (3, 2417), (4, 2427), (5, 2488), (6, 2232), (7, 2355), (8, 1987), (9, 1628), (10, 1178), (11, 870), (12, 819),
+            (13, 451), (14, 92), (15, 31), (16, 174), (17, 20), (19, 41), (20, 41), (21, 20), (22, 317), (23, 51), (24, 266), (25, 31), (26, 358),
+            (27, 61), (28, 61), (29, 133), (30, 389), (31, 317), (32, 276), (33, 287), (34, 297), (35, 92), (36, 307), (37, 399), (38, 287),
+            (39, 41), (40, 51), (41, 338), (42, 82), (43, 174), (44, 246), (45, 143), (46, 205), (47, 164), (48, 184), (49, 215), (50, 317),
+            (51, 317), (52, 154), (53, 225), (54, 225), (56, 20), (57, 471), (58, 317), (59, 174), (60, 338), (61, 92), (62, 143), (63, 20),
+        ]
+        func red(_ run: [(Int, UInt64)], _ compression: WinCompression?) -> [Int] {
+            var engine = AlertEngine()
+            return run.compactMap { second, availableMB in
+                var r = WinReadings()
+                (r.total, r.free, r.used, r.compression) = (total, availableMB << 20, total - availableMB << 20, compression)
+                _ = engine.evaluate(WinWarnings.input(r), now: Date(timeIntervalSince1970: Double(second)))
+                return engine.holding.contains(.pressure) ? second : nil
+            }
+        }
+        #expect(red(full, .on).isEmpty)
+        #expect(red(full, .off).first == 80, "without compression the 7 % line stands")
+        #expect(red(strained, .on) == strained.map(\.0).filter { $0 >= 43 })
     }
 
     /// An unread battery, or one Windows does not know, is not "no battery" (the preview said "no battery" on a laptop

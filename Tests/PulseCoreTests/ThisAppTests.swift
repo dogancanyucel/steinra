@@ -139,21 +139,46 @@ import Testing
         func version(_ log: String) throws -> String {
             let file = folder.appendingPathComponent("CHANGELOG.md")
             try Data(log.utf8).write(to: file)
-            let common = ThisAppTests.repo.appendingPathComponent("scripts/windows/common.ps1").path
-            let run = Process()
-            run.executableURL = URL(fileURLWithPath: "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe")
-            run.arguments = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ". '\(common)'; Get-WindowsVersion '\(file.path)'"]
-            let out = Pipe()
-            run.standardOutput = out
-            try run.run()
-            run.waitUntilExit()
-            return String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            return try Self.common("Get-WindowsVersion '\(file.path)'", in: folder)
         }
         let log = "# Changelog\n\n## [Unreleased]\n- x\n\n## 9.8.8 — 2026-12-13\nMac only; Windows stays on 9.8.7.\n- y\n\n## 9.8.7 — 2026-12-12\nWindows only.\n"
         #expect(try version(log) == "9.8.7")
         #expect(try version(log.replacingOccurrences(of: "Mac only;", with: "Both;")) == "9.8.8")
         #endif
     }
+
+    #if os(Windows)
+    /// What a function of common.ps1, asked in a folder, prints.
+    static func common(_ command: String, in folder: URL) throws -> String {
+        let common = ThisAppTests.repo.appendingPathComponent("scripts/windows/common.ps1").path
+        let run = Process()
+        run.executableURL = URL(fileURLWithPath: "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe")
+        run.currentDirectoryURL = folder
+        run.arguments = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ". '\(common)'; \(command)"]
+        let out = Pipe()
+        run.standardOutput = out
+        try run.run()
+        let text = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        run.waitUntilExit()
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// T285: a red check's copy of the package, written while the suite ran, read as one of its sources: the whole result was thrown away.
+    @Test func aCopyOfThePackageBelowIsNoSourceOfTheBuild() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("t285-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for file in ["Package.swift", "Sources/A/a.swift", "Tests/T/t.swift", "build/red/Package.swift", "build/red/Sources/A/a.swift"] {
+            let at = folder.appendingPathComponent(file)
+            try FileManager.default.createDirectory(at: at.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("x".utf8).write(to: at)
+        }
+        let list = "ForEach-Object { $_.FullName.Substring((Get-Location).Path.Length + 1) }"
+        let read = try Self.common("Get-BuildSources | \(list); '--'; Test-SourcesChanged ((Get-Date).AddHours(-1)) | \(list)", in: folder)
+            .split(whereSeparator: \.isNewline).map(String.init)
+        let ours: Set = ["Package.swift", "Sources\\A\\a.swift", "Tests\\T\\t.swift"], parts = read.split(separator: "--")
+        #expect(parts.map { Set($0) } == [ours, ours], "\(read)")
+    }
+    #endif
 
     /// Sponsor goes to the account FUNDING.yml names, Updates to the page public.py publishes downloads under.
     @Test func theLinksNameTheAccountAndRepositoryThatPublish() throws {

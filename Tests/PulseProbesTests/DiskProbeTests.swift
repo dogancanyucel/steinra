@@ -263,6 +263,25 @@ import TestSupport
         #expect(out.erased == 0)
     }
 
+    /// T284: the list may be days old. "Built 40 days ago" was no yes to moving the folder from under the build that runs in it now.
+    @Test func aProjectBuiltSinceTheScanStays() throws {
+        let fm = FileManager.default, folder = home + "/Library/Developer/Xcode/DerivedData/Pulse-abcdefghijklmnopqrstuvwxyzab", said = Date(timeIntervalSince1970: 1_800_000_000)
+        try fm.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        func removed(built: Date, open: Bool? = false, use: DiskUseFact? = nil) throws -> (went: Bool, why: [DiskProblem]) {
+            #expect((["WorkspacePath": "/x", "LastAccessedDate": built] as NSDictionary).write(toFile: folder + "/info.plist", atomically: true))
+            let log = Log()
+            var actions = recorder(log)
+            actions.openFile = { #expect($0 == [folder]); return open }
+            let out = DiskProbe.remove([DiskItem(category: .derivedData, target: folder, label: "Pulse", paths: [folder], bytes: 5, ticked: true, use: DiskUse(use ?? .built(said), now: said + 40 * 86_400))], home: home, actions: actions)
+            return (log.all == ["trash " + folder], out.failed.flatMap(\.problems))
+        }
+        #expect(try removed(built: said).went && removed(built: said, open: nil).went)
+        for stays in [try removed(built: said + 41 * 86_400), try removed(built: said, open: true), try removed(built: said, open: true, use: .used(said))] {
+            #expect(!stays.went && stays.why == [.touchedSinceTheScan(folder)])
+        }
+        #expect(try removed(built: said + 41 * 86_400, use: .used(said)).went, "a folder dated by its changes is judged by who works in it")
+    }
+
     /// A row that says what it can: what went is counted, and the row reads as partly done, although a path was refused.
     @Test func emptyingTheTrashErasesOnlyItsChildren() {
         let log = Log()

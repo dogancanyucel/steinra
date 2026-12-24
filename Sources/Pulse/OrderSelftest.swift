@@ -123,6 +123,28 @@ import PulseProbes
               cJob.flatMap(stopped) == false && stopped(b.processIdentifier) == false && !control.order.isOn)
         if let s = cJob { kill(s, SIGKILL) }
 
+        // T290: with room for everything a job he puts behind another stands still, and goes on by itself once that one has ended.
+        control.readingOverride = room
+        guard let ahead = spawn(loop), let behind = spawn(loop) else { return 1 }
+        defer { for p in [ahead, behind] where p.isRunning { kill(p.processIdentifier, SIGKILL) } }
+        try? await Task.sleep(for: .milliseconds(500))
+        await look()
+        func entry(_ p: Process, _ name: String) -> RunOrder.Entry { RunOrder.Entry(key: target(p, name).key, name: name, gpu: false) }
+        let gJob = entry(ahead, "selftest G"), hJob = entry(behind, "selftest H")
+        control.place(hJob, at: 1, before: [gJob])
+        try? await Task.sleep(for: .milliseconds(500))
+        check("H put behind G stands still, with room for both",
+              stopped(behind.processIdentifier) == true && stopped(ahead.processIdentifier) == false && control.waitsFor(hJob.key) == "selftest G")
+        control.place(hJob, at: 0, before: [])
+        try? await Task.sleep(for: .milliseconds(500))
+        check("H made the first runs at once, and G waits for it", stopped(behind.processIdentifier) == false && stopped(ahead.processIdentifier) == true)
+        control.stop(target(behind, "selftest H"))
+        for _ in 0..<20 where stopped(ahead.processIdentifier) != false { try? await Task.sleep(for: .milliseconds(500)) }
+        check("H has ended: G goes on by itself", stopped(ahead.processIdentifier) == false && control.order.position(of: gJob.key) == 0)
+        control.removeFromOrder(gJob.key)
+        check("G taken out runs on, and the order is over", stopped(ahead.processIdentifier) == false && !control.order.isOn)
+        control.readingOverride = noRoom
+
         // D is paused by Pulse, then woken from outside (a Quit wakes an app first): Pulse must stop calling it paused.
         guard let d = spawn(loop) else { return 1 }
         defer { if d.isRunning { kill(d.processIdentifier, SIGKILL) } }

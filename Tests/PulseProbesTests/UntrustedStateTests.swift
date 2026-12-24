@@ -43,6 +43,25 @@ import Testing
         #expect(JobsProbe.renders(in: [dir]).map(\.state.name) == ["real"])
     }
 
+    /// T284: a record of 1 GB took 2 GB of memory and 27 s of a core at every look, and the gate's look waits for it.
+    @Test func aRecordLargerThanOneIsIsNotRead() throws {
+        let dir = Self.folder()
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        let run = try Self.script("render-run.sh", in: dir)
+        defer { Self.end(run) }
+        usleep(300_000)
+        try Self.write(dir, "real", pid: run.processIdentifier, more: "note=" + String(repeating: "x", count: 60 << 10))
+        try Self.write(dir, "large", pid: run.processIdentifier, more: "note=" + String(repeating: "x", count: 64 << 10))
+        try FileManager.default.createSymbolicLink(atPath: dir + "/linked.state", withDestinationPath: dir + "/large.state")
+        #expect(JobsProbe.renders(in: [dir]).map(\.state.name) == ["real"])
+        // A device's folder is what a program called launchd_sim says it is.
+        func device(_ more: Int) throws -> String? {
+            #expect((["name": "iPhone", "more": String(repeating: "x", count: more)] as NSDictionary).write(toFile: dir + "/device.plist", atomically: true))
+            return SimulatorProbe.record(dir)?.name
+        }
+        #expect(try device(10) == "iPhone" && device(64 << 10) == nil)
+    }
+
     /// HyperFrames renders to one file render-run is not told of: "0/? frames" stood over a render at frame 883 (seen live
     /// 2026-12-19). Not counted is unknown, never 0.
     @Test func aRenderWithoutAnOutputFolderHasNoFrameCount() throws {

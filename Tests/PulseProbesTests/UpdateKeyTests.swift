@@ -84,6 +84,44 @@ import TestSupport
         #expect(throws: UpdateKey.Trouble.self) { try UpdateKey.key("not a key") }
     }
 
+    /// T247: Swift ended the tool in its own handler, and the private half stayed on the clipboard. The real program, stopped in each of the four ways,
+    /// over a pasteboard of the test's own.
+    @Test(arguments: [SIGINT, SIGTERM, SIGHUP, SIGQUIT]) func aStoppedToolTakesTheSecretOffTheClipboard(_ number: Int32) throws {
+        let name = "steinra-test-\(UUID().uuidString)", board = NSPasteboard(name: .init(name)), tool = Process(), input = Pipe()
+        defer { board.releaseGlobally() }
+        tool.executableURL = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent(".build/debug/PulseUpdateKey")
+        (tool.arguments, tool.standardInput) = (["hold", name], input)
+        try tool.run()
+        defer { if tool.isRunning { kill(tool.processIdentifier, SIGKILL) } }
+        soon { board.string(forType: .string) != nil || !tool.isRunning }
+        try #require(board.string(forType: .string) == "stand-in", "the tool holds it")
+        kill(tool.processIdentifier, SIGTSTP)   // Ctrl-Z: it would stand still with the key on the clipboard, and answer none of the others.
+        kill(tool.processIdentifier, number)
+        try #require(Subprocess.waitForExit(tool, seconds: 60), "it ends at a stop")
+        #expect(tool.terminationReason == .exit && tool.terminationStatus == 128 + number, "by itself, not by a trap: \(tool.terminationStatus)")
+        #expect(board.string(forType: .string) == nil, "nothing is left to paste")
+    }
+
+    /// What was copied for `restore` leaves the clipboard also when the key is refused; anything that is no key is the owner's and stays.
+    @Test func aRefusedCopyLeavesTheClipboardToo() throws {
+        let board = NSPasteboard(name: .init("steinra-test-\(UUID().uuidString)")), saved = P256.Signing.PrivateKey()
+        defer { board.releaseGlobally() }
+        let clipboard = SecretClipboard(board: board), mine = saved.publicKey.rawRepresentation
+        clipboard.put("a shopping list")
+        #expect(throws: UpdateKey.Trouble.self) { try key.restore(from: clipboard, appsKey: mine) }
+        #expect(clipboard.text == "a shopping list")
+        clipboard.put(UpdateKey.text(P256.Signing.PrivateKey()))
+        #expect(throws: UpdateKey.Trouble.self, "not the app's key") { try key.restore(from: clipboard, appsKey: mine) }
+        #expect(try clipboard.text == nil && key.publicHalf() == nil)
+        clipboard.put(UpdateKey.text(saved))
+        try key.restore(from: clipboard, appsKey: mine)
+        #expect(try clipboard.text == nil && key.publicHalf() == mine)
+        clipboard.put(UpdateKey.text(saved))
+        #expect(throws: UpdateKey.Trouble.self, "the keychain holds it already") { try key.restore(from: clipboard, appsKey: mine) }
+        #expect(clipboard.text == nil)
+    }
+
     /// `release.sh` never puts out a version nobody can be updated to: the key is looked for before the build, the file signed after it.
     @Test func aReleaseIsSignedOrNotMade() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

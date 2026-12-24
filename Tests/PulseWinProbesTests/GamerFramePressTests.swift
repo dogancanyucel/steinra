@@ -2,9 +2,9 @@ import Foundation
 import Testing
 
 /// T113 change scan of T115: the game frame's lines are read again every 5 s while the preview is open, and the jobs
-/// and programs move with their CPU and memory. A press found its line by its place in the list read now, so a click
-/// that came between a read and its repaint paused (no confirmation) or ticked whatever had moved into that place. The
-/// presses and the screen reader's names must take the lists as last drawn.
+/// and programs move with their CPU and memory. A press found its line by its number in the list, so a click that a read
+/// or a repaint came into paused (no confirmation) or ticked whatever had moved to that number. Each line keeps a place of
+/// its own (`RowSlots`, T229), and the presses and the screen reader's names ask what was last drawn there.
 @Suite struct GamerFramePressTests {
     static let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent().appendingPathComponent("Sources/PulseWin")
@@ -41,15 +41,44 @@ import Testing
         #expect(command.components(separatedBy: "previewTarget(id:").count == 3, "a press is not looked up among the drawn")
     }
 
+    /// T277: the question may stand for minutes, and a program that a job began in meanwhile was closed, or ended, with that job.
+    @Test func whatHeSaidYesToIsHeldAgainstTheJobsOfNow() throws {
+        let quit = try Self.body("GamerFrame.swift", of: "quitGamerPrograms")
+        let parts = quit.components(separatedBy: "askFromPreview(")
+        #expect(parts.count == 2, "one question of its own")
+        for (part, act) in zip(parts, ["ProgramControl.askToClose(one)", "ProgramControl.forceEnd(one)"]) {
+            let steps = try ["readJobs()", "hosts = jobHostPIDs()", "guard WinGamerPick.isFree(one, of: hosts) else { return (one, .open) }", act].map { step in
+                let place = try #require(part.range(of: step), "\(step) before \(act)")
+                return place.lowerBound
+            }
+            #expect(steps == steps.sorted(), "\(act)")
+        }
+        #expect(try Self.body("GamerFrame.swift", of: "readGamer").contains("ticked: gamerTicked"), "a ticked program has its line")
+    }
+
+    /// T277: what the frame closed is remembered until Untick all or the next start of game mode, and saved.
+    @Test func whatItClosedIsRemembered() throws {
+        #expect(try Self.body("GamerFrame.swift", of: "quitGamerPrograms").contains("gamerTicked.subtract(went)\n    gamerClosed.formUnion(went)"))
+        #expect(try Self.body("GamerFrame.swift", of: "gamerStarted").contains("gamerClosed = []"))
+        #expect(try Self.body("GamerFrame.swift", of: "toggleGamerTickAll").contains("if gamerTicked.isEmpty { gamerClosed = [] }"))
+        #expect(try Self.body("GamerFrame.swift", of: "saveGamerChoice").contains("WinGamerPick.saving(ticked: gamerTicked, closed: gamerClosed)"))
+    }
+
     @Test func aPressReachesTheLineAsDrawn() throws {
-        for function in ["toggleGamerJob", "stopGamerJob", "toggleGamerTick"] {
+        for (function, look) in [("toggleGamerJob", "guard let item = gamerShownJobs[index] else { return }"),
+                                 ("stopGamerJob", "guard let item = gamerShownJobs[index] else { return }"),
+                                 ("toggleGamerTick", "guard let program = gamerShownPrograms[index] else { return }")] {
             let code = try Self.body("GamerFrame.swift", of: function)
-            #expect(code.contains("gamerShown"), "\(function) does not take the list as drawn")
+            #expect(code.components(separatedBy: "\n").dropFirst().first?.contains(look) == true, "\(function) does not begin with the line as drawn")
             #expect(!code.contains("gamerJobs[") && !code.contains("gamerLists.all"), "\(function) reads the list read since")
         }
         let paint = try Self.body("GamerFrame.swift", of: "paintGamerFrame")
-        #expect(paint.contains("gamerShownJobs = gamerJobs") && paint.contains("gamerShownPrograms = "),
-                "the frame's paint does not keep what it draws")
+        #expect(paint.contains(#"gamerJobSlots.take(gamerJobs, by: \.key, now: now)"#) && paint.contains("gamerProgramSlots.take(all, by: WinGamerPick.id, now: now)")
+                && paint.contains("(gamerShownJobs, gamerShownPrograms) = (jobs.rows, programs.rows)"), "the frame's paint does not keep what it draws")
+        for target in ["gamerJobPause", "gamerJobStop", "gamerTick"] {
+            let drawn = paint.components(separatedBy: "." + target + "(").dropFirst().map { $0.prefix { $0 != ")" } }
+            #expect(drawn == ["place"], "\(target) is drawn with \(drawn)")
+        }
         // The preview's screen-reader names: the part from the first game frame case to the list's last one.
         let preview = try String(contentsOf: Self.sources.appendingPathComponent("Preview.swift"), encoding: .utf8)
         let names = try #require(preview.range(of: "case .gamerJobPause(let i):\n"))

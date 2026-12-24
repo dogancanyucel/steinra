@@ -90,6 +90,19 @@ func openExplorer(_ arguments: String) {
 /// A file shown selected in a File Explorer window (the Mac's Show in Finder).
 func selectInExplorer(_ path: String) { openExplorer("/select,\"" + path + "\"") }
 
+/// Several folders of one place, selected together in its window: a chat's folder is called by a number. At most 50, as on the Mac.
+func selectInExplorer(_ paths: [String]) {
+    guard let first = paths.first, let cut = first.lastIndex(of: "\\") else { return }
+    guard paths.count > 1 else { return selectInExplorer(first) }
+    var items = paths.prefix(50).compactMap { path in withWide(path) { ILCreateFromPathW($0) } }.map { UnsafePointer($0) as LPCITEMIDLIST? }
+    defer { items.forEach { ILFree($0.map { UnsafeMutablePointer(mutating: $0) }) } }
+    guard let place = withWide(String(first[..<cut]), { ILCreateFromPathW($0) }) else { return selectInExplorer(first) }
+    defer { ILFree(place) }
+    CoInitializeEx(nil, DWORD(COINIT_APARTMENTTHREADED.rawValue))
+    defer { CoUninitialize() }
+    if SHOpenFolderAndSelectItems(place, UINT(items.count), &items, 0) != S_OK { selectInExplorer(first) }
+}
+
 /// What a drawn part of the main window is, and the id of its reachable button.
 enum MainTarget: Equatable {
     /// A screen reader reads it and a press does nothing: `activateMain`'s own last case, word for word (WindowPagesTests).
@@ -104,12 +117,12 @@ enum MainTarget: Equatable {
     /// memory. Everything else acts on his PC; its Quit, Clean up and Add folder did (T223, F1-3 and B7). Every case is named, so a new one has to be decided.
     var isLook: Bool {
         switch self {
-        case .page, .link, .version, .optimize, .batterySettings, .windowsSettings, .card, .group, .message, .toggleSmall, .diskScan, .diskRow, .diskDeepScan, .diskShowInUse,
+        case .page, .link, .version, .optimize, .batterySettings, .windowsSettings, .card, .group, .message, .toggleSmall, .diskScan, .diskRow, .diskDeepScan, .diskShowInUse, .diskShowFiles,
              .diskUninstallApp, .diskPane, .driveMeasure, .loginRefresh, .loginRow, .healthRefresh, .healthRow, .healthAction, .jobRow, .orderEntry, .updatePage, .gateRow,
              .unProgram, .unPiece, .unBack, .unLookNow, .goneOpen, .goneBack, .goneScan, .goneRow, .goneShow, .searchField, .bgRefresh, .bgFilter, .bgRow, .bgTickAll, .updCheck,
              .updRow, .updAppRow, .updMakerRow, .histRange, .histSpan, .crashesRefresh, .crashRow, .crashShow, .crashReport, .reportRefresh, .reportShowFile,
              .reportNotifySettings, .reportShowEarlier, .reportAllAlerts, .languageMenu, .languageChoice, .labelChip, .text, .row: true
-        case .whySlowAction, .force, .diskClean, .diskAddFolder, .diskRemoveFromList, .loginOff, .loginOn, .loginQuit, .jobPause, .jobStop, .jobForce, .jobAdd, .jobLeave,
+        case .whySlowAction, .force, .compressionOn, .compressionKeep, .diskClean, .diskAddFolder, .diskRemoveFromList, .loginOff, .loginOn, .loginQuit, .jobPause, .jobStop, .jobForce, .jobAdd, .jobLeave,
              .orderUp, .orderDown, .orderOut, .orderResumeAll, .conductorSwitch, .newVersionSwitch, .updateLook, .updateInstall, .gateCancel, .firstChoice, .firstOff,
              .unUninstall, .unMove, .unRowUninstall, .goneMove, .bgAction, .bgQuit, .bgDisableTicked, .updInstall, .updAppInstall, .updAppQuit, .updMakerAct, .reportSave,
              .reportIdea, .laptopMode, .laptopGPU, .laptopScreen, .laptopKeyboard, .chargeDown, .chargeUp, .dimmingDown, .dimmingUp, .lightingEffect, .lightingColour,
@@ -120,6 +133,8 @@ enum MainTarget: Equatable {
     case page(RailPage), link(RailLink), version, optimize, whySlowAction, batterySettings, windowsSettings
     case card(Int), group(Int)
     case message, force, toggleSmall
+    /// Free up memory's card while Windows' memory compression is off (T287): Turn on, and Keep it off.
+    case compressionOn, compressionKeep
     /// Clean up disk's Scan (and Scan again), Clean up selected… and its rows by their place in the drawn list.
     case diskScan, diskClean, diskRow(Int)
     /// Clean up disk's large files (T97): Deep scan, Show on the folded In use part, and a program file's Uninstall… by
@@ -127,6 +142,8 @@ enum MainTarget: Equatable {
     case diskDeepScan, diskShowInUse, diskUninstallApp(Int)
     /// Your folders (T178): Add folder… in the header, and a row's minus by its place among the folders drawn.
     case diskAddFolder, diskRemoveFromList(Int)
+    /// What closed chats left (T256): their folders in File Explorer, by the row's place in the drawn list.
+    case diskShowFiles(Int)
     /// Clean up disk's left column (T180): a row by its place in the column, which shows its pane on the right.
     case diskPane(Int)
     /// Clean up disk's Disk pane (T181): Measure whole drive, and Measure again after it.
@@ -137,13 +154,13 @@ enum MainTarget: Equatable {
     /// Health check's Refresh, and its rows and their buttons by their place among the rows shown.
     case healthRefresh, healthRow(Int), healthAction(Int)
     /// My jobs' rows and their Pause / Resume, Stop…, Force Quit…, Start an order / Add to order / Add now and Leave
-    /// running by their place in the drawn list; the run order's entries and their ↑ ↓ ✕ by their place in the order;
+    /// running, and the run order's entries and their ↑ ↓ ✕, by the place each row keeps for itself (`RowSlots`);
     /// Resume all and clear; the conductor's switch.
     case jobRow(Int), jobPause(Int), jobStop(Int), jobForce(Int), jobAdd(Int), jobLeave(Int)
     case orderEntry(Int), orderUp(Int), orderDown(Int), orderOut(Int), orderResumeAll, conductorSwitch, newVersionSwitch, updateLook, updateInstall, updatePage
-    /// The gate's waiting agents' jobs and their Cancel, by their place among the waiting rows shown (T51 part 4).
+    /// The gate's waiting agents' jobs and their Cancel, by the place each keeps for itself (T51 part 4).
     case gateRow(Int), gateCancel(Int)
-    /// The project first card's projects by their place in `offeredProjects`, and its Turn off (T218).
+    /// My jobs' "Put first" buttons by the place each keeps (`drawnOffers`), and the band's Turn off (T218, T229).
     case firstChoice(Int), firstOff
     case unProgram(Int), unPiece(Int), unBack, unUninstall, unLookNow, unMove
     /// Uninstall apps' row buttons, by the row's place among the programs shown.
@@ -206,6 +223,8 @@ enum MainTarget: Equatable {
         case .message: 300
         case .force: 301
         case .toggleSmall: 302
+        case .compressionOn: 303
+        case .compressionKeep: 304
         case .diskScan: 310
         case .diskClean: 311
         case .diskRow(let index): MainIDBand.diskRow.id(index)
@@ -214,6 +233,7 @@ enum MainTarget: Equatable {
         case .diskUninstallApp(let index): MainIDBand.diskUninstallApp.id(index)
         case .diskAddFolder: 314
         case .diskRemoveFromList(let index): MainIDBand.diskRemoveFromList.id(index)
+        case .diskShowFiles(let index): MainIDBand.diskShowFiles.id(index)
         case .diskPane(let index): MainIDBand.diskPane.id(index)
         case .driveMeasure: 315
         case .loginRefresh: 320
@@ -706,6 +726,8 @@ func paintMain(_ window: HWND) {
         }
     }
     mainDrawn = drawn
+    // Nobody presses or listens to a page of the text check (T260).
+    guard !drawsNothing else { return }
     // Each drawn part gets its reachable twin while it is in view; parts scrolled away or gone are hidden.
     let view = Box(x: railWidth * k, y: titleBand * k, w: (width - railWidth) * k, h: (height - titleBand) * k)
     let railEdge = Int32((rail.width * k).rounded())
@@ -754,12 +776,25 @@ func paintMain(_ window: HWND) {
 /// The drawn order the main window's buttons were last arranged in.
 nonisolated(unsafe) var mainTabOrder: [Int32] = []
 
+/// The open rail's width by language and scale: its longest title in the bold the shown page's has (`RailFit`, the Mac's `railOpenWidth`). Measured once for each.
+nonisolated(unsafe) private var railWidths: [String: Double] = [:]
+
+private func railOpens(_ p: Painter) -> Double {
+    let key = "\(Language.current.rawValue)|\(p.k)"
+    if let known = railWidths[key] { return known }
+    let titles = RailPage.allCases.map(\.title) + RailLink.allCases.map(\.title)
+    let width = RailFit.open(widest: titles.map { p.width($0, 13, FW_SEMIBOLD) }.max() ?? 0)
+    railWidths[key] = width
+    return width
+}
+
 /// The Mac's rail in the ROG look: the pages' icons in a fixed column on the panel colour, the selected one on an
 /// accent wash with the accent's stripe, a hairline at its edge. Open (RailMotion), it lies over the page and throws a
 /// soft shadow on it (the Mac's `railBackground`), and once fully open each icon has its page's title beside it.
 func drawRail(_ p: Painter, height: Double) -> [Drawn] {
+    if rail.isActive { rail.opensTo = railOpens(p) }
     let width = rail.width
-    let open = (width - RailMotion.closedWidth) / (RailMotion.openWidth - RailMotion.closedWidth)
+    let open = (width - RailMotion.closedWidth) / (rail.opensTo - RailMotion.closedWidth)
     let surface = p.box(0, titleBand, width, height - titleBand)
     p.canvas.fillRounded(surface, radius: 0, Rog.panel, alpha: 1)
     if open > 0 {
@@ -851,6 +886,7 @@ func showPage(_ page: RailPage) {
 func readOnArrival(_ page: RailPage) {
     if page == .login { startLoginRead() }
     if page == .health { startHealthRead() }
+    if page == .freeUp { lookAtCompression() }
     if page == .uninstall && uninstallChosen == nil { if goneOpen { startGoneScan() } else { startUninstallRead() } }
     if page == .background { startBackgroundRead() }
     if page == .history { startGroupHistoryRead() }
@@ -882,6 +918,8 @@ func activateMain(_ target: MainTarget) {
     case .toggleSmall:
         showSmall.toggle()
         if let mainWindow { InvalidateRect(mainWindow, nil, false) }
+    case .compressionOn: turnOnCompression()
+    case .compressionKeep: keepCompressionOff()
     case .quit(let index): quitDrawnRow(index)
     case .suggestedQuit(let index): quitSuggestion(index)
     case .diskScan: startDiskScan()
@@ -894,6 +932,7 @@ func activateMain(_ target: MainTarget) {
     case .diskUninstallApp(let index): openUninstall(forDrawnApp: index)
     case .diskAddFolder: pickOwnFolders()
     case .diskRemoveFromList(let index): removeOwnFolder(index)
+    case .diskShowFiles(let index): showDrawnDiskFiles(index)
     case .diskPane(let index): showDiskPane(index)
     case .driveMeasure: startDriveMeasure()
     case .loginRefresh: startLoginRead()
@@ -1178,6 +1217,9 @@ let mainProcedure: WNDPROC = { window, message, wParam, lParam in
         return 0
     case healthWorkMessage:
         takeHealthNews()
+        return 0
+    case compressionWorkMessage:
+        takeCompressionNews()
         return 0
     case uninstallWorkMessage:
         takeUninstallNews()

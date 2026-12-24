@@ -160,6 +160,59 @@ extension WinDiskRules {
     /// The emulators' (AVDs') folder: one `<name>.ini` per emulator, whose `path=` names its `.avd` folder.
     public static func androidAVDs(home: String) -> String { home + "\\.android\\avd" }
 
+    /// The variables that move the emulators (T254), from Android's documentation (developer.android.com/tools/variables) and the emulator's own `ConfigDirs.cpp`, both read
+    /// 2026-12-23: the emulators' folder itself, then the folders that hold `avd` or `.android\avd`. The last two it passes over where they lead nowhere;
+    /// on a drive that is out, or on another computer, nobody can say that (T257).
+    public static let androidVariables = ["ANDROID_AVD_HOME", "ANDROID_EMULATOR_HOME", "ANDROID_USER_HOME", "ANDROID_PREFS_ROOT", "ANDROID_SDK_HOME", "USER_HOME", "HOME"]
+
+    /// Where the emulators may be.
+    public struct AndroidFolders: Sendable, Equatable {
+        /// The folders their `.ini` files lie in, Android Studio's own place first.
+        public var avds: [String]
+        /// The folders an `.ini`'s `path.rel` starts from, in the order the emulator asks, Android Studio's own last.
+        public var bases: [String]
+        /// The folders the variables name: what one that cannot be listed holds nobody can say.
+        public var named: [String] = []
+        /// A variable names no folder on a drive of this PC: another computer's, or half a path.
+        public var isElsewhere = false
+    }
+
+    /// Every place the variables name, beside Android Studio's own and never instead of it: which of them an emulator was started with nobody can say, for each terminal may
+    /// have its own.
+    public static func androidFolders(home: String, variables: [AndroidVariable]) -> AndroidFolders {
+        var out = AndroidFolders(avds: [androidAVDs(home: home)], bases: [])
+        for kind in androidVariables {
+            for variable in variables where variable.name.uppercased() == kind {
+                var value = variable.value.trimmingCharacters(in: CharacterSet(charactersIn: " \"")).replacingOccurrences(of: "/", with: "\\")
+                while value.count > 1, value.hasSuffix("\\") { value.removeLast() }
+                guard !value.isEmpty else { continue }
+                let isAsked = kind != "HOME" && kind != "USER_HOME"
+                guard isPlainPath(value) || WinOwnFolders.isDrive(value) else { out.isElsewhere = out.isElsewhere || isAsked || isOnNetwork(value); continue }
+                if isAsked { out.named.append(value) }
+                switch kind {
+                case "ANDROID_AVD_HOME":
+                    out.avds.append(value)
+                    if let cut = value.lastIndex(of: "\\") { out.bases.append(String(value[..<cut])) }
+                case "ANDROID_EMULATOR_HOME":
+                    out.avds.append(value + "\\avd")
+                    out.bases.append(value)
+                default:
+                    let folders = (isAsked ? [value] : []) + [value + "\\.android"]
+                    out.avds += folders.map { $0 + "\\avd" }
+                    out.bases += folders
+                }
+            }
+        }
+        out.bases.append(home + "\\.android")
+        return out
+    }
+
+    /// A variable that may move the emulators, and its value.
+    public struct AndroidVariable: Sendable, Equatable {
+        public var name: String, value: String
+        public init(name: String, value: String) { self.name = name; self.value = value }
+    }
+
     /// T179 (the Mac's `DiskRules.avdPaths`): an emulator's own folder, `<AVDs>\<id>.avd`, and the `<id>.ini` beside it
     /// that lists it - the only two paths removing one may delete; nil for anything else (a folder elsewhere, a nested
     /// path, a bare `.avd`, a name Windows would read as another).
@@ -183,6 +236,12 @@ extension WinDiskRules {
         DiskRules.runsEmulator(id.lowercased(), AIModels.RunningCommand(path: "", args: args.map { $0.lowercased() }))
     }
 
+    /// Whether a process runs an emulator, whichever it is: asked where nobody can say which folder is whose (T254).
+    public static func runsAnEmulator(args: [String]) -> Bool { args.contains { $0.lowercased() == "-avd" || $0.hasPrefix("@") } }
+
+    /// A process Windows gives neither path nor command line of, one started as administrator, by its name alone (T254).
+    public static func isNamedLikeAnEmulator(_ name: String) -> Bool { name.lowercased() == "emulator.exe" || name.lowercased().hasPrefix("qemu-system") }
+
     /// The image an AVD's `config.ini` runs, as a path below the SDK with Windows' separator and no trailing one:
     /// `image.sysdir.1=system-images\android-34\google_apis\x86_64\` -> `system-images\android-34\google_apis\x86_64`.
     /// Android Studio writes `\` on Windows; a config copied from a Mac has `/`.
@@ -192,11 +251,13 @@ extension WinDiskRules {
         return v.isEmpty ? nil : v
     }
 
-    /// The `.avd` folder an emulator's `.ini` names: `path=` is absolute; `path.rel=avd\<name>.avd` is relative to
-    /// `%USERPROFILE%\.android`.
-    public static func avdFolder(ini: String, home: String) -> String? {
-        if let p = DiskRules.iniValue("path", in: ini) { return p.replacingOccurrences(of: "/", with: "\\") }
-        return DiskRules.iniValue("path.rel", in: ini).map { home + "\\.android\\" + $0.replacingOccurrences(of: "/", with: "\\") }
+    /// The `.avd` folders an emulator's `.ini` names, in the order the emulator looks (the Mac's `DiskRules.avdFolders`): `path=` is absolute;
+    /// `path.rel=avd\<name>.avd` is relative to `%USERPROFILE%\.android`, or to where a variable has moved it (`bases`). A `path=` of another system (`/Users/me/...` in an
+    /// `.ini` copied from a Mac) is no place here, and the emulator goes on to the other: read as one on a drive that is out, it made every image "not known" (T254).
+    public static func avdFolders(ini: String, bases: [String]) -> [String] {
+        func value(_ key: String) -> String? { DiskRules.iniValue(key, in: ini)?.replacingOccurrences(of: "/", with: "\\") }
+        let whole = value("path").flatMap { isOnNetwork($0) || $0.dropFirst().hasPrefix(":\\") ? $0 : nil }
+        return (whole.map { [$0] } ?? []) + (value("path.rel").map { rel in bases.map { $0 + "\\" + rel } } ?? [])
     }
 
     /// The images' users: for each image folder (lowercased, as Windows compares paths) the emulators that run it.

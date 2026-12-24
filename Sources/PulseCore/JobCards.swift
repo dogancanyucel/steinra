@@ -28,6 +28,10 @@ public struct JobCards: Sendable, Equatable {
         /// The render-run script that asked for a job in the line: its Stop is on this row, for Cancel takes one step out and the script asks for its
         /// next (T224).
         public var script: RenderRun?
+        /// The job it stands behind in his order and waits for (T290).
+        public var after: String?
+        /// It has stood still in the order for so long that its agent may give up on it (`WorkControl.standsLong`).
+        public var isLong = false
 
         public var id: String {
             switch job {
@@ -78,6 +82,8 @@ public struct JobCards: Sendable, Equatable {
     /// The projects he can put first that no card offers: an idle chat's, and one he works in from a terminal alone (T224).
     public private(set) var rest: [String] = []
     public private(set) var running = 0, waiting = 0, paused = 0
+    /// A chat's or a project's card stands, or a job no chat started: the Claude app alone is no work.
+    public var hasWork: Bool { !cards.allSatisfy { $0.id == .other && !$0.rows.contains(where: \.isJob) } }
 
     /// A job just let run is shown without its process for this long: one that has ended since is gone from the list the same way.
     static let startsWithin: TimeInterval = 10
@@ -86,17 +92,22 @@ public struct JobCards: Sendable, Equatable {
     /// - uses: what the renders without a row of their own use, by render-run's pid.
     /// - projects: the ones he can put first (`FirstProject.choices`).
     /// - isPaused: stopped now, by anybody. - isQueued: it waits its turn in his run order. - isStopping: he asked it to stop, and it still runs.
+    /// - waitsFor: the job it stands behind in that order. - stoodLong: whether it has stood there for long. - places: the place there of a job in the gate's line, by its request.
+    /// - inOrder: how many jobs that order holds: the line's others are counted on after them, so no two rows say "#2 waiting".
     public init(work: [WorkItem], states: [Int32: SessionActivity.State] = [:], waiting line: [GateState.Waiting] = [], granted: [GateState.Job] = [],
                 renders: [RenderRun] = [], runs: RenderRuns = RenderRuns(), uses: [Int32: ActiveWork.Use] = [:], reservations: [Reservation] = [],
                 lock: HeavyLock? = nil, owners: JobOwners = JobOwners(), agents: AgentNames = AgentNames(), projects: [String] = [],
                 first: FirstProject? = nil, now: Date, isPaused: (JobKey) -> Bool, isQueued: (JobKey) -> Bool = { _ in false },
-                isStopping: (JobKey) -> Bool = { _ in false }) {
+                isStopping: (JobKey) -> Bool = { _ in false }, waitsFor: (JobKey) -> String? = { _ in nil }, stoodLong: (JobKey) -> Bool = { _ in false },
+                places: [String: Int] = [:], inOrder: Int = 0) {
         let chats = Dictionary(work.filter { $0.kind == .claudeSession }.map { ($0.pid, $0) }, uniquingKeysWith: { a, _ in a })
         var rows: [Card.ID: [Row]] = [:]
         /// - owner: whose it is; nil: no chat's. - from: who started it then.
-        func add(_ job: Row.Job, _ standing: Row.Standing, owner: JobOwner?, from: String?, script: RenderRun? = nil) {
+        /// - key: by which his order knows it.
+        func add(_ job: Row.Job, _ standing: Row.Standing, owner: JobOwner?, from: String?, script: RenderRun? = nil, key: JobKey? = nil) {
             let id: Card.ID = owner.map { o in o.chat.flatMap { chats[$0] }.map { .chat($0.key) } ?? .project(o.name) } ?? .other
-            rows[id, default: []].append(Row(job: job, standing: standing, from: id == .other ? from : nil, script: script))
+            let waits = standing == .waiting ? key : nil
+            rows[id, default: []].append(Row(job: job, standing: standing, from: id == .other ? from : nil, script: script, after: waits.flatMap(waitsFor), isLong: waits.map(stoodLong) ?? false))
         }
         func standing(_ key: JobKey) -> Row.Standing { isQueued(key) ? .waiting : isPaused(key) ? .paused : .running }
 
@@ -111,15 +122,17 @@ public struct JobCards: Sendable, Equatable {
             if step == nil, waits, atGate.contains(r.id) { inLine[r.id] = r; continue }
             let found = owners.found(r.id)
             add(.render(r, step: step), step.map { standing($0.key) } ?? (waits ? .waiting : found.map { standing($0.key) } ?? .running),
-                owner: found?.owner, from: found?.name)
+                owner: found?.owner, from: found?.name, key: step?.key ?? found?.key)
         }
         for w in work where w.kind != .claudeSession && !shown.contains(w.pid) {
-            add(.work(w), standing(w.key), owner: w.owner, from: w.detail.isEmpty ? nil : w.detail)
+            add(.work(w), standing(w.key), owner: w.owner, from: w.detail.isEmpty ? nil : w.detail, key: w.key)
         }
         // Places counted on the rows shown: after a Cancel the next one is #1 at once.
-        for (n, w) in line.enumerated() {
-            let found = w.client.flatMap(owners.found)
-            add(.waiting(w, place: n + 1), .waiting, owner: found.map(\.owner) ?? agents.owner(of: w.folder), from: found?.name,
+        var last = inOrder
+        for w in line {
+            let found = w.client.flatMap(owners.found), place = places[w.id] ?? last + 1
+            if places[w.id] == nil { last += 1 }
+            add(.waiting(w, place: place), .waiting, owner: found.map(\.owner) ?? agents.owner(of: w.folder), from: found?.name,
                 script: w.client.flatMap { runs.clients[$0] }.flatMap { inLine[$0] })
         }
         let listed = Set(work.flatMap { [$0.pid] + $0.treePIDs + $0.pipeline }).union(shown)
@@ -182,5 +195,12 @@ public struct JobCards: Sendable, Equatable {
             }
         }
         paused += chats.values.filter { isPaused($0.key) }.count
+    }
+
+    /// The rows that may stand before a job he gives a place, the first to go first (T290): those of the project he put first, then what runs, the oldest first, then the line. Not one that
+    /// stands paused: named there it would run on.
+    public var ranked: [Row] {
+        cards.flatMap { c in c.rows.filter { $0.standing != .paused }.map { (rank: c.isFirst ? 0 : 1, row: $0) } }
+            .sorted { a, b in (a.rank, a.row.order.0, a.row.order.1, a.row.order.2) < (b.rank, b.row.order.0, b.row.order.1, b.row.order.2) }.map(\.row)
     }
 }

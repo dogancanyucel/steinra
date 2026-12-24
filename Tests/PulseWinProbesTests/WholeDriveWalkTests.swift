@@ -100,7 +100,7 @@ import WinSDK
         #expect(folders.contains("} while FindNextFileW(handle, &data)\n            if !listedToTheEnd() { walk.unread = true }"))
         let large = try String(contentsOf: probes.appendingPathComponent("LargeFiles.swift"), encoding: .utf8)
         #expect(large.contains("} while FindNextFileW(handle, &data)\n            if !DiskFolders.listedToTheEnd() { unread = true }"), "T223, B16")
-        #expect(large.contains("let left = (own + offered).flatMap { [$0, DiskFolders.finalPath($0) ?? $0] }") && large.contains("places: places, own: left)"), "T223, B3 and B15")
+        #expect(large.contains("let left = DiskFolders.everyName(of: own + offered, home: places.home)") && large.contains("places: places, own: left, noEmulators: noEmulators)"), "T223, B3 and B15")
         // Every failure names its row (G2-11): one without it read as moved.
         #expect(folders.components(separatedBy: "DiskFailure(label:").dropFirst().allSatisfy { $0.prefix { $0 != "\n" }.contains("key: ") })
         #expect(folders.contains("} while FindNextFileW(handle, &data)\n        guard listedToTheEnd() else { return nil }"))

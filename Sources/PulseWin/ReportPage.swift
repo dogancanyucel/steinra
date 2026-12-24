@@ -176,7 +176,7 @@ func alertSelftest() {
     let now = Date()
     _ = engine.evaluate(AlertInput(pressure: .critical), now: now.addingTimeInterval(-AlertEngine.redSeconds - 1))
     let test = GroupMemory(group: .browsers, bytes: 6_657_199_309)
-    guard var alert = engine.evaluate(AlertInput(pressure: .critical, biggestGroup: test), now: now).first else { return }
+    guard var alert = engine.evaluate(AlertInput(pressure: .critical, biggestGroup: test, floorPercent: WinWarnings.floorPercent(readings)), now: now).first else { return }
     alert.kind = .selftest
     alert.key = "selftest"
     raise(alert)
@@ -403,7 +403,7 @@ func drawReport(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     let alerts = reportShowsAllAlerts ? reportAlerts : Array(reportAlerts.prefix(reportAlertsShown))
     let moreAlerts = reportAlerts.count - alerts.count
     let none = tf(.reportNoAlertExplainedWindows, [
-        "app": ThisApp.name, "floor": windowsFloorText, "red": Format.duration(AlertEngine.redSeconds),
+        "app": ThisApp.name, "floor": windowsFloorText(WinWarnings.floorPercent(readings)), "red": Format.duration(AlertEngine.redSeconds),
         "disk": percentText(Int(AlertEngine.diskFreeFraction * 100))])
     let cardInner = inner - 32
     var alertRows: [(title: String, body: String, time: String, colour: UInt32, titleH: Double, h: Double)] = []

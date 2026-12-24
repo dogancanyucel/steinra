@@ -46,6 +46,11 @@
         "<code>": {"key": "sentence"}}; every full catalog gets each key's new sentence from the batch (a stale
         translation of the old English never stays), a partial one (en-GB, tl) keeps none it is not given; each
         language is checked against the new English, and when any fails nothing is written, en.json included
+    python3 -I scripts/strings.py remove <key> [<key> ...]
+        takes sentences out of every catalog and of notes.json and rewrites StringKey.swift; a key a source still names
+        is refused
+    python3 -I scripts/strings.py unused
+        lists the keys no source names, and the files a sentence names that no source's code does (exit 1 when there are any)
     python3 -I scripts/strings.py check-all
         checks every offered catalog — run before each commit, since a rule tightened for one language can fault
         an older one (Armenian's comma, 2026-11-14)
@@ -102,6 +107,47 @@ def add(path):
         with open(os.path.join(STRINGS, name), "w", encoding="utf-8", newline="\n") as f:
             f.write(json.dumps(table, ensure_ascii=False, indent=2) + "\n")
     print(f"add: {len(batch)} sentences")
+    keys()
+
+
+def sources():
+    """The text of every Swift source but the generated list of keys."""
+    for folder, _, files in os.walk(os.path.join(ROOT, "Sources")):
+        for name in files:
+            if name.endswith(".swift") and name != "StringKey.swift":
+                with open(os.path.join(folder, name), encoding="utf-8") as f:
+                    yield f.read()
+
+
+def named():
+    """The keys something shows: `.key` or "key" in a source, and what this file hands to macOS itself."""
+    words = {"permissionSystemEvents", *SYSTEM_KEYS, *WIDGET_KEYS, *PHRASE_KEYS}
+    for text in sources():
+        words.update(re.findall(r"[.\"]([a-z][A-Za-z0-9]*)", text))
+    return words
+
+
+def unknown_files():
+    """The files English names that no source's code does (a comment is no code): My jobs' sentence named each project's
+    contextwindows.md for a version after what read it had gone (T295)."""
+    code = "\n".join(re.sub(r"(?m)^\s*//.*$", "", text) for text in sources())
+    return sorted({f"{file} in {key}" for key, sentence in load("en").items()
+                   for file in re.findall(r"[\w-]+\.(?:sh|md|jsonl?|plist|log|txt)\b", sentence) if file not in code})
+
+
+def remove(gone):
+    unknown, used = [k for k in gone if k not in load("en")], sorted(set(gone) & named())
+    if unknown:
+        sys.exit("remove: not in en.json: " + ", ".join(unknown))
+    if used:
+        sys.exit("remove: a source still names: " + ", ".join(used))
+    for name in sorted(os.listdir(STRINGS)):
+        if name.endswith(".json"):
+            table = load(name[:-5])
+            if any(k in table for k in gone):
+                with open(os.path.join(STRINGS, name), "w", encoding="utf-8", newline="\n") as f:
+                    f.write(json.dumps({k: v for k, v in table.items() if k not in gone}, ensure_ascii=False, indent=2) + "\n")
+    print(f"remove: {len(gone)} sentences")
     keys()
 
 
@@ -619,6 +665,13 @@ if __name__ == "__main__":
         add(sys.argv[2])
     elif len(sys.argv) == 3 and sys.argv[1] == "reword":
         reword(sys.argv[2])
+    elif len(sys.argv) > 2 and sys.argv[1] == "remove":
+        remove(sys.argv[2:])
+    elif sys.argv[1:] == ["unused"]:
+        words = named()
+        idle = [k for k in load("en") if k not in words] + unknown_files()
+        print(f"unused: {len(idle)}" + (": " + ", ".join(idle) if idle else ""))
+        sys.exit(1 if idle else 0)
     elif sys.argv[1:] == ["check-all"]:
         # Every catalog, not only the new one: a rule tightened for one language can fault an older one.
         failed = []

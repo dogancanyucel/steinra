@@ -8,7 +8,7 @@ import Synchronization
 /// The gate's folder (`gate/` under Application Support on the Mac, `%LOCALAPPDATA%\Steinra\gate` on Windows; T27,
 /// T51 part 4): how an agent's `steinra` command and Steinra talk without a socket or a network port. One writer per file:
 /// - `requests/<id>.json` — the client that asked writes it, updates it (its job's pid) and removes it when done;
-/// - `grants/<id>.json` — Steinra alone;
+/// - `grants/<id>.json` — Steinra alone; it says too when the owner stopped the job himself (`markStopped`);
 /// - `state.json` — Steinra alone, on every look (its time says Steinra runs);
 /// - `done/<id>.json` — the client, once its job ended (exit code, for an agent that asked through MCP);
 /// - `stops/<id>.json` — Windows only: MCP's cancel_job for the job, written by `steinra mcp`, read by the job's client,
@@ -17,7 +17,11 @@ import Synchronization
 /// Shared by both platforms (PulseGateKit), so the Mac's and the laptop's agents speak one format.
 public struct GateFiles: Sendable {
     public let root: URL
-    public init(root: URL) { self.root = root }
+    /// The Mac's second folder for what a client writes, `requests/` and `done/` (T270): the sandbox an agent runs its commands in (Claude Code's, on by default)
+    /// lets them write its own temporary folder and the project's alone, so `steinra run` ended there with "could not write the request", exit 75, and its agent
+    /// started the job without a turn. A client writes here what `root` refuses; Steinra reads both. nil on Windows, where agents have no such sandbox.
+    public let side: URL?
+    public init(root: URL, side: URL? = nil) { self.root = root; self.side = side }
 
     #if os(Windows)
     /// `%LOCALAPPDATA%\Steinra\gate`, beside the app's other files (`Settings.folder`). A test moves it by giving the
@@ -31,6 +35,24 @@ public struct GateFiles: Sendable {
     var requestsDir: URL { root.appendingPathComponent("requests") }
     var grantsDir: URL { root.appendingPathComponent("grants") }
     var doneDir: URL { root.appendingPathComponent("done") }
+    /// Where a client's file may stand: a folder of `root`, and the one of the same name in `side`, held open.
+    private enum Place {
+        case own(URL)
+        #if !os(Windows)
+        case beside(SideFolder)
+        #endif
+    }
+    /// `root`'s before the other.
+    private func places(_ dir: URL) -> [Place] {
+        #if os(Windows)
+        return [.own(dir)]
+        #else
+        return [.own(dir)] + [beside(dir)].compactMap { $0.map(Place.beside) }
+        #endif
+    }
+    #if !os(Windows)
+    private func beside(_ dir: URL, making: Bool = false) -> SideFolder? { side.flatMap { SideFolder(dir.lastPathComponent, in: $0.path, making: making) } }
+    #endif
     var stopsDir: URL { root.appendingPathComponent("stops") }
     public var logsDir: URL { root.appendingPathComponent("logs") }
     var stateURL: URL { root.appendingPathComponent("state.json") }
@@ -63,18 +85,46 @@ public struct GateFiles: Sendable {
             return left > 0
         }.map { $0.utf8.count > 4096 ? String($0.prefix(1000)) + "…" : $0 }
         guard try Self.encoder.encode(short).count <= Self.largest else { throw CocoaError(.fileWriteUnknown) }
-        try write(short, to: requestsDir, id: request.id)
+        try writeAsClient(short, to: requestsDir, id: request.id)
     }
+
+    /// Into `root`, else into `side`; what is said of a refusal is `root`'s.
+    private func writeAsClient<T: Encodable>(_ value: T, to dir: URL, id: String) throws {
+        #if os(Windows)
+        try write(value, to: dir, id: id)
+        #else
+        // Written there before: its next word goes there too, and not a second file of the job's beside it.
+        if let side, Self.askedBeside.withLock({ $0.contains(side.path + "/" + id) }) {
+            guard writeBeside(value, to: dir, id: id) else { throw CocoaError(.fileWriteUnknown) }
+            return
+        }
+        do { try write(value, to: dir, id: id) } catch {
+            guard writeBeside(value, to: dir, id: id) else { throw error }
+        }
+        #endif
+    }
+
+    #if !os(Windows)
+    private func writeBeside<T: Encodable>(_ value: T, to dir: URL, id: String) -> Bool {
+        guard let side, Self.isValidID(id), let data = try? Self.encoder.encode(value) else { return false }
+        try? FileManager.default.createDirectory(at: side.deletingLastPathComponent(), withIntermediateDirectories: true)
+        guard beside(dir, making: true)?.put(data, as: id + ".json", by: id + ".half") == true else { return false }
+        Self.askedBeside.withLock { _ = $0.insert(side.path + "/" + id) }
+        return true
+    }
+
+    /// The jobs this process has written into `side`. Told by the file that stood there, any program could say so of another's job (T284).
+    private static let askedBeside = Mutex<Set<String>>([])
+    #endif
 
     /// Withdraws a request (its job ended, or the agent gave up while waiting).
     public func withdraw(_ id: String) {
-        guard Self.isValidID(id) else { return }
-        try? FileManager.default.removeItem(at: requestsDir.appendingPathComponent(id + ".json"))
+        for place in places(requestsDir) { remove(id, in: place) }
     }
 
     public func grant(_ id: String) -> GateGrant? { read(GateGrant.self, grantsDir, id) }
 
-    public func request(_ id: String) -> GateRequest? { read(GateRequest.self, requestsDir, id) }
+    public func request(_ id: String) -> GateRequest? { places(requestsDir).lazy.compactMap { read(GateRequest.self, in: $0, id) }.first }
 
     public struct Done: Codable, Sendable, Equatable {
         public var id: String
@@ -85,13 +135,27 @@ public struct GateFiles: Sendable {
         public var waitEnd: GateWaitEnd?
         /// Its `steinra run` was asked to stop and passed that on: how long it ran says nothing of a whole run, even when the job answered with exit 0.
         public var stopped: Bool?
-        public init(id: String, exitCode: Int32?, endedAt: Date, waitEnd: GateWaitEnd? = nil, stopped: Bool? = nil) {
-            self.id = id; self.exitCode = exitCode; self.endedAt = endedAt; self.waitEnd = waitEnd; self.stopped = stopped
+        /// The owner stopped it himself in Steinra (`markStopped`): its agent is told not to start it again (T258).
+        public var byOwner: Bool?
+        /// The most memory its whole tree was seen to hold at once; nil where nobody saw it and from an older client (T238, T271).
+        public var mostMemory: UInt64?
+        public init(id: String, exitCode: Int32?, endedAt: Date, waitEnd: GateWaitEnd? = nil, stopped: Bool? = nil, byOwner: Bool? = nil, mostMemory: UInt64? = nil) {
+            self.id = id; self.exitCode = exitCode; self.endedAt = endedAt; self.waitEnd = waitEnd
+            self.stopped = stopped; self.byOwner = byOwner; self.mostMemory = mostMemory
         }
     }
 
-    public func finish(_ done: Done) throws { try write(done, to: doneDir, id: done.id) }
-    public func done(_ id: String) -> Done? { read(Done.self, doneDir, id) }
+    public func finish(_ done: Done) throws { try writeAsClient(done, to: doneDir, id: done.id) }
+    /// One in `side` counts for a job that was asked there: any program in a sandbox can write it, and would have said of another agent's job that it had ended.
+    public func done(_ id: String) -> Done? {
+        if let own = read(Done.self, doneDir, id) { return own }
+        #if os(Windows)
+        return nil
+        #else
+        guard Self.isValidID(id), !FileManager.default.fileExists(atPath: requestsDir.appendingPathComponent(id + ".json").path) else { return nil }
+        return beside(doneDir).flatMap { read(Done.self, in: .beside($0), id) }
+        #endif
+    }
 
     /// A client's last step, however its run ended: the done record before the request leaves, so `stage` never
     /// finds neither and reads "starting" (T39: the start-failure path withdrew first).
@@ -122,6 +186,30 @@ public struct GateFiles: Sendable {
         try? FileManager.default.removeItem(at: stopsDir.appendingPathComponent(id + ".json"))
     }
 
+    // MARK: - The owner's own Stop of a running job (T258)
+
+    /// How long after his Stop a job's end is still that Stop's. One that asked him back ("Save?", answered with Cancel) goes on, and its end hours later is its own.
+    public static let stopHolds: TimeInterval = 600
+
+    /// He stops a job himself in Steinra. Its end looked like its own, a failure with exit 1, and its agent had every reason to start it again. Written into the grant of each
+    /// job whose own process is among these, which no look takes away while the job is asked; and before the job is asked to close or ended, for its client reads it the moment
+    /// the job is gone.
+    /// - at: nil takes it back: nothing of the job could be reached, and it runs on.
+    public func markStopped(_ processes: [JobKey], at: Date?) {
+        for r in requests() {
+            guard let child = r.child, processes.contains(where: { $0.pid == child.pid && abs($0.started - child.started) < 0.001 }),
+                  var grant = wholeGrant(r.id) else { continue }
+            grant.stoppedByOwner = at
+            do { try write(grant: grant) } catch { Self.logError("gate: the owner's stop was not written: \(error.localizedDescription)") }
+        }
+    }
+
+    /// Whether a job that has just ended did so because he stopped it.
+    public func wasStoppedByOwner(_ id: String, now: Date) -> Bool { wholeGrant(id)?.stoppedByOwner?.isWithin(Self.stopHolds, of: now) ?? false }
+
+    /// The grant, asked for again while another program holds its file as `grants` does; nil too for one that stayed held, which that gives without its date.
+    private func wholeGrant(_ id: String) -> GateGrant? { grants()[id].flatMap { $0.grantedAt == .distantPast ? nil : $0 } }
+
     /// How long an MCP job may show only its log before its `steinra run` has asked: that process opens Steinra
     /// for up to 30 s (`ensureRunning`) and then writes its request at once.
     public static let startGrace: TimeInterval = 120
@@ -149,7 +237,7 @@ public struct GateFiles: Sendable {
     ///   the computer a job was told as running on (T207).
     public func stage(_ id: String, now: Date, alive: ((JobKey) -> Bool)? = nil) -> Stage {
         guard Self.isValidID(id) else { return .unknown }
-        func ended(_ done: Done) -> Stage { done.exitCode == nil && done.waitEnd == nil ? .endedWithoutRecord : .ended(done) }
+        func ended(_ done: Done) -> Stage { done.exitCode == nil && done.waitEnd == nil && done.byOwner != true ? .endedWithoutRecord : .ended(done) }
         if let done = done(id) { return ended(done) }
         if let r = request(id) {
             guard let state = state(), state.isFresh(now: now) else {
@@ -180,7 +268,7 @@ public struct GateFiles: Sendable {
         let started = Date()
         while true {
             if let data = try? Data(contentsOf: stateURL), let state = try? Self.decoder.decode(GateState.self, from: data) {
-                return state
+                return state.tidied
             }
             // Is it there? Asked of the folder's listing, which opens no file: Windows' Foundation answers fileExists by
             // opening it, and a held file then reads as missing (measured 2026-12-05, GateFilesWinTests).
@@ -203,38 +291,48 @@ public struct GateFiles: Sendable {
     /// `stateWait`, as `state()` is (T202, G4-7: read once, it was missing from the look, which then took its running
     /// job's grant away).
     public func requests() -> [GateRequest] {
-        files(in: requestsDir).compactMap { url in
-            let id = url.deletingPathExtension().lastPathComponent
-            let started = Date(), changed = Self.changed(url)
+        var seen: Set<String> = []
+        let listed = places(requestsDir).flatMap { place in ids(in: place, mostBeside: Self.mostRequestsBeside).map { (place, $0) } }
+        forgetBroken(but: Set(listed.map { path($1, in: $0) }))
+        return listed.compactMap { place, id in
+            // One job, one request: a second file of its name is another program's.
+            guard seen.insert(id).inserted else { return nil }
+            let started = Date(), changed = changed(id, in: place), file = path(id, in: place)
             // One that did not decode is not waited for again until it changes: 0.25 s at every look, on the window's thread (T205).
-            if changed != nil, Self.broken.withLock({ $0[url.path] }) == changed { return nil }
+            if changed != nil, Self.broken.withLock({ $0[file] }) == changed { return nil }
             while true {
-                if var r = read(GateRequest.self, requestsDir, id), r.id == id {
+                if var r = read(GateRequest.self, in: place, id), r.id == id {
                     // Steinra shows and republishes what it read: a request any program wrote is tidied here, not only
                     // by the client that wrote it (T202, G4-8: a name with line breaks printed fake status lines).
                     r.name = JobName.tidy(r.name) ?? id
                     return r
                 }
-                guard Date().timeIntervalSince(started) < Self.stateWait else { break }
+                // Nobody holds a file on a Mac, and what stands in `side` stands there whole.
+                guard case .own = place, Date().timeIntervalSince(started) < Self.stateWait else { break }
                 Thread.sleep(forTimeInterval: 0.02)
             }
             // Held is not broken: only a file whose bytes were read and make no request.
-            if (try? Data(contentsOf: url)) != nil { Self.broken.withLock { $0[url.path] = changed } }
+            if !isHeld(id, in: place) { Self.broken.withLock { $0[file] = changed } }
             Self.logError("gate: a request file does not decode")
             return nil
         }
     }
 
     /// Request files that make no request, by the date of their last change.
-    private static let broken = Mutex<[String: Date]>([:])
+    static let broken = Mutex<[String: Date]>([:])
+    /// Those of these folders that are gone by now: with a new name at each look the list grew for ever.
+    private func forgetBroken(but listed: Set<String>) {
+        let folders = [requestsDir.path + "/", side.map { $0.path + "/" }].compactMap { $0 }
+        Self.broken.withLock { known in
+            for file in known.keys where !listed.contains(file) && folders.contains(where: file.hasPrefix) { known[file] = nil }
+        }
+    }
     private static func changed(_ url: URL) -> Date? {
         (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
     }
 
     /// The ids of the request files the folder lists, read or not: a grant goes only when its request is gone from it.
-    public func listedRequests() -> Set<String> {
-        Set(files(in: requestsDir).map { $0.deletingPathExtension().lastPathComponent })
-    }
+    public func listedRequests() -> Set<String> { Set(places(requestsDir).flatMap { ids(in: $0, mostBeside: Self.mostRequestsBeside) }) }
 
     public func grants() -> [String: GateGrant] {
         var out: [String: GateGrant] = [:]
@@ -269,8 +367,9 @@ public struct GateFiles: Sendable {
     /// "starting" of it for two minutes (T207).
     public func dropOrphan(_ r: GateRequest, now: Date) {
         if done(r.id) == nil {
-            let ran = r.child != nil || grant(r.id) != nil
-            do { try finish(Done(id: r.id, exitCode: nil, endedAt: now, waitEnd: ran ? nil : .stoppedWhileWaiting)) } catch {
+            let ran = r.child != nil || grant(r.id) != nil, his: Bool? = wasStoppedByOwner(r.id, now: now) ? true : nil
+            // Steinra's own word, in its own folder.
+            do { try write(Done(id: r.id, exitCode: nil, endedAt: now, waitEnd: ran ? nil : .stoppedWhileWaiting, stopped: his, byOwner: his), to: doneDir, id: r.id) } catch {
                 Self.logError("gate: done record not written: \(error.localizedDescription)")
             }
         }
@@ -281,13 +380,13 @@ public struct GateFiles: Sendable {
     public static let keepDone: TimeInterval = 7 * 24 * 3600
 
     public func pruneDone(now: Date) {
-        for url in files(in: doneDir) {
+        for (place, id) in places(doneDir).flatMap({ place in ids(in: place).map { (place, $0) } }) {
             // By the file's date first: opening every record of a week, 1,414 of them, stood in the window thread's way each hour (T205).
-            if let written = Self.changed(url), now.timeIntervalSince(written) <= Self.keepDone { continue }
-            let id = url.deletingPathExtension().lastPathComponent
-            if let d = read(Done.self, doneDir, id), now.timeIntervalSince(d.endedAt) > Self.keepDone {
-                try? FileManager.default.removeItem(at: url)
-                try? FileManager.default.removeItem(at: logsDir.appendingPathComponent(id + ".log"))
+            if let written = changed(id, in: place), now.timeIntervalSince(written) <= Self.keepDone { continue }
+            if let d = read(Done.self, in: place, id), now.timeIntervalSince(d.endedAt) > Self.keepDone {
+                remove(id, in: place)
+                // A log is of a job asked through MCP, whose client writes into `root`: any program could take another agent's away by a record in `side` (T287).
+                if case .own = place { try? FileManager.default.removeItem(at: logsDir.appendingPathComponent(id + ".log")) }
             }
         }
         // A stop left for a run that was killed before it could read it.
@@ -374,12 +473,77 @@ public struct GateFiles: Sendable {
 
     /// Files any program running as the owner can write: at most `largest` bytes is read (T202, G4-8: every look read
     /// every request whole, and a multi-megabyte one was rewritten into state.json every 5 s).
-    private func read<T: Decodable>(_ type: T.Type, _ dir: URL, _ id: String) -> T? {
-        let url = dir.appendingPathComponent(id + ".json")
-        guard Self.isValidID(id), let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size <= Self.largest,
-              let data = try? Data(contentsOf: url) else { return nil }
-        return try? Self.decoder.decode(T.self, from: data)
+    private func read<T: Decodable>(_ type: T.Type, in place: Place, _ id: String) -> T? {
+        guard Self.isValidID(id) else { return nil }
+        let data: Data?
+        switch place {
+        case .own(let dir): data = Self.bytes(dir.appendingPathComponent(id + ".json"))
+        #if !os(Windows)
+        case .beside(let folder): data = folder.bytes(id + ".json", largest: Self.largest)
+        #endif
+        }
+        return data.flatMap { try? Self.decoder.decode(T.self, from: $0) }
     }
+    private func read<T: Decodable>(_ type: T.Type, _ dir: URL, _ id: String) -> T? { read(type, in: .own(dir), id) }
+
+    private static func bytes(_ url: URL) -> Data? {
+        #if os(Windows)
+        guard let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size <= largest else { return nil }
+        return try? Data(contentsOf: url)
+        #else
+        return SmallFile.read(url.path, largest: largest)
+        #endif
+    }
+
+    private func path(_ id: String, in place: Place) -> String {
+        switch place {
+        case .own(let dir): return dir.appendingPathComponent(id + ".json").path
+        #if !os(Windows)
+        case .beside(let folder): return folder.path + "/" + id
+        #endif
+        }
+    }
+
+    private func changed(_ id: String, in place: Place) -> Date? {
+        switch place {
+        case .own(let dir): return Self.changed(dir.appendingPathComponent(id + ".json"))
+        #if !os(Windows)
+        case .beside(let folder): return folder.changed(id + ".json")
+        #endif
+        }
+    }
+
+    private func remove(_ id: String, in place: Place) {
+        guard Self.isValidID(id) else { return }
+        switch place {
+        case .own(let dir): try? FileManager.default.removeItem(at: dir.appendingPathComponent(id + ".json"))
+        #if !os(Windows)
+        case .beside(let folder): folder.remove(id + ".json")
+        #endif
+        }
+    }
+
+    /// Whether another program holds the file for a moment, so that nobody can read it: on Windows alone.
+    private func isHeld(_ id: String, in place: Place) -> Bool {
+        #if os(Windows)
+        guard case .own(let dir) = place else { return false }
+        return (try? Data(contentsOf: dir.appendingPathComponent(id + ".json"))) == nil
+        #else
+        return false
+        #endif
+    }
+
+    /// The ids of the files in a place. - mostBeside: so many entries of `side`'s folder are looked at.
+    private func ids(in place: Place, mostBeside: Int = .max) -> [String] {
+        switch place {
+        case .own(let dir): return files(in: dir).map { $0.deletingPathExtension().lastPathComponent }
+        #if !os(Windows)
+        case .beside(let folder): return folder.names(atMost: mostBeside).filter { $0.hasSuffix(".json") }.map { String($0.dropLast(5)) }
+        #endif
+        }
+    }
+    /// Any program in a sandbox can write thousands of requests there, and every agent's job waits behind the look that opens each of them (T284).
+    static let mostRequestsBeside = 256
 
     /// A gate file's most bytes: a request with a long command is a few kilobytes.
     static let largest = 64 * 1024
@@ -409,9 +573,11 @@ public enum GateDesk {
         public var gpuSeen: Set<String> = []
         /// T133: the first's approach to its start after this look; the caller hands it to the next look.
         public var nearLine: Gate.NearLine?
-        /// T209: the owner's first project has a job here that runs or waits its turn (one he paused, or one timed for later, is no work yet);
-        /// and one of them waits for nothing but heat.
+        /// T209: the owner's first project has a job here that runs or waits its turn (one he paused, or one timed for later, is no work yet, nor is one
+        /// short of memory, which the others give back sooner at full speed: T289); and one of them waits for nothing but heat.
         public var firstHasWork = false, firstWaitsForHeat = false
+        /// T290: the waiting jobs that cannot use the Mac now: short of memory, before their time, or with a `steinra run` that stands still. Nobody stands still for one of them.
+        public var stuck: Set<String> = []
         public var state: GateState
     }
 
@@ -428,14 +594,23 @@ public enum GateDesk {
     ///   per-process GPU time); called only while a `--gpu` job waits beside a running job asked without it, the one moment
     ///   it changes a decision.
     /// - nearLine: the first's approach as the last look left it (T133); nil before the first look.
+    /// - cpuOf: the percent of a core each running job's programs use, by the job's own process, nil for one nobody has read yet; without it no job is held for
+    ///   the processor (T269). - typical: how long the earlier runs of a job took. Both are asked only while the processor is full and a job could be held.
+    /// - held: the most memory the earlier runs of a job held: it is counted with that where its agent asked for less (T271). - mostOf: what a running one has held, for the state.
+    /// - took: the same of any job, for whether it is a small one (T286); asked only while `GateReading.takesSmall`.
+    /// - placed, behind, pressed: the jobs with a place in his run order, those that wait for one before them, and when he last changed it (`Gate.First`, T290).
     /// - stopped: whether a waiting job's `steinra run` stands still (Ctrl-Z in its tab). Let run now, it would begin whenever `fg` wakes it, on the word
     ///   of a look long past, and its memory would count as taken meanwhile (T231).
     public static func look(files: GateFiles, reading: GateReading, now: Date, paused: Set<String>, cancelled: Set<String> = [],
                             gpuHolders: () -> [GPUHolder]? = { nil }, heatMakers: () -> [HeatMaker]? = { nil },
                             gpuSeen: Set<String> = [], nearLine: Gate.NearLine? = nil, first: FirstProject? = nil, ignoresHeat: Bool = false,
                             place: (GateRequest) -> String = { $0.folder }, gpuUse: ([String: Int32]) -> Set<String> = { _ in [] },
+                            cpuOf: ((Int32) -> Double?)? = nil, typical: (GateRequest) -> TimeInterval? = { _ in nil },
+                            held: (GateRequest) -> UInt64? = { _ in nil }, mostOf: (Int32) -> UInt64? = { _ in nil }, took: (GateRequest) -> UInt64? = { _ in nil },
+                            placed: [String] = [], behind: [String: String] = [:], pressed: Date = .distantPast,
                             stopped: (JobKey) -> Bool = { _ in false }, alive: (JobKey) -> Bool) -> Look {
         var requests = files.requests()
+        for i in requests.indices { if let most = held(requests[i]), most > requests[i].need { requests[i].needRAM = most } }
         var grants = files.grants()
         var dropped: [String] = []
         // A client that was killed leaves its job running: the job keeps its place until it ends, or the next render started beside it (T205).
@@ -455,6 +630,7 @@ public enum GateDesk {
             grants[r.id].map { Gate.Running(request: r, grantedAt: $0.grantedAt, paused: paused.contains(r.id)) }
         }
         let waiting = requests.filter { grants[$0.id] == nil && !cancelled.contains($0.id) }
+        let behind = Gate.withSteps(behind, of: requests)
         let stands = Set(waiting.filter { stopped($0.client) }.map(\.id)), ready = waiting.filter { !stands.contains($0.id) }
         var seen = gpuSeen.intersection(running.map(\.request.id))
         if ready.contains(where: { $0.gpu && !$0.isEarly(at: now) }) {
@@ -465,50 +641,62 @@ public enum GateDesk {
         for i in running.indices where seen.contains(running[i].request.id) { running[i].gpuSeen = true }
         var granted: [String] = []
         let first = first.flatMap { $0.isOn(at: now) ? $0 : nil }
-        let owners = Gate.First(ids: Set(requests.filter { r in first?.holds(place(r)) ?? false }.map(\.id)), since: first?.since ?? .distantPast, ignoresHeat: ignoresHeat)
-        let near = Gate.nearLine(previous: nearLine, waiting: ready, running: running, reading: reading, now: now, owners: owners)
-        switch Gate.next(waiting: ready, running: running, reading: reading, now: now, nearLine: near, owners: owners) {
+        // The press is the start of the hold for what it placed here: one on a job that is not at the gate began the first project's ten minutes anew.
+        let owners = Gate.First(ids: Set(requests.filter { r in first?.holds(place(r)) ?? false }.map(\.id)), since: max(first?.since ?? .distantPast, placed.isEmpty ? .distantPast : pressed),
+                                ignoresHeat: ignoresHeat, placed: placed, behind: behind)
+        var turns = Gate.Turns()
+        if let cpuOf, Gate.processorFull(reading) != nil, ready.contains(where: { !$0.gpu && !$0.isEarly(at: now) }) {
+            turns.working = Set(running.filter { r in (r.request.child.flatMap { cpuOf($0.pid) } ?? Gate.wholeCore) >= Gate.wholeCore || r.grantedAt.isWithin(Gate.warmup, of: now) }.map(\.request.id))
+            turns.short = Set((running.map(\.request) + ready).filter { r in typical(r).map { $0 <= Gate.shortRun } ?? false }.map(\.id))
+        }
+        if reading.takesSmall {
+            turns.small = Set((running.map(\.request) + ready).filter { r in r.need <= Gate.smallNeed && (took(r) ?? 0) <= Gate.smallNeed }.map(\.id))
+        }
+        let near = Gate.nearLine(previous: nearLine, waiting: ready, running: running, reading: reading, now: now, owners: owners, turns: turns)
+        switch Gate.next(waiting: ready, running: running, reading: reading, now: now, nearLine: near, owners: owners, turns: turns) {
         case .grant(let id):
             do {
                 try files.write(grant: GateGrant(id: id, grantedAt: now))
                 granted.append(id)
                 if let r = waiting.first(where: { $0.id == id }) { running.append(Gate.Running(request: r, grantedAt: now)) }
+                if cpuOf != nil { turns.working.insert(id) }
             } catch {
                 GateFiles.logError("gate: grant not written: \(error.localizedDescription)")
             }
         case .wait, .idle: break
         }
         let still = waiting.filter { !granted.contains($0.id) }
-        let places = Gate.places(waiting: still, first: owners.ids)
+        let places = Gate.places(waiting: still, owners: owners)
         // Each row's own reason, read with the job just granted counted as loading. One that stands still waits for nothing here, and nobody waits for it.
-        var why = Gate.reasons(waiting: still.filter { !stands.contains($0.id) }, running: running, reading: reading, now: now, nearLine: near, owners: owners)
+        var why = Gate.reasons(waiting: still.filter { !stands.contains($0.id) }, running: running, reading: reading, now: now, nearLine: near, owners: owners, turns: turns)
         // A timed one stays that, standing or not: it outlives his Quit.
         for r in still where stands.contains(r.id) && r.isEarly(at: now) { why[r.id] = .timed(at: r.dueAt) }
         var state = GateState(
             time: now, availableRAM: reading.availableRAM, pressure: reading.pressure, gpuBusy: reading.gpuBusy,
             waiting: still.compactMap { r in
                 places[r.id].map { GateState.Waiting(id: r.id, name: r.name, place: $0, wait: why[r.id], need: r.need,
-                                                     startsAt: Gate.startsAt(need: r.need, reading: reading,
-                                                                             running: running, now: now),
+                                                     startsAt: Gate.startsAt(r, reading: reading, running: running, now: now),
                                                      folder: r.folder, client: r.client.pid, isStopped: stands.contains(r.id) ? true : nil) }
             }.sorted { $0.place < $1.place },
             running: running.map {
                 GateState.Job(id: $0.request.id, name: $0.request.name, pid: $0.request.child?.pid, gpu: $0.request.gpu,
                               needRAM: $0.request.need, grantedAt: $0.grantedAt, paused: $0.paused,
-                              gpuSeen: $0.gpuSeen ? true : nil, folder: $0.request.folder, client: $0.request.client.pid)
+                              gpuSeen: $0.gpuSeen ? true : nil, folder: $0.request.folder, client: $0.request.client.pid,
+                              mostMemory: $0.request.child.flatMap { mostOf($0.pid) })
             },
             cancelled: requests.map(\.id).filter { cancelled.contains($0) && grants[$0] == nil }.sorted(),
             gpuHolders: GPUHolders.wanted(waiting: still, reasons: why, now: now) ? gpuHolders() : nil,
             hottestSoC: reading.hottestSoC, heatMakers: HeatMakers.wanted(why) ? heatMakers() : nil)
-        (state.firstProject, state.firstUntil, state.commitFree) = (first?.folder, first?.until, reading.commitFree)
+        (state.firstProject, state.firstUntil, state.commitFree, state.cpuBusy) = (first?.folder, first?.until, reading.commitFree, reading.cpuBusy)
         do { try files.publish(state) } catch {
             GateFiles.logError("gate: state not written: \(error.localizedDescription)")
         }
+        let stuck = Set(still.filter { stands.contains($0.id) || $0.isEarly(at: now) || Gate.waitsForMemory($0, running: running, reading: reading, now: now) }.map(\.id))
         let timed = requests.compactMap { r in r.startAfter.map { TimedJob(id: r.id, name: r.name, at: $0) } }
         return Look(granted: granted, dropped: dropped, running: running, asked: asked, timed: timed,
                     gpuSeen: seen, nearLine: near, firstHasWork: state.running.contains { owners.ids.contains($0.id) && !$0.paused }
-                        || state.waiting.contains { if case .timed = $0.wait { false } else { $0.isStopped != true && owners.ids.contains($0.id) } },
-                    firstWaitsForHeat: owners.ids.contains { if case .heat = why[$0] { true } else { false } }, state: state)
+                        || still.contains { owners.ids.contains($0.id) && !stuck.contains($0.id) && owners.behind[$0.id] == nil },
+                    firstWaitsForHeat: owners.ids.contains { if case .heat = why[$0] { true } else { false } }, stuck: stuck, state: state)
     }
 
     /// The running jobs' own processes, which the conductor may ease off: only one its client started. A request is a file any

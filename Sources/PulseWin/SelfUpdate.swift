@@ -51,10 +51,10 @@ private let forcedCard = arguments.contains("--force-update-card") || arguments.
 private let canUpdate = releasedCopy && installedVersion != nil && !NewVersion.makersKey.isEmpty && updateSwap != nil
 
 nonisolated(unsafe) private var updateOn = Settings.read(switchKey) != "off"
-nonisolated(unsafe) private var updateRecord = forcedCard ? cardRecord() : UpdateRecord() {
+nonisolated(unsafe) var updateRecord = forcedCard ? cardRecord() : UpdateRecord() {
     didSet { if updateRecord != oldValue { redrawCard() } }
 }
-nonisolated(unsafe) private var updateDoing: UpdateDoing? {
+nonisolated(unsafe) var updateDoing: UpdateDoing? {
     didSet {
         if updateDoing != nil { updateNotInstalled = false }
         if updateDoing != oldValue { redrawCard() }
@@ -228,7 +228,7 @@ private func momentNow() -> UpdateMoment {
     let scans = diskScanning != nil || diskCleaning || driveMeasuring || goneScanning || goneMoving || uninstallReading || uninstallRunning != nil
     let updates = updatesBusy || bgReading || bgActing || loginReading || crashReading || reportLoading || autoSaving
     let laptop = gpuSwitching || gpuWaitingSince != nil || visualWriting
-    let asks = asked != nil || jobAsked != nil || questionsOpen > 0 || previewAsking
+    let asks = asked != nil || !jobsAsked.isEmpty || questionsOpen > 0 || previewAsking
     return UpdateMoment(busy: jobs || jobControl.isActing || gameModeOn || scans || updates || laptop || asks,
                         inUse: seen(mainWindow) || seen(preview) || fullScreenOpen)
 }

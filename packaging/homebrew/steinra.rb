@@ -1,6 +1,6 @@
 cask "steinra" do
-  version "0.1.6"
-  sha256 "f97fa5a2874763dd52e51e0683b044c901a0c6ac2bfbd57343fccb9f2b3c3369"
+  version "0.1.7"
+  sha256 "9e3d25c8a4b1cb0ed02c85499773b375022a359ad8cedcd69dada1215cf823d7"
 
   url "https://github.com/dogancanyucel/steinra/releases/download/v#{version}/Steinra-#{version}.dmg"
   name "Steinra"

@@ -2,7 +2,7 @@ import Foundation
 
 /// One line of "Everything running": an app with all its helpers, or one program, with what may be done to it.
 public struct RunningEntry: Sendable, Equatable, Identifiable {
-    public enum Kind: Sendable, Equatable { case app, backgroundApp, service, macOS, tool }
+    public enum Kind: Sendable, Equatable { case app, backgroundApp, service, macOS, tool, simulator }
     /// What the line is called, as facts (PulseText writes the words).
     public enum Name: Sendable, Equatable {
         case plain(String), claudeCode(sessions: Int), service(exe: String), kernelAndRoot
@@ -12,6 +12,8 @@ public struct RunningEntry: Sendable, Equatable, Identifiable {
         case endsClaudeSessions, keptRunning, partOfMacOS, mayRunAJob, claudeSessions, macOSRestartsIt, toolOrJob, rootOnly
         /// A build tool's daemon kept between builds (`BuildHelpers`); the next build starts it again.
         case buildHelper
+        /// An iPhone's, a Watch's … that stands open (`OpenSimulator`), and what goes on in it.
+        case simulator(OpenSimulator.Use)
     }
     public var name: Name
     public var bytes: UInt64
@@ -21,6 +23,8 @@ public struct RunningEntry: Sendable, Equatable, Identifiable {
     public var quit: Candidate?
     public var note: Note?
     public var id: String
+    /// How much of `bytes` is compressed or in swap (T293).
+    public var squeezed: UInt64 = 0
 }
 
 /// Everything running, biggest first (owner, 2026-11-14: *"when I say optimize, why are not all the apps
@@ -73,12 +77,19 @@ public enum RunningList {
     /// - helpers: build tools' daemons by pid → the tool's name (`BuildHelpers.tool`); each is a line of its own.
     /// - idle: pids measured using (almost) no CPU since the last read; a helper gets Quit only while idle, so a build
     ///   in progress is never cut. Unknown is not idle.
+    /// - simulators: the ones that stand open: each is one line, for all the programs of its system.
+    /// - squeezed: by pid, the memory that is compressed or in swap; empty where nobody read it.
     public static func build(_ rows: [ProcessRow], apps: [RunningApp], myUID: UInt32, unreadable: UInt64,
-                             helpers: [Int32: String] = [:], idle: Set<Int32> = [], hosts: Set<String> = []) -> [RunningEntry] {
+                             helpers: [Int32: String] = [:], idle: Set<Int32> = [], hosts: Set<String> = [], simulators: [OpenSimulator] = [],
+                             squeezed: [Int32: UInt64] = [:]) -> [RunningEntry] {
         let appsByPath = Dictionary(apps.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
-        var groups: [String: (bytes: UInt64, count: Int, sample: ProcessRow)] = [:]
-        var out: [RunningEntry] = []
-        for r in rows where r.uid == myUID || r.footprint > 0 {
+        var groups: [String: (bytes: UInt64, count: Int, sample: ProcessRow, squeezed: UInt64)] = [:]
+        var out = simulators.map { s in
+            RunningEntry(name: .plain(s.name), bytes: s.bytes, processCount: s.pids.count, kind: .simulator, quit: s.mayClose ? s.candidate : nil,
+                         note: .simulator(s.use), id: s.id, squeezed: s.pids.reduce(0) { $0 + (squeezed[$1] ?? 0) })
+        }
+        let inside = Set(simulators.flatMap(\.pids))
+        for r in rows where (r.uid == myUID || r.footprint > 0) && !inside.contains(r.pid) {
             if let tool = helpers[r.pid], r.uid == myUID {
                 // T40 (owner, 2026-11-18: "add the Quit button"): a Gradle daemon left by yesterday's build held 4.5 GB
                 // on Android Studio's bundled Java, read as "Android Studio" with no button while Android Studio was
@@ -87,16 +98,18 @@ public enum RunningList {
                                         quit: idle.contains(r.pid) ? Candidate(name: tool, appPath: r.path, bundleID: "",
                                                                                bytes: r.footprint, isFrontmost: false,
                                                                                servicePID: r.pid) : nil,
-                                        note: .buildHelper, id: "helper-\(r.pid)"))
+                                        note: .buildHelper, id: "helper-\(r.pid)", squeezed: squeezed[r.pid] ?? 0))
                 continue
             }
             // macOS's own only: a simulator's web pages are the simulator's, and one row says one thing of all it holds.
             let key = Grouper.outerApp(of: r.path) ?? (Grouper.isWebContent(r.path) && Grouper.isSystemPath(r.path) ? Grouper.webContent : r.path)
             let g = groups[key]
-            groups[key] = ((g?.bytes ?? 0) + r.footprint, (g?.count ?? 0) + 1, g?.sample ?? r)
+            groups[key] = ((g?.bytes ?? 0) + r.footprint, (g?.count ?? 0) + 1, g?.sample ?? r, (g?.squeezed ?? 0) + (squeezed[r.pid] ?? 0))
         }
         out += groups.map { key, g in
-            entry(key: key, bytes: g.bytes, count: g.count, sample: g.sample, app: appsByPath[key], hostsJob: hosts.contains(key))
+            var e = entry(key: key, bytes: g.bytes, count: g.count, sample: g.sample, app: appsByPath[key], hostsJob: hosts.contains(key))
+            e.squeezed = g.squeezed
+            return e
         }
         if unreadable > 0 {
             out.append(RunningEntry(name: .kernelAndRoot, bytes: unreadable, processCount: 0, kind: .macOS, quit: nil,
@@ -104,6 +117,15 @@ public enum RunningList {
         }
         return out.sorted { $0.bytes != $1.bytes ? $0.bytes > $1.bytes : $0.id < $1.id }
     }
+
+    /// Whose memory lies compressed or in swap, the most first (T293; owner, 2026-12-24: he had closed most of his agents, and the swap had not come back: an idle Gradle daemon that no
+    /// chat stood behind held 4.6 GB of it). macOS brings none of it back by itself; the end of its program does.
+    public static func swapped(_ entries: [RunningEntry]) -> [RunningEntry] {
+        Array(entries.filter { $0.squeezed >= swapFloor }.sorted { $0.squeezed != $1.squeezed ? $0.squeezed > $1.squeezed : $0.id < $1.id }.prefix(swapRows))
+    }
+    /// Less than this is every program's: a hundred of macOS's own hold some.
+    static let swapFloor: UInt64 = 100 << 20
+    static let swapRows = 5
 
     static func entry(key: String, bytes: UInt64, count: Int, sample: ProcessRow, app: RunningApp?, hostsJob: Bool = false) -> RunningEntry {
         if let app {
@@ -132,7 +154,7 @@ public enum RunningList {
             return RunningEntry(name: .claudeCode(sessions: count), bytes: bytes, processCount: count, kind: .tool, quit: nil,
                                 note: .claudeSessions, id: key)
         }
-        if SafeServices.names.contains(exe), count == 1 {
+        if SafeServices.isOne(sample.path), count == 1 {
             return RunningEntry(name: .service(exe: exe), bytes: bytes, processCount: count, kind: .service,
                                 quit: Candidate(name: exe, appPath: sample.path, bundleID: "",
                                                 bytes: bytes, isFrontmost: false, servicePID: sample.pid),

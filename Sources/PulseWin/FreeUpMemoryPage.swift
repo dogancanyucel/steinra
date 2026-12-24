@@ -3,16 +3,22 @@
 // note. The suggestions are `FreeUpPlanner`'s through `WinFreeUp`. Quit is a normal quit (`WM_CLOSE`, the window's own
 // close button) after the owner's confirmation; a program still open after the wait gets Force Quit…, which asks a
 // second time (owner, 2026-11-12). The confirmations are Windows' task dialogs with the catalog's words.
+import Foundation
 import PulseCore
 import PulseText
 import PulseWinProbes
 import WinSDK
 
 nonisolated(unsafe) var rows: [WinFreeUp.Row] = []
-/// The rows as last drawn: a Quit pressed on the screen acts on the program it was drawn beside, even when a refresh
-/// has re-sorted `rows` since.
-nonisolated(unsafe) var drawnRows: [WinFreeUp.Row] = []
-nonisolated(unsafe) var drawnSuggestions: [WinFreeUp.Row] = []
+/// The rows as last drawn, each by the place it keeps for itself (`RowSlots`): Quit acts on the program it was drawn beside
+/// or that had the keyboard. They are read and sorted again every 5 s, also between the press and the release (T229).
+nonisolated(unsafe) private var rowSlots = RowSlots<String>(capacity: Int(MainIDBand.row.layout.capacity))
+nonisolated(unsafe) private var suggestionSlots = RowSlots<String>(capacity: Int(MainIDBand.suggestedQuit.layout.capacity))
+nonisolated(unsafe) var drawnRows: [Int: WinFreeUp.Row] = [:]
+nonisolated(unsafe) var drawnSuggestions: [Int: WinFreeUp.Row] = [:]
+
+/// Each program is one row by its file's name, whatever its case (`RunningPrograms.read`).
+private func rowKey(_ row: WinFreeUp.Row) -> String { row.program.name.lowercased() }
 /// Rows under 50 MB fold away, as the Mac's Running list folds them (`RunningListView.foldBelow`).
 nonisolated(unsafe) var showSmall = false
 let foldBelow: UInt64 = 50 << 20
@@ -114,13 +120,13 @@ func confirm(title: String, body: String, action: String, parent: HWND? = mainWi
 }
 
 func quitDrawnRow(_ index: Int) {
-    guard index < drawnRows.count else { return }
-    quit(drawnRows[index])
+    guard let row = drawnRows[index] else { return }
+    quit(row)
 }
 
 func quitSuggestion(_ index: Int) {
-    guard index < drawnSuggestions.count else { return }
-    quit(drawnSuggestions[index])
+    guard let row = drawnSuggestions[index] else { return }
+    quit(row)
 }
 
 /// False when nothing was asked: he said no, or another Quit is still out.
@@ -129,7 +135,8 @@ func quit(_ row: WinFreeUp.Row) -> Bool {
     guard asked == nil, row.canQuit else { return false }
     let name = row.program.name
     guard confirm(title: tf(.jobsQuitTitle, ["app": name]), body: t(.jobsQuitBody), action: t(.commonQuit)) else { return false }
-    ProgramControl.askToClose(row.program)
+    tellGateHeStops(row.program)
+    if ProgramControl.askToClose(row.program) == 0 { tellGateHeStops(row.program, takeBack: true) }
     asked = AskedQuit(program: row.program, askedAt: GetTickCount())
     forceOffer = nil
     pageMessage = tf(.quitAsking, ["app": name])
@@ -145,6 +152,7 @@ func forceQuitOffered() {
     guard let offer = forceOffer else { return }
     guard confirm(title: tf(.forceQuitTitle, ["job": offer.name]), body: t(.forceQuitBody),
                   action: t(.forceQuitButton)) else { return }
+    tellGateHeStops(offer)
     let end = ProgramControl.forceEnd(offer)
     switch WinFreeUp.forced(ran: end.ran, ended: end.ended) {
     case .done: pageMessage = tf(.jobForceQuitDone, ["job": offer.name])
@@ -184,6 +192,7 @@ func drawFreeUp(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         (rows.isEmpty || jobItems == nil ? dash : size(WinFreeUp.freedBytes(rows)), t(.optTileCouldFree), Rog.warm),
     ]
     y += p.tiles(tiles, x: pad, y: y, w: inner, parts: &parts) + 18
+    y += drawCompression(p, pad: pad, inner: inner, y: y, parts: &parts)
 
     // Suggestions and the running rows on screen; the last Quit's answer sits beside its program's rows there.
     let suggestions = rows.filter { $0.note == .suggested }
@@ -220,13 +229,14 @@ func drawFreeUp(_ p: Painter, width: Double) -> (Double, [Drawn]) {
 
     // Suggested: the biggest idle programs, each with its Quit.
     y += p.eyebrow(t(.optSuggested), x: pad, y: y, room: inner) + 10
-    drawnSuggestions = suggestions
+    let now = Date(), suggested = suggestionSlots.take(suggestions, by: rowKey, now: now)
+    drawnSuggestions = suggested.rows
     // Before the first list of programs nothing is known, so nothing is claimed; the heading below says it is being read.
     if suggestions.isEmpty, !rows.isEmpty, jobItems != nil {
         y += p.state(tf(.jobsNothingToClose, ["size": Format.bytes(300 << 20)]), x: pad, y: y, w: inner) + 10
     }
     for (index, row) in suggestions.enumerated() {
-        let carriesForce = forceAt == index
+        let carriesForce = forceAt == index, slot = suggested.places[rowKey(row)] ?? noPlace
         let buttonTitle = carriesForce ? forceTitle : t(.commonQuit)
         let buttonW = p.width(buttonTitle, 12, FW_SEMIBOLD) + 28
         let textX = pad + 48, textW = inner - 48 - 12 - buttonW - 12 - 90 - 8
@@ -249,7 +259,7 @@ func drawFreeUp(_ p: Painter, width: Double) -> (Double, [Drawn]) {
             parts.append(Drawn(box: button, target: .force) { forceTitle + ", " + row.program.name })
             forceAt = nil
         } else {
-            parts.append(Drawn(box: button, target: .suggestedQuit(index)) { tf(.commonQuitApp, ["app": row.program.name]) + ", " + size })
+            parts.append(Drawn(box: button, target: .suggestedQuit(slot)) { tf(.commonQuitApp, ["app": row.program.name]) + ", " + size })
         }
         y += h + 8
     }
@@ -258,9 +268,10 @@ func drawFreeUp(_ p: Painter, width: Double) -> (Double, [Drawn]) {
 
     // Everything running, biggest first; the small ones fold away.
     y += p.eyebrow(rows.isEmpty ? t(.runningReading) : tf(.runningHeading, ["count": numberText(rows.count)]), x: pad, y: y, room: inner) + 10
-    drawnRows = shown
+    let listed = rowSlots.take(shown, by: rowKey, now: now)
+    drawnRows = listed.rows
     for (index, row) in shown.enumerated() {
-        let place = suggestions.count + index
+        let place = suggestions.count + index, slot = listed.places[rowKey(row)] ?? noPlace
         let carriesForce = forceAt == place
         let carries = answer != nil && carriers.contains(place)
         let note = carries ? answer : row.note?.text
@@ -304,12 +315,12 @@ func drawFreeUp(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         }
         let spoken = [row.program.name, processes, size, note ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
         let rowBox = p.box(pad, y, (buttonBox.map { $0.x / p.k - p.originX } ?? pad + inner) - pad, h)
-        parts.append(Drawn(box: rowBox, target: .row(index)) { spoken })
+        parts.append(Drawn(box: rowBox, target: .row(slot)) { spoken })
         if let buttonBox, carriesForce {
             parts.append(Drawn(box: buttonBox, target: .force) { forceTitle + ", " + row.program.name })
             forceAt = nil
         } else if let buttonBox {
-            parts.append(Drawn(box: buttonBox, target: .quit(index)) { tf(.commonQuitApp, ["app": row.program.name]) })
+            parts.append(Drawn(box: buttonBox, target: .quit(slot)) { tf(.commonQuitApp, ["app": row.program.name]) })
         }
         y += h + 8
     }

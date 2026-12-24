@@ -168,6 +168,13 @@ import Testing
             #expect(Gate.startTime(text, now: now, calendar: Self.warsaw) == .failure(.notATime), "\(text)")
         }
         #expect(Gate.startTime("2026-11-20T23:00", now: now, calendar: Self.warsaw) == .failure(.past))
+        // T276: the same moment on a Mac that counts its years otherwise.
+        for id in [Calendar.Identifier.buddhist, .japanese, .islamicUmmAlQura, .persian] {
+            var other = Calendar(identifier: id)
+            other.timeZone = Self.warsaw.timeZone
+            #expect(Gate.startTime("2026-11-21T03:00", now: now, calendar: other) == .success(Self.local("2026-11-21 03:00:00")), "\(id)")
+            #expect(Gate.startTime("03:00", now: now, calendar: other) == .success(Self.local("2026-11-21 03:00:00")), "\(id)")
+        }
         #expect(Gate.startTime("2026-11-27T23:40", now: now, calendar: Self.warsaw) == .success(Self.local("2026-11-27 23:40:00")))
         #expect(Gate.startTime("2026-11-27T23:41", now: now, calendar: Self.warsaw) == .failure(.tooFar))
     }

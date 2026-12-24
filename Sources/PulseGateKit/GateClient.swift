@@ -96,6 +96,11 @@ public enum GateClient {
         }
     }
 
+    /// The gate's job this `steinra run` was started in (T269), by the variable that job was given; nil outside of one, or for a word that is no id.
+    public static func askedIn(_ environment: [String: String] = ProcessInfo.processInfo.environment) -> String? {
+        environment[Gate.insideVariable].flatMap { GateFiles.isValidID($0) ? $0 : nil }
+    }
+
     /// An `--id` another job already holds - its request, grant or done record is there - is refused before anything is
     /// written: taken, the run overwrote that job's request with itself as the client, skipped the line on its grant,
     /// and left the job's own client waiting for ever (T202, G4-6). MCP's and the detached run's own id has only its log.

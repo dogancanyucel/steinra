@@ -46,8 +46,10 @@ public enum CPUUse {
     /// - now: when `rows` were read.
     /// - kind: each process's group and display name — the Sampler passes `GroupMemo.kind`, the same answer RAM per
     ///   app uses, so a name here is the name Overview's rows show.
+    /// - simulators: `Simulators.names`. A simulator is his work whatever program of it is busy: an app of his under test there stood as the Mac's app of that name, with a Quit
+    ///   that reached nothing (T272).
     public static func read(_ rows: [ProcessRow], previous: [Int32: UInt64], interval: TimeInterval, cores: Int, now: Date = Date(),
-                            kind: (ProcessRow) -> (AppGroup, String)) -> Reading? {
+                            simulators: [Int32: String] = [:], kind: (ProcessRow) -> (AppGroup, String)) -> Reading? {
         guard interval > 0, cores > 0, !previous.isEmpty else { return nil }
         let byPID = Dictionary(rows.map { ($0.pid, $0) }, uniquingKeysWith: { a, _ in a }), lastRead = now - interval
         var byApp: [String: (group: AppGroup, path: String?, nanos: UInt64, isTool: Bool)] = [:]
@@ -62,6 +64,10 @@ public enum CPUUse {
             guard used > 0 else { continue }
             all += used
             if isSpotlight(r.path) { spotlightNanos += used }
+            if let name = simulators[r.pid] {
+                byApp[name, default: (.xcode, nil, 0, true)].nanos += used
+                continue
+            }
             let (group, name) = kind(r), isTool = isCarriedTool(r, byPID)
             byApp[isTool ? String(r.path.lastPathPart) : name, default: (group, isTool ? nil : Grouper.outerApp(of: r.path), 0, isTool)].nanos += used
         }

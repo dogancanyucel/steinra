@@ -31,7 +31,7 @@ extension GlassPixels {
     /// A LaptopIcon in `colour`, `size` px square; masks kept per size.
     func laptopIcon(_ icon: LaptopIcon, x: Double, y: Double, size: Double, _ colour: UInt32) {
         let pixels = Int(size.rounded())
-        guard pixels > 0 else { return }
+        guard pixels > 0, !drawsNothing else { return }
         let key = "laptop-\(icon)-\(pixels)"
         let mask: [Float]
         if let known = iconMasks[key] {

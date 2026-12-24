@@ -49,7 +49,8 @@ PUBLIC_ADDRESSES = {"support@stonefoldstudio.com"}
 # The maintainer's records: kept in this repository only.
 PRIVATE_FILES = {"AGENTS.md", "BUG_SCAN_REPORT.md", "CLAUDE.md", "DECISIONS.md", "LESSONS.md", "PLAN.md",
                  "SCAN_PLAN.md", "TASKS.md", "contextwindows.md", "MARKETING.md", "COMPRESS-LEDGER.md", "PORTS.md",
-                 "AUDIT_ROADMAP.md"}
+                 "AUDIT_ROADMAP.md", "SCAN_ROAD.md", ".scan-road.tsv",  # the scans' road names open holes (claude-kit, 2026-12-24)
+                 "turn-watch.py"}  # watches this Mac's agents through the owner's own hooks
 # The notes written for users, by path. A new .md or .txt, in any folder, is named here or in PRIVATE_FILES before an export
 # takes it: T123's PORTS.md, on neither list, reached the 0.1.4 export (caught before the push, 2026-12-13).
 PUBLIC_RECORDS = {"README.md", "CHANGELOG.md", "CONTRIBUTING.md", "docs/stop-agents-freezing-your-mac.md"}

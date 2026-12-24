@@ -158,7 +158,7 @@ import WinSDK
         try file(models + "\\sub\\w.gguf", bytes: 10)
         try junction(models + "\\sub\\back", to: models)
         #expect(DiskFolders.children(of: models + "\\sub")?.map(\.isLink) == [true, false])
-        #expect(AIModelFolders.files(in: models) == [models + "\\sub\\w.gguf"])
+        #expect(AIModelFolders.below(models).files == [models + "\\sub\\w.gguf"])
     }
 
     /// Windows not saying who has a large file open is no "nobody" (T202, G2-12).

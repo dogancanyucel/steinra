@@ -381,18 +381,36 @@ enum Registry {
         if status == ERROR_FILE_NOT_FOUND { return .success([]) }
         guard status == ERROR_SUCCESS, let handle else { return .failure(StartupItems.refusal(status)) }
         defer { RegCloseKey(handle) }
-        var out: [Value] = []
+        return read(handle)
+    }
+
+    /// Asks a key for its number 0, 1, 2 ... until Windows has no more, and gives Windows' last word. One too large for the caller's buffer (ERROR_MORE_DATA) is passed over; any
+    /// other answer ends the list. Of a key that is deleted while it is listed - by an uninstaller at work, by a Store app being updated - every number is answered
+    /// ERROR_KEY_DELETED: a list that waited for "no more items" alone went on through four billion of them, for hours, and then its counter's overflow ended Steinra (T283).
+    static func each(_ ask: (DWORD) -> LSTATUS) -> LSTATUS {
         var index: DWORD = 0
         while true {
+            let code = ask(index)
+            guard code == ERROR_SUCCESS || code == ERROR_MORE_DATA else { return code }
+            index += 1
+        }
+    }
+
+    /// What was listed when `each` ended with this answer: whole after the last item; nothing of a key that was deleted meanwhile, whatever of it was read by then (half of a program's
+    /// entry has a name and no uninstaller); nil when Windows would not go on.
+    static func listed<T>(_ out: [T], endedBy code: LSTATUS) -> [T]? { code == ERROR_NO_MORE_ITEMS ? out : code == ERROR_KEY_DELETED ? [] : nil }
+
+    /// The values of a key that stands open.
+    static func read(_ handle: HKEY) -> Result<[Value], Refusal> {
+        var out: [Value] = []
+        let end = each { index in
             var name = [WCHAR](repeating: 0, count: 16_384)
             var nameLength = DWORD(name.count)
             var type: DWORD = 0
             var data = [UInt8](repeating: 0, count: 65_536)
             var dataLength = DWORD(data.count)
             let code = RegEnumValueW(handle, index, &name, &nameLength, nil, &type, &data, &dataLength)
-            if code == ERROR_NO_MORE_ITEMS { break }
-            index += 1
-            guard code == ERROR_SUCCESS else { continue }  // a value too big to be a startup entry
+            guard code == ERROR_SUCCESS else { return code }  // too large, it is no startup entry
             let valueName = String(decoding: name.prefix(Int(nameLength)), as: UTF16.self)
             let bytes = Array(data.prefix(Int(dataLength)))
             var text: String?
@@ -402,8 +420,9 @@ enum Registry {
                 text = type == DWORD(REG_EXPAND_SZ) ? expanded(raw) : raw
             }
             out.append(Value(name: valueName, text: text, bytes: bytes))
+            return code
         }
-        return .success(out)
+        return listed(out, endedBy: end).map(Result.success) ?? .failure(StartupItems.refusal(end))
     }
 
     static func subkeys(_ root: HKEY?, _ key: String) -> [String]? {
@@ -411,17 +430,20 @@ enum Registry {
         if status == ERROR_FILE_NOT_FOUND { return [] }
         guard status == ERROR_SUCCESS, let handle else { return nil }
         defer { RegCloseKey(handle) }
+        return subkeys(handle)
+    }
+
+    /// The same of a key that stands open.
+    static func subkeys(_ handle: HKEY) -> [String]? {
         var out: [String] = []
-        var index: DWORD = 0
-        while true {
+        let end = each { index in
             var name = [WCHAR](repeating: 0, count: 256)
             var length = DWORD(name.count)
             let code = RegEnumKeyExW(handle, index, &name, &length, nil, nil, nil, nil)
-            if code == ERROR_NO_MORE_ITEMS { break }
-            index += 1
             if code == ERROR_SUCCESS { out.append(String(decoding: name.prefix(Int(length)), as: UTF16.self)) }
+            return code
         }
-        return out
+        return listed(out, endedBy: end)
     }
 
     static func text(_ root: HKEY?, _ key: String, _ name: String) -> String? {

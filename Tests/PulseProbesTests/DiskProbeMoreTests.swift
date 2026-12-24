@@ -30,10 +30,32 @@ import Testing
         while let rel = e?.nextObject() as? String { try fm.setAttributes(old, ofItemAtPath: home + p + "/" + rel) }
         try fm.setAttributes(old, ofItemAtPath: home + p)
     }
-    private func actions(_ log: Log, processes: [AIModels.RunningCommand]? = []) -> DiskProbe.Actions {
+    private func actions(_ log: Log, processes: [AIModels.RunningCommand]? = [], openFile: @escaping @Sendable ([String]) -> Bool? = { ProcessProbe.hasOpenFile(under: $0) }) -> DiskProbe.Actions {
         DiskProbe.Actions(moveToTrash: { log.add("trash " + $0) }, erase: { log.add("erase " + $0) },
                           run: { _, _ in (0, nil) }, admin: { log.add("admin " + $0) }, hasFinishedFile: { _ in false },
-                          processes: { processes })
+                          processes: { processes }, openFile: openFile)
+    }
+
+    /// T252, asked by the laptop: an emulator macOS gives no arguments of counted as none, and an erase takes a running one's files from under it, for good. Its own open
+    /// files tell, whatever the list of programs says; which emulator an untold one runs nobody can say.
+    @Test func anOpenEmulatorIsNeverErased() throws {
+        defer { try? fm.removeItem(atPath: home) }
+        let avd = try emulator("Pixel_9", startedDaysAgo: 30), ini = home + "/.android/avd/Pixel_9.ini", log = Log()
+        let row = DiskItem(category: .androidEmulators, target: avd, label: "Pixel 9", paths: [avd, ini], bytes: 7, ticked: true)
+        func problems(_ processes: [AIModels.RunningCommand] = [], _ openFile: @escaping @Sendable ([String]) -> Bool? = { ProcessProbe.hasOpenFile(under: $0) }) -> [DiskProblem]? {
+            DiskProbe.remove([row], home: home, actions: actions(log, processes: processes, openFile: openFile)).failed.first?.problems
+        }
+        let untold = AIModels.RunningCommand(path: "/x/emulator/qemu/darwin-aarch64/qemu-system-aarch64", args: [])
+        #expect(problems([untold]) == [.refused(.processesUnread)] && problems([], { _ in nil }) == [.refused(.processesUnread)])
+        #expect(DiskProbe.androidEmulators(home: home, now: Date(), processes: [untold]).items.first?.use.state == .unknown, "nor called unused")
+        // This test itself holds the disk image, as the emulator does; a program another test starts meanwhile must not inherit it (red once in a run beside others, 2026-12-23).
+        let held = FileHandle(fileDescriptor: open(avd + "/userdata-qemu.img.qcow2", O_RDONLY | O_CLOEXEC), closeOnDealloc: true)
+        #expect(problems() == [.refused(.appRunning("Android Emulator"))] && problems([untold]) == [.refused(.appRunning("Android Emulator"))])
+        #expect(DiskProbe.androidEmulators(home: home, now: Date(), processes: []).items.first?.use.fact == .running("Android Emulator"))
+        try held.close()
+        #expect(log.all.isEmpty)
+        // Another program without arguments is no emulator.
+        #expect(problems([.init(path: "/usr/libexec/x", args: [])]) == nil && log.all == ["erase " + avd, "erase " + ini])
     }
 
     /// An image an emulator names is in use and names it; one no emulator names is left over and ticked.

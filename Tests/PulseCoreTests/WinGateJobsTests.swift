@@ -25,6 +25,9 @@ import Testing
         p(803, 802, "C:\\Python313\\python.exe", 0, 400, 98, false),
     ]
 
+    /// The trees' numbers read as megabytes: red memory leaves a job that holds next to nothing alone (T285).
+    static func inMB(_ rows: [WorkItem]) -> [WorkItem] { rows.map { var r = $0; r.bytes <<= 20; return r } }
+
     static func rows() -> [WorkItem] {
         let previous = Dictionary(uniqueKeysWithValues: tree.map { ($0.pid, $0.cpuNanos) })
         let now = tree.map { q -> WinProcess in
@@ -90,7 +93,7 @@ import Testing
     @Test func theConductorEasesAGateJobOffUnderRedMemory() {
         let world = WinJobsTests.World(Self.tree)
         var jobs = WinJobs(ownPID: 99, hands: world.hands)
-        jobs.observe(processes: world.processes, work: Self.rows(), readAt: Self.t0, reading: nil)
+        jobs.observe(processes: world.processes, work: Self.inMB(Self.rows()), readAt: Self.t0, reading: nil)
         jobs.conduct(pressure: .critical, on: true, now: Self.t0)
         // The newest started of the two gate jobs is the least needed; the session is never touched.
         #expect(world.log == ["slow 802,803"])
@@ -100,14 +103,14 @@ import Testing
     /// client started, and under red memory the conductor slowed and suspended it - another session's MCP console,
     /// frozen. Console plumbing under a client is never a gate job, so nothing eases it off.
     @Test func aClientsConsoleHostIsNoGateJobAndIsNeverEasedOff() {
-        let tree = Self.tree + [Self.p(804, 800, "C:\\WINDOWS\\system32\\conhost.exe", 0, 100, 50, false)]
+        let tree = Self.tree + [Self.p(804, 800, "C:\\WINDOWS\\system32\\conhost.exe", 0, 400, 50, false)]
         let previous = Dictionary(uniqueKeysWithValues: tree.map { ($0.pid, $0.cpuNanos) })
         let rows = WinWork.find(tree, previous: previous, interval: 2, now: Self.t0,
                                 cwd: { $0 == 2964 ? "C:\\work\\Engine" : nil }, gateNames: [701: "ue-render-shot-12", 802: "trellis"])
         #expect(!rows.contains { $0.pid == 804 }, "the conhost is the client's console, not a job")
         let world = WinJobsTests.World(tree)
         var jobs = WinJobs(ownPID: 99, hands: world.hands)
-        jobs.observe(processes: world.processes, work: rows, readAt: Self.t0, reading: nil)
+        jobs.observe(processes: world.processes, work: Self.inMB(rows), readAt: Self.t0, reading: nil)
         jobs.conduct(pressure: .critical, on: true, now: Self.t0)
         #expect(world.log == ["slow 802,803"], "the newest real gate job, never the younger conhost")
     }
@@ -123,7 +126,7 @@ import Testing
         p(905, 904, WinWorkTests.blender, 0, 3900, 298, false),  // 904: the ended bash, not listed
         // An older gate job, so 122 is the least needed one the conductor eases off first.
         p(710, 13584, steinra, 0, 100, 600, false),
-        p(711, 710, WinWorkTests.bash, 0, 100, 599, false),
+        p(711, 710, WinWorkTests.bash, 0, 400, 599, false),
     ]
 
     static func brokenRows(members: [Int32: Set<Int32>]) -> [WorkItem] {
@@ -148,6 +151,38 @@ import Testing
         #expect(world.log.first == "slow 701,905", "\(world.log)")
     }
 
+    /// T277, measured on 2026-12-24: `kit-hook-suite` started 200 programs a second and used 390 to 520 % by its job object's account; the processes two reads saw, 3 to 9 %. Its row said that,
+    /// and on a hot laptop the job beside it was eased off.
+    @Test func aGateJobOfShortProgramsIsCountedByItsJobObject() throws {
+        func rows(_ use: [Int32: Double]) -> [WorkItem] {
+            WinWork.find(Self.brokenChain, previous: Dictionary(uniqueKeysWithValues: Self.brokenChain.map { ($0.pid, $0.cpuNanos) }), interval: 2, now: Self.t0, cwd: { _ in nil },
+                         gateNames: [701: "suite", 711: "older"], gateMembers: [701: [701, 905], 711: [711]], gateUse: use)
+        }
+        #expect(rows([711: 512]).first { $0.pid == 711 }?.cpuPercent == 512 && rows([711: 512]).first { $0.pid == 701 }?.cpuPercent == 0, "without an account by its processes, as before")
+        let world = WinJobsTests.World(Self.brokenChain)
+        var jobs = WinJobs(ownPID: 99, hands: world.hands)
+        jobs.gateMembers = [701: [701, 905], 711: [711]]
+        jobs.observe(processes: world.processes, work: rows([701: 60, 711: 512]), readAt: Self.t0, reading: nil)
+        jobs.conduct(pressure: .normal, heat: Heat.hotAt, on: true, now: Self.t0)
+        #expect(world.log == ["slow 711"], "the one that makes the heat: \(world.log)")
+    }
+
+    /// A job asked inside another stands in both accounts: once in its own row, and with the one around it where that one is asked whether it works at all.
+    @Test func aJobAskedInsideAnotherIsCountedInItsOwnRowAlone() {
+        func job(_ pid: Int32, _ seconds: Double) -> WinProcess { WinProcess(pid: pid, ppid: 0, path: "", cpuNanos: UInt64(seconds * 1e9), started: Self.t0) }
+        let members: [Int32: Set<Int32>] = [10: [10, 11, 20, 21, 30], 20: [20, 21, 30], 30: [30], 40: [40]]
+        let now = [job(10, 110), job(20, 58), job(30, 9), job(40, 5)], previous: [Int32: UInt64] = [10: 100_000_000_000, 20: 50_000_000_000, 30: 7_000_000_000, 40: 6_000_000_000]
+        let use = GateJobObject.use(now, previous: previous, interval: 2, now: Self.t0 + 600, members: members)
+        #expect(use.whole == [10: 500, 20: 400, 30: 100], "one whose account went back is another's by now: \(use)")
+        #expect(use.own == [10: 100, 20: 300, 30: 100], "\(use)")
+        for gap in [0, -3, ActiveWork.maxInterval + 1] {
+            #expect(GateJobObject.use(now, previous: previous, interval: gap, now: Self.t0 + 600, members: members).whole.isEmpty, "\(gap) s say nothing of now")
+        }
+        // Seen for the first time: one that began a moment ago by its life so far, one that has run for long by nothing yet.
+        func first(_ age: TimeInterval) -> Double? { GateJobObject.use([job(40, 5)], previous: [:], interval: 2, now: Self.t0 + age, members: members).whole[40] }
+        #expect(first(10) == 50 && first(ActiveWork.maxInterval + 1) == nil && first(0.2) == nil && first(-30) == nil)
+    }
+
     @Test func aGateJobOwnsItsProcessWhoseParentChainBroke() throws {
         let members: [Int32: Set<Int32>] = [701: [701, 905]]
         let rows = Self.brokenRows(members: members)
@@ -159,7 +194,7 @@ import Testing
         let world = WinJobsTests.World(Self.brokenChain)
         var jobs = WinJobs(ownPID: 99, hands: world.hands)
         jobs.gateMembers = members
-        jobs.observe(processes: world.processes, work: rows, readAt: Self.t0, reading: nil)
+        jobs.observe(processes: world.processes, work: Self.inMB(rows), readAt: Self.t0, reading: nil)
         #expect(Set(jobs.members(of: job.key).map(\.pid)) == [701, 905])
         jobs.conduct(pressure: .critical, on: true, now: Self.t0)
         #expect(world.log == ["slow 701,905"], "the job and its Blender together, as one")

@@ -3,46 +3,87 @@ import PulseCore
 import PulseText
 import PulseProbes
 
-/// The order: #1 runs, the others run while the Mac has room and wait paused when it has none (T30); the first waiting
-/// one says why. ↑ ↓ change places, ✕ takes a job out (it runs again).
+/// The order (T290): each job he put behind another stands still until that one has ended and says whom it waits for; one that joined by itself runs while the Mac has room (T30), and the first of
+/// those that wait says why. ↑ ↓ change places, ✕ takes a job out (it runs again).
 struct OrderCard: View {
     @Environment(\.pulseTheme) private var theme
     let control: WorkControl
+    /// A made-up order for a picture (`LabelSelftest`); nil: his own.
+    var shown: RunOrder?
 
     var body: some View {
+        let order = shown ?? control.order
         NeonCard {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Eyebrow(text: t(.orderTitle))
+                    Eyebrow(text: t(.orderTitleShort))
                     Spacer()
                     PillButton(title: t(.orderResumeAll)) { control.resumeAll() }
                         .help(tf(.orderResumeAllHelp, ["app": ThisApp.name]))
                 }
-                ForEach(Array(control.order.entries.enumerated()), id: \.element.id) { i, e in
-                    let runs = control.order.isRunning(e.key)
+                ForEach(Array(order.entries.enumerated()), id: \.element.id) { i, e in
+                    let runs = order.isRunning(e.key)
                     HStack(spacing: 10) {
                         Text(numberText(i + 1)).font(.system(size: 13, weight: .bold, design: .rounded)).monospacedDigit()
                             .foregroundStyle(i == 0 ? Neon.cyan : theme.dim).frame(width: 20)
                         Text(e.name).font(.system(size: 13, weight: i == 0 ? .semibold : .regular)).foregroundStyle(theme.text)
                             .lineLimit(1)
                         StateChip(text: t(runs ? .orderRunning : .orderWaiting), color: runs ? Neon.cyan : Neon.amber)
-                        if !runs, e.key == firstWaiting, let why = control.orderWait.flatMap(GateWords.reason) {
+                        if !runs, let why = why(e, order) {
                             Text(why).font(.system(size: 12)).monospacedDigit().foregroundStyle(theme.dim)
                         }
                         Spacer()
                         SymbolButton(symbol: "chevron.up", label: tf(.orderMoveUp, ["job": e.name]), disabled: i == 0) { control.move(e.key, by: -1) }
                         SymbolButton(symbol: "chevron.down", label: tf(.orderMoveDown, ["job": e.name]),
-                                     disabled: i == control.order.entries.count - 1) { control.move(e.key, by: 1) }
+                                     disabled: i == order.entries.count - 1) { control.move(e.key, by: 1) }
                         SymbolButton(symbol: "xmark", label: tf(.orderTakeOut, ["job": e.name])) { control.removeFromOrder(e.key) }
                     }
                 }
-                Text(tf(.orderJoinNote, ["time": Format.duration(RunOrder.joinDelay), "app": ThisApp.name]))
-                    .font(.system(size: 11)).foregroundStyle(theme.dim)
+                Text(sentencesText([t(.orderHelp), tf(.orderJoinNote, ["time": Format.duration(RunOrder.joinDelay), "app": ThisApp.name])]))
+                    .font(.system(size: 11)).foregroundStyle(theme.dim).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 
-    private var firstWaiting: JobKey? { control.order.entries.first { !control.order.isRunning($0.key) }?.key }
+    /// Whom it waits for; at the gate, what its row says; else why the first waiting one has no room.
+    private func why(_ e: RunOrder.Entry, _ order: RunOrder) -> String? {
+        if let job = order.waitsFor[e.key] { return tf(.orderAfter, ["job": job]) }
+        if let request = e.request { return GateKeeper.shared.shown.waiting.first { $0.id == request }.flatMap { GateWords.reason($0.wait) } }
+        return e.key == order.entries.first { $0.request == nil && !order.isRunning($0.key) }?.key ? control.orderWait.flatMap(GateWords.reason) : nil
+    }
+}
+
+/// A job's place in his order (T290): "Order" while it has none, "#2" in it; its menu gives it another, and names the job it would stand behind.
+struct OrderMenu: View {
+    @Environment(\.pulseTheme) private var theme
+    let places: OrderPlaces
+    let control: WorkControl
+
+    var body: some View {
+        Menu {
+            ForEach(places.choices) { choice in
+                Button { if !DemoJobs.shown { control.place(places.job, at: choice.place - 1, before: choice.before) } } label: {
+                    let words = choice.after.map { tf(.orderMakeAfter, ["place": numberText(choice.place), "job": $0]) } ?? tf(.orderMake, ["place": numberText(choice.place)])
+                    if choice.place == places.place { Label(words, systemImage: "checkmark") } else { Text(words) }
+                }
+            }
+            if places.place != nil {
+                Divider()
+                Button(tf(.orderTakeOut, ["job": places.job.name])) { if !DemoJobs.shown { control.removeFromOrder(places.job.key) } }
+            }
+        } label: {
+            // As `PillButton` is drawn beside it.
+            let tint = places.place == nil ? theme.text : Neon.cyan
+            HStack(spacing: 4) {
+                Text(places.place.map { "#" + numberText($0) } ?? t(.orderButton)).font(.system(size: 11, weight: .semibold, design: .rounded)).monospacedDigit()
+                Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).accessibilityHidden(true)
+            }
+            .foregroundStyle(tint).padding(.horizontal, 11).padding(.vertical, 5)
+            .background(tint.opacity(places.place == nil ? 0.08 : 0.14), in: Capsule()).overlay(Capsule().strokeBorder(tint.opacity(0.25), lineWidth: 1)).contentShape(Capsule())
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help(t(.orderHelp))
+        .accessibilityLabel(factLine([t(.orderButton), places.job.name, places.place.map { "#" + numberText($0) }]))
+    }
 }
 
 /// The job whose Stop or Force quit was pressed, until he answers. Kept by the page, not by the row: a chat that went quiet, or a job that moved to
@@ -79,6 +120,10 @@ struct JobControls: View {
     let target: WorkControl.Target
     /// What Pause stops, when it is not what Stop ends (`JobLine.step`).
     var step: WorkControl.Target?
+    /// What its Order button offers (T290).
+    var places: OrderPlaces?
+    /// It stands still in the order until its turn. Handed in: asked of `control` here, it had every row's buttons drawn again at each read.
+    var waits = false
     /// Pause and Stop in a menu, on a chat's card: they are for the chat itself, not for a job of it.
     var isFolded = false
     let control: WorkControl
@@ -100,16 +145,8 @@ struct JobControls: View {
         HStack(spacing: 6) {
             // T30: the conductor eased this job off while memory pressure is red; it goes back to full speed on calm.
             if control.isSlowed(paused.key) { StateChip(text: t(.workSlowed), color: Neon.amber) }
-            // In the order, and stopped by somebody else (Ctrl-Z in its tab): only a press wakes it.
-            if control.order.position(of: target.key) != nil, control.isStoppedElsewhere(target.key) { PauseButton(target: target, control: control) }
-            if let place = control.order.position(of: target.key) {
-                if place > 0, control.order.isRunning(target.key) {
-                    StateChip(text: t(.orderRunning), color: Neon.cyan)
-                } else {
-                    StateChip(text: place == 0 ? t(.orderFirst) : tf(.orderPlace, ["place": numberText(place + 1)]),
-                              color: place == 0 ? Neon.cyan : Neon.amber)
-                }
-            } else if let joins = control.order.joinsAt(target.key) {
+            if waits { StateChip(text: t(.orderWaiting), color: Neon.amber) }
+            if let joins = control.order.joinsAt(target.key) {
                 // As wide as its first second all the way down, or the row's buttons moved while it counted.
                 StateChip(text: tf(.orderJoinsIn, ["time": Format.shortDuration(RunOrder.joinDelay)]), color: .clear).hidden()
                     .overlay(alignment: .trailing) {
@@ -119,17 +156,21 @@ struct JobControls: View {
                 PillButton(title: t(.orderAddNow)) { control.addToOrder(target) }
                 PillButton(title: t(.orderLeaveRunning)) { control.leaveRunning(target.key) }
             } else {
-                if target.joinsOrder {
-                    let words = t(control.order.isOn ? .orderAdd : .orderStart)
-                    SymbolButton(symbol: "list.number", label: words, note: t(control.order.isOn ? .orderAddHelp : .orderStartHelp)) { control.addToOrder(target) }
-                }
-                if !isMenu, paused.pausable || control.isPaused(paused.key) { PauseButton(target: paused, control: control) }
+                if let places { OrderMenu(places: places, control: control) }
+                // One that waits its turn stands still already; stopped by somebody else (Ctrl-Z in its tab) it has its Resume.
+                if !isMenu, !waits, paused.pausable || control.isPaused(paused.key) { PauseButton(target: paused, control: control) }
             }
             if control.canForceQuit(target.key, now: now) {
                 PillButton(title: t(.forceQuitEllipsis), kind: .destructive) { asking.force = target }
             } else if isMenu {
                 Menu {
-                    Button(t(.commonPause)) { control.pause(target) }
+                    if let app = target.wokenBy {
+                        // A menu's line has no tooltip: the reason stands under it.
+                        Button(t(.commonPause)) {}.disabled(true)
+                        Text(tf(.workCannotPause, ["app": app]))
+                    } else {
+                        Button(t(.commonPause)) { control.pause(target) }
+                    }
                     Button(t(.stopEllipsis), role: .destructive) { asking.stop = target }
                 } label: {
                     Image(systemName: "ellipsis").font(.system(size: 12, weight: .semibold)).frame(width: 26, height: 26).contentShape(Rectangle())
@@ -166,13 +207,11 @@ struct PauseButton: View {
     }
 }
 
-/// A small icon button with a spoken label (the order's ↑ ↓ ✕, a job's place in it).
+/// A small icon button with a spoken label (the order's ↑ ↓ ✕).
 private struct SymbolButton: View {
     @Environment(\.pulseTheme) private var theme
     let symbol: String
     let label: String
-    /// What it does, after its name in the tooltip.
-    var note: String?
     var disabled = false
     let action: () -> Void
 
@@ -185,6 +224,6 @@ private struct SymbolButton: View {
         .buttonStyle(.plain)
         .disabled(disabled)
         .accessibilityLabel(label)
-        .help(note.map { sentencesText([label + ".", $0]) } ?? label)
+        .help(label)
     }
 }

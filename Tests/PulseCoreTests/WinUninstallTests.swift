@@ -222,6 +222,16 @@ import Testing
         #expect(WinUninstallRules.ticks(found: holds, uninstalled: true, ticked: first.ticked, seen: first.seen, before: holds).ticked == first.ticked)
     }
 
+    /// T251 (the Mac's T242): his tick on a folder found by its name, set while nobody was known to use it. Refused at the first press, for a task runs in it by now, it
+    /// went at the second: the row named the task then, and the tick was older than that.
+    @Test func aTickIsNoAnswerToAUserNamedAfterIt() {
+        let folder = WinPiece(kind: .roaming, path: "C:\\Users\\me\\AppData\\Roaming\\Epic", match: .name)
+        func row(_ who: String?) -> [WinFoundPiece] { [WinFoundPiece(piece: folder, bytes: 2, holdsPrograms: false, needsAdmin: false, startedBy: who)] }
+        func after(_ before: String?, _ now: String?) -> Bool { !WinUninstallRules.ticks(found: row(now), uninstalled: true, ticked: [folder.id], seen: [folder.id], before: row(before)).ticked.isEmpty }
+        #expect(!after(nil, "Backup task") && !after("Old task", "Backup task"), "named since his tick")
+        #expect(after("Backup task", "Backup task") && after(nil, nil) && after("Backup task", nil), "he ticked it with the name on its row, or nobody is named")
+    }
+
     /// A program Windows still lists with its uninstaller there was not removed: nothing of it starts ticked. One whose
     /// uninstaller is gone is a leftover entry, and a Store or portable program never counts.
     @Test func aProgramStillInstalledAfterItsUninstallerHasNothingTicked() {

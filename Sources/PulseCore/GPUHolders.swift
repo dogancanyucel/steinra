@@ -59,7 +59,7 @@ public enum GPUHolders {
 
     /// "Blender 82 % (pid 4120), WindowServer 6 % (pid 168)" — for `steinra status` and a waiting client's line.
     public static func line(_ holders: [GPUHolder]) -> String {
-        holders.map { "\($0.name) \(wholeNumber($0.percent).map(String.init) ?? "?") % (pid \($0.pid))" }.joined(separator: ", ")  // not words: read by agents
+        holders.map { "\(JobName.oneLine($0.name)) \(wholeNumber($0.percent).map(String.init) ?? "?") % (pid \($0.pid))" }.joined(separator: ", ")  // not words: read by agents
     }
 }
 

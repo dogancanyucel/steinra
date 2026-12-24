@@ -15,6 +15,16 @@ public final class TestFolder: Sendable {
 }
 
 #if canImport(Darwin)
+/// Asks every 50 ms until it holds, a minute at most. A test that starts a real program waits for the Mac to get to it: at a load of 320, and slowed for the project the owner had put
+/// first, one had not begun in eighteen seconds, and a red round read as if its own rule had broken (T284, 2026-12-24). Where it holds at once it costs nothing.
+@discardableResult public func soon(_ holds: () -> Bool) -> Bool {
+    for _ in 0..<1200 {
+        if holds() { return true }
+        usleep(50_000)
+    }
+    return holds()
+}
+
 /// Settings a test may write, kept in memory. A named suite left an empty file in the owner's Library/Preferences on every
 /// run: macOS writes one even for a suite emptied again (75 by 2026-12-22, T196).
 public final class MemoryDefaults: UserDefaults, @unchecked Sendable {

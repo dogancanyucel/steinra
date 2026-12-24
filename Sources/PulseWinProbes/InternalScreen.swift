@@ -12,6 +12,7 @@ public struct InternalScreen: Equatable, Sendable {
     public var rate: Int
     /// Every rate it offers at its current size, in Hz, each once.
     public var rates: [Int]
+    public init(device: String, rate: Int, rates: [Int]) { (self.device, self.rate, self.rates) = (device, rate, rates) }
 }
 
 public enum InternalScreens {

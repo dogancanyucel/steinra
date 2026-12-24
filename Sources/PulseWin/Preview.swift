@@ -14,8 +14,8 @@ enum PreviewTarget: Equatable {
     case chip(LabelItem)
     /// The Laptop rows' mode, GPU, refresh rate and keyboard light pills (T82), on an ASUS laptop only.
     case laptopMode(LaptopMode), laptopGPU(LaptopGPU), laptopScreen(LaptopScreen), laptopKeyboard(LaptopKeyboard)
-    /// The game frame's (T115): a job's Pause / Resume and Stop..., a program's tick (index into `gamerLists.all`),
-    /// the pause tick, Save choice, Tick all, Quit ticked and the list's two scroll arrows.
+    /// The game frame's (T115): a job's Pause / Resume and Stop..., a program's tick, both by the place the line keeps
+    /// (`gamerShownJobs`), the pause tick, Save choice, Tick all, Quit ticked and the list's two scroll arrows.
     case gamerJobPause(Int), gamerJobStop(Int), gamerTick(Int)
     case gamerPauseAll, gamerSave, gamerTickAll, gamerQuit, gamerScrollUp, gamerScrollDown
 
@@ -80,13 +80,13 @@ enum PreviewTarget: Equatable {
         case .laptopKeyboard(let level):
             t(.laptopKeyboard) + ": " + level.title + ", " + t(level == shownKeyboard ? .commonSelected : .commonNotSelected)
         case .gamerJobPause(let i):
-            i < gamerShownJobs.count
-                ? t(jobControl.isPaused(gamerShownJobs[i].key) ? .commonResume : .commonPause) + ", " + gamerShownJobs[i].name : ""
-        case .gamerJobStop(let i): i < gamerShownJobs.count ? t(.stopEllipsis) + ", " + gamerShownJobs[i].name : ""
+            gamerShownJobs[i].map { t(jobControl.isPaused($0.key) ? .commonResume : .commonPause) + ", " + $0.name } ?? ""
+        case .gamerJobStop(let i): gamerShownJobs[i].map { t(.stopEllipsis) + ", " + $0.name } ?? ""
         case .gamerTick(let i):
-            i < gamerShownPrograms.count
-                ? tf(gamerTicked.contains(WinGamerPick.id(gamerShownPrograms[i])) ? .diskRowSelected : .diskRowNotSelected,
-                     ["item": labelledText(gamerShownPrograms[i].label, Format.bytes(gamerShownPrograms[i].bytes))]) : ""
+            gamerShownPrograms[i].map {
+                tf(gamerTicked.contains(WinGamerPick.id($0)) ? .diskRowSelected : .diskRowNotSelected,
+                   ["item": labelledText($0.label, Format.bytes($0.bytes))])
+            } ?? ""
         case .gamerPauseAll: t(.gamerPauseAll) + ", " + t(gamerPauseTicked ? .commonSelected : .commonNotSelected)
         case .gamerSave: t(.gamerSave)
         case .gamerTickAll: t(.diskTickAll)
@@ -115,12 +115,12 @@ func previewScale(_ window: HWND?) -> Double {
     var monitor = MONITORINFO()
     monitor.cbSize = DWORD(MemoryLayout<MONITORINFO>.size)
     GetMonitorInfoW(MonitorFromWindow(window, DWORD(MONITOR_DEFAULTTONEAREST)), &monitor)
-    return WinPreviewFit.scale(dpiScale: Double(GetDpiForWindow(window)) / 96, points: previewHeight(),
-                               room: Double(monitor.rcWork.bottom - monitor.rcWork.top), gapPoints: previewGap)
+    return WinPreviewFit.scale(dpiScale: Double(GetDpiForWindow(window)) / 96, room: Double(monitor.rcWork.bottom - monitor.rcWork.top), gapPoints: previewGap,
+                               points: previewHeight(scale:))
 }
 
 /// The panel's height in points for the current readings (the warning row comes and goes).
-func previewHeight() -> Double {
+func previewHeight(scale: Double) -> Double {
     let warning = warnings.isEmpty ? 0.0 : 50
     let row = 12 + 5 + 26 + 10.0
     let rows = laptopModel == nil ? 0 : 1 + (laptopModel?.hasGPUEco == true ? 1 : 0) + (laptopHighRate == nil ? 0 : 1)
@@ -128,7 +128,7 @@ func previewHeight() -> Double {
     let laptop = Double(rows) * row
     let base = 12 + 26 + 10 + warning + (124 * 2 + 8) + 10 + 92 + 10 + 12 + 5 + 26 + 10 + laptop + 36 + 12
     // T115: game mode's frame sits above the last row, 10 points over it.
-    return base + (gamerFrameShown ? gamerLayout(above: base - 48).height + 10 : 0)
+    return base + (gamerFrameShown ? gamerLayout(above: base - 48, scale: scale).height + 10 : 0)
 }
 
 func togglePreview() {
@@ -141,6 +141,7 @@ func togglePreview() {
     if gamerFrameShown { readGamer(force: true) }
     placePreview(window, under: labelScreenRect(), on: strip)
     keyboardCues = false
+    previewCameFrom = GetForegroundWindow()
     ShowWindow(window, SW_SHOW)
     SetForegroundWindow(window)
 }
@@ -152,7 +153,7 @@ func placePreview(_ window: HWND, under place: RECT, on strip: HWND) {
     GetMonitorInfoW(MonitorFromWindow(strip, DWORD(MONITOR_DEFAULTTONEAREST)), &monitor)
     let work = monitor.rcWork
     let k = previewScale(strip)
-    let w = Int32((previewWidth * k).rounded()), h = Int32((previewHeight() * k).rounded()), gap = Int32((previewGap * k).rounded())
+    let w = Int32((previewWidth * k).rounded()), h = Int32((previewHeight(scale: k) * k).rounded()), gap = Int32((previewGap * k).rounded())
     var x = place.right - w
     var y = place.bottom + gap
     if y + h > work.bottom { y = place.top - gap - h }
@@ -168,7 +169,7 @@ func keepPreviewFitted() {
     guard let window = preview, IsWindowVisible(window), let strip else { return }
     var place = RECT()
     GetWindowRect(window, &place)
-    let wanted = Int32((previewHeight() * previewScale(strip)).rounded())
+    let k = previewScale(strip), wanted = Int32((previewHeight(scale: k) * k).rounded())
     if place.bottom - place.top != wanted { placePreview(window, under: labelScreenRect(), on: strip) }
 }
 
@@ -213,18 +214,25 @@ func paintPreview(_ window: HWND) {
             drawText(context, "\u{E7BA}", f(16, FW_NORMAL, Face.icons), box(pad + 12, y, 20, 40), DT_LEFT | DT_VCENTER, Ink.red)
             let disk = first == .disk
             let actionText = disk ? t(.warnButtonCleanUp) : t(.warnButtonOptimize)
-            let actionW = textWidth(context, actionText, f(13, FW_BOLD)) / k + 24
-            let action = box(pad + inner - 8 - actionW, y + 7, actionW, 26)
+            // The button gives way where the reason has no room at any size: Armenian's took four lines where three stand (T264).
+            func actionBox(_ size: Int32) -> Box { let w = textWidth(context, actionText, f(size, FW_BOLD)) / k + 24; return box(pad + inner - 8 - w, y + 7, w, 26) }
+            let actionSize = FontFit.size(13, smallest: 10) { size in
+                let room = actionBox(size).x / k - pad - 40 - 8, s = wrappedSize(context, first.text, f(FontFit.smallest(of: 12), FW_SEMIBOLD), width: room * k)
+                return s.w <= room * k && s.h <= 36 * k
+            }
+            let action = actionBox(actionSize)
             // The reason takes what the button leaves; one line at 13 pt when it fits, else wrapped at 12, as the Mac's
             // row wraps (Turkish "Disk bos alani %15 altinda" was cut at "al" on one line, seen 2026-11-22).
             let words = box(pad + 40, y + 2, action.x / k - pad - 40 - 8, 36)
             if textWidth(context, first.text, f(13, FW_SEMIBOLD)) <= words.w {
                 drawText(context, first.text, f(13, FW_SEMIBOLD), words, DT_LEFT | DT_VCENTER, Ink.white)
             } else {
-                drawWrapped(context, first.text, f(12, FW_SEMIBOLD), words, Ink.white)
+                // Smaller where a word or the lines have no room: Kannada's is 94 pt in 83 (T261).
+                let size = FontFit.size(12, smallest: FontFit.smallest(of: 12)) { let s = wrappedSize(context, first.text, f($0, FW_SEMIBOLD), width: words.w); return s.w <= words.w && s.h <= words.h }
+                drawWrapped(context, first.text, f(size, FW_SEMIBOLD), words, Ink.white)
             }
             canvas.fillRounded(action, radius: 13 * k, Ink.red, alpha: 0.30)
-            drawText(context, actionText, f(13, FW_BOLD), action, DT_CENTER | DT_VCENTER, Ink.red)
+            drawText(context, actionText, f(actionSize, FW_BOLD), action, DT_CENTER | DT_VCENTER, Ink.red)
             targets.append((action, .warningAction))
             y += 40 + 10
         }
@@ -297,17 +305,19 @@ func paintPreview(_ window: HWND) {
             let keepsTracking = captionDrawnWhole(caps) || valueFits(tracked)
             let labelW = keepsTracking ? tracked : plain
             let valueRoom = line - labelW - gap
+            // The words of a state in the text's own letters where the numbers' wide ones leave no room at the smallest: Lithuanian's "plugged in" was 160 pt in 159 (T261).
+            let face = textWidth(context, row.1, f(FontFit.smallest(of: 12), FW_BOLD, "Consolas")) <= valueRoom ? "Consolas" : Face.text
             let valueSize = FontFit.size(12, smallest: FontFit.smallest(of: 12)) {
-                textWidth(context, row.1, f($0, FW_BOLD, "Consolas")) <= valueRoom
+                textWidth(context, row.1, f($0, FW_BOLD, face)) <= valueRoom
             }
             if keepsTracking {
                 drawTracked(context, caps, labelFont, x: (pad + 10) * k, y: rowY * k, h: 19 * k, tracking: 1.5 * k,
-                            room: line - gap - min(valueRoom, textWidth(context, row.1, f(valueSize, FW_BOLD, "Consolas"))), Ink.white)
+                            room: line - gap - min(valueRoom, textWidth(context, row.1, f(valueSize, FW_BOLD, face))), Ink.white)
             } else {
                 drawText(context, caps, labelFont, Box(x: (pad + 10) * k, y: rowY * k, w: plain + 1, h: 19 * k), DT_LEFT | DT_VCENTER, Ink.white)
             }
             let valueBox = box(pad + 10, rowY, inner - 20, 19)
-            drawText(context, row.1, f(valueSize, FW_BOLD, "Consolas"), Box(x: valueBox.right - valueRoom, y: valueBox.y, w: valueRoom, h: valueBox.h),
+            drawText(context, row.1, f(valueSize, FW_BOLD, face), Box(x: valueBox.right - valueRoom, y: valueBox.y, w: valueRoom, h: valueBox.h),
                      DT_RIGHT | DT_VCENTER | DT_END_ELLIPSIS, row.2)
         }
         y += 92 + 10
@@ -376,7 +386,7 @@ func paintPreview(_ window: HWND) {
         // T115: game mode's frame, right above the button that opened it (the Mac's placement).
         if gamerFrameShown {
             gamerFrameTopShown = y
-            y += paintGamerFrame(context, canvas, k: k, top: y, layout: gamerLayout(above: y), targets: &targets) + 10
+            y += paintGamerFrame(context, canvas, k: k, top: y, layout: gamerLayout(above: y, scale: k), targets: &targets) + 10
         }
 
         // Optimize and Game mode (T114) share the last row, half each; Game mode is lit while on. The half button
@@ -463,10 +473,22 @@ func toggleLabelItem(_ item: LabelItem) {
 
 let previewDeactivateTimer: UINT_PTR = 5
 
-/// Hides the preview; the next opening starts without the keyboard's focus ring.
+/// The window that was in front as the preview opened.
+nonisolated(unsafe) var previewCameFrom: HWND?
+
+/// Hides the preview; the next opening starts without the keyboard's focus ring. The front it had goes back to the window it came from: left to Windows, one of
+/// Steinra's own could get it (T267).
 func hidePreview(_ window: HWND) {
+    let hadFront = GetForegroundWindow() == window
     ShowWindow(window, SW_HIDE)
     keyboardCues = false
+    if hadFront, let from = previewCameFrom, IsWindowVisible(from), GetForegroundWindow() != from { SetForegroundWindow(from) }
+}
+
+/// A click on the strip beside the label, or its menu, closes the open preview as a click anywhere else does. No click brings the strip to the front (T267), so the
+/// preview does not hear of one by itself. A question asked from it keeps it open.
+func closePreviewAtClick() {
+    if let preview, IsWindowVisible(preview), !previewAsking { hidePreview(preview) }
 }
 
 /// A click, Space, Enter or a screen reader's Invoke on one of the preview's buttons.
@@ -497,8 +519,8 @@ func activate(_ target: PreviewTarget) {
     case .gamerSave: saveGamerChoice(); keepPreviewFitted()
     case .gamerTickAll: toggleGamerTickAll()
     case .gamerQuit: quitTickedGamer(); keepPreviewFitted()
-    case .gamerScrollUp: scrollGamer(by: -1, shown: gamerLayout(above: gamerFrameTopShown).shown)
-    case .gamerScrollDown: scrollGamer(by: 1, shown: gamerLayout(above: gamerFrameTopShown).shown)
+    case .gamerScrollUp: scrollGamer(by: -1, shown: gamerLayout(above: gamerFrameTopShown, scale: previewScale(preview)).shown)
+    case .gamerScrollDown: scrollGamer(by: 1, shown: gamerLayout(above: gamerFrameTopShown, scale: previewScale(preview)).shown)
     case .chip(let item):
         toggleLabelItem(item)
     case .laptopMode(let mode):
@@ -571,7 +593,7 @@ let previewProcedure: WNDPROC = { window, message, wParam, lParam in
         let notches = gamerWheel / 120
         gamerWheel -= notches * 120
         if notches != 0 {
-            scrollGamer(by: -notches, shown: gamerLayout(above: gamerFrameTopShown).shown)
+            scrollGamer(by: -notches, shown: gamerLayout(above: gamerFrameTopShown, scale: previewScale(preview)).shown)
             InvalidateRect(window, nil, false)
         }
         return 0

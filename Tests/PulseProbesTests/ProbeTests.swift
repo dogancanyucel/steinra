@@ -24,13 +24,14 @@ import Testing
     @Test func thePipeBetweenTwoCommandsIsRead() async throws {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
-        p.arguments = ["-c", "/bin/sleep 20 | /usr/bin/tail -1 & /bin/sleep 21 & wait"]
+        p.arguments = ["-c", "/bin/sleep 120 | /usr/bin/tail -1 & /bin/sleep 121 & wait"]
         p.standardOutput = FileHandle.nullDevice
         p.standardInput = FileHandle.nullDevice
         try p.run()
         var children: [ProcessRow] = []
         defer { for c in children { kill(c.pid, SIGKILL) }; p.terminate() }
-        for _ in 0..<50 where children.count < 3 {
+        // At a load average of 320 the three had not begun in five seconds; with this suite slowed for another project, not in 18.
+        for _ in 0..<900 where children.count < 3 {
             try await Task.sleep(for: .milliseconds(100))
             children = (ProcessProbe().read() ?? []).filter { $0.ppid == p.processIdentifier && !$0.path.hasSuffix("sh") }
         }
@@ -77,7 +78,7 @@ import Testing
             try p.run()
             defer { p.terminate() }
             var found: [String: Int32] = [:]
-            for _ in 0..<200 where found.count < count {
+            for _ in 0..<3_000 where found.count < count {  // a minute, as `soon` waits
                 usleep(20_000)
                 let rows = try #require(ProcessProbe().read(includeUnreadable: true)), under = ProcessTree.everything(under: p.processIdentifier, rows: rows, myUID: getuid())
                 found = Dictionary(under.filter { $0.path == "/bin/sleep" }.compactMap { r in ProcessProbe.arguments(r.pid)?.last.map { ($0, r.pid) } }, uniquingKeysWith: { a, _ in a })
@@ -150,15 +151,15 @@ import Testing
     @Test func aShellThatBecomesItsProgramIsNamedAsTheProgram() async throws {
         let p = Process(), go = Pipe(), probe = ProcessProbe()
         p.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        p.arguments = ["-c", "read x; exec /bin/sleep 20"]
+        p.arguments = ["-c", "read x; exec /bin/sleep 120"]
         p.standardInput = go
         try p.run()
         defer { p.terminate() }
         func path() -> String? { probe.read()?.first { $0.pid == p.processIdentifier }?.path }
-        for _ in 0..<50 where path() != "/bin/zsh" { try await Task.sleep(for: .milliseconds(50)) }
+        for _ in 0..<1200 where path() != "/bin/zsh" { try await Task.sleep(for: .milliseconds(50)) }
         #expect(path() == "/bin/zsh")
         go.fileHandleForWriting.write(Data("go\n".utf8))
-        for _ in 0..<50 where path() != "/bin/sleep" { try await Task.sleep(for: .milliseconds(50)) }
+        for _ in 0..<1200 where path() != "/bin/sleep" { try await Task.sleep(for: .milliseconds(50)) }
         #expect(path() == "/bin/sleep")
     }
 

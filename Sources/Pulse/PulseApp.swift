@@ -158,6 +158,7 @@ struct PulseApp: App {
             DockDelegate.listenForTerm()
             Self.leaveToTheOtherCopy()
             WorkControl.shared.recoverAfterCrash()
+            WorkControl.shared.listen()
         }
         let m = Monitor()
         _monitor = State(initialValue: m)

@@ -2,6 +2,7 @@
 -- clicks. Run outside the sandbox: osascript scripts/preview.applescript open "help:idle apps" close-optimize
 -- Steps, in order:
 --   open            click Steinra's menu bar item (opens the preview, or closes it when it is open)
+--   show            open it unless it stands open already: a script's first step (2026-12-25: three live trials closed it with their first "open" and saw nothing)
 --   help:<text>     click the first button whose tooltip contains <text> — buttons are found by tooltip because
 --                   their AX description is only "button", and a position shifts when a row comes or goes (a click
 --                   by position once flipped the owner's Disk chip)
@@ -12,9 +13,11 @@ on run argv
 		set out to ""
 		repeat with stepText in argv
 			set stepText to stepText as text
-			if stepText is "open" then
-				click menu bar item 1 of menu bar 2
-				delay 1.5
+			if stepText is "open" or stepText is "show" then
+				if stepText is "open" or my previewIndex() is 0 then
+					click menu bar item 1 of menu bar 2
+					delay 1.5
+				end if
 			else
 				set idx to my previewIndex()
 				if idx is 0 then return out & stepText & ": no preview window open" & linefeed

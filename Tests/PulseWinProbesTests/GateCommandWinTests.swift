@@ -21,7 +21,7 @@ import TestSupport
         let files: GateFiles
         private let lock = NSLock()
         private var _reading: GateReading
-        private var _cancelled: Set<String> = []
+        private var _cancelled: Set<String> = [], _paused: Set<String> = []
         private var stopped = false
         private var thread: Thread?
         private let ended = DispatchSemaphore(value: 0)
@@ -35,6 +35,12 @@ import TestSupport
         var cancelled: Set<String> {
             get { lock.withLock { _cancelled } }
             set { lock.withLock { _cancelled = newValue } }
+        }
+
+        /// The jobs its looks tell as paused.
+        var paused: Set<String> {
+            get { lock.withLock { _paused } }
+            set { lock.withLock { _paused = newValue } }
         }
 
         func start() {
@@ -53,7 +59,7 @@ import TestSupport
         }
 
         private func look() {
-            _ = GateDesk.look(files: files, reading: reading, now: Date(), paused: [], cancelled: cancelled, alive: WorkProbe.alive)
+            _ = GateDesk.look(files: files, reading: reading, now: Date(), paused: paused, cancelled: cancelled, alive: WorkProbe.alive)
         }
 
         /// Waits for a look under way: one that ended after the test had removed its folder made the folder again.
@@ -76,7 +82,8 @@ import TestSupport
         let p = Process()
         p.executableURL = Self.binary
         p.arguments = arguments
-        p.environment = ProcessInfo.processInfo.environment.merging(["LOCALAPPDATA": home.path]) { $1 }
+        // The suite itself may run as a job of the gate's, whose name its steps would carry on (T274: red the first time it did).
+        p.environment = ProcessInfo.processInfo.environment.filter { $0.key.uppercased() != Gate.insideVariable }.merging(["LOCALAPPDATA": home.path]) { $1 }
         p.currentDirectoryURL = FileManager.default.temporaryDirectory
         let out = Pipe(), err = Pipe()
         p.standardOutput = out
@@ -190,10 +197,13 @@ import TestSupport
         let bash = (environmentValue("ProgramFiles") ?? "C:\\Program Files") + "\\Git\\bin\\bash.exe"
         try #require(FileManager.default.fileExists(atPath: bash), "Git for Windows is not installed")
         let run = try start(["run", "--name", "msys", "--ram", "1", "--", bash, "-c", "printf '[%s]' \"$@\"", "x"] + arguments)
-        try #require(Self.waitForExit(run.process, seconds: 30))
-        #expect(run.process.terminationStatus == 0, "exit \(run.process.terminationStatus): \(run.stderr)")
-        let said = String(decoding: run.out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        #expect(said == arguments.map { "[" + $0 + "]" }.joined(), "\(said)")
+        // How a program gets its arguments is asked here, not how fast one starts: red twice beside other sessions' jobs, in 30 s, and never alone (T254).
+        let began = Date(), ended = Self.waitForExit(run.process, seconds: 180)
+        let took = Int(Date().timeIntervalSince(began)), exit = run.process.isRunning ? -1 : run.process.terminationStatus
+        // A slow one is green up to 180 s, and nobody would know: `build/test-output.log` says it (T257).
+        if took > 30 { print("SLOW START: steinra run with Git Bash took \(took) s") }
+        let said = ended ? String(decoding: run.out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self) : ""
+        #expect(ended && exit == 0 && said == arguments.map { "[" + $0 + "]" }.joined(), "ended \(ended) after \(took) s, exit \(exit), said \(said), told \(run.stderr)")
     }
 
     /// T202 (G4-4): a batch file runs under cmd.exe, which read `&` in an argument as a second command: an agent passing
@@ -205,7 +215,8 @@ import TestSupport
         defer { steinra.stop() }
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
         let batch = home.appendingPathComponent("echo.bat").path, planted = home.appendingPathComponent("planted.txt").path
-        try "@echo %1\r\n".write(toFile: batch, atomically: true, encoding: .utf8)
+        // Not atomically: a virus scanner opens a fresh .bat for a moment, and the rename of an atomic write in that moment is refused (error 32, once, T254).
+        try "@echo %1\r\n".write(toFile: batch, atomically: false, encoding: .utf8)
         // No space, so the C runtime's rules leave it unquoted, as an agent's file or branch name would be.
         try #require(!planted.contains(" "), "the throwaway folder's path has a space: \(planted)")
         let run = try start(["run", "--name", "batch", "--ram", "1", "--", batch, "a&ver>" + planted])
@@ -247,7 +258,7 @@ import TestSupport
         defer { steinra.stop() }
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
         let batch = home.appendingPathComponent("echo.bat").path
-        try "@echo %1\r\n".write(toFile: batch, atomically: true, encoding: .utf8)
+        try "@echo %1\r\n".write(toFile: batch, atomically: false, encoding: .utf8)
         for (command, code) in [([batch, "a&b"], Int32(2)), (["steinra-no-such-program", "x"], 127)] {
             let run = try start(["run", "--name", "never", "--ram", "1", "--"] + command)
             #expect(Self.waitForExit(run.process, seconds: 20), "it waits")
@@ -320,6 +331,164 @@ import TestSupport
         #expect(!WorkProbe.alive(child), "nothing of the job is left")
         #expect(ping.allSatisfy { !WorkProbe.isRunning($0) }, "nothing of the job is left")
         #expect(request.flatMap { files.done($0.id) }?.stopped == true, "no whole run: it stays out of the ledger (T229)")
+    }
+
+    /// T229: a job that answers Ctrl+C with exit 0 had no whole run. No test here has a console whose keys it could press (`console-close-probe.ps1 -CtrlC` has): the line that
+    /// says so is read instead.
+    @Test func aJobStoppedInItsConsoleIsSaidSo() throws {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources/PulseGateWin/GateWin.swift")
+        let code = try String(contentsOf: file, encoding: .utf8), wait = String(try MeasuringCopyTests.window(code, from: "private func wait(_ child", to: "\n    }\n"))
+        let told = try #require(wait.range(of: "let wasStopped = stopping || consoleStop != 0"), "Ctrl+C is not counted as a stop")
+        #expect(wait[told.upperBound...].contains("return (Int32(bitPattern: code), wasStopped, most)"))
+        #expect(code.contains("end(ended.code, stopped: ended.wasStopped || byOwner ? true : nil, byOwner: byOwner ? true : nil, most: ended.most)"))
+    }
+
+    /// T258, seen live on build 1849: he stopped a job in My jobs, and its agent read exit 1 and the advice to ask for more memory next time.
+    @Test func theOwnersStopOfARunningJobIsToldToItsAgent() throws {
+        defer { cleanUp() }
+        let steinra = StandIn(files: files, reading: Self.room)
+        steinra.start()
+        defer { steinra.stop() }
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        /// A job that holds more than it asked for, ended as My jobs ends one. - after: seconds it holds that; its client looks every other second by then.
+        func ended(_ name: String, after: TimeInterval = 0, mark: (JobKey) -> Void) throws -> (done: GateFiles.Done, said: String, exit: Int32) {
+            let holds = home.appendingPathComponent(name + ".txt")
+            let run = try start(["run", "--name", name, "--ram", "0.3", "--", "cmd", "/c", Self.holds("; [IO.File]::WriteAllText('\(holds.path)', 'x'); Start-Sleep 60")])
+            try #require(Self.until(Self.started) { FileManager.default.fileExists(atPath: holds.path) }, "it holds its memory")
+            let request = try #require(files.requests().first { $0.name == name }), child = try #require(request.child)
+            Thread.sleep(forTimeInterval: after)
+            mark(child)
+            #expect(WorkProbe.endTree(child, wait: 5)?.isEmpty == true)
+            try #require(Self.waitForExit(run.process, seconds: 10), "its client ends with it")
+            return (try #require(files.done(request.id)), String(decoding: run.err.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self), run.process.terminationStatus)
+        }
+        let his = try ended("his", after: 1) { files.markStopped([$0], at: Date()) }
+        #expect(his.said.contains("steinra: stopped by the owner in Steinra \u{2014} do not run it again unless the owner asks"), "\(his.said)")
+        #expect(!his.said.contains("most memory") && his.exit == 1, "nothing of its ask, and the job's own exit code: \(his.exit), \(his.said)")
+        #expect(his.done.byOwner == true && his.done.stopped == true && his.done.mostMemory != nil, "\(his.done)")
+        // Asked long ago, answered with Cancel at its "Save?": its end is its own again.
+        let own = try ended("own", after: 3) { files.markStopped([$0], at: Date().addingTimeInterval(-GateFiles.stopHolds - 60)) }
+        #expect(!own.said.contains("by the owner") && own.said.contains("most memory") && own.done.byOwner == nil && own.done.stopped == nil, "\(own)")
+    }
+
+    /// T238: an ask is only as good as the last measurement, and nothing measured (Gatherfall's session, 2026-12-23: 3.0 GB asked, 4.0 held). The tree's most memory is kept,
+    /// a child's of a child too, and the end says it when the ask was off. T276: what lies in memory, not what Windows promised: a job that takes a gigabyte and never touches it holds none.
+    @Test func aJobEndsWithTheMostMemoryItHeld() throws {
+        defer { cleanUp() }
+        let steinra = StandIn(files: files, reading: Self.room)
+        steinra.start()
+        defer { steinra.stop() }
+        func ends(_ ram: String, _ line: String) throws -> (done: GateFiles.Done, said: String) {
+            let before = Set(try doneIDs())
+            let run = try start(["run", "--name", "most", "--ram", ram, "--", "cmd", "/c", line])
+            try #require(Self.waitForExit(run.process, seconds: 40), "the job ended")
+            let said = String(decoding: run.err.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            return (try #require(try doneIDs().first { !before.contains($0) }.flatMap(files.done)), said)
+        }
+        // Two processes hold 400 MB each at the same time: one alone has under 600. Long enough for a look, every other second by then; and what is left at the last look, a `ping`, holds none.
+        let short = try ends("0.3", Self.holds("; " + Self.holds("; Start-Sleep 3", quoted: true)) + " & ping -n 4 127.0.0.1 > NUL")
+        let most = try #require(short.done.mostMemory)
+        #expect(most > 800 << 20 && most < 1536 << 20, "\(most >> 20) MB")
+        #expect(short.done.exitCode == 0 && short.said.contains("steinra: most memory \(GateText.gb(most)), asked 0.3 GB: next time --ram "), "\(short.said)")
+        // Seen at a turn of its client, one each half second: alone on the PC this one was over before the first.
+        let right = try ends("1", Self.holds("; Start-Sleep 2"))
+        #expect(right.done.mostMemory != nil && !right.said.contains("most memory"), "the ask was about right: \(right.said)")
+        #expect(try ends("4", "ping -n 3 127.0.0.1 > NUL").said.contains("asked 4.0 GB: next time --ram 0.5"))
+        #expect(!(try ends("4", "ping -n 3 127.0.0.1 > NUL & exit 1").said.contains("most memory")), "one that failed may not have come to its most")
+        let promised = try ends("0.3", "powershell -NoProfile -Command $a = New-Object byte[] 1GB; Start-Sleep 3")
+        #expect(promised.done.mostMemory ?? .max < 300 << 20 && !promised.said.contains("most memory"), "\(promised)")
+    }
+
+    /// T277: a job that starts one short program after another. No two reads of the processes see any of them, and its job object's account holds them all.
+    @Test func whatHasEndedInAJobCountsAsItsWork() throws {
+        defer { cleanUp() }
+        let steinra = StandIn(files: files, reading: Self.room)
+        steinra.start()
+        defer { steinra.stop() }
+        let run = try start(["run", "--name", "short", "--ram", "0.3", "--", "cmd", "/c", "for /l %i in (1,1,2000) do @cmd /c rem"])
+        var child: JobKey?
+        try #require(Self.until(Self.started) { child = files.requests().first { $0.child != nil }?.child; return child != nil })
+        let root = try #require(child)
+        /// Nanoseconds of the job in all, and of the processes of it that live now.
+        func used() -> (all: UInt64, living: UInt64)? {
+            guard let all = WorkProbe.gateJobCPU(root.pid), let members = WorkProbe.gateJobMembers(root.pid) else { return nil }
+            return (all, (WorkProbe.read() ?? []).filter { members.contains($0.pid) }.reduce(0) { $0 + $1.cpuNanos })
+        }
+        var last: (all: UInt64, living: UInt64)?
+        #expect(Self.until(30) { last = used() ?? last; return last.map { $0.all > $0.living + 1_000_000_000 } ?? false }, "a second of work by programs that have ended: \(String(describing: last))")
+        try files.askToStop(try #require(files.requests().first?.id))
+        #expect(Self.waitForExit(run.process, seconds: 15))
+        #expect(WorkProbe.gateJobCPU(root.pid) == nil, "no job object is left by that name")
+    }
+
+    /// T269: a step of a suite that asks for itself says whose it is, or it would wait for its own suite on a full processor.
+    @Test func aJobsOwnStepsSayWhoseTheyAre() throws {
+        defer { cleanUp() }
+        let steinra = StandIn(files: files, reading: Self.room)
+        steinra.start()
+        defer { steinra.stop() }
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        let run = try start(["run", "--name", "suite", "--ram", "0.3", "--", Self.binary.path, "run", "--name", "step", "--ram", "0.3", "--", "ping", "-n", "4", "127.0.0.1"])
+        var step: GateRequest?
+        #expect(Self.until(Self.started) { step = files.requests().first { $0.name == "step" }; return step != nil })
+        #expect(step?.inside != nil && step?.inside == files.requests().first { $0.name == "suite" }?.id, "\(String(describing: step?.inside))")
+        #expect(files.requests().first { $0.name == "suite" }?.inside == nil, "asked in no job")
+        #expect(Self.waitForExit(run.process, seconds: 30))
+    }
+
+    /// T266: `island-build-try` held 14 GB of the 3 it had asked and stood paused under red memory, and its `steinra run` said nothing.
+    @Test func aPausedJobsAgentIsToldAtOnceAndWhenItGoesOn() throws {
+        defer { cleanUp() }
+        let steinra = StandIn(files: files, reading: Self.room)
+        steinra.start()
+        defer { steinra.stop() }
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        let mark = home.appendingPathComponent("holds.txt")
+        let run = try start(["run", "--name", "stands", "--ram", "0.3", "--", "cmd", "/c", Self.holds("; [IO.File]::WriteAllText('\(mark.path)', 'x'); Start-Sleep 60")])
+        try #require(Self.until(Self.started) { FileManager.default.fileExists(atPath: mark.path) }, "it holds its memory")
+        let id = try #require(files.requests().first?.id)
+        var said = ""
+        /// Its lines as they come: nothing else of it reads the pipe.
+        func hears(_ words: String) -> Bool { Self.until(15) { said += run.stderr; return said.contains(words) } }
+        steinra.reading = GateReading(availableRAM: 1 << 30, pressure: .critical, gpuBusy: 1, totalRAM: 16 << 30)
+        steinra.paused = [id]
+        #expect(hears("where it asked 0.3 GB. Paused it gives nothing back"), "\(said)")
+        #expect(said.contains("steinra: the job is paused: memory is red, and it has held 0."), "\(said)")
+        steinra.paused = []
+        #expect(hears("steinra: the job goes on"), "\(said)")
+        #expect(said.components(separatedBy: "the job is paused").count == 2, "once a pause: \(said)")
+        try files.askToStop(id)
+        #expect(Self.waitForExit(run.process, seconds: 10))
+    }
+
+    /// T238: a job that was stopped had not come to its most yet: kept, not spoken of.
+    @Test func aStoppedJobIsToldNothingOfItsAsk() throws {
+        defer { cleanUp() }
+        let steinra = StandIn(files: files, reading: Self.room)
+        steinra.start()
+        defer { steinra.stop() }
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        let mark = home.appendingPathComponent("holds.txt")
+        let run = try start(["run", "--name", "most", "--ram", "0.3", "--", "cmd", "/c", Self.holds("; [IO.File]::WriteAllText('\(mark.path)', 'x'); Start-Sleep 60")])
+        try #require(Self.until(Self.started) { FileManager.default.fileExists(atPath: mark.path) }, "it holds its memory")
+        let id = try #require(files.requests().first?.id)
+        try files.askToStop(id)
+        try #require(Self.waitForExit(run.process, seconds: 10), "the client ended its job")
+        let said = String(decoding: run.err.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self), done = try #require(files.done(id))
+        #expect(done.stopped == true && done.mostMemory ?? 0 > 400 << 20, "\(done)")
+        #expect(said.contains("asked to stop") && !said.contains("most memory"), "\(said)")
+    }
+
+    /// A command line for cmd, without a quotation mark, which cmd would hand on escaped: PowerShell below it takes 400 MB, touches all of it, then does `then`.
+    /// - quoted: for a PowerShell above it, which would read the names as its own.
+    static func holds(_ then: String, quoted: Bool = false) -> String {
+        let line = "$a = New-Object byte[] 400MB; for ($i = 0; $i -lt $a.Length; $i += 4096) { $a[$i] = 1 }" + then
+        return "powershell -NoProfile -Command " + (quoted ? "'" + line + "'" : line)
+    }
+
+    func doneIDs() throws -> [String] {
+        guard FileManager.default.fileExists(atPath: files.doneDir.path) else { return [] }
+        return try FileManager.default.contentsOfDirectory(atPath: files.doneDir.path).filter { $0.hasSuffix(".json") }.map { String($0.dropLast(5)) }
     }
 
     /// The Mac's T93 (d0ae9d4): a job the conductor or the owner paused stayed frozen when its agent stopped it, since

@@ -49,6 +49,9 @@ let silentButton: SUBCLASSPROC = { button, message, wParam, lParam, _, _ in
     case UINT(WM_NCHITTEST):
         if let button, let parts = GetParent(button).flatMap({ clickOrder[$0] }), WindowOrder.passesOn(button, lParam, parts) { return LRESULT(HTTRANSPARENT) }
         return DefSubclassProc(button, message, wParam, lParam)
+    case UINT(WM_LBUTTONDOWN), UINT(WM_LBUTTONDBLCLK), UINT(WM_LBUTTONUP):
+        guard let button, WindowOrder.staysBehind(GetParent(button)) else { return DefSubclassProc(button, message, wParam, lParam) }
+        return WindowOrder.quietClick(button, message, lParam)
     case UINT(WM_GETTEXT), UINT(WM_GETTEXTLENGTH):
         let name = GetParent(button).flatMap { reachable[$0]?[GetDlgCtrlID(button)]?.name() } ?? ""
         // Sent from another thread or process: UI Automation asking for a screen reader (WinButtonName, T102). Asked on

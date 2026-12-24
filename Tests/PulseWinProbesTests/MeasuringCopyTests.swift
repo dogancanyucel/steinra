@@ -64,7 +64,7 @@ import Testing
         #expect(jobs.contains("askers: jobAskerRows,\n") && jobs.contains("jobOwners.found(k.pid)?.owner.map { (k, $0) } }), nameless: Set(askers.map(\\.client)), owner: { owners.append($0); rows[$0.key] = $1 })\n    jobOwners.take(owners)\n    jobAskerRows = rows\n"))
         #expect(jobs.contains("askers = gateAsked") && Self.before("jobControl.gateAsked = askers", "jobControl.observe(processes: processes,", in: Substring(jobs)))
         #expect(gate.contains("(gateState?.running ?? []).compactMap { j in j.client.map { ($0, j.pid) } }"), "between its grant and its first read a job lost its name")
-        #expect(jobs.contains("names[job.id] = job.client.flatMap { jobOwners[$0] } ?? jobAgents.name(of: job.folder)") && jobs.contains("last: jobItems ?? [],"))
+        #expect(jobs.contains("last: jobItems ?? [],"))
     }
 
     /// T229: how long the gate's jobs took is written down by his Steinra alone, and never on the UI thread; a copy reads it for its page.
@@ -73,7 +73,8 @@ import Testing
         let copy = try Self.window(gate, from: "func readPublishedGate(", to: "\n}\n"), look = try Self.window(gate, from: "func lookAtGate(", to: "\n}\n")
         #expect(copy.contains("readPastRuns()") && copy.contains("_ = gateBook.look(") && !copy.contains("append("))
         #expect(look.contains("let ended = gateBook.look(") && look.contains("Task { for run in ended { await jobLedger.append(run) } }"))
-        #expect(gate.components(separatedBy: "jobLedger.append(").count == 2 && gate.contains("Task { pastInbox.put(0, await jobLedger.past()) }"))
+        #expect(gate.components(separatedBy: "jobLedger.append(").count == 2 && gate.contains("Task { pastInbox.put(0, await jobLedger.pastIfRead()) }")
+                && gate.contains("pastAsked = !gateBook.take(read.answer)"))
         #expect(gate.contains("JobLedger(base: URL(fileURLWithPath: $0, isDirectory: true))"), "beside Steinra's other files, not in the Mac's folder")
     }
 

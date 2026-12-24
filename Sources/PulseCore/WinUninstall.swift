@@ -562,6 +562,7 @@ public enum WinUninstallRules {
     /// (`uninstalled`): a look before it neither ticks nor marks a piece seen, so its defaults - made while the program
     /// was installed, and never shown - cannot freeze the ones the look after the uninstall makes. A tick the look had set goes when it
     /// would not set it any more: a folder that holds programs by now was taken by the next press (T214, the Mac's T206).
+    /// His own tick set before its row named who uses the folder is no answer to that: refused at the first press, the folder went at the second (T251, the Mac's T242).
     /// - before: the pieces as last read.
     public static func ticks(found: [WinFoundPiece], uninstalled: Bool, ticked: Set<String>,
                              seen: Set<String>, before: [WinFoundPiece] = []) -> (ticked: Set<String>, seen: Set<String>) {
@@ -569,7 +570,9 @@ public enum WinUninstallRules {
         var ticked = ticked, seen = seen
         for f in found where seen.insert(f.id).inserted && f.tickedByDefault { ticked.insert(f.id) }
         let setByTheLook = Set(before.filter(\.tickedByDefault).map(\.id))
-        return (ticked.intersection(found.filter { $0.tickedByDefault || !setByTheLook.contains($0.id) }.map(\.id)), seen)
+        let said = Dictionary(before.map { ($0.id, $0.startedBy) }, uniquingKeysWith: { first, _ in first })
+        func isNamedSince(_ f: WinFoundPiece) -> Bool { f.startedBy != nil && said[f.id].map { $0 != f.startedBy } ?? true }
+        return (ticked.intersection(found.filter { ($0.tickedByDefault || !setByTheLook.contains($0.id)) && !isNamedSince($0) }.map(\.id)), seen)
     }
 
     /// Whether the chosen program is still installed: Windows still lists its desktop entry, and the entry's uninstaller

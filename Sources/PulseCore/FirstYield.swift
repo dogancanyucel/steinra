@@ -35,7 +35,7 @@ public struct FirstYield: Sendable, Equatable {
     /// One look while it stands. All the others are slowed at once: the conductor's steps, one in 30 s, are for heat and memory nobody asked for;
     /// this he did.
     /// - jobs: those Steinra may ease off by itself. - known: the run order's besides: one let go with `&` is the project's work too.
-    /// - gateWork: it has a job at the gate, waiting or running. - isOwn: whether a job's work is done in its folder.
+    /// - gateWork: it has a job at the gate that runs, or waits for anything but memory. - isOwn: whether a job's work is done in its folder.
     /// - cpu: nil when it is not known this time. - isHeld: heat or memory has it paused, so it wants to work; one the owner paused does not.
     public mutating func look(for project: FirstProject, jobs: [JobKey], known: [JobKey], alive: Set<JobKey>, gateWork: Bool, now: Date, isOwn: (JobKey) -> Bool,
                               cpu: (JobKey) -> Double?, isPaused: (JobKey) -> Bool, isHeld: (JobKey) -> Bool) -> Step {

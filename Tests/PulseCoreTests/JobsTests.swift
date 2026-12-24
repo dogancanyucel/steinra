@@ -36,6 +36,10 @@ import Testing
         #expect(JobName.tidy("nw-a3 lumi\u{e7}") == "nw-a3 lumi\u{e7}")
         #expect(JobName.tidy("a\nrunning: 0\r\n\u{1B}[2Jb\t c") == "a running: 0 [2Jb c")
         #expect(JobName.tidy("safe\u{202E}gnp.exe") == "safe gnp.exe")
+        // T283: a folder keeps its marks' places and no line of its own; letters nobody sees go too, the marks of Persian and of joined emoji stay.
+        #expect(JobName.oneLine("C:\\x\u{2028}waiting: 0\u{2029}y") == "C:\\x waiting: 0 y")
+        #expect(JobName.oneLine("a\u{E0049}\u{E0067}b") == "a  b" && JobName.tidy("a\u{E0049}\u{E0067}b") == "a b")
+        #expect(JobName.tidy("\u{0645}\u{06CC}\u{200C}\u{062E}") == "\u{0645}\u{06CC}\u{200C}\u{062E}")
         #expect(JobName.tidy(String(repeating: "x", count: 5_000))?.count == JobName.limit)
         #expect(JobName.tidy(" \n ") == nil && JobName.tidy("") == nil)
         #expect(RenderState(text: "name=\u{1B}[2J\u{7}a\npid=9\nstart=1000\n")?.name == "[2J a")
@@ -55,39 +59,11 @@ import Testing
         #expect(Progress.eta(elapsed: 600, done: 10, total: nil) == nil)
     }
 
-    @Test func runningNowReadsOnlyThatSectionAndSkipsNothing() {
-        let md = "# Where\n## What we have\n- a thing\n## Running now\n- render shot-a · pid 991 · ETA 20:15\n- Nothing else.\n## Next step\n- later\n"
-        #expect(RunningNow.lines(md) == ["render shot-a · pid 991 · ETA 20:15"])
-        #expect(RunningNow.lines("## Running now\n- Nothing (checked).\n").isEmpty)
-    }
-
-    @Test func runningNowSkipsNoneTheWayAgentsWriteIt() {
-        for empty in ["No heavy job is running.", "No render runs here.", "(none)", "None.", "none — checked 12:50", "—"] {
-            #expect(RunningNow.lines("## Running now\n- \(empty)\n").isEmpty, "\(empty)")
-        }
-        #expect(RunningNow.lines("## Running now\n- nothingburger render · pid 4\n") == ["nothingburger render · pid 4"])
-        #expect(RunningNow.lines("## Running now\n- no-lumen render, running since 12:50\n- No. 3 clip · pid 4\n- No frames yet - render s12 running, pid 4\n").count == 3)
-    }
-
     /// T148: a job named "wan 2.2, 14B" moved every column after it, and its estimate read another field.
     @Test func aLedgerNameMayHoldCommasAndQuotes() {
         let rows = Ledger.parse("date,name,need_gb,peak_gb,seconds,exit,host\nd,\"wan 2.2, \"\"14B\"\"\",8,7.5,600,0,mac\nd,plain,8,7,60,0,mac\n")
         #expect(rows.map(\.name) == ["wan 2.2, \"14B\"", "plain"] && rows.map(\.seconds) == [600, 60])
     }
-
-    // The Mac's notes view only (Windows has none yet): Windows' Foundation (swift-corelibs) parses no inline Markdown
-    // and its attribute runs are no Collection, so the test would judge a Foundation the notes never run on.
-    #if !os(Windows)
-    @Test func noteDrawsItsMarkdownWithoutMarksOrLinks() {
-        let shown = RunningNow.display("**2026-11-22 (s81): sound server** — `python3 -m http.server 8765` [page](http://127.0.0.1:8765/)")
-        #expect(String(shown.characters) == "2026-11-22 (s81): sound server — python3 -m http.server 8765 page")
-        #expect(shown.runs.contains { $0.inlinePresentationIntent?.contains(.stronglyEmphasized) == true })
-        #expect(shown.runs.contains { $0.inlinePresentationIntent?.contains(.code) == true })
-        #expect(!shown.runs.contains { $0.link != nil })
-        // Text Markdown cannot parse stays as written.
-        #expect(String(RunningNow.display("render shot-a · pid 991").characters) == "render shot-a · pid 991")
-    }
-    #endif
 }
 
 @Suite struct PlannerTests {

@@ -15,8 +15,8 @@ nonisolated(unsafe) var stuckReporters: [StuckFinding] = []
 /// Every stuck key in the alert log and every one rung since; nil until the log is read, and nothing rings before
 /// then, so a restart never rings a process the log already holds.
 nonisolated(unsafe) var rungStuck: Set<String>?
-/// When the card's Quit answered; the answer stays on Overview until the walk after the next minute.
-nonisolated(unsafe) var stuckNewsAt: Date?
+/// The card's Quit's answer, which stands on Overview until the walk after the next minute, and until another Quit's answer takes its place.
+nonisolated(unsafe) var stuckNews: PageNews?
 
 /// The alert log's stuck keys, read once at start on the store's task and handed to the UI thread.
 final class RungInbox: @unchecked Sendable {
@@ -50,10 +50,10 @@ func observeStuck(_ processes: [WinProcess], at: Date) {
         rungStuck = rung
     }
     var changed = before != stuckReporters
-    if let said = stuckNewsAt, !said.isWithin(60, of: at), pageMessagePage == .overview {
-        pageMessage = nil
-        stuckNewsAt = nil
-        changed = true
+    if let news = stuckNews, news.isOver(isStopping: { _ in false }) {
+        stuckNews = nil
+        // Its own answer alone: with the time of one long gone the next answer here was wiped within the minute (T277).
+        if pageMessagePage == .overview, pageMessage == news.text { (pageMessage, changed) = (nil, true) }
     }
     if changed, currentPage == .overview, let mainWindow, IsWindowVisible(mainWindow) {
         InvalidateRect(mainWindow, nil, false)
@@ -76,6 +76,6 @@ func quitStuck(_ s: StuckFinding) {
         pageMessage = tf(.quitStillOpen, ["app": s.name])
     }
     pageMessagePage = .overview
-    stuckNewsAt = Date()
+    stuckNews = pageMessage.map { PageNews($0) }
     if let mainWindow { InvalidateRect(mainWindow, nil, false) }
 }

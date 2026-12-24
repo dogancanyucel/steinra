@@ -9,7 +9,9 @@
 # opens a modal dialog does not answer until the dialog closes. -Dialog presses it inside the program's open dialog (a
 # task dialog, class #32770, which UIA files under its owner window) - both may hold a "Quit"; a dialog with no owner
 # (Steinra's Quit question with the main window hidden, T90) is a top-level window: press it without -Dialog. -Exact presses only a button
-# named exactly the text (a pill "Microsoft" beside a tile "Microsoft: 450"). Text lines are listed.
+# named exactly the text (a pill "Microsoft" beside a tile "Microsoft: 450"). Text lines are listed. A window that changes
+# while it is read makes UI Automation throw (0x80040201): it is read again, up to four times; a press refused on its worker
+# thread ended PowerShell without a word, and is said now (T259, 2026-12-24).
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\windows\uia-rows.ps1 -ProcessId <pid> [-Select <row>] [-Invoke <text> [-Dialog] [-Exact]]
 param([Parameter(Mandatory)][int]$ProcessId, [string]$Invoke = '', [string]$Select = '', [switch]$Dialog, [switch]$Exact)
 $ErrorActionPreference = 'Stop'
@@ -40,7 +42,15 @@ public static class UiaRows {
         var text = new StringBuilder();
         for (int w = 0; w < windows.Length; w++) {
             var window = windows.GetElement(w);
-            Describe(uia, window, text);
+            for (int tries = 1; ; tries++) {
+                int before = text.Length;
+                try { Describe(uia, window, text); break; }
+                catch (System.Runtime.InteropServices.COMException e) {
+                    text.Length = before;
+                    if (tries == 4) { text.Append("window not read: " + e.Message.Trim() + "\n"); break; }
+                    System.Threading.Thread.Sleep(250);
+                }
+            }
             if (select.Length > 0) {
                 var items = window.FindAll(TreeScope.TreeScope_Descendants, uia.CreatePropertyCondition(30003, 50007));
                 for (int i = 0; i < items.Length; i++) {
@@ -64,10 +74,11 @@ public static class UiaRows {
                 var button = buttons.GetElement(i);
                 if (exact ? button.CurrentName != invoke : !button.CurrentName.Contains(invoke)) continue;
                 var pattern = (IUIAutomationInvokePattern)button.GetCurrentPattern(10000);
-                var worker = new System.Threading.Thread(() => pattern.Invoke());
+                string name = button.CurrentName, refused = null;
+                var worker = new System.Threading.Thread(() => { try { pattern.Invoke(); } catch (System.Runtime.InteropServices.COMException e) { refused = e.Message.Trim(); } });
                 worker.Start();
                 worker.Join(1500);
-                text.Append("invoked: '" + button.CurrentName + "'\n");
+                text.Append("invoked: '" + name + "'" + (refused == null ? "" : ", answered with: " + refused) + "\n");
                 invoke = "";
                 break;
             }

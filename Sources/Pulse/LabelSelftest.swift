@@ -74,6 +74,22 @@ enum LabelSelftest {
                 .environment(\.layoutDirection, Language.current.writesRightToLeft ? .rightToLeft : .leftToRight)
             ok = draw(page, name, dir) && ok
         }
+        // T290: the same page with an order on: the third job stands behind the second, that one behind the first, which waits at the gate.
+        let control = WorkControl.shared, jobs3 = Array(cards.ranked.compactMap { control.entry($0) }.sorted { ($0.request == nil ? 1 : 0) < ($1.request == nil ? 1 : 0) }.prefix(3))
+        var order = RunOrder()
+        for (i, job) in jobs3.enumerated() { order.place(job, at: i, present: []) }
+        _ = order.step(living: Set(jobs3.map(\.key)), work: [], now: now, reading: nil)
+        let waits = Dictionary(uniqueKeysWithValues: order.waitsFor.map { ($0.key, $0.value) })
+        let (ordered, _) = DemoJobs.page(now: now, first: true, waitsFor: { waits[$0] })
+        for width in [820.0, 1040] {
+            let page = VStack(alignment: .leading, spacing: 18) {
+                OrderCard(control: control, shown: order)
+                ChatCards(cards: ordered, times: times, control: control, asking: JobAsking(), shown: order)
+            }
+            .padding(24).frame(width: width - 64).background(Neon.background).environment(\.pulseTheme, .graphite).environment(\.colorScheme, .dark)
+                .environment(\.layoutDirection, Language.current.writesRightToLeft ? .rightToLeft : .leftToRight)
+            ok = draw(page, "order-\(Int(width))", dir) && ok
+        }
         return ok ? 0 : 1
     }
 

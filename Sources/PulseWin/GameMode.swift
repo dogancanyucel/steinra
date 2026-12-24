@@ -184,9 +184,13 @@ func drawGameCard(_ p: Painter, pad: Double, inner: Double, y top: Double, parts
     let helpHeight = wrappedHeight(p.context, t(.gameModeHelp), helpFont, width: (inner - 28) * p.k) / p.k
     let titleRoom = inner - 28 - (p.width(t(.gameModeOff), 12, FW_SEMIBOLD) + 28) - 12
     let titleHeight = p.eyebrowHeight(t(.gamerTitle), room: titleRoom)
-    var h = 14 + titleHeight + 8 + helpHeight + 10 + 22
-    if !gamePowerSaving.isEmpty { h += 10 + 22 + 34 }
-    if gameNews != nil { h += 8 + 20 }
+    // Each line wraps: two games' names were past the card's edge, and its last one ends with whatever Windows answered (T261).
+    let lowered = tf(.gameLowered, ["count": numberText(state.lowered.count)]), slow = tf(.gameGPUSlow, ["game": gamePowerSaving.map(gameName).joined(separator: ", ")])
+    func height(_ words: String, _ size: Int32, _ weight: Int32) -> Double { max(20, wrappedHeight(p.context, words, p.f(size, weight), width: (inner - 28) * p.k) / p.k) }
+    let loweredH = height(lowered, 13, FW_SEMIBOLD), slowH = height(slow, 13, FW_NORMAL), newsH = gameNews.map { height($0, 12, FW_SEMIBOLD) } ?? 0
+    var h = 14 + titleHeight + 8 + helpHeight + 10 + loweredH + 2
+    if !gamePowerSaving.isEmpty { h += 10 + slowH + 2 + 34 }
+    if gameNews != nil { h += 8 + newsH }
     h += 14
     p.card(p.box(pad, top, inner, h))
     var y = top + 14
@@ -196,24 +200,22 @@ func drawGameCard(_ p: Painter, pad: Double, inner: Double, y top: Double, parts
     y += titleHeight + 8
     p.wrapped(t(.gameModeHelp), x: pad + 14, y: y, w: inner - 28, 12, FW_NORMAL, Ink.dim)
     y += helpHeight + 10
-    let lowered = tf(.gameLowered, ["count": numberText(state.lowered.count)])
-    p.text(lowered, p.box(pad + 14, y, inner - 28, 20), 13, FW_SEMIBOLD, Ink.white)
-    parts.append(Drawn(box: p.box(pad + 14, y, inner - 28, 20), target: .message) { lowered })
-    y += 22
+    p.wrapped(lowered, x: pad + 14, y: y, w: inner - 28, 13, FW_SEMIBOLD, Ink.white)
+    parts.append(Drawn(box: p.box(pad + 14, y, inner - 28, loweredH), target: .message) { lowered })
+    y += loweredH + 2
     if !gamePowerSaving.isEmpty {
         y += 10
-        let line = tf(.gameGPUSlow, ["game": gamePowerSaving.map(gameName).joined(separator: ", ")])
-        p.text(line, p.box(pad + 14, y, inner - 28, 20), 13, FW_NORMAL, Ink.amber)
-        y += 22
+        p.wrapped(slow, x: pad + 14, y: y, w: inner - 28, 13, FW_NORMAL, Ink.amber)
+        y += slowH + 2
         let fix = p.pill(t(.gameGPUFix), x: pad + 14, y: y, kind: .plain)
-        parts.append(Drawn(box: fix, target: .gameGPUFix) { t(.gameGPUFix) + ", " + line })
+        parts.append(Drawn(box: fix, target: .gameGPUFix) { t(.gameGPUFix) + ", " + slow })
         y += 34
     }
     if let news = gameNews {
         y += 8
-        p.text(news, p.box(pad + 14, y, inner - 28, 20), 12, FW_SEMIBOLD, Rog.charge)
-        parts.append(Drawn(box: p.box(pad + 14, y, inner - 28, 20), target: .message) { news })
-        y += 20
+        p.wrapped(news, x: pad + 14, y: y, w: inner - 28, 12, FW_SEMIBOLD, Rog.charge)
+        parts.append(Drawn(box: p.box(pad + 14, y, inner - 28, newsH), target: .message) { news })
+        y += newsH
     }
     return h
 }

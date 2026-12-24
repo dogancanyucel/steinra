@@ -19,6 +19,8 @@ public enum DiskUseFact: Sendable, Hashable {
     case emptyFolder
     /// T135: an Android system image no emulator (AVD) names.
     case noEmulatorUsesIt
+    /// T256: what chats of a project left in Claude's temporary folder, while none of that project runs; when it was last used.
+    case chatsClosed(Date)
 
     // In use now, whatever the dates say.
     /// The app that fills this cache runs now (its name).
@@ -32,6 +34,8 @@ public enum DiskUseFact: Sendable, Hashable {
     case emulatorsUseIt([String])
     /// T135: the Unreal projects made with this engine version, by name.
     case projectsUseIt([String])
+    /// T256: what earlier conversations of a project left there, while these chats of it run: they may come back to it.
+    case chatsOpen([String], Date)
 
     // Dated: in use while the date is recent, not used after `DiskUseRules.notUsedDays`.
     /// DerivedData: the last build of its project (Xcode's LastAccessedDate).
@@ -63,7 +67,7 @@ public enum DiskUseFact: Sendable, Hashable {
     public var date: Date? {
         switch self {
         case .newestArchive(let d), .built(let d), .started(let d), .neverStarted(let d), .loaded(let d), .used(let d),
-             .opened(let d), .archived(let d), .finished(let d): d
+             .opened(let d), .archived(let d), .finished(let d), .chatsClosed(let d), .chatsOpen(_, let d): d
         default: nil
         }
     }
@@ -108,9 +112,9 @@ public enum DiskUseRules {
     public static func state(_ fact: DiskUseFact?, now: Date) -> DiskUseState {
         guard let fact else { return .unknown }
         switch fact {
-        case .projectGone, .runtimeGone, .noDeviceRunsIt, .noModelUsesThem, .inTheTrash, .emptyFolder, .noEmulatorUsesIt:
+        case .projectGone, .runtimeGone, .noDeviceRunsIt, .noModelUsesThem, .inTheTrash, .emptyFolder, .noEmulatorUsesIt, .chatsClosed:
             return .leftover
-        case .running, .simulatorRunning, .deviceRunsIt, .newestArchive, .emulatorsUseIt, .projectsUseIt: return .inUse
+        case .running, .simulatorRunning, .deviceRunsIt, .newestArchive, .emulatorsUseIt, .projectsUseIt, .chatsOpen: return .inUse
         default:
             // A date in the future (a clock set back, a copied file) is not a reason to call it unused.
             guard let d = fact.date else { return .unknown }
@@ -145,7 +149,8 @@ public enum DiskUseRules {
         // A local AI model (T72) is a long download to get back (gemma4:26b, 18.6 GB): the owner ticks it himself.
         // T137: what lies in a folder the owner added is his; nothing tells whether it is still wanted.
         // T140: an emulator holds its installed apps and sign-ins, which do not come back (owner 2026-12-15: never ticked).
-        case .archives, .oldFiles, .renders, .snapshots, .trash, .aiModels, .ownFolders, .androidEmulators: return false
+        // T256: a closed chat may have left the only copy of something there. Asked on 2026-12-23, two chats of four found one: a finished film, a saved game.
+        case .archives, .oldFiles, .renders, .snapshots, .trash, .aiModels, .ownFolders, .androidEmulators, .claudeChats: return false
         case .simulators: return use.state == .leftover
         // T135 (owner 2026-12-15: unticked unless the use rules say unused): an engine version is ticked only when no
         // project names it and its own data folder was not written for weeks; it goes to the Trash, not for good.

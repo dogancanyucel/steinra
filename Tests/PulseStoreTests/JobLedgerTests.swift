@@ -22,6 +22,28 @@ import Testing
         #expect(await JobLedger(base: base).runs() == (1...4).map(Self.run))
     }
 
+    /// T229: held by a virus scanner for a moment the ledger was taken for an empty one. A folder of its name is there too, and cannot be read as a file.
+    @Test func aLedgerThatCannotBeReadIsNotAnEmptyOne() async throws {
+        let base = Self.folder()
+        defer { try? FileManager.default.removeItem(at: base) }
+        #expect(await JobLedger(base: base).pastIfRead() != nil, "none yet is no runs")
+        try FileManager.default.createDirectory(at: base.appendingPathComponent("job-runs.jsonl"), withIntermediateDirectories: true)
+        #expect(await JobLedger(base: base).pastIfRead() == nil)
+    }
+
+    /// T238: a line of an older Steinra says nothing of memory, and one with it is read back whole.
+    @Test func aLineMayLackTheMemory() async throws {
+        let base = Self.folder(), url = base.appendingPathComponent("job-runs.jsonl")
+        defer { try? FileManager.default.removeItem(at: base) }
+        var most = Self.run(2)
+        most.memory = 4 << 30
+        await JobLedger(base: base).append(most)
+        let line = try String(contentsOf: url, encoding: .utf8), old = "{\"ended\":1798000001,\"exit\":0,\"folder\":\"/p\",\"name\":\"job 1\",\"seconds\":1}\n"
+        #expect(line.contains("\"memory\":4294967296"), "\(line)")
+        try (old + line).write(to: url, atomically: true, encoding: .utf8)
+        #expect(await JobLedger(base: base).runs() == [Self.run(1), most])
+    }
+
     @Test func onlyTheNewestAreKept() async throws {
         let base = Self.folder(), url = base.appendingPathComponent("job-runs.jsonl"), most = JobLedger.keep + JobLedger.slack
         defer { try? FileManager.default.removeItem(at: base) }

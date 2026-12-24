@@ -19,7 +19,10 @@ import Testing
     @Test func oneThatDoesNotGetToWorkIsEndedAndSteinraStaysOpen() throws {
         let note = FileManager.default.temporaryDirectory.appendingPathComponent("helper-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: note) }
-        #expect(HelperProcess.startReady(["-c", "echo $$ > '\(note.path)'; exec sleep 60"], within: 2, program: "/bin/sh") == nil)
+        // On a full Mac the shell may not have begun in two seconds: asked once more with thirty.
+        for seconds in [2, 30] where !FileManager.default.fileExists(atPath: note.path) {
+            #expect(HelperProcess.startReady(["-c", "echo $$ > '\(note.path)'; exec sleep 60"], within: seconds, program: "/bin/sh") == nil)
+        }
         let pid = try #require(pid_t(String(contentsOf: note, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
         #expect(!isAlive(pid))
     }

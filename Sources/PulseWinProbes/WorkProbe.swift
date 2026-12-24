@@ -1,4 +1,4 @@
-// My jobs on Windows (T51): every process of this sign-in session with its parent, start time, CPU time, private bytes
+// My jobs on Windows (T51): every process of this sign-in session with its parent, start time, CPU time, its own memory
 // and whether all its threads are suspended - one NtQuerySystemInformation call - and, only where the rule asks, a
 // process's working folder and arguments. Pause and Resume as Resource Monitor's "Suspend process" does them.
 // Measured on the laptop: PLAN.md "T51 My jobs on Windows".
@@ -14,10 +14,14 @@ struct NtDll: @unchecked Sendable {
     typealias QuerySystem = @convention(c) (Int32, UnsafeMutableRawPointer?, ULONG, UnsafeMutablePointer<ULONG>?) -> LONG
     typealias QueryProcess = @convention(c) (HANDLE?, Int32, UnsafeMutableRawPointer?, ULONG, UnsafeMutablePointer<ULONG>?) -> LONG
     typealias ProcessCall = @convention(c) (HANDLE?) -> LONG
+    typealias CreateState = @convention(c) (UnsafeMutablePointer<HANDLE?>?, ULONG, UnsafeMutableRawPointer?, HANDLE?, UInt64) -> LONG
+    typealias ChangeState = @convention(c) (HANDLE?, HANDLE?, Int32, UnsafeMutableRawPointer?, SIZE_T, UInt64) -> LONG
     let querySystem: QuerySystem
     let queryProcess: QueryProcess
     let suspend: ProcessCall
     let resume: ProcessCall
+    /// NtCreateProcessStateChange and NtChangeProcessState: Windows 11 has them, nil before it (`WorkProbe.bind`).
+    let createState: CreateState?, changeState: ChangeState?
 
     static let shared: NtDll? = {
         guard let library = withWide("ntdll.dll", { GetModuleHandleW($0) }),
@@ -26,7 +30,9 @@ struct NtDll: @unchecked Sendable {
               let c = GetProcAddress(library, "NtSuspendProcess"),
               let d = GetProcAddress(library, "NtResumeProcess") else { return nil }
         return NtDll(querySystem: unsafeBitCast(a, to: QuerySystem.self), queryProcess: unsafeBitCast(b, to: QueryProcess.self),
-                     suspend: unsafeBitCast(c, to: ProcessCall.self), resume: unsafeBitCast(d, to: ProcessCall.self))
+                     suspend: unsafeBitCast(c, to: ProcessCall.self), resume: unsafeBitCast(d, to: ProcessCall.self),
+                     createState: GetProcAddress(library, "NtCreateProcessStateChange").map { unsafeBitCast($0, to: CreateState.self) },
+                     changeState: GetProcAddress(library, "NtChangeProcessState").map { unsafeBitCast($0, to: ChangeState.self) })
     }()
 }
 
@@ -34,8 +40,9 @@ public enum WorkProbe {
     /// SYSTEM_PROCESS_INFORMATION and SYSTEM_THREAD_INFORMATION on x64, read by offset (winternl.h hides these fields
     /// as Reserved): the layout every process tool uses. `processesMatchWindowsOwnList` checks it against Toolhelp.
     enum Layout {
-        static let next = 0x00, threads = 0x04, createTime = 0x20, userTime = 0x28, kernelTime = 0x30
-        static let pid = 0x50, parent = 0x58, session = 0x64, privateBytes = 0xC8, firstThread = 0x100
+        static let next = 0x00, threads = 0x04, ownInMemory = 0x08, createTime = 0x20, userTime = 0x28, kernelTime = 0x30
+        static let inMemory = 0x90
+        static let pid = 0x50, parent = 0x58, session = 0x64, firstThread = 0x100
         static let threadSize = 0x50, threadState = 0x44, waitReason = 0x48
     }
 
@@ -54,7 +61,7 @@ public enum WorkProbe {
             guard !path.isEmpty else { return true }
             out.append(WinProcess(pid: pid, ppid: Int32(truncatingIfNeeded: field(Layout.parent)), path: path,
                                   cpuNanos: UInt64(signed(Layout.userTime) + signed(Layout.kernelTime)) * 100,
-                                  bytes: UInt64(field(Layout.privateBytes)),
+                                  bytes: UInt64(field(Layout.ownInMemory)),
                                   started: started, isSuspended: suspended.all, isHeld: suspended.held))
             return true
         }
@@ -197,11 +204,18 @@ public enum WorkProbe {
     /// while the process lives, for they never change. nil when Windows refuses, or nothing of an environment is there.
     public static func startedBy(_ key: JobKey) -> StartedBy? {
         if let known = said.withLock({ $0[key] }) { return known }
-        guard let read = environment(key.pid).flatMap({ StartedBy(environment: $0) }) else { return nil }
+        guard let read = environment(key.pid).flatMap(said(in:)) else { return nil }
         said.withLock { if $0.count > 512 { $0 = [:] }; $0[key] = read }
         return read
     }
     private static let said = Mutex<[JobKey: StartedBy]>([:])
+
+    /// A program that Git Bash starts is handed its environment by the Cygwin runtime and not by Windows, whose block then holds PATH, MSYSTEM and three more
+    /// (measured 2026-12-23): that says nothing, and never "no chat". Read as that, a `tail -f` or a `make` of a chat had no row on My jobs.
+    static func said(in environment: [String]) -> StartedBy? {
+        let said = StartedBy(environment: environment)
+        return said == .noChat && !environment.contains { $0.uppercased().hasPrefix("USERPROFILE=") } ? nil : said  // not words: a variable every whole one has
+    }
 
     /// "NAME=value" each, as they stand in the process now.
     static func environment(_ pid: Int32) -> [String]? {
@@ -375,15 +389,66 @@ public enum WorkProbe {
         WinProcess(pid: key.pid, ppid: 0, path: "", started: key.started > 0 ? Date(timeIntervalSince1970: key.started) : nil)
     }
 
-    /// The run order's and the conductor's Pause: the keys Windows suspended.
+    /// The owner's, the run order's and the conductor's Pause: the keys that stand now. Each ends with Steinra (`bind`), or before Windows 11 waits for its next start.
     /// The keys are suspended first and waited for together (`waitUntilStopped`).
     public static func pause(_ keys: [JobKey]) -> [JobKey] {
-        let paused = zip(keys, apply(true, keys.map(process))).filter(\.1).map(\.0)
+        let paused = keys.filter { bind($0) || apply(true, [process($0)])[0] }
         waitUntilStopped(Set(paused.map(\.pid)))
         return paused
     }
 
-    public static func resume(_ keys: [JobKey]) { setPaused(false, keys.map(process)) }
+    public static func resume(_ keys: [JobKey]) { setPaused(false, keys.filter { !unbind($0) }.map(process)) }
+
+    // MARK: - A pause that ends with the program that made it (T278, the Mac's T275)
+
+    /// This program's pauses by process, each a state-change object of Windows': what it paused runs again once its handle is closed, by this program or by its end, however it ended (1 ms after
+    /// a kill, measured 2026-12-24). NtSuspendProcess outlives its caller, and a job Steinra had paused stood still from Task Manager's End task until the next start. No watcher
+    /// beside Steinra is needed for it, as on the Mac. NtResumeProcess does nothing to such a pause: only this program ends it (`OneSteinra.askToWake`).
+    private static let bound = Mutex<[JobKey: UInt]>([:])
+
+    /// The ones of these this program holds so.
+    static func holds(_ keys: [JobKey]) -> [JobKey] { bound.withLock { held in keys.filter { held[$0] != nil } } }
+
+    /// false before Windows 11 and where Windows refuses: the caller pauses by the count then.
+    private static func bind(_ key: JobKey) -> Bool {
+        // A second object on it would need a second end.
+        if !holds([key]).isEmpty { return true }
+        guard let nt = NtDll.shared, let create = nt.createState, let change = nt.changeState,
+              let process = openSame(process(key), access: DWORD(PROCESS_SUSPEND_RESUME | PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION)) else { return false }
+        defer { CloseHandle(process) }
+        var state: HANDLE?
+        // PROCESS_STATE_ALL_ACCESS, and ProcessStateChangeSuspend. Without attributes no program Steinra starts takes the handle along and keeps the pause alive.
+        guard create(&state, 0x001F_0001, nil, process, 0) == 0, let state else { return false }
+        guard change(state, process, 0, nil, 0, 0) == 0 else { CloseHandle(state); return false }
+        bound.withLock { $0[key] = UInt(bitPattern: state) }
+        return true
+    }
+
+    /// false when this program does not hold it so.
+    private static func unbind(_ key: JobKey) -> Bool {
+        guard let state = bound.withLock({ $0.removeValue(forKey: key) }) else { return false }
+        CloseHandle(HANDLE(bitPattern: state))
+        return true
+    }
+
+    /// Steinra closes and leaves these paused for the one that comes back in a moment (T174): by the count, which needs nobody to live.
+    public static func leavePaused(_ keys: [JobKey]) {
+        for key in holds(keys) where apply(true, [process(key)])[0] { _ = unbind(key) }
+    }
+
+    /// What the Steinra before this one left so is this one's, and ends with it. One that something else woke meanwhile stays awake.
+    public static func takeOver(_ keys: [JobKey]) {
+        for key in standing(keys) where bind(key) { _ = apply(false, [process(key)]) }
+    }
+
+    /// The ones of these that stand still now; all of them while Windows gives no list.
+    static func standing(_ keys: [JobKey]) -> [JobKey] {
+        let running = stillRunning(Set(keys.map(\.pid)))
+        return keys.filter { !running.contains($0.pid) }
+    }
+
+    /// What a dead Steinra's list names. On Windows 11 it runs again already, and one wake too many would start a thread that a program holds back itself.
+    public static func wakeLeft(_ keys: [JobKey]) { resume(standing(keys)) }
 
     /// `steinra run`'s wake-up when its console stops it (the Mac's SIGCONT beside the signal, T93 d0ae9d4): Windows
     /// runs a Ctrl+C handler on a new thread even in a suspended process, but a handler that hands the stop to its main
@@ -391,6 +456,7 @@ public enum WorkProbe {
     /// `pid` alone) is resumed once - the conductor's or the owner's one pause; the pids come from the live job object,
     /// so none is a stranger, and a bare `pid` is the caller's own child, whose process handle it holds open - Windows
     /// does not hand that pid to another process while the handle lives (bug scan 2026-12-19). The count resumed.
+    /// A pause Steinra holds (`bind`) it does not reach: the caller asks Steinra too (`OneSteinra.askToWake`).
     @discardableResult
     public static func wake(job: HANDLE?, pid: Int32) -> Int {
         guard let nt = NtDll.shared else { return 0 }
@@ -412,6 +478,16 @@ public enum WorkProbe {
         return jobMembers(job).map(Set.init)
     }
 
+    /// What everything that ever ran in a gate job's job object has used of the processor, in nanoseconds: what has ended counts too, which no list of processes shows (T277). nil when
+    /// there is no job object by that name.
+    public static func gateJobCPU(_ pid: Int32) -> UInt64? {
+        guard let job = withWide(GateJobObject.name(pid: pid), { OpenJobObjectW(DWORD(0x0004), false, $0) }) else { return nil }
+        defer { CloseHandle(job) }
+        var account = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION()
+        guard QueryInformationJobObject(job, JobObjectBasicAccountingInformation, &account, DWORD(MemoryLayout<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION>.size), nil) else { return nil }
+        return UInt64(max(0, account.TotalUserTime.QuadPart + account.TotalKernelTime.QuadPart)) * 100
+    }
+
     /// The pids in a job object (JOBOBJECT_BASIC_PROCESS_ID_LIST: two counts, then one ULONG_PTR per process); nil when
     /// Windows does not answer. Room for 1,024 processes: a job past that is woken in part.
     static func jobMembers(_ job: HANDLE) -> [Int32]? {
@@ -425,6 +501,23 @@ public enum WorkProbe {
             Int32(truncatingIfNeeded: buffer.load(fromByteOffset: 2 * MemoryLayout<DWORD>.size + $0 * MemoryLayout<ULONG_PTR>.size,
                                                   as: ULONG_PTR.self))
         }
+    }
+
+    /// What everything in a job object holds of the PC's memory now (T276): the part of each program that is its own and, once, the largest part one of them shares, for a file
+    /// mapped into memory, such as a model's, stands in no program's own. Its private bytes are what Windows has promised it, used or not: an Unreal run that had asked 4 GB was
+    /// promised 7.9 and took 1.2 to 3.9 of the free memory (2026-12-24). nil when Windows does not say.
+    public static func inMemory(job: HANDLE) -> UInt64? {
+        guard let members = jobMembers(job).map(Set.init) else { return nil }
+        var parts: [(own: UInt64, all: UInt64)] = []
+        let answered = walk { pid, _, field in
+            if members.contains(pid) { parts.append((UInt64(field(Layout.ownInMemory)), UInt64(field(Layout.inMemory)))) }
+            return true
+        }
+        return answered && !parts.isEmpty ? inMemory(parts) : nil
+    }
+
+    static func inMemory(_ parts: [(own: UInt64, all: UInt64)]) -> UInt64 {
+        parts.reduce(0) { $0 + $1.own } + (parts.map { $0.all > $0.own ? $0.all - $0.own : 0 }.max() ?? 0)
     }
 
     /// The conductor's slowing (the Mac's background mode, `taskpolicy -b`): Windows' efficiency mode as Task Manager

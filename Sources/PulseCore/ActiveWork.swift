@@ -46,6 +46,13 @@ public struct WorkItem: Sendable, Equatable, Identifiable {
     /// over and what Pause and Stop reach. heavy-run's Python may sit below a `zsh -lc` root or inside a script, and the
     /// tiles count that reservation as this row. Empty for a session, the Claude app and Windows' rows.
     public var treePIDs: [Int32] = []
+    /// The simulators its `xcodebuild` tests on, by name (T272). Their memory and CPU are in the row's: they stand under launchd, and the row of a test said 0.4 GB while it
+    /// held four. Pause and Stop do not reach them.
+    public var simulators: [String] = []
+    /// What those use of `cpuPercent`.
+    public var simulatorPercent = 0.0
+    /// The processor use that slowing or pausing it takes away. A hot Mac's conductor eased off the test with its simulator's 300 %, to no effect, before the job beside it.
+    public var reachablePercent: Double? { cpuPercent.map { max(0, $0 - simulatorPercent) } }
     /// The other commands of the same pipeline (`python x.py | tail -15`), folded into this row (T144): Pause and Stop
     /// reach them with it, and they are not jobs of their own. Empty for a command run alone and every other kind.
     public var pipeline: [Int32] = []
@@ -96,6 +103,8 @@ public struct WorkItem: Sendable, Equatable, Identifiable {
     public var called: String { kind == .claudeSession && !detail.isEmpty ? name + " · " + detail : name }
     /// Whether this row takes the run order's buttons and joins an order by itself.
     public var joinsOrder: Bool { kind.joinsOrder && !viaGate && !isOwnersEditor && wokenBy == nil }
+    /// Whether his press may give it a place in the order (T290): a job the gate let run too, which never joins by itself.
+    public var canBePlaced: Bool { kind.joinsOrder && !isOwnersEditor && wokenBy == nil }
 }
 
 /// heavy-run's hold on a job.
@@ -388,7 +397,7 @@ public enum ActiveWork {
 
     /// What the jobs under these pids use (render-run's wrappers, which `find` gives no row), by the same rules as a row's:
     /// under heat alone the conductor eases off the job using the most CPU, and a render with none known was never it.
-    public static func use(under roots: Set<Int32>, rows: [ProcessRow], previous: [Int32: UInt64], interval: TimeInterval, now: Date) -> [Int32: Use] {
+    public static func use(under roots: Set<Int32>, rows: [ProcessRow], previous: [Int32: UInt64], interval: TimeInterval, now: Date, ended: [Int32: UInt64] = [:]) -> [Int32: Use] {
         guard !roots.isEmpty else { return [:] }
         var out: [Int32: Use] = [:]
         for root in roots {
@@ -396,9 +405,15 @@ public enum ActiveWork {
             let members = ProcessTree.members(of: root, rows: rows, myUID: rows.first { $0.pid == root }?.uid ?? 0, otherRoots: roots.subtracting([root]), never: [])
             guard !members.isEmpty else { continue }
             let readings = members.compactMap { percent($0, previous: previous, interval: interval, now: now) }
-            out[root] = Use(cpuPercent: readings.isEmpty ? nil : readings.reduce(0, +), bytes: members.reduce(0) { $0 + $1.footprint })
+            out[root] = Use(cpuPercent: readings.isEmpty ? nil : readings.reduce(0, +) + percent(ended, of: members, interval: interval), bytes: members.reduce(0) { $0 + $1.footprint })
         }
         return out
+    }
+
+    /// These processes' part of what `EndedUse` gives, as a percent of a core.
+    static func percent(_ ended: [Int32: UInt64], of members: [ProcessRow], interval: TimeInterval) -> Double {
+        guard interval > 0, interval <= maxInterval, !ended.isEmpty else { return 0 }
+        return Double(members.reduce(UInt64(0)) { $0 + (ended[$1.pid] ?? 0) }) / (interval * 1e9) * 100
     }
 
     /// One process's CPU % since the read before; nil when it cannot be told.
@@ -452,6 +467,8 @@ public enum ActiveWork {
     /// - home: the owner's home folder; Claude Code's hooks live in its `.claude/hooks`.
     /// - last: the rows of the read before. A row that was a render stays one (a pipeline's short ffmpeg steps moved it
     ///   between two sections each time), and a pipeline keeps the command that stood for it.
+    /// - simulators: the ones that stand open (`Simulators.open`).
+    /// - ended: what came and went since the read before used (`EndedUse.since`).
     /// - pipes: the pipes a command's input and output hold; nil when unreadable.
     /// - atTerminal: whether a process's input is a terminal; asked only for an interpreter with no arguments and for what came over ssh.
     /// - readsKeys: whether a process takes its terminal's keys itself, one by one; asked only for a job typed into a terminal.
@@ -463,7 +480,7 @@ public enum ActiveWork {
     /// client, render-run's wrapper and a Claude Code session, whose work has rows of its own.
     public static func find(_ rows: [ProcessRow], previous: [Int32: UInt64], interval: TimeInterval, myUID: UInt32,
                             wrapped: Set<Int32> = [], gateNames: [Int32: String] = [:], heavyNames: [Int32: String] = [:],
-                            home: String = NSHomeDirectory(), now: Date = Date(), last: [WorkItem] = [],
+                            home: String = NSHomeDirectory(), now: Date = Date(), last: [WorkItem] = [], simulators: [OpenSimulator] = [], ended: [Int32: UInt64] = [:],
                             pipes: (Int32) -> PipeEnds? = { _ in nil }, underLaunchd: (JobKey) -> UnderLaunchd? = { _ in nil },
                             atTerminal: (Int32) -> Bool = { _ in false }, readsKeys: (Int32) -> Bool = { _ in false }, chatName: (Int32) -> String? = { _ in nil },
                             chatIDs: (Int32) -> Set<String> = { _ in [] }, startedBy: (JobKey) -> StartedBy? = { _ in nil },
@@ -486,18 +503,7 @@ public enum ActiveWork {
             folders[session] = f
             return f
         }
-        /// `isClaudeCode`, the CLI npm installs, which runs as `node …/@anthropic-ai/claude-code/cli.js`, and a session whose own
-        /// version an update has removed: macOS then gives its file's name alone, "2.1.353", and as a command red memory could
-        /// freeze it (T206).
-        func isClaude(_ r: ProcessRow) -> Bool {
-            if isClaudeCode(r.path) { return true }
-            if r.path.split(separator: ".", omittingEmptySubsequences: false).count == 3, r.path.allSatisfy({ $0.isNumber || $0 == "." }) {
-                return args(r.pid)?.first.map(Self.exe) == "claude"
-            }
-            guard ["node", "bun"].contains(Self.exe(r.path)), let script = args(r.pid)?.dropFirst().first(where: { !$0.hasPrefix("-") })
-            else { return false }
-            return script.contains("/@anthropic-ai/claude-code/") || script.hasSuffix("/bin/claude") || script == "claude"   // the last: its title
-        }
+        func isClaude(_ r: ProcessRow) -> Bool { Self.isClaude(r, arguments: args) }
         var names: [Int32: String] = [:]
         /// A session as the owner knows it: its chat's name ("Gatherfall-games"), else its folder's.
         func project(_ session: Int32) -> String {
@@ -512,7 +518,9 @@ public enum ActiveWork {
         /// - byApp: the text names another app or agent, or tmux or screen (`WorkItem.byAppOrAgent`).
         /// - leftBehind: only shells are above it, up to one launchd did not start (`WorkItem.isLeftBehind`).
         /// - top: the outermost process above it under launchd; itself when there is none.
-        func origin(_ r: ProcessRow) -> (text: String, session: Int32?, byApp: Bool, leftBehind: Bool, top: Int32) {
+        /// - isBare: the text is a script's or a program's name alone, no app's, tab's or multiplexer's.
+        typealias Above = (text: String, session: Int32?, byApp: Bool, leftBehind: Bool, top: Int32, isBare: Bool)
+        func origin(_ r: ProcessRow) -> Above {
             var cur = byPID[r.ppid]
             var top = r, onlyShells = true
             // The nearest app wins over a bare program between it and the command (Cursor → zsh → npm → sh → vite
@@ -524,11 +532,11 @@ public enum ActiveWork {
                     // The session row is the outermost Claude Code process (one started inside a session is not a row).
                     let session = outermostClaude(from: c)
                     let p = project(session.pid)
-                    return (p.isEmpty ? "Claude Code" : "Claude Code · " + p, session.pid, false, false, top.pid)  // not words: a product's name
+                    return (p.isEmpty ? "Claude Code" : "Claude Code · " + p, session.pid, false, false, top.pid, false)  // not words: a product's name
                 }
-                if let a = Grouper.outerApp(of: c.path), terminalApps.contains(Grouper.displayName(of: a)) { return ("Terminal", nil, false, false, top.pid) }  // not words: an app's name
-                if remoteLogins.contains(c.path) { return ("ssh", nil, false, false, top.pid) }  // not words: a program's name
-                if let m = Self.multiplexer(Self.exe(c.path)) { return (m, nil, true, false, top.pid) }
+                if let a = Grouper.outerApp(of: c.path), terminalApps.contains(Grouper.displayName(of: a)) { return ("Terminal", nil, false, false, top.pid, false) }  // not words: an app's name
+                if remoteLogins.contains(c.path) { return ("ssh", nil, false, false, top.pid, false) }  // not words: a program's name
+                if let m = Self.multiplexer(Self.exe(c.path)) { return (m, nil, true, false, top.pid, false) }
                 if c.pid > 1, !isShell(c) {
                     if app == nil, let s = Self.starter(c, arguments: args) {
                         if s.inApp { app = s.name } else if program == nil { program = s.name }
@@ -538,8 +546,8 @@ public enum ActiveWork {
                 if c.pid > 1 { top = c }
                 cur = byPID[c.ppid]
             }
-            if let text = app ?? program { return (text, nil, true, false, top.pid) }
-            return ("", nil, false, onlyShells && (top.pid == r.pid ? isLeftAlone(r) : launchdSays(top).map { $0 != .launchdJob } ?? false), top.pid)
+            if let text = app ?? program { return (text, nil, true, false, top.pid, app == nil) }
+            return ("", nil, false, onlyShells && (top.pid == r.pid ? isLeftAlone(r) : launchdSays(top).map { $0 != .launchdJob } ?? false), top.pid, false)
         }
         /// A shell, or one of Claude Code's hooks acting as one.
         func isShell(_ r: ProcessRow) -> Bool { Self.isShell(Self.exe(r.path)) || isHookWrapper(r) }
@@ -629,23 +637,30 @@ public enum ActiveWork {
             return found
         }
         func byChat(_ chat: Int32) -> JobOwner { JobOwner(name: project(chat).isEmpty ? "Claude Code" : project(chat), chat: chat) }  // not words: a product's name
-        /// What a job says itself of who started it: its own process, its outermost one, then what it started: macOS keeps /bin/bash's back.
+        /// What a job says itself of who started it: its own process, then what it started, then what started it, the nearest first: macOS keeps /bin/bash's
+        /// back, and a daemon far above carries the chat that once started it, not the one that gave it this job (T250).
         func says(_ r: ProcessRow, top: Int32) -> StartedBy? {
-            var queue = top == r.pid ? [r.pid] : [r.pid, top], seen = Set(queue), i = 0
+            var queue = [r], seen: Set<Int32> = [r.pid], i = 0
             while i < queue.count, i < 24 {
-                let pid = queue[i]
+                let p = queue[i]
                 i += 1
-                if let p = byPID[pid], p.uid == myUID, let said = startedBy(JobKey(p)) { return said }
-                for c in children[pid] ?? [] where seen.insert(c.pid).inserted { queue.append(c.pid) }
+                if p.uid == myUID, let said = startedBy(JobKey(p)) { return said }
+                for c in children[p.pid] ?? [] where seen.insert(c.pid).inserted { queue.append(c) }
+            }
+            var below = r
+            for _ in 0..<depth {
+                guard below.pid != top, let p = byPID[below.ppid], p.pid > 1 else { break }
+                if p.uid == myUID, let said = startedBy(JobKey(p)) { return said }
+                below = p
             }
             return nil
         }
         /// Whose a job is that nobody above it can tell: the chat it names itself (T224), else by the folder its outermost process was started in,
         /// else by its own (T210). One that had a name on the read before keeps it: its chat closed, and the one beside it in the folder took the
         /// render over (T221).
-        /// - isSure: not told by a folder.
-        func whose(_ r: ProcessRow, top: Int32) -> (text: String, owner: JobOwner?, isSure: Bool) {
-            let before = named[JobKey(r)].flatMap { $0.text.isEmpty ? nil : $0 }
+        /// - isSure: not told by a folder. - script: the bare program above it, whose name the row may have had before the job said whose it is.
+        func whose(_ r: ProcessRow, top: Int32, under script: String = "") -> (text: String, owner: JobOwner?, isSure: Bool) {
+            let before = named[JobKey(r)].flatMap { $0.text.isEmpty || $0.owner == nil && $0.text == script ? nil : $0 }
             // A terminal or an app had started it: no chat's, whoever works in its folder.
             if let before, before.owner == nil { return (before.text, nil, false) }
             let said = says(r, top: top)
@@ -663,8 +678,14 @@ public enum ActiveWork {
             return now?.isSame(as: was) == true ? (now?.name ?? "", now, false) : (before.text, was, false)
         }
         /// What a job's row and its card say of whose it is: who stands above it, else the job itself or its folder.
-        func placed(_ r: ProcessRow, _ from: (text: String, session: Int32?, byApp: Bool, leftBehind: Bool, top: Int32)) -> (text: String, owner: JobOwner?, isSure: Bool) {
-            from.text.isEmpty ? whose(r, top: from.top) : (from.text, from.session.map(byChat), true)
+        /// A script above it may be a chat's own, whose shell has ended: then the job says so, and it stood on Other under the script's name (T249).
+        func placed(_ r: ProcessRow, _ from: Above) -> (text: String, owner: JobOwner?, isSure: Bool) {
+            if from.isBare, case .chat? = says(r, top: from.top) {
+                let own = whose(r, top: from.top, under: from.text)
+                // Its chat is closed and its folder nobody's: the script is all there is to name.
+                if !own.text.isEmpty { return own }
+            }
+            return from.text.isEmpty ? whose(r, top: from.top) : (from.text, from.session.map(byChat), true)
         }
         let renderedLast = Set(last.filter { $0.kind == .render && !$0.isBetweenRenders }.map(\.key))
         let lastKinds = Dictionary(last.map { ($0.key, $0.kind) }, uniquingKeysWith: { a, _ in a })
@@ -747,7 +768,7 @@ public enum ActiveWork {
         }
         /// What another computer runs here over ssh without a terminal: `ssh mac 'borg serve …'`, a ProxyCommand's `nc`. It talks through that connection, and the
         /// backup or the login at the other end broke off when the order or the conductor held it (T235). No list of names ends, so each of them is his to add.
-        func isAsked(_ from: (text: String, session: Int32?, byApp: Bool, leftBehind: Bool, top: Int32)) -> Bool { from.text == "ssh" && !atTerminal(from.top) }  // not words: a program's name
+        func isAsked(_ from: Above) -> Bool { from.text == "ssh" && !atTerminal(from.top) }  // not words: a program's name
         /// The outermost listed job a render or command runs under: its row is the job. T146 (2026-12-18):
         /// youtube-history's `drift_preview` script and the ffmpeg it started were two jobs, and Pause on the script left
         /// ffmpeg running; T148: so were `npm` and the `vite` under it, and Unreal and the ffmpeg it started. The walk
@@ -769,6 +790,16 @@ public enum ActiveWork {
             jobs.insert(host(of: r)?.pid ?? r.pid)
         }
 
+        /// What a job's own tree used that no process of it tells: nil stays nil, for a job nobody has read twice.
+        func whole(_ readings: [Double], _ members: [ProcessRow]) -> Double? {
+            readings.isEmpty ? nil : readings.reduce(0, +) + Self.percent(ended, of: members, interval: interval)
+        }
+        /// The simulators these processes test on, each counted once: on the first row that asks.
+        var countedSimulators: Set<String> = []
+        func tested(by members: [ProcessRow]) -> [OpenSimulator] {
+            Simulators.tested(by: members, of: simulators, arguments: args).filter { countedSimulators.insert($0.id).inserted }
+        }
+
         var items: [WorkItem] = []
         // Commands by the shell that started them and their process group: a pipeline's commands share both (T144).
         // An unread group folds nothing.
@@ -786,17 +817,18 @@ public enum ActiveWork {
                 // render-run's row is the job's; a gate job merely under a render-run keeps its own row, since
                 // render-run's Pause stops at the client.
                 if wrapped.contains(r.pid) { continue }
-                let members = tree(r)
-                let readings = members.compactMap(cpu)
+                let members = tree(r), tested = tested(by: members)
+                let readings = members.compactMap(cpu) + tested.compactMap(\.cpuPercent)
                 let from = origin(r), whose = placed(r, from)
                 // heavy-run's own name first: a client older than T143 sent "heavy-run.sh" as the gate's name.
                 let heavy = HeavyHold.of(members, names: heavyNames, children: children)
                 items.append(WorkItem(kind: members.contains(where: isRender) ? .render : .command,
                                       name: heavy?.name ?? gateNames[r.pid] ?? Self.gateJobName(args(r.ppid)) ?? appName ?? exe,
                                       detail: whose.text,
-                                      cpuPercent: readings.isEmpty ? nil : readings.reduce(0, +),
-                                      bytes: members.reduce(0) { $0 + $1.footprint }, started: r.started, pid: r.pid,
-                                      session: from.session, owner: whose.owner, isOwnerSure: whose.isSure, viaGate: true, treePIDs: members.map(\.pid), heavy: heavy,
+                                      cpuPercent: whole(readings, members),
+                                      bytes: members.reduce(0) { $0 + $1.footprint } + tested.reduce(0) { $0 + $1.bytes }, started: r.started, pid: r.pid,
+                                      session: from.session, owner: whose.owner, isOwnerSure: whose.isSure, viaGate: true, treePIDs: members.map(\.pid),
+                                      simulators: tested.map(\.name), simulatorPercent: tested.reduce(0) { $0 + ($1.cpuPercent ?? 0) }, heavy: heavy,
                                       wrapper: wrapper(of: r), isLeftBehind: from.leftBehind))
             } else if isUnderGate(r) {
                 continue
@@ -817,7 +849,8 @@ public enum ActiveWork {
                 // One row for what a shell started, or for a render — with everything it started in turn. A command
                 // younger than `minCommandAge` is a session's quick `grep` or `sleep`, gone before the next read; listing
                 // it would make the page flicker.
-                let members = tree(r), readings = members.compactMap(cpu), renders = members.contains(where: isRender)
+                let members = tree(r), tested = tested(by: members), renders = members.contains(where: isRender)
+                let readings = members.compactMap(cpu) + tested.compactMap(\.cpuPercent)
                 let from = origin(r), whose = placed(r, from), window = isEditor(r) && !isHeadless(r)
                 let script = scriptRun(by: r), heavy = HeavyHold.of(members, names: heavyNames, children: children)
                 // The row's own program holds as long as it lives. An agent under it begins no talk: a script of his that calls `gemini -p` was thrown out of his
@@ -831,9 +864,10 @@ public enum ActiveWork {
                 let item = WorkItem(kind: renders ? .render : .command,
                                     name: heavy?.name ?? script ?? (isEditor(r) ? appName : nil) ?? exe,
                                     detail: whose.text,
-                                    cpuPercent: readings.isEmpty ? nil : readings.reduce(0, +),
-                                    bytes: members.reduce(0) { $0 + $1.footprint }, started: r.started, pid: r.pid,
-                                    session: from.session, owner: whose.owner, isOwnerSure: whose.isSure, treePIDs: members.map(\.pid), heavy: heavy,
+                                    cpuPercent: whole(readings, members),
+                                    bytes: members.reduce(0) { $0 + $1.footprint } + tested.reduce(0) { $0 + $1.bytes }, started: r.started, pid: r.pid,
+                                    session: from.session, owner: whose.owner, isOwnerSure: whose.isSure, treePIDs: members.map(\.pid),
+                                    simulators: tested.map(\.name), simulatorPercent: tested.reduce(0) { $0 + ($1.cpuPercent ?? 0) }, heavy: heavy,
                                     // A render nobody the page can name started (a LaunchAgent's camera recorder) is not the order's or the
                                     // conductor's to take by itself: they manage what a terminal or an agent started (T205).
                                     byAppOrAgent: from.byApp || isAsked(from) || (from.text.isEmpty && !from.leftBehind && !window),
@@ -864,7 +898,7 @@ public enum ActiveWork {
         }
         for r in asked.compactMap({ byPID[$0] }) {
             let from = origin(r), whose = placed(r, from)
-            if !whose.text.isEmpty { owner(JobOwners.Found(key: JobKey(r), name: whose.text, isAbove: whose.isSure, owner: whose.owner)) }
+            if !whose.text.isEmpty { owner(JobOwners.Found(key: JobKey(r), name: whose.text, isAbove: whose.isSure, owner: whose.owner, script: from.isBare ? from.text : nil)) }
         }
         return items.sorted { a, b in
             if a.kind != b.kind { return a.kind < b.kind }
@@ -954,6 +988,8 @@ public enum ActiveWork {
         let others = commands.filter { $0.row.pid != lead.row.pid }
         item.pipeline = others.map(\.row.pid).sorted()
         item.treePIDs += others.flatMap(\.item.treePIDs)
+        item.simulators += others.flatMap(\.item.simulators)
+        item.simulatorPercent += others.reduce(0) { $0 + $1.item.simulatorPercent }
         item.bytes = commands.reduce(0) { $0 + $1.item.bytes }
         let readings = commands.compactMap(\.item.cpuPercent)
         item.cpuPercent = readings.isEmpty ? nil : readings.reduce(0, +)
@@ -966,6 +1002,19 @@ public enum ActiveWork {
     public static func unlisted(_ reservations: [Reservation], work: [WorkItem]) -> [Reservation] {
         let held = Set(work.flatMap { [$0.pid] + $0.treePIDs + $0.pipeline })
         return reservations.filter { !held.contains($0.pid) }
+    }
+
+    /// A Claude Code process: `isClaudeCode`, the CLI npm installs, which runs as `node …/@anthropic-ai/claude-code/cli.js`, and a session whose own
+    /// version an update has removed: macOS then gives its file's name alone, "2.1.353", and as a command red memory could
+    /// freeze it (T206).
+    public static func isClaude(_ r: ProcessRow, arguments: (Int32) -> [String]?) -> Bool {
+        if isClaudeCode(r.path) { return true }
+        if r.path.split(separator: ".", omittingEmptySubsequences: false).count == 3, r.path.allSatisfy({ $0.isNumber || $0 == "." }) {
+            return arguments(r.pid)?.first.map(exe) == "claude"
+        }
+        guard ["node", "bun"].contains(exe(r.path)), let script = arguments(r.pid)?.dropFirst().first(where: { !$0.hasPrefix("-") })
+        else { return false }
+        return script.contains("/@anthropic-ai/claude-code/") || script.hasSuffix("/bin/claude") || script == "claude"   // the last: its title
     }
 
     /// The Claude Code CLI: ".../claude-code/<version>/<hash>/claude.app/Contents/MacOS/claude" inside the desktop app's

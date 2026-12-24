@@ -10,7 +10,8 @@ public struct WinProcess: Sendable, Equatable {
     public var path: String
     /// Kernel + user time since the process started, in nanoseconds.
     public var cpuNanos: UInt64
-    /// Private bytes (the commit the process holds), as Task Manager's "Commit size".
+    /// What of it lies in memory and is its own, as Task Manager's "Memory" and Free up memory have it. The private bytes are what Windows has promised it, used or not: an Unreal run
+    /// of 7.9 GB here took 3 (T276).
     public var bytes: UInt64
     public var started: Date?
     /// Every thread suspended (wait reason Suspended): paused by Steinra or by anyone (Resource Monitor, a debugger).
@@ -88,9 +89,9 @@ public enum WinWork {
 
     /// - gateNames: the gate's running jobs by their process's pid -> the name the agent gave ("ue-render-shot-12").
     /// - gateMembers: the gate's running jobs by their process's pid -> the pids in that job's job object
-    ///   (`GateJobObject`), which hold a process whose parent chain broke on the way (T123).
+    ///   (`GateJobObject`), which hold a process whose parent chain broke on the way (T123). - gateUse: what each used of the processor by its own account (`GateJobObject.use`).
     /// - readsPipe: whether a process's input is a pipe; asked only of a `filters` program a shell started.
-    /// - hasWindow: whether a process has a window of its own, not its console's; asked only of commands no session started.
+    /// - hasWindow: whether a process has a window of its own, not its console's; asked only of commands no session started, and of what stands above a job that names a chat.
     /// - isCygwin: whether a program (by path) runs on a Cygwin runtime - Git Bash's and MSYS2's `usr\bin`, Cygwin's
     ///   `bin` - and so was started by fork and exec; asked only of a process whose parent is gone.
     /// - last: the rows of the read before. - nameless: processes with no row of their own (the `steinra run` of a gate job) whose owner is asked
@@ -101,7 +102,7 @@ public enum WinWork {
                             ownPID: Int32 = -1, cwd: (Int32) -> String?, arguments: (Int32) -> [String]? = { _ in nil },
                             readsPipe: (Int32) -> Bool = { _ in false }, isCygwin: (String) -> Bool = { _ in false },
                             hasWindow: (Int32) -> Bool = { _ in false },
-                            gateNames: [Int32: String] = [:], gateMembers: [Int32: Set<Int32>] = [:],
+                            gateNames: [Int32: String] = [:], gateMembers: [Int32: Set<Int32>] = [:], gateUse: [Int32: Double] = [:],
                             chatName: (Int32) -> String? = { _ in nil }, chatIDs: (Int32) -> Set<String> = { _ in [] },
                             startedBy: (JobKey) -> StartedBy? = { _ in nil }, personal: [String] = [], asked: [String] = [],
                             last: [WorkItem] = [], askers: [JobKey: String] = [:], askerOwners: [JobKey: JobOwner] = [:], nameless: Set<Int32> = [], owner: (JobOwners.Found, String) -> Void = { _, _ in },
@@ -116,6 +117,13 @@ public enum WinWork {
         func cpu(_ p: WinProcess) -> Double? {
             guard interval > 0, interval <= ActiveWork.maxInterval, let before = previous[p.pid], p.cpuNanos >= before else { return nil }
             return Double(p.cpuNanos - before) / (interval * 1e9) * 100
+        }
+        /// As `cpu`, and of a process begun since the read before all it has used: a compiler that lives for four seconds is at no two reads, and its build read as idle. Not asked of what
+        /// tells a render from an open editor, which is busy for a moment as it opens.
+        func used(_ p: WinProcess) -> Double? {
+            if let known = cpu(p) { return known }
+            guard interval > 0, interval <= ActiveWork.maxInterval, previous[p.pid] == nil, let began = p.started, began <= now, began > now.addingTimeInterval(-interval) else { return nil }
+            return Double(p.cpuNanos) / (interval * 1e9) * 100
         }
         // Read once per process per read: several commands under one Node agent asked for its arguments each time.
         var argsRead: [Int32: [String]?] = [:]
@@ -139,14 +147,9 @@ public enum WinWork {
         }
         // These two are asked of each process many times a read (every walk up meets the same ancestors): read once.
         var claudeRead: [Int32: Bool] = [:]
-        /// `isClaudeCode`, and the CLI npm installs: `node.exe ...\node_modules\@anthropic-ai\claude-code\cli.js`.
         func isClaude(_ p: WinProcess) -> Bool {
             if let known = claudeRead[p.pid] { return known }
-            var found = isClaudeCode(p.path)
-            if !found, ["node.exe", "bun.exe"].contains(exe(p.path)),
-               let script = args(p.pid)?.dropFirst().first(where: { !$0.hasPrefix("-") }) {
-                found = script.replacingOccurrences(of: "\\", with: "/").lowercased().contains("/@anthropic-ai/claude-code/")
-            }
+            let found = WinWork.isClaude(p, arguments: args)
             claudeRead[p.pid] = found
             return found
         }
@@ -190,12 +193,12 @@ public enum WinWork {
         }
         func byChat(_ chat: Int32) -> JobOwner { JobOwner(name: project(chat).isEmpty ? "Claude Code" : project(chat), chat: chat) }  // not words: a product's name
         var saidRead: [Int32: StartedBy?] = [:]
-        /// What a job says itself of who started it: its own process, its outermost one, then some of what it started.
+        /// What a job says itself of who started it: its own process, some of what it started, then what stands above it, the nearest first: a daemon far above carries the
+        /// chat that once started it, not the one that gave it this job (T251, the Mac's T250).
         func says(_ p: WinProcess) -> StartedBy? {
             if let known = saidRead[p.pid] { return known }
-            let top = ancestors(p).last { !isRelay($0.path) }.map { [$0] } ?? []
             var found: StartedBy?
-            for q in [p] + top + tree(of: p.pid, in: index).dropFirst().prefix(22).compactMap({ byPID[$0] }) where found == nil {
+            for q in [p] + tree(of: p.pid, in: index).dropFirst().prefix(23).compactMap({ byPID[$0] }) + ancestors(p) where found == nil {
                 found = startedBy(JobKey(pid: q.pid, started: q.started))
             }
             saidRead[p.pid] = .some(found)
@@ -220,9 +223,10 @@ public enum WinWork {
         /// Whose a job is that nobody above it can tell: by the folder its outermost living process works in, else by its own.
         func whose(_ p: WinProcess, client: WinProcess? = nil) -> (text: String, owner: JobOwner?) {
             if let before = toldBefore(p, client: client) { return before }
-            let found = ancestors(p).last { !isRelay($0.path) }.flatMap { place($0, of: client ?? p) } ?? place(p, of: client ?? p)
+            let found = byItsFolder(p, of: client ?? p)
             return (found?.name ?? "", found)
         }
+        func byItsFolder(_ p: WinProcess, of job: WinProcess) -> JobOwner? { ancestors(p).last { !isRelay($0.path) }.flatMap { place($0, of: job) } ?? place(p, of: job) }
         /// What a job's row and its card say of whose it is: who stands above it or what it says itself, else its folder.
         func placed(_ p: WinProcess, _ from: Origin, client: WinProcess? = nil) -> (text: String, owner: JobOwner?) {
             from.text.isEmpty ? whose(p, client: client) : (from.text, from.owner)
@@ -245,17 +249,38 @@ public enum WinWork {
                 if !shells.contains(exe(c.path)) && !isSessionMachinery(c, arguments: args, home: home) { onlyShells = false }
                 below = c
             }
-            if let starter { return Origin(text: starter, session: nil, byApp: true) }
             // The chain broke (Windows keeps a dead parent's pid), and the job itself knows better than its folder: a chat opened there later was named for another's
             // render, and his own from a terminal for the chat at work beside it (T229, the Mac's T224).
             let said = says(p), before = toldBefore(row ?? p, client: p)
-            // A terminal or an app had started it: no chat's for good.
-            let isHis = before.map { $0.owner == nil } ?? false
-            var byAChat = false
-            if case .chat? = said { byAChat = !isHis }
-            if !isHis, case .chat(let ids)? = said, let open = sessions.first(where: { !chatIDs($0.pid).isDisjoint(with: ids) })?.pid {
-                return Origin(text: tag(project(open)), session: open, byApp: false, chat: project(open), owner: byChat(open))
+            // A terminal or an app had started it: no chat's for good. While what started it lives it is asked again: the first read may come before
+            // Windows shows what the job says.
+            let isHis = before.map { $0.owner == nil && $0.text != starter } ?? false
+            var byAChat = false, open: Int32?
+            if case .chat(let ids)? = said {
+                // What had started it has closed since: it keeps that name. Named by the script that is left, it was the chat's at the next read (T251, the Mac's T250).
+                if isHis, starter != nil, let before { return Origin(text: before.text, session: nil, byApp: true) }
+                if !isHis {
+                    byAChat = true
+                    open = sessions.first { !chatIDs($0.pid).isDisjoint(with: ids) }?.pid
+                }
             }
+            if let starter {
+                // An editor a chat opened hands the chat's ids on too, but has a window: what runs in it is his. A script without one is the chat's own, and so is what
+                // it starts: a job that `python red-check.py` asked for stood on "Other" under the script's name.
+                guard byAChat else { return Origin(text: starter, session: nil, byApp: true) }
+                // So does tmux, whose panes he types in.
+                if let his = up.first(where: { hasWindow($0.pid) || ActiveWork.multiplexer(displayName($0.path).lowercased()) != nil }) {
+                    let isTerminal = terminals.contains(exe(his.path))
+                    return Origin(text: isTerminal ? "Terminal" : starterName(his, arguments: args, home: home) ?? starter, session: nil, byApp: true)  // not words: what Windows calls it
+                }
+                if open == nil {
+                    // Its chat has closed since: the name stays, as with nobody above it. Closed before it was first seen: its project (the Mac's T249).
+                    if let before, before.owner != nil { return Origin(text: before.text, session: nil, byApp: false, owner: before.owner) }
+                    guard let project = byItsFolder(p, of: p) else { return Origin(text: starter, session: nil, byApp: true) }
+                    return Origin(text: project.name, session: nil, byApp: false, owner: project)
+                }
+            }
+            if let open { return Origin(text: tag(project(open)), session: open, byApp: false, chat: project(open), owner: byChat(open)) }
             // Where Windows does not show it: a job working inside a session's folder is that
             // session's - measured, a Blender started through a detached wrapper (PLAN.md "T51 My jobs on Windows").
             // Sessions in nested folders: the nearest (longest) folder, never the first one Windows lists.
@@ -399,13 +424,13 @@ public enum WinWork {
                 let members = processes.filter { q in
                     tree.contains(q.pid) || (inGateJob[q.pid] == p.pid && !isRelay(q.path) && !(ancestors(q).first.map { isRelay($0.path) } ?? false))
                 }
-                let renders = members.contains(where: isRender), readings = members.compactMap(cpu)
+                let renders = members.contains(where: isRender), readings = members.compactMap(used)
                 let from = origin(client ?? p, row: p), whose = placed(p, from, client: client)
                 // The client's own `--name` until the gate's state names the pid (read every 2 s): between the two a
                 // cairn `gradlew.bat` job, which Windows starts as cmd.exe, stood as "cmd" (T189).
                 let name = gateNames[p.pid] ?? client.flatMap { ActiveWork.gateJobName(args($0.pid)) } ?? displayName(p.path)
                 items.append(WorkItem(kind: renders ? .render : .command, name: name,
-                                      detail: whose.text, cpuPercent: readings.isEmpty ? nil : readings.reduce(0, +),
+                                      detail: whose.text, cpuPercent: gateUse[p.pid] ?? (readings.isEmpty ? nil : readings.reduce(0, +)),
                                       bytes: members.reduce(0) { $0 + $1.bytes }, started: p.started, pid: p.pid,
                                       session: from.session, owner: whose.owner, viaGate: true, isLeftBehind: from.leftBehind))
                 continue
@@ -427,7 +452,7 @@ public enum WinWork {
                 // One row for a render or a command and everything it started, up to another row's subtree: the cut
                 // `WinJobs.members` makes for Pause and Stop, so the row's memory and CPU are what its buttons reach.
                 let members = tree(of: p.pid, in: index, otherRoots: rowRoots.subtracting([p.pid]), never: [ownPID]).compactMap { byPID[$0] }
-                let renders = members.contains(where: isRender), readings = members.compactMap(cpu)
+                let renders = members.contains(where: isRender), readings = members.compactMap(used)
                 let from = origin(p), whose = placed(p, from), window = isEditor(p) && !isHeadless(p)
                 // Another maker's agent, and a window of his, are often a child's: `npx @openai/codex`, `python editor.py` in a venv, `uv run`.
                 // Asked of the outermost process alone, the one was paused in mid-talk and the other frozen over unsaved work (T223).
@@ -473,10 +498,12 @@ public enum WinWork {
     }
 
     /// Whether each chat works now, by its process (T229): a job of its own at work, else what Claude Code writes down of it (`said`); none where neither
-    /// tells. A job only its folder gives to one of several chats says nothing of any of them.
+    /// tells, nor "idle" before its job's CPU is read (T258). A job only its folder gives to one of several chats says nothing of any of them.
     public static func states(_ items: [WorkItem], said: (Int32) -> SessionActivity.State?) -> [Int32: SessionActivity.State] {
-        let busy = SessionActivity.busySessions(items.filter { $0.owner?.chat == $0.session })
-        return items.filter { $0.kind == .claudeSession }.reduce(into: [:]) { $0[$1.pid] = busy.contains($1.pid) ? .working : said($1.pid) }
+        let own = items.filter { $0.owner?.chat == $0.session }, busy = SessionActivity.busySessions(own), unread = SessionActivity.unreadSessions(own)
+        return items.filter { $0.kind == .claudeSession }.reduce(into: [:]) { out, chat in
+            out[chat.pid] = SessionActivity.state(isBusy: busy.contains(chat.pid), isUnread: unread.contains(chat.pid), said: said(chat.pid))
+        }
     }
 
     /// Arguments with the Mac's slashes, as `ActiveWork.scriptName` reads paths.
@@ -544,12 +571,22 @@ public enum WinWork {
 
     /// Who uses the processor most, for a job that waits for the laptop to cool (T217, the Mac's `HeatMakers`): the shared rule on Windows'
     /// list, which holds this sign-in's programs - a service's share is not named. Windows' own folder is nobody's project.
+    /// - gate: what runs in a job of the gate's goes by that job's name and its own account (T277): of a suite of short programs hardly one is there to be named.
     public static func heatMakers(_ processes: [WinProcess], previous: [Int32: UInt64], interval: TimeInterval, now: Date,
-                                  folder: (Int32) -> String?) -> [HeatMaker] {
-        let rows = processes.filter { !$0.path.isEmpty }.map { p in
+                                  gate: [GateUse] = [], folder: (Int32) -> String?) -> [HeatMaker] {
+        let inGate = gate.reduce(into: Set<Int32>()) { $0.formUnion($1.members) }
+        let rows = processes.filter { !$0.path.isEmpty && !inGate.contains($0.pid) }.map { p in
             ProcessRow(pid: p.pid, path: displayName(p.path), uid: 0, footprint: 0, cpuNanos: p.cpuNanos, started: p.started)
         }
-        return HeatMakers.top(rows, previous: previous, interval: interval, now: now) { pid in folder(pid).flatMap { isWindows($0 + "\\") ? nil : $0 } }
+        let others = HeatMakers.top(rows, previous: previous, interval: interval, now: now) { pid in folder(pid).flatMap { isWindows($0 + "\\") ? nil : $0 } }
+        let jobs = gate.filter { $0.percent >= HeatMakers.minPercent }.map { HeatMaker(name: $0.name, count: 1, percent: $0.percent, folder: $0.folder) }
+        return Array((others + jobs).sorted { ($1.percent, $0.name) < ($0.percent, $1.name) }.prefix(HeatMakers.maxListed))
+    }
+
+    /// One of the gate's running jobs as `heatMakers` names it. - percent: without the jobs asked inside it. - folder: where it was asked from.
+    public struct GateUse {
+        var name: String, percent: Double, members: Set<Int32>, folder: String?
+        public init(name: String, percent: Double, members: Set<Int32>, folder: String?) { self.name = name; self.percent = percent; self.members = members; self.folder = folder }
     }
 
     /// One read's processes by pid and by parent, built once when several trees are walked (`find`: one per row).
@@ -611,6 +648,13 @@ public enum WinWork {
         return exe(low) == "claude.exe" && (low.contains("\\windowsapps\\claude_") || low.contains("\\anthropicclaude\\"))
     }
 
+    /// `isClaudeCode`, and the CLI npm installs: `node.exe ...\node_modules\@anthropic-ai\claude-code\cli.js`.
+    public static func isClaude(_ p: WinProcess, arguments: (Int32) -> [String]?) -> Bool {
+        if isClaudeCode(p.path) { return true }
+        guard ["node.exe", "bun.exe"].contains(exe(p.path)), let script = arguments(p.pid)?.dropFirst().first(where: { !$0.hasPrefix("-") }) else { return false }
+        return script.replacingOccurrences(of: "\\", with: "/").lowercased().contains("/@anthropic-ai/claude-code/")
+    }
+
     /// What started a command when no session or terminal did: an interpreter's script (`python agent.py` -> "agent"),
     /// else the program's name. nil for a shell, plumbing, Windows' own programs, the Claude app (its helpers are its
     /// row) and an unread path.
@@ -670,7 +714,7 @@ public enum WinWork {
     }
 
     /// The name a row shows: the file name without ".exe", as Windows spells it ("blender", "UnrealEditor").
-    static func displayName(_ path: String) -> String {
+    public static func displayName(_ path: String) -> String {
         let file = String(path.split(whereSeparator: { $0 == "\\" || $0 == "/" }).last ?? "")
         return file.lowercased().hasSuffix(".exe") ? String(file.dropLast(4)) : file
     }

@@ -338,4 +338,113 @@ import Testing
         #expect(red.step(jobs: idleNewest, pressure: .critical, heat: 99, now: Self.t0) == .slow(newest),
                 "memory is what red frees: an idle job's growth still counts")
     }
+
+    // MARK: T285 — red memory asks only the jobs that hold some (the laptop, 2026-12-24: a suite of 6.3 GB paused beside an older game copy of 85 MB)
+
+    static let mb: UInt64 = 1 << 20
+    let game = key(10, startedAgo: 17), suite = key(20, startedAgo: 4), third = key(30, startedAgo: 1)
+    func holding(_ jobs: [(JobKey, UInt64?)]) -> [Conductor.Job] { jobs.map { Conductor.Job(key: $0.0, place: nil, cpu: 20, bytes: $0.1) } }
+
+    @Test func aJobThatHoldsNextToNothingIsNotLeftRunningInPlaceOfTheOneAtWork() {
+        let jobs = holding([(game, 85 * Self.mb), (suite, 6_300 * Self.mb)])
+        var c = Conductor()
+        for look in 0...4 { #expect(c.step(jobs: jobs, pressure: .critical, now: Self.t0 + Double(look) * step) == nil, "look \(look)") }
+        #expect(!c.isActing)
+        // Each at the line itself holds enough: the newer is eased off, as ever.
+        var line = Conductor()
+        #expect(line.step(jobs: holding([(game, Conductor.memoryFloor), (suite, Conductor.memoryFloor)]), pressure: .critical, now: Self.t0) == .slow(suite))
+        // Unread is not small.
+        var unread = Conductor()
+        #expect(unread.step(jobs: holding([(game, nil), (suite, 6_300 * Self.mb)]), pressure: .critical, now: Self.t0) == .slow(suite))
+    }
+
+    /// T288: one hand-over for the Mac and for Windows. The Mac's named no job's memory, and each counted there whatever it held.
+    @Test func aLookHandsOverWhatEachJobHoldsAndWhatEasingItOffTakesAway() {
+        func row(_ pid: Int32, cpu: Double?, bytes: UInt64, simulators: Double = 0) -> WorkItem {
+            var w = WorkItem(kind: .command, name: "x", detail: "", cpuPercent: cpu, bytes: bytes, started: Self.t0, pid: pid)
+            w.simulatorPercent = simulators
+            return w
+        }
+        let rows = [row(1, cpu: 50, bytes: 85 * Self.mb), row(2, cpu: 310, bytes: 900 * Self.mb, simulators: 300), row(3, cpu: nil, bytes: 0)]
+        let keys = (1...5).map { JobKey(pid: $0, started: Self.t0) }
+        let uses: [Int32: ActiveWork.Use] = [1: .init(cpuPercent: 999, bytes: 1), 4: .init(cpuPercent: 70, bytes: 6_300 * Self.mb)]
+        func look(weighs: Bool) -> [Conductor.Job] {
+            Conductor.jobs(keys, work: rows, uses: uses, weighs: weighs, place: { $0 == keys[1] ? 0 : nil }, isFirst: { $0 == keys[2] }, isSlowed: { $0 == keys[3] })
+        }
+        let jobs = look(weighs: true)
+        #expect(jobs[0].bytes == 85 * Self.mb && jobs[1].bytes == 900 * Self.mb, "its own row's")
+        #expect(jobs[2].bytes == nil, "0 is unread, never small")
+        #expect(jobs[3].bytes == 6_300 * Self.mb, "a gate job no row tells")
+        #expect(jobs.map(\.cpu) == [50, 10, nil, 70, nil], "a simulator's part no Pause takes away")
+        #expect(jobs.map(\.key) == keys && jobs.map(\.place) == [nil, 0, nil, nil, nil] && jobs.map(\.isFirst) == [false, false, true, false, false] && jobs.map(\.isSlowed) == [false, false, false, true, false])
+        #expect(look(weighs: false).allSatisfy { $0.bytes == nil }, "a check's own shells: each counts")
+    }
+
+    @Test func aSmallJobIsLeftAloneAndTheOldestThatHoldsMemoryIsNeverTouched() {
+        let jobs = holding([(game, 2_000 * Self.mb), (suite, 6_300 * Self.mb), (third, 40 * Self.mb)])
+        var c = Conductor()
+        #expect(c.step(jobs: jobs, pressure: .critical, now: Self.t0) == .slow(suite), "the newest is small: pausing it frees nothing")
+        #expect(c.step(jobs: jobs, pressure: .critical, now: Self.t0 + step) == .pause(suite))
+        #expect(c.step(jobs: jobs, pressure: .critical, now: Self.t0 + 2 * step) == nil)
+        #expect(c.levels == [suite: .paused])
+    }
+
+    @Test func oneEasedOffCountsThoughWindowsHasEmptiedItsMemory() {
+        var c = Conductor()
+        let both = holding([(game, 2_000 * Self.mb), (suite, 6_300 * Self.mb), (third, 40 * Self.mb)])
+        _ = c.step(jobs: both, pressure: .critical, now: Self.t0)
+        #expect(c.step(jobs: both, pressure: .critical, now: Self.t0 + step) == .pause(suite), "set up")
+        let emptied = holding([(game, 2_000 * Self.mb), (suite, 10 * Self.mb), (third, 40 * Self.mb)])
+        #expect(c.step(jobs: emptied, pressure: .critical, now: Self.t0 + 2 * step) == nil && c.levels[suite] == .paused, "the older one is at work")
+        #expect(c.step(jobs: Array(emptied.dropFirst()), pressure: .critical, now: Self.t0 + 2 * step + 2) == .free(suite), "the older one ended: it runs, red or not")
+    }
+
+    @Test func oneEasedOffThatIsLeftAloneRunsWhateverItHoldsByThen() {
+        let big = holding([(game, 2_000 * Self.mb), (suite, 6_300 * Self.mb)]), small = holding([(suite, 10 * Self.mb)])
+        var slowed = Conductor()
+        #expect(slowed.step(jobs: big, pressure: .critical, now: Self.t0) == .slow(suite), "set up")
+        #expect(slowed.step(jobs: small, pressure: .critical, now: Self.t0 + 2) == .free(suite), "slowed for memory")
+        var hot = Conductor()
+        let burning = [Conductor.Job(key: suite, place: nil, cpu: 300, bytes: 6_300 * Self.mb)]
+        for look in 0...1 { _ = hot.step(jobs: burning, pressure: .normal, heat: 99, now: Self.t0 + Double(look) * step) }
+        #expect(hot.levels == [suite: .paused], "set up")
+        #expect(hot.step(jobs: small, pressure: .critical, heat: 80, now: Self.t0 + step + 2) == .free(suite), "paused for heat, then memory went red")
+    }
+
+    @Test func theOwnersOwnWordAndAHotChipAskNothingOfItsMemory() {
+        var order = Conductor()
+        let first = [Conductor.Job(key: game, place: 0, bytes: 85 * Self.mb), Conductor.Job(key: suite, place: nil, bytes: 6_300 * Self.mb)]
+        #expect(order.step(jobs: first, pressure: .critical, now: Self.t0) == .slow(suite), "the order's #1 is his choice")
+        var project = Conductor()
+        let his = [Conductor.Job(key: game, place: nil, bytes: 85 * Self.mb, isFirst: true), Conductor.Job(key: suite, place: nil, bytes: 6_300 * Self.mb, isSlowed: true)]
+        #expect(project.step(jobs: his, pressure: .critical, now: Self.t0) == .pause(suite), "so is a project put first")
+        var hot = Conductor()
+        let small = [Conductor.Job(key: game, place: nil, cpu: 300, bytes: 85 * Self.mb), Conductor.Job(key: suite, place: nil, cpu: 20, bytes: 6_300 * Self.mb)]
+        #expect(hot.step(jobs: small, pressure: .normal, heat: 99, now: Self.t0) == .slow(game), "it makes the heat, whatever it holds")
+    }
+
+    /// Red memory and a hot chip at once: the small one that makes the heat is slowed, after those that hold the memory.
+    @Test func redMemoryAndAHotChipSlowTheSmallOneThatMakesTheHeat() {
+        func jobs(_ use: Double = 300, isSlowed: Bool = false) -> [Conductor.Job] {
+            [Conductor.Job(key: game, place: nil, cpu: use, bytes: 85 * Self.mb, isSlowed: isSlowed), Conductor.Job(key: suite, place: nil, cpu: 102, bytes: 6_300 * Self.mb)]
+        }
+        var c = Conductor()
+        #expect(c.step(jobs: jobs(), pressure: .critical, heat: 99, now: Self.t0) == .slow(game))
+        for look in 1...3 {
+            #expect(c.step(jobs: jobs(), pressure: .critical, heat: 99, now: Self.t0 + Double(look) * step) == nil, "look \(look): not paused, and the suite not asked for it")
+        }
+        #expect(c.step(jobs: jobs(), pressure: .critical, heat: 80, now: Self.t0 + 4 * step) == nil, "no taking turns with the heat: calm gives it back")
+        _ = c.step(jobs: jobs(), pressure: .normal, heat: 80, now: Self.t0 + 5 * step)
+        #expect(c.step(jobs: jobs(), pressure: .normal, heat: 80, now: Self.t0 + 6 * step) == .unslow(game))
+        var under = Conductor()
+        #expect(under.step(jobs: jobs(), pressure: .critical, heat: 98, now: Self.t0) == nil, "memory alone: it holds none")
+        var idle = Conductor()
+        #expect(idle.step(jobs: jobs(1), pressure: .critical, heat: 99, now: Self.t0) == nil, "it makes no heat")
+        var behind = Conductor()
+        #expect(behind.step(jobs: jobs(isSlowed: true), pressure: .critical, heat: 99, now: Self.t0) == nil, "slowed already, for the project put first")
+        var three = Conductor()
+        let more = jobs() + [Conductor.Job(key: third, place: nil, cpu: 100, bytes: 2_000 * Self.mb)]
+        let steps = (0...3).map { three.step(jobs: more, pressure: .critical, heat: 99, now: Self.t0 + Double($0) * step) }
+        #expect(steps == [.slow(third), .pause(third), .slow(game), nil], "those that hold the memory first")
+    }
 }

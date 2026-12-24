@@ -10,6 +10,8 @@ public struct ProcessRow: Sendable, Equatable {
     public var ppid: Int32
     /// CPU time used since the process started (user + system), in nanoseconds. CPU % needs two reads of it.
     public var cpuNanos: UInt64
+    /// The same of all the programs it started and has waited for, and of theirs; 0 when unread (`EndedUse`).
+    public var reapedNanos: UInt64 = 0
     /// nil when unread.
     public var started: Date?
     /// Paused by a SIGSTOP — Pulse's Pause or run order, or anyone's (Ctrl-Z in a shell). A paused render uses no CPU,
@@ -18,6 +20,8 @@ public struct ProcessRow: Sendable, Equatable {
     /// Process group; 0 when unread. A pipeline's commands share one (T144); a shell with job control (a Terminal tab)
     /// gives each job its own, one without it (`zsh -c`) puts everything it starts in its own.
     public var pgid: Int32
+    /// A build tool's daemon, and one whose parent here is the build it works for now, not launchd (`BuildDaemons`).
+    public var isBuildDaemon = false, isLent = false
     public init(pid: Int32, path: String, uid: UInt32, footprint: UInt64, ppid: Int32 = 0, cpuNanos: UInt64 = 0, started: Date? = nil,
                 isStopped: Bool = false, pgid: Int32 = 0) {
         self.pid = pid; self.path = path; self.uid = uid; self.footprint = footprint
@@ -138,11 +142,12 @@ public enum Grouper {
     /// Sums by group, then by display name inside each group, biggest first. `unreadable` (bytes the probe could not
     /// attribute — root processes, the kernel) is added to System so the groups add up to what the Mac really uses.
     /// - memo: remembers each path's kind and name between reads (`GroupMemo`); nil works everything out again.
+    /// - simulators: the programs of the simulators that stand open, by pid → the simulator's name (`Simulators.names`): one item each, web pages included.
     public static func summarize(_ rows: [ProcessRow], myUID: UInt32, unreadable: UInt64,
-                                 isElectron: (String) -> Bool, itemsPerGroup: Int = 6, memo: GroupMemo? = nil) -> [GroupSummary] {
+                                 isElectron: (String) -> Bool, itemsPerGroup: Int = 6, memo: GroupMemo? = nil, simulators: [Int32: String] = [:]) -> [GroupSummary] {
         var byGroup: [AppGroup: [String: (UInt64, Int)]] = [:]
         for r in rows {
-            let (g, name) = memo?.kind(of: r, myUID: myUID, isElectron: isElectron)
+            let (g, name) = simulators[r.pid].map { (.xcode, $0) } ?? memo?.kind(of: r, myUID: myUID, isElectron: isElectron)
                 ?? (group(for: r, myUID: myUID, isElectron: isElectron), displayName(of: r.path))
             let old = byGroup[g, default: [:]][name] ?? (0, 0)
             byGroup[g, default: [:]][name] = (old.0 + r.footprint, old.1 + 1)

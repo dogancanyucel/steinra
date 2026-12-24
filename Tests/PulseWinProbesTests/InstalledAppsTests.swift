@@ -211,10 +211,10 @@ import WinSDK
     @Test func aTimedOutToolTakesItsChildrenUnlessTheyAreAnInstaller() throws {
         let cmd = RunningPrograms.windowsFolder() + "\\System32\\cmd.exe"
         for leaves in [false, true] {
-            // The count is this run's own mark in the ping's arguments. Three seconds: on a loaded laptop one ran out before cmd had started it, and
-            // none left read as one that had gone with the tool (T223's last red round).
-            let count = leaves ? "13" : "14"
-            guard case .failure(.timedOut) = InstalledApps.captured(cmd, "/c ping -n \(count) 127.0.0.1 >nul", tool: "cmd", seconds: 3,
+            // The count is this run's own mark in the ping's arguments. Eight seconds: on a loaded laptop one, then three ran out before cmd had started it, and
+            // none left read as one that had gone with the tool (T223's last red round, T254's).
+            let count = leaves ? "23" : "24"
+            guard case .failure(.timedOut) = InstalledApps.captured(cmd, "/c ping -n \(count) 127.0.0.1 >nul", tool: "cmd", seconds: 8,
                                                                     leavesChildren: leaves) else { Issue.record("cmd ended before its limit"); return }
             let mine = (WorkProbe.read() ?? []).filter {
                 $0.path.lowercased().hasSuffix("\\ping.exe") && WorkProbe.arguments($0.pid)?.contains(count) == true

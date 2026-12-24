@@ -1,6 +1,7 @@
 // What the strip and the preview read on Windows, without admin rights (PLAN.md "Spike on the laptop", "Dock spike on
 // the laptop"). Plain APIs where Windows has one (memory, CPU, disk, battery), PDH where it has none (GPU engines, the
 // ACPI thermal zone, the page file), and the storage driver's own temperature query for the SSD.
+import Foundation
 import PulseCore
 import WinSDK
 
@@ -9,6 +10,10 @@ public struct WinReadings: Sendable, Equatable {
     public var used: UInt64 = 0, free: UInt64 = 0, total: UInt64 = 0
     /// What Windows can still promise to programs (`GateReading.commitFree`); nil when it did not say.
     public var commitFree: UInt64?
+    /// Whether Windows squeezes what programs hold and do not use, on which it hangs where memory is critical (`WinMemoryRule`); nil when nobody could say.
+    public var compression: WinCompression?
+    /// How long available memory has been under the line that makes it critical, in seconds (`WinMemoryRule.Spell`); nil over it, and where nobody counted.
+    public var shortFor: Double?
     /// nil on the first reading (the CPU share needs two) and when Windows did not answer.
     public var cpu: Double?, gpu: Double?
     /// The temperature every page, the strip and the gate's heat rule show and judge: the hottest of the sensors below
@@ -42,6 +47,9 @@ public struct WinReadings: Sendable, Equatable {
 /// a rate counter. One per process, used from the UI thread only (the readings take ~1 ms; PLAN.md "Dock spike").
 public final class WinMeter {
     private var lastIdle: UInt64 = 0, lastTotal: UInt64 = 0
+    /// Windows' memory compression as last looked up, and when, by Windows' own milliseconds since its start.
+    private var squeeze: (state: WinCompression?, at: UInt64)?
+    private var spell = WinMemoryRule.Spell()
     private var query: PDH_HQUERY?
     private let gpuSensors = GPUSensors()
     private var gpuCounter: PDH_HCOUNTER?, thermalCounter: PDH_HCOUNTER?, pageFileCounter: PDH_HCOUNTER?
@@ -77,6 +85,8 @@ public final class WinMeter {
         if GlobalMemoryStatusEx(&status) {
             r.total = status.ullTotalPhys; r.free = status.ullAvailPhys; r.used = status.ullTotalPhys - status.ullAvailPhys
             r.commitFree = status.ullAvailPageFile
+            r.compression = compression(free: r.free, total: r.total)
+            r.shortFor = spell.take(WinWarnings.isShort(r), at: Double(GetTickCount64()) / 1000)
         }
         r.cpu = cpuPercent()
         var pageFilePercent: Double?
@@ -103,6 +113,12 @@ public final class WinMeter {
             r.ssdCelsius = Self.ssdTemperature()
         }
         return r
+    }
+
+    private func compression(free: UInt64, total: UInt64) -> WinCompression? {
+        let now = GetTickCount64()
+        if WinMemoryRule.looksAgain(after: squeeze.map { Double(now - $0.at) / 1000 }, free: free, total: total) { squeeze = (MemoryCompression.read(), now) }
+        return squeeze?.state
     }
 
     /// SYSTEM_POWER_STATUS.BatteryFlag: 255 = Windows does not know, bit 128 = no system battery.
@@ -217,14 +233,31 @@ public struct WinHistory: Sendable, Equatable {
 /// Windows' readings as the Mac's alert input, so the warning reasons come from the Mac's own `AlertEngine` (memory red
 /// for 30 s, the disk under 15 % free) and the two systems share one rule (T24, T51).
 public enum WinWarnings {
-    /// Critical while available memory is under `WinMemoryRule.availableFloor` of RAM (why 7 %: its comment). nil
+    /// The share of RAM under which this PC's memory is critical (why there: `WinMemoryRule`), and as the sentences say it.
+    public static func floor(_ r: WinReadings) -> Double { WinMemoryRule.floor(compression: r.compression, total: r.total) }
+    public static func floorPercent(_ r: WinReadings) -> Int { WinMemoryRule.percent(floor(r)) }
+
+    /// Available memory is under that share at this very reading.
+    public static func isShort(_ r: WinReadings) -> Bool { r.total > 0 && Double(r.free) / Double(r.total) < floor(r) }
+
+    /// Critical once available memory has been under that share for `WinMemoryRule.lasts`; where nobody counted, at once. nil
     /// memory (total 0) is `.unknown`, never normal: an unread reading neither starts nor continues a red streak.
     public static func pressure(_ r: WinReadings) -> PressureLevel {
         guard r.total > 0 else { return .unknown }
-        return Double(r.free) / Double(r.total) < WinMemoryRule.availableFloor ? .critical : .normal
+        return isShort(r) && r.shortFor ?? .infinity >= WinMemoryRule.lasts ? .critical : .normal
+    }
+
+    /// Full, and not red: over this PC's line or not long under it, and under the one that stands where Windows does not squeeze. Windows keeps a full PC there; more memory in use at once
+    /// would strain it.
+    public static func isFull(_ r: WinReadings) -> Bool { pressure(r) == .normal && Double(r.free) < WinMemoryRule.availableFloor * Double(r.total) }
+
+    /// Full as it is, memory takes a small job (`GateReading.takesSmall`, T286): Windows squeezes what lies unused, and memory has not been red for `WinMemoryRule.calm`.
+    /// - shortAt: when a reading last was red; nil for none since Steinra's start.
+    public static func takesSmall(_ r: WinReadings, shortAt: Date?, now: Date) -> Bool {
+        r.compression == .on && r.total > 0 && !isShort(r) && !(shortAt?.isWithin(WinMemoryRule.calm, of: now) ?? false)
     }
 
     public static func input(_ r: WinReadings) -> AlertInput {
-        AlertInput(pressure: pressure(r), diskFree: r.diskFree, diskTotal: r.diskTotal)
+        AlertInput(pressure: pressure(r), diskFree: r.diskFree, diskTotal: r.diskTotal, floorPercent: floorPercent(r))
     }
 }

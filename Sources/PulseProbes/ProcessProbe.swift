@@ -24,7 +24,7 @@ public final class ProcessProbe: Sendable {
 
     /// - includeUnreadable: also return root-owned processes, with footprint and CPU 0, for their parent links only
     ///   (`ActiveWork` walks a Terminal tab's shell up through the root `login`). Off for RAM per app, whose process
-    ///   counts would otherwise grow.
+    ///   counts would otherwise grow. For those who read whose work a process is, so a build tool's daemon stands under the build it works for (`BuildDaemons`).
     /// - Returns: nil when macOS gives no list: unknown, never "nothing runs" — read as empty, My jobs dropped its run order
     ///   and Clean up disk ticked a running app's cache (the laptop's 2c4d06ef, ported T123). A failed second call
     ///   returned -1, and `prefix(-1)` traps.
@@ -58,16 +58,51 @@ public final class ProcessProbe: Sendable {
                 // Its program's file is gone, as after an update of Steinra: the kernel still has the name. Without it a `steinra run`
                 // from before stood on My jobs as the job "pid 4711", and paused there it froze its own grant (T205).
                 ?? Self.program(pid) ?? "pid \(pid)"
-            let ticks = ok ? info.ri_user_time + info.ri_system_time : 0
-            rows.append(ProcessRow(pid: pid, path: path, uid: hasBSD ? bsd.pbi_uid : short?.pbsi_uid ?? 0, footprint: ok ? info.ri_phys_footprint : 0,
+            let ticks = ok ? info.ri_user_time + info.ri_system_time : 0, reaped = ok ? info.ri_child_user_time + info.ri_child_system_time : 0
+            var row = ProcessRow(pid: pid, path: path, uid: hasBSD ? bsd.pbi_uid : short?.pbsi_uid ?? 0, footprint: ok ? info.ri_phys_footprint : 0,
                                    ppid: hasBSD ? Int32(bitPattern: bsd.pbi_ppid) : Int32(bitPattern: short?.pbsi_ppid ?? 0),
                                    cpuNanos: ticks * Self.timebase.numer / Self.timebase.denom,
                                    started: hasBSD ? Self.started(bsd) : nil, isStopped: hasBSD && bsd.pbi_status == UInt32(SSTOP),
-                                   pgid: hasBSD ? Int32(bitPattern: bsd.pbi_pgid) : 0))
+                                   pgid: hasBSD ? Int32(bitPattern: bsd.pbi_pgid) : 0)
+            row.reapedNanos = reaped * Self.timebase.numer / Self.timebase.denom
+            rows.append(row)
         }
         memo.endRead()
         paths.withLock { $0 = memo }
-        return rows
+        return includeUnreadable ? BuildDaemons.lend(rows, myUID: getuid(), tool: Self.buildTool, links: Self.links) : rows
+    }
+
+    /// Which build tool's daemon a `java` program is; the same all its life, so it is asked once.
+    private static func buildTool(_ key: JobKey) -> String? {
+        if let known = buildTools.withLock({ $0[key] }) { return known.isEmpty ? nil : known }
+        guard let words = arguments(key.pid) else { return nil }
+        let tool = BuildHelpers.tool(arguments: words) ?? ""
+        buildTools.withLock { if $0.count > 256 { $0 = [:] }; $0[key] = tool }
+        return tool.isEmpty ? nil : tool
+    }
+    private static let buildTools = Mutex<[JobKey: String]>([:])
+
+    /// The connections a program of his holds open now, by their ports alone; empty when it has none, or macOS does not say.
+    static func links(_ pid: Int32) -> Set<BuildDaemons.Link> {
+        var out = Set<BuildDaemons.Link>()
+        for file in openFiles(pid) where file.proc_fdtype == UInt32(PROX_FDTYPE_SOCKET) {
+            var info = socket_fdinfo()
+            let wanted = Int32(MemoryLayout<socket_fdinfo>.size)
+            guard proc_pidfdinfo(pid, file.proc_fd, PROC_PIDFDSOCKETINFO, &info, wanted) == wanted, info.psi.soi_kind == Int32(SOCKINFO_TCP) else { continue }
+            let tcp = info.psi.soi_proto.pri_tcp
+            guard tcp.tcpsi_state == Int32(TSI_S_ESTABLISHED) else { continue }
+            out.insert(.init(own: UInt16(truncatingIfNeeded: tcp.tcpsi_ini.insi_lport), other: UInt16(truncatingIfNeeded: tcp.tcpsi_ini.insi_fport)))
+        }
+        return out
+    }
+
+    /// The files, pipes and connections a process has open; none when macOS does not say.
+    private static func openFiles(_ pid: Int32) -> ArraySlice<proc_fdinfo> {
+        let size = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, nil, 0)
+        guard size > 0 else { return [] }
+        var files = [proc_fdinfo](repeating: proc_fdinfo(), count: Int(size) / MemoryLayout<proc_fdinfo>.stride + 32)
+        let read = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, &files, Int32(files.count * MemoryLayout<proc_fdinfo>.stride))
+        return files.prefix(max(0, Int(read)) / MemoryLayout<proc_fdinfo>.stride)
     }
 
     /// The kernel's name of the process (its first 16 bytes), as a number to compare.
@@ -179,6 +214,55 @@ public final class ProcessProbe: Sendable {
             }
             return out
         })
+    }
+
+    /// What one process has used of the processor by now; nil when it is gone, or not his.
+    public static func cpuNanos(_ pid: Int32) -> UInt64? {
+        var info = rusage_info_v4()
+        let ok = withUnsafeMutablePointer(to: &info) { $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V4, $0) } } == 0
+        return ok ? (info.ri_user_time + info.ri_system_time) * timebase.numer / timebase.denom : nil
+    }
+
+    /// Whether a program of his has a file open in one of these folders; nil when macOS gives no list of programs. Told by the files themselves, so also of a program
+    /// whose arguments nobody can read: the 8,600 open files of 836 programs take 11 to 30 ms (T252).
+    public static func hasOpenFile(under folders: [String]) -> Bool? {
+        let within = folders.map { DiskProbe.realPath($0) + "/" }
+        return eachOpenFile { _, path in within.contains(where: path.hasPrefix) }
+    }
+
+    /// What this user's programs work with below a folder: each file they have open there, the folder each works in and the program file it runs from, with the
+    /// program's name (T256); nil when the list of programs cannot be read. Paths are written under `base` as it was given.
+    public static func used(below base: String) -> [(program: String, path: String)]? {
+        let real = DiskProbe.realPath(base) + "/"
+        var found: [(pid: Int32, path: String)] = []
+        guard eachOpenFile({ pid, path in if path.hasPrefix(real) { found.append((pid, path)) }; return false }) != nil, let pids = ownPIDs() else { return nil }
+        for pid in pids { found += [cwd(pid), path(pid)].compactMap { $0 }.filter { $0.hasPrefix(real) }.map { (pid, $0) } }
+        return found.map { (path($0.pid).map(DiskRules.processName) ?? "pid \($0.pid)", base + "/" + $0.path.dropFirst(real.count)) }
+    }
+
+    /// This user's processes; nil when macOS gives no list.
+    private static func ownPIDs() -> [Int32]? {
+        let room = proc_listpids(UInt32(PROC_UID_ONLY), getuid(), nil, 0)
+        guard room > 0 else { return nil }
+        var pids = [Int32](repeating: 0, count: Int(room) / MemoryLayout<Int32>.size + 64)
+        let listed = proc_listpids(UInt32(PROC_UID_ONLY), getuid(), &pids, Int32(pids.count * MemoryLayout<Int32>.size))
+        guard listed > 0 else { return nil }
+        return pids.prefix(Int(listed) / MemoryLayout<Int32>.size).filter { $0 > 0 }
+    }
+
+    /// Every file this user's processes have open, until `isEnough` says so: whether it did; nil when macOS gives no list of them.
+    private static func eachOpenFile(_ isEnough: (Int32, String) -> Bool) -> Bool? {
+        guard let pids = ownPIDs() else { return nil }
+        for pid in pids {
+            for file in openFiles(pid) where file.proc_fdtype == UInt32(PROX_FDTYPE_VNODE) {
+                var info = vnode_fdinfowithpath()
+                let wanted = Int32(MemoryLayout<vnode_fdinfowithpath>.size)
+                guard proc_pidfdinfo(pid, file.proc_fd, PROC_PIDFDVNODEPATHINFO, &info, wanted) == wanted else { continue }
+                let path = withUnsafeBytes(of: info.pvip.vip_path) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+                if isEnough(pid, path) { return true }
+            }
+        }
+        return false
     }
 
     /// The pipes a process reads and writes. Two jobs of one script (`a & b`) share shell and process group as a

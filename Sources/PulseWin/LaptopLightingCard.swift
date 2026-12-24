@@ -145,7 +145,10 @@ func segmentRow(_ p: Painter, labelX: Double, labelW: Double, x: Double, y: Doub
             let ink = isPicked && !dimmed ? Ink.white : Rog.dim
             // Words wider than the segment (Shona's Color cycle) take two centred lines rather than ending in "...".
             if p.width(words, 12, FW_SEMIBOLD) > segW - 8 {
-                drawWrapped(p.context, words, p.f(12, FW_SEMIBOLD), b.inset(4 * k), ink, centred: true, align: DT_CENTER)
+                // Smaller where a word is still too long: five effects leave each 81 pt (T261).
+                let room = b.inset(4 * k)
+                let size = FontFit.size(12, smallest: FontFit.smallest(of: 12)) { let s = wrappedSize(p.context, words, p.f($0, FW_SEMIBOLD), width: room.w); return s.w <= room.w && s.h <= room.h }
+                drawWrapped(p.context, words, p.f(size, FW_SEMIBOLD), room, ink, centred: true, align: DT_CENTER)
             } else {
                 p.fitted(words, b, 12, FW_SEMIBOLD, ink, DT_CENTER | DT_VCENTER)
             }

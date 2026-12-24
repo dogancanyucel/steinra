@@ -128,6 +128,9 @@ public struct WinJobs {
     private var unsaved = false
     private var again = AskAgain()
     private var heldAt: [JobKey: Date] = [:]
+    /// Seconds each living job has stood paused by Steinra, as of the last read (`pausedSeconds`).
+    private var pausedFor: [JobKey: TimeInterval] = [:]
+    private var lastRead: Date?
     /// The project the owner put first (T218), until he ends it or its time is up.
     public private(set) var first: FirstProject?
     /// Which of the others run slowed for it, look by look: the rule both systems share (T222).
@@ -190,6 +193,7 @@ public struct WinJobs {
         guard !closed else { return 0 }
         self.processes = processes
         self.work = work
+        countPauses(until: readAt)
         followChats()
         if unsaved, again.isDue(readAt) {
             again.tried(readAt)
@@ -199,6 +203,18 @@ public struct WinJobs {
         let joined = restep(now: readAt, reading: reading)
         forgetGone(readAt: readAt)
         return joined
+    }
+
+    /// How long a job has stood paused by Steinra: no work, and no part of "2m so far" (T229, the Mac's T226). Counted from read to read, for every pause and
+    /// every wake is read within seconds.
+    public func pausedSeconds(_ key: JobKey) -> TimeInterval { pausedFor[key] ?? 0 }
+
+    private mutating func countPauses(until now: Date) {
+        if let lastRead {
+            for (key, at) in heldAt { pausedFor[key, default: 0] += max(0, now.timeIntervalSince(max(at, lastRead))) }
+        }
+        lastRead = now
+        if !pausedFor.isEmpty { pausedFor = pausedFor.filter { living.contains($0.key) } }
     }
 
     /// The order's look on the last reading (also after a button changed it).
@@ -275,13 +291,17 @@ public struct WinJobs {
     /// tree read before them missed a child started meanwhile, which ran on while the page said the job ended (T192 W2).
     /// A root that ended meanwhile still leaves its living children and theirs here. Parents before children, so ending
     /// the list reversed ends leaves first.
-    public func stopMembers(of key: JobKey, before: [JobKey]) -> [JobKey] {
+    /// What got a row of its own while the questions stood (a command does after ten seconds) is another job by now: a chat's Stop ended
+    /// it with the chat (T229). It is still what is left of a job that has ended itself, never of a chat, whose question says so.
+    public func stopMembers(of key: JobKey, before: [JobKey], ofChat: Bool = false) -> [JobKey] {
         var out = members(of: key)
         var seen = Set(out)
-        let byPID = table.index.byPID
-        let otherRoots = Set(work.map(\.pid)).subtracting([key.pid])
-        for old in before where !seen.contains(old) && living.contains(old) {
-            for pid in WinWork.tree(of: old.pid, in: table.index, otherRoots: otherRoots, never: table.never) {
+        let byPID = table.index.byPID, never = table.never
+        let rows = Set(work.map(\.pid)), otherRoots = rows.subtracting([key.pid])
+        let others = ofChat || living.contains(key)
+            ? otherRoots.reduce(into: Set<Int32>()) { $0.formUnion(WinWork.tree(of: $1, in: table.index, otherRoots: rows.subtracting([$1]), never: never)) } : []
+        for old in before where !seen.contains(old) && living.contains(old) && !others.contains(old.pid) {
+            for pid in WinWork.tree(of: old.pid, in: table.index, otherRoots: otherRoots, never: never) {
                 guard let p = byPID[pid] else { continue }
                 let k = JobKey(pid: p.pid, started: p.started)
                 if seen.insert(k).inserted { out.append(k) }
@@ -380,19 +400,19 @@ public struct WinJobs {
 
     /// One look by the conductor. - on: the owner's switch; off undoes whatever it did. - heat: the hottest sensor in °C,
     /// nil when unread; at `Heat.hotAt` it eases jobs off as red memory does (T116, the Mac's T94). - gameMode: game mode is
-    /// on (T115, the Mac's T101): red still eases jobs off, calm undoes nothing until it is off.
-    public mutating func conduct(pressure: PressureLevel?, heat: Double? = nil, on: Bool, gameMode: Bool = false, now: Date) {
+    /// on (T115, the Mac's T101): red still eases jobs off, calm undoes nothing until it is off. - isFull: memory is full without strain
+    /// (`WinWarnings.isFull`, T286): a job paused last stays so, since its memory asked back is what would strain it again; one only slowed gets its speed back.
+    public mutating func conduct(pressure: PressureLevel?, heat: Double? = nil, on: Bool, gameMode: Bool = false, isFull: Bool = false, now: Date) {
         guard !closed else { return }
         guard on else {
             undoConductor()
             return
         }
-        let cpu = Dictionary(work.map { ($0.key, $0.cpuPercent) }, uniquingKeysWith: { a, _ in a })
-        let jobs = managed().map {
-            Conductor.Job(key: $0, place: order.position(of: $0), cpu: cpu[$0] ?? nil, isFirst: yields.own.contains($0), isSlowed: behindFirst.contains($0))
-        }
+        let jobs = Conductor.jobs(managed(), work: work, weighs: only == nil, place: { order.position(of: $0) }, isFirst: { yields.own.contains($0) }, isSlowed: { behindFirst.contains($0) })
         let before = conductor
-        let change = conductor.step(jobs: jobs, pressure: pressure, heat: heat, hold: gameMode, now: now)
+        // Yellow, neither red nor calm: the conductor leaves everything as it is.
+        let waits = isFull && pressure == .normal && conductor.steps.last?.to == .paused
+        let change = conductor.step(jobs: jobs, pressure: waits ? .warning : pressure, heat: heat, hold: gameMode, now: now)
         // A job the conductor let go of - ended, paused by someone else, spared - does not stay slowed, unless the first project has it so.
         for key in Array(slowed.keys) where conductor.levels[key] == nil && !behindFirst.contains(key) { unslow(key) }
         // One it had paused whose row went away while it still runs is woken, not left frozen.
@@ -437,7 +457,7 @@ public struct WinJobs {
 
     /// One look, after the gate's: while the first project has work, every other job Steinra may ease off runs slowed, all at once. The
     /// conductor's steps, one in 30 s, are for heat and memory nobody asked for; this he did, so its switch does not end it.
-    /// - gateWork: it has a job at the gate, waiting or running. - gateFolders: the folder each running gate job was asked from, by its process.
+    /// - gateWork: it has a job at the gate that runs, or waits for anything but memory. - gateFolders: the folder each running gate job was asked from, by its process.
     /// Returns whether a job was slowed or given back.
     @discardableResult
     public mutating func yieldToFirst(gateWork: Bool, gateFolders: [Int32: String], now: Date) -> Bool {

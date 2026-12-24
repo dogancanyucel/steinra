@@ -18,8 +18,10 @@ import Testing
 
     /// A row's inside at 820 pt: the rail 64, the page's 24 and the card's 14 on both sides.
     static func row(_ window: Double) -> Double { window - 64 - 48 - 28 }
-    /// Its icon for the order (26), Pause and Stop.
-    static func idle(_ l: Language) -> Double { 26 + pill(.commonPause, l) + pill(.stopEllipsis, l) + 12 }
+    /// Its Order button with the arrow (T290), Pause and Stop.
+    static func idle(_ l: Language) -> Double { pill(.orderButton, l) + 12 + pill(.commonPause, l) + pill(.stopEllipsis, l) + 12 }
+    /// One that waits its turn: "waiting", its place and Stop.
+    static func queued(_ l: Language) -> Double { width(Strings.text(.orderWaiting, language: l), 10, rounded: true) + 16 + width("#12", 11, rounded: true) + 34 + pill(.stopEllipsis, l) + 12 }
     static func arriving(_ l: Language) -> Double {
         let chip = width(Strings.format(.orderJoinsIn, ["time": "10 s"], language: l), 10, rounded: true) + 16
         return chip + pill(.orderAddNow, l) + pill(.orderLeaveRunning, l) + pill(.stopEllipsis, l) + 18
@@ -38,11 +40,12 @@ import Testing
         let cut = Language.offered.filter { JobRowRoom.row($0) > Self.row(820) - 15 }
         #expect(cut.isEmpty, "the words have a line of their own: \(cut.map(\.rawValue))")
         let page = Language.offered.filter { Self.inline(Self.idle($0), JobRowRoom.row($0)) }
-        #expect(page.count > 60, "\(page.count) languages on one line at 820 pt")
+        // 51 since the Order button is a word (T290); over 60 with the icon before it.
+        #expect(page.count > 48, "\(page.count) languages on one line at 820 pt")
     }
 
     @MainActor @Test func aJobsButtonsFitALineOfTheirOwnInEveryLanguage() {
-        let over = Language.offered.filter { max(Self.idle($0), Self.arriving($0)) > Self.row(820) - 15 }
+        let over = Language.offered.filter { max(Self.idle($0), Self.arriving($0), Self.queued($0)) > Self.row(820) - 15 }
         #expect(over.isEmpty, "\(over.map(\.rawValue))")
         #expect(Language.offered.count >= 100)
     }

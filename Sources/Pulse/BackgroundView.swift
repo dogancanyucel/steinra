@@ -29,6 +29,8 @@ final class BackgroundStore {
     func quit(_ app: RunningApp) {
         message = quits.asked(app).text
         Task {
+            let hosts = await WorkControl.shared.appsWithJobs()
+            if let why = quits.held(app, hosts: hosts) { message = why.text; return }
             let outcome = await ProcessControl.quitAndWait(appPath: app.path)
             message = quits.settled(app, outcome).text
         }

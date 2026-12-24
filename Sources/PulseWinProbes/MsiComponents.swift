@@ -42,31 +42,28 @@ enum MsiComponents {
         // (ERROR_MORE_DATA) is no product code or no path this needs.
         var name = [WCHAR](repeating: 0, count: 64), valueName = [WCHAR](repeating: 0, count: 64)
         var data = [UInt8](repeating: 0, count: 2048)
-        var index: DWORD = 0
-        while true {
+        let end = Registry.each { index in
             var length = DWORD(name.count)
             let code = RegEnumKeyExW(handle, index, &name, &length, nil, nil, nil, nil)
-            if code == ERROR_NO_MORE_ITEMS { break }
-            index += 1
-            guard code == ERROR_SUCCESS else { continue }
+            guard code == ERROR_SUCCESS else { return code }
             var component: HKEY?
-            guard RegOpenKeyExW(handle, name, 0, REGSAM(0x0001), &component) == ERROR_SUCCESS, let component else { continue }  // KEY_QUERY_VALUE
-            var v: DWORD = 0
-            while true {
+            guard RegOpenKeyExW(handle, name, 0, REGSAM(0x0001), &component) == ERROR_SUCCESS, let component else { return code }  // KEY_QUERY_VALUE
+            // One that goes meanwhile, as its product is removed, ends its own list alone (T283).
+            _ = Registry.each { v in
                 // Name and data in one call: reading names first and data only for a match measured no faster (2.4-2.6
                 // s against 2.0-2.3 s, debug build); the cost is the 70,549 key opens.
                 var nameLength = DWORD(valueName.count), type: DWORD = 0, size = DWORD(data.count)
                 let r = RegEnumValueW(component, v, &valueName, &nameLength, nil, &type, &data, &size)
-                if r == ERROR_NO_MORE_ITEMS { break }
-                v += 1
                 guard r == ERROR_SUCCESS, type == DWORD(REG_SZ),
-                      let product = byPacked[String(decoding: valueName.prefix(Int(nameLength)), as: UTF16.self)] else { continue }
+                      let product = byPacked[String(decoding: valueName.prefix(Int(nameLength)), as: UTF16.self)] else { return r }
                 let units = data.prefix(Int(size)).withUnsafeBytes { Array($0.bindMemory(to: WCHAR.self)) }.prefix { $0 != 0 }
                 let file = String(decoding: units, as: UTF16.self)
                 if file.lowercased().hasSuffix(".exe"), file.dropFirst().hasPrefix(":\\") { out[product, default: []].append(file) }
+                return r
             }
             RegCloseKey(component)
+            return code
         }
-        return out
+        return end == ERROR_NO_MORE_ITEMS ? out : nil
     }
 }

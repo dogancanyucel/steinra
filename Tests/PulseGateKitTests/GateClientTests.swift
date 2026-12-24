@@ -275,7 +275,7 @@ import TestSupport
         let (text, isError) = mcp(stopReached: false, alive: { $0.pid == 8 }, end: { ended.append($0.pid); return true }).call("cancel_job", ["id": "aa"])
         #expect(!isError && text.contains("pid 8") && ended == [8] && files.request("aa") == nil, "\(text)")
         // T207: its end is known, so job_status says it at once and a second cancel leaves no stop for nobody to read.
-        #expect(files.done("aa")?.exitCode == 143 && mcp().call("cancel_job", ["id": "aa"]) == ("already ended", true) && !files.stopAsked("aa"))
+        #expect(files.done("aa")?.exitCode == 143 && files.done("aa")?.stopped == true && mcp().call("cancel_job", ["id": "aa"]) == ("already ended", true) && !files.stopAsked("aa"))
         // T207: its shell went and a step of it still saves: the answer named the dead shell.
         try killed("bb")
         #expect(mcp(alive: { _ in false }).call("job_status", ["id": "bb"]).0.hasPrefix("ended without a record"), "Steinra is closed and nothing of it runs")
@@ -373,6 +373,25 @@ import TestSupport
         try closed(.owner, ago: 10)
         #expect(!GateClient.reachable(files, now: now, ensureRunning: open))
         #expect(opened == 2)
+    }
+
+    /// T262: `steinra run` waits for a Steinra that is closed for an install, and `steinra status` said "not running" of it all the while.
+    @Test func aSteinraClosedForAnInstallIsSaidToStartAgain() throws {
+        var s = GateState(time: Self.t0, availableRAM: 8 << 30, pressure: .normal, gpuBusy: 12, waiting: [], running: [])
+        func says(after: TimeInterval) -> String { String(GateText.statusReply(s, json: false, now: Self.t0 + after).text.prefix { $0 != "\n" }) }
+        #expect(says(after: 3) == "Steinra: running" && says(after: 60) == "Steinra: not running (last look 60 s ago)")
+        s.closedBy = .backSoon
+        #expect(says(after: 29) == "Steinra: starting again (closed 29 s ago for an install or an update); `steinra run` waits for it")
+        #expect(GateText.statusReply(s, json: false, now: Self.t0 + 29).code == 75, "nobody answers yet")
+        #expect(says(after: Gate.backSoonGrace + 1) == "Steinra: not running (last look 121 s ago)", "nobody waits for it any more")
+        s.closedBy = .owner
+        #expect(says(after: 29) == "Steinra: not running (last look 29 s ago)")
+        // A job that waits meanwhile is told the same by job_status.
+        try ask("ab", at: Self.t0)
+        for (by, said) in [(GateState.ClosedBy.backSoon, "waiting · Steinra is starting again"), (.owner, "waiting · Steinra is not answering")] {
+            try files.write(GateState(time: Date() - 10, availableRAM: nil, pressure: .normal, gpuBusy: nil, waiting: [], running: [], closedBy: by))
+            #expect(mcp().call("job_status", ["id": "ab"]).0 == said)
+        }
     }
 
     @Test func cancelJobAnswersForAnUnknownAnEndedAndAWaitingJob() throws {
@@ -595,6 +614,9 @@ import TestSupport
     @Test func theUsageWarnsWindowsAgentsAboutGitBashRewritingSlashC() {
         #if os(Windows)
         #expect(GateText.usage.contains("write cmd's /c as //c"))
+        #expect(GateText.usage.contains("the most memory it held is said on stderr when --ram was too small or more than twice too large"))
+        #expect(GateText.usage.contains("a job the owner cancels or stops in Steinra ends with that on stderr and in job_status: do not run it again unless the owner asks"))
+        #expect(GateText.usage.contains("a job of 2 GB at the most, by --ram and by what its earlier runs held, starts beside a big one even while memory is full"), "T286")
         // T113: run_job's description promised cmd /c without Git; the line always goes to bash.
         #expect(GateText.shellNote.contains("bash -lc") && !GateText.shellNote.contains("cmd"))
         #else

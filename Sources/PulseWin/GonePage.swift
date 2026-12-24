@@ -261,9 +261,9 @@ func drawGone(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     }
     if goneGroups != nil, groups.isEmpty || goneUnread, !goneScanning {
         let none = t(goneUnread ? .healthNotRead : .lfNone)
-        p.text(none, p.box(pad, y, inner, 20), 13, FW_NORMAL, Ink.dim)
-        parts.append(Drawn(box: p.box(pad, y, inner, 20), target: .message) { none })
-        y += 30
+        let h = p.state(none, x: pad, y: y, w: inner)
+        parts.append(Drawn(box: p.box(pad, y, inner, h), target: .message) { none })
+        y += h + 10
     }
 
     var drawn: [WinGoneGroup] = []
@@ -283,14 +283,16 @@ func drawGone(_ p: Painter, width: Double) -> (Double, [Drawn]) {
             let row = drawn.count
             drawn.append(g)
             let lines = g.pieces.prefix(5).map { WinGoneWords.label($0.piece) } + (g.pieces.count > 5 ? ["\u{2026}"] : [])
-            let h = 48 + 15 * Double(lines.count) + 8
-            let b = p.box(pad, y, inner, h)
             let on = goneTicked.contains(g.id)
             let hasFolder = g.pieces.contains { $0.piece.kind == .folder }
             let reason = WinGoneWords.reason(g)
             let sizeText = g.bytes > 0 ? Format.diskBytes(g.bytes) : nil
             let showW = hasFolder ? p.width(showTitle, 12, FW_SEMIBOLD) + 28 + 10 : 0
             let textX = pad + 44, right = pad + inner - 14 - showW
+            // Why it is listed wraps beside the button, and what it holds stands under it (T261).
+            let reasonH = max(16, wrappedHeight(p.context, reason, p.f(11, FW_SEMIBOLD), width: (right - textX) * p.k) / p.k), under = 32 + reasonH
+            let h = under + 15 * Double(lines.count) + 8
+            let b = p.box(pad, y, inner, h)
             if p.isVisible(b) {
                 p.card(b)
                 let tick = p.box(pad + 14, y + 14, 18, 18)
@@ -308,9 +310,9 @@ func drawGone(_ p: Painter, width: Double) -> (Double, [Drawn]) {
                     nameRight -= 118
                 }
                 p.text(g.name, p.box(textX, y + 10, nameRight - textX, 22), 13, FW_SEMIBOLD, g.canTick ? Ink.white : Ink.dim, mayCut: true)
-                p.text(reason, p.box(textX, y + 30, right - textX, 16), 11, FW_SEMIBOLD, section == .unused ? Ink.dim : Ink.amber)
+                p.wrapped(reason, x: textX, y: y + 30, w: right - textX, 11, FW_SEMIBOLD, section == .unused ? Ink.dim : Ink.amber)
                 for (index, line) in lines.enumerated() {
-                    p.pathText(line, p.box(textX, y + 48 + 15 * Double(index), pad + inner - 14 - textX, 15), 11, FW_NORMAL, Ink.dim)
+                    p.pathText(line, p.box(textX, y + under + 15 * Double(index), pad + inner - 14 - textX, 15), 11, FW_NORMAL, Ink.dim)
                 }
             }
             let spoken = ([g.name, sizeText, reason].compactMap { $0 } + lines).joined(separator: ", ")

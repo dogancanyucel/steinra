@@ -251,12 +251,7 @@ public enum StringKey: String, CaseIterable, Sendable {
     case reportIdeasCard
     case reportRecommended
     case reportAgainstIt
-    case workRendering
-    case workCommands
-    case workSessions
-    case workClaudeApp
     case workClaudeAppDetail
-    case orderTitle
     case orderResumeAll
     case orderResumeAllHelp
     case orderRunning
@@ -284,8 +279,6 @@ public enum StringKey: String, CaseIterable, Sendable {
     case commonPause
     case orderAdd
     case orderStart
-    case orderAddHelp
-    case orderStartHelp
     case forceQuitEllipsis
     case stopEllipsis
     case jobPausedNote
@@ -490,14 +483,10 @@ public enum StringKey: String, CaseIterable, Sendable {
     case optSuggested
     case optNeverSuggested
     case jobsSubtitle
-    case jobsNone
-    case jobsTileHeavy
     case jobsTileRunning
-    case jobsTileRenders
     case jobsTakes
     case jobsPausedSessions
     case jobsSince
-    case jobsNotes
     case jobsNothingRunning
     case jobsHeavyWaiting
     case jobsHeavyLine
@@ -511,7 +500,6 @@ public enum StringKey: String, CaseIterable, Sendable {
     case historyAvg
     case historyMax
     case historyCollecting
-    case historyTime
     case settingsGraphite
     case settingsGlass
     case settingsAppearance
@@ -528,7 +516,6 @@ public enum StringKey: String, CaseIterable, Sendable {
     case spokenTemperature
     case spokenDiskUnread
     case spokenDisk
-    case gateWaiting
     case gateWaitNext
     case gateWaitMemory
     case gateWaitGPU
@@ -740,14 +727,12 @@ public enum StringKey: String, CaseIterable, Sendable {
     case spokenMemoryPlain
     case spokenTemperaturePlain
     case panelPageFile
-    case runningColumnProcesses
     case optSubtitleWindows
     case optNeverSuggestedWindows
     case notePartOfWindows
     case noteNoWindow
     case noteMayRunAJobWindows
     case noteSuggested
-    case runningColumnNote
     case cardMemoryDetailWindows
     case cardTemperature
     case diskPageSubtitleWindows
@@ -1281,4 +1266,41 @@ public enum StringKey: String, CaseIterable, Sendable {
     case updAppHasSessionWindows
     case gateWaitCommitWindows
     case alertCommitWaitBodyWindows
+    case jobsPCFreeInWindows
+    case jobStopChatWindows
+    case diskTitleClaudeChats
+    case diskWhatClaudeChats
+    case diskCostClaudeChats
+    case diskFactChatsOpen
+    case diskCostClaudeChatsWindows
+    case gateWaitCPU
+    case noteSimulatorAtWork
+    case noteSimulatorOpen
+    case noteSimulatorEmpty
+    case simulatorCloseBody
+    case simulatorClosing
+    case compressionTitle
+    case compressionOn
+    case compressionOff
+    case compressionWhy
+    case compressionTurnOn
+    case compressionKeepOff
+    case compressionService
+    case compressionAfterRestart
+    case orderButton
+    case orderMake
+    case orderMakeAfter
+    case orderAfter
+    case orderHelp
+    case orderStandsLong
+    case orderRunsOn
+    case orderTitleShort
+    case settingsJobSound
+    case jobSoundNone
+    case jobSoundEvery
+    case jobSoundOver
+    case settingsJobSoundNote
+    case swapTitle
+    case swapNote
+    case swapRow
 }

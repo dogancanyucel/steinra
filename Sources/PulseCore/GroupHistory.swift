@@ -84,7 +84,8 @@ public enum GroupHistory {
             var h = out[start] ?? GroupHour(start: start)
             h.minutes += 1
             for (k, v) in byMinute[t]! {
-                guard let g = AppGroup(rawValue: k) else { continue }
+                // A size no Mac has comes from a damaged log, which any program can write: in a bar's sum it ended Steinra each time History was opened (T284).
+                guard let g = AppGroup(rawValue: k), (0..<1e6).contains(v) else { continue }
                 h.sum[g, default: 0] += v
                 h.peak[g] = max(h.peak[g] ?? 0, v)
             }

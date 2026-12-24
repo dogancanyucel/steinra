@@ -9,7 +9,7 @@ import Testing
 
     @Test func privacyNamesEveryWayOnline() {
         let text = AboutWords.privacy(folder: "~/Library/Application Support/com.dogancanyucel.steinra")
-        #expect(text.hasPrefix("What Steinra measures and keeps — the minute log"))
+        #expect(text.hasPrefix("What Steinra measures and keeps — the minute log, alerts, disk scans, job times and weekly reports — stays on this Mac"))
         #expect(text.contains("in ~/Library/Application Support/com.dogancanyucel.steinra"))
         // Update apps' Check for updates and Update run Homebrew, which downloads (DECISIONS 2026-12-05), and Steinra fetches its
         // own updates (2026-12-22): a release that said only "no network connections" would claim more than the app holds.

@@ -27,6 +27,8 @@ public enum DiskCategory: String, Sendable, CaseIterable, Identifiable {
     /// Unreal's crash reports (T129): one folder per crash under each engine version's `Saved/Crashes` — a memory dump
     /// and the log, kept by Unreal until someone deletes them (82 MB in 64 folders on this Mac, 2026-12-13).
     case crashReports
+    /// T256: what closed Claude Code chats left in Claude's temporary folder (`ClaudeTemp`), one row per project.
+    case claudeChats
     case renders, snapshots, trash
     /// The owner's own large files nothing has opened for months (T45): last, apart from the caches and builds.
     case oldFiles
@@ -169,6 +171,16 @@ public enum DiskRules {
         return nil
     }
 
+    /// The variables that move Android's emulators out of ~/.android/avd (T274; the laptop's `androidVariables`, without the home's own, which every shell sets).
+    public static let emulatorVariables = ["ANDROID_AVD_HOME", "ANDROID_EMULATOR_HOME", "ANDROID_USER_HOME", "ANDROID_PREFS_ROOT", "ANDROID_SDK_HOME"]
+    /// Whether a shell's profile sets one of them. The emulators there are not looked for, for each terminal may have its own place; but the old folder, left empty, said
+    /// that no emulator uses an image, and it was ticked.
+    public static func movesEmulators(profile: String) -> Bool {
+        profile.split(whereSeparator: \.isNewline).contains { line in
+            !line.drop(while: \.isWhitespace).hasPrefix("#") && line.split { !$0.isLetter && !$0.isNumber && $0 != "_" }.contains { emulatorVariables.contains(String($0)) }
+        }
+    }
+
     /// The image an AVD's `config.ini` runs, as a path under the SDK without the trailing slash:
     /// `image.sysdir.1=system-images/android-34/android-wear/arm64-v8a/` -> `system-images/android-34/android-wear/arm64-v8a`.
     public static func avdImage(config: String) -> String? {
@@ -199,6 +211,9 @@ public enum DiskRules {
     public static func mayBeEmulator(_ path: String) -> Bool {
         path.contains("/emulator/") || (path as NSString).lastPathComponent.hasPrefix("qemu-system")
     }
+
+    /// An emulator whose arguments macOS does not give: which one it runs nobody can say, so none is called unused or goes (T252).
+    public static func isUntoldEmulator(_ p: AIModels.RunningCommand) -> Bool { mayBeEmulator(p.path) && p.args.isEmpty }
 
     /// An emulator's name as Android Studio shows it when its config names none: its file name, "_" read as a space
     /// ("Pixel_10_Pro_Fold" -> "Pixel 10 Pro Fold").

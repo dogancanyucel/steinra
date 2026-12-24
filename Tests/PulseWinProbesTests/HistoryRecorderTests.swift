@@ -85,9 +85,17 @@ import Testing
 
     /// The pressure alert names the biggest group that is not Windows' own.
     @Test func theBiggestGroupLeavesWindowsOut() {
-        let b = WinHistoryRecorder.biggest(["system": 9, "browsers": 2.5, "claude": 1, "nonsense": 50])
+        let b = WinHistoryRecorder.biggest(["system": 9, "browsers": 2.5, "claude": 1, "nonsense": 50], of: 16 << 30)
         #expect(b?.group == .browsers && b?.bytes == UInt64(2.5 * 1_073_741_824))
-        #expect(WinHistoryRecorder.biggest(["system": 9]) == nil)
+        #expect(WinHistoryRecorder.biggest(["system": 9], of: 16 << 30) == nil)
+    }
+
+    /// The laptop on 2026-12-24 at 21:58: 15 GB in use, held by memory no list of programs counts, and the notice said "Biggest now: Claude 269 MB".
+    @Test func noGroupIsNamedForMemoryItDoesNotHold() {
+        let laptop: UInt64 = 16_904_912_896
+        #expect(WinHistoryRecorder.biggest(["apps": 0.05, "claude": 0.263, "pythonAI": 0.02, "system": 0.07], of: laptop) == nil)
+        #expect(WinHistoryRecorder.biggest(["claude": 1.57], of: laptop) == nil)
+        #expect(WinHistoryRecorder.biggest(["claude": 1.58], of: laptop)?.group == .claude, "a tenth of the 15.7 GB")
     }
 
     @Test func groupsGoToTheLogInGBByTheirRawName() {

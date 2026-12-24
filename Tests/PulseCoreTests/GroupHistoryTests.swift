@@ -27,6 +27,12 @@ import Testing
         #expect(s.recordedMinutes == 2)
     }
 
+    /// T284: a damaged log ended Steinra each time History was opened, by a sum no whole number holds.
+    @Test func aSizeNoMacHasIsLeftOut() {
+        let h = GroupHistory.hours([rec(hourStart, ["browsers": 4, "claude": 1e300, "system": -3]), rec(hourStart + 60, ["browsers": .infinity, "claude": 2, "system": .nan])], calendar: Self.utc)
+        #expect(h == [GroupHour(start: hourStart, minutes: 2, sum: [.browsers: 4, .claude: 2], peak: [.browsers: 4, .claude: 2])])
+    }
+
     @Test func theSameMinuteTwiceCountsOnceTheLaterLine() {
         let h = GroupHistory.hours([rec(hourStart, ["apps": 1]), rec(hourStart, ["apps": 3])], calendar: Self.utc)
         #expect(h.count == 1 && h[0].minutes == 1 && h[0].sum == [.apps: 3])

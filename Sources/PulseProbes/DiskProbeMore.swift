@@ -24,7 +24,8 @@ extension DiskProbe {
             let modified = { (f: String) in (try? fm.attributesOfItem(atPath: folder + "/" + f))?[.modificationDate] as? Date }
             let fact: DiskUseFact?
             if let processes {
-                if processes.contains(where: { DiskRules.runsEmulator(id, $0) }) { fact = .running("Android Emulator") }  // not words: the tool's name
+                if processes.contains(where: { DiskRules.runsEmulator(id, $0) }) || ProcessProbe.hasOpenFile(under: [folder]) == true { fact = .running("Android Emulator") }  // not words: the tool's name
+                else if processes.contains(where: DiskRules.isUntoldEmulator) { fact = nil }
                 else if let last = [modified("emu-launch-params.txt"), modified("hardware-qemu.ini")].compactMap({ $0 }).max() { fact = .started(last) }
                 else { fact = ((try? fm.attributesOfItem(atPath: folder))?[.creationDate] as? Date).map(DiskUseFact.neverStarted) }
             } else {
@@ -77,9 +78,11 @@ extension DiskProbe {
             return ([.outsideTheSafeFolders(item.target)], 0, false)
         }
         if item.paths.count == 2, fileNumber(ini) != nil, !names(ini, folder, home: home) { return ([.touchedSinceTheScan(ini)], 0, false) }
-        guard let processes = actions.processes() else { return ([.refused(.processesUnread)], 0, false) }
+        guard let processes = actions.processes(), let isOpen = actions.openFile([folder]) else { return ([.refused(.processesUnread)], 0, false) }
         let id = ((ini as NSString).lastPathComponent as NSString).deletingPathExtension
-        if processes.contains(where: { DiskRules.runsEmulator(id, $0) }) { return ([.refused(.appRunning("Android Emulator"))], 0, false) }  // not words: the tool's name
+        // An open file does not stop an erase on macOS: the emulator would run on over files that are gone for good. So its files are asked for too, whatever the list said (T252).
+        if !isOpen, processes.contains(where: DiskRules.isUntoldEmulator) { return ([.refused(.processesUnread)], 0, false) }
+        if isOpen || processes.contains(where: { DiskRules.runsEmulator(id, $0) }) { return ([.refused(.appRunning("Android Emulator"))], 0, false) }  // not words: the tool's name
         var went = 0
         for p in item.paths {
             do { try actions.erase(p); went += 1 } catch where isGone(error) { continue } catch { return ([.refused(Refusal(error))], went, true) }
@@ -116,12 +119,23 @@ extension DiskProbe {
         return { users[$0].map { .emulatorsUseIt($0.sorted()) } ?? (allRead ? .noEmulatorUsesIt : nil) }
     }
 
+    /// The files a shell reads as it starts, where he may have moved the emulators; and what launchd gives every app (`launchctl setenv`).
+    static let shellProfiles = [".zshenv", ".zprofile", ".zshrc", ".zlogin", ".bash_profile", ".bashrc", ".profile", ".config/fish/config.fish"]
+    static func emulatorsAreElsewhere(home: String, environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
+        DiskRules.emulatorVariables.contains { environment[$0]?.isEmpty == false }
+            // A profile that is there and cannot be read may name one.
+            || shellProfiles.contains { file in
+                FileManager.default.contents(atPath: home + "/" + file).map { DiskRules.movesEmulators(profile: String(decoding: $0, as: UTF8.self)) }
+                    ?? (fileNumber(home + "/" + file) != nil)
+            }
+    }
+
     /// The emulators (AVDs) by the image folder each runs, and whether every one was read. Without the folder nothing is known:
     /// `ANDROID_AVD_HOME` may have put them elsewhere, and every image in use was ticked as used by none (T206).
     static func emulators(home: String, sdk: String) -> (users: [String: [String]], allRead: Bool) {
         let dir = DiskRules.androidAVDs(home: home)
         guard isFolder(dir), let inis = children(dir) else { return ([:], false) }
-        var users: [String: [String]] = [:], allRead = true
+        var users: [String: [String]] = [:], allRead = !emulatorsAreElsewhere(home: home)
         for ini in inis where ini.hasSuffix(".ini") {
             guard let avd = avdFolder(ini, home: home), let config = try? String(contentsOfFile: avd + "/config.ini", encoding: .utf8),
                   let image = DiskRules.avdImage(config: config) else { allRead = false; continue }
@@ -303,29 +317,46 @@ extension DiskProbe {
     /// What deleting a tree gives back. APFS keeps a cloned file's blocks for its other copy, and a file with a second name
     /// outside the tree stays under that one: of 2.72 GB in the owner's uv cache 1.70 were its own (measured 2026-12-22; the
     /// laptop's 7d91e6d8).
-    /// - paths: a file with a name in two of them is counted once, for deleting them all.
+    /// - paths: a file with a name in two of them is counted once, for deleting them all, and so is one whose every whole copy lies in them (T256): nine chats' copies of a game held
+    ///   176 GB by their files' sizes, 33 by what is each file's alone, 38.6 so, and 39.3 by their blocks compared one by one (2026-12-23). A copy whose original was changed in
+    ///   place since shares blocks macOS does not tell of, and is said a little too large.
     static func ownBytes(of paths: [String]) -> UInt64 {
-        var ask = attrlist(), named: [ino_t: (seen: UInt32, of: UInt32, bytes: UInt64)] = [:], sum: UInt64 = 0
-        ask.bitmapcount = u_short(ATTR_BIT_MAP_COUNT)
-        ask.forkattr = attrgroup_t(ATTR_CMNEXT_PRIVATESIZE)
-        func add(_ file: String) {
-            var st = stat()
-            guard lstat(file, &st) == 0, st.st_mode & S_IFMT != S_IFDIR else { return }
-            var own = UInt64(st.st_blocks) * 512
-            // The answer: its own length (4 bytes), then the size (8), packed. A volume without clones gives none: all is its own.
-            var answer = [UInt8](repeating: 0, count: 12)
-            if getattrlist(file, &ask, &answer, answer.count, UInt32(FSOPT_ATTR_CMN_EXTENDED | FSOPT_NOFOLLOW)) == 0 {
-                own = min(own, answer.withUnsafeBytes { UInt64(max(0, $0.loadUnaligned(fromByteOffset: 4, as: Int64.self))) })
-            }
-            guard st.st_nlink > 1 else { sum += own; return }
-            named[st.st_ino] = ((named[st.st_ino]?.seen ?? 0) + 1, UInt32(st.st_nlink), own)
+        enum Shared: Hashable { case file(ino_t), clone(UInt64) }
+        var shared: [Shared: (seen: UInt32, of: UInt32, bytes: UInt64)] = [:], sum: UInt64 = 0
+        func note(_ key: Shared, of all: UInt32, _ bytes: UInt64) { shared[key] = ((shared[key]?.seen ?? 0) + 1, all, bytes) }
+        var roots: [UnsafeMutablePointer<CChar>?] = paths.map { strdup($0) } + [nil]
+        defer { roots.forEach { free($0) } }
+        guard !paths.isEmpty, let walk = fts_open(&roots, FTS_PHYSICAL | FTS_NOCHDIR, nil) else { return 0 }
+        defer { fts_close(walk) }
+        while let entry = fts_read(walk) {
+            guard [FTS_F, FTS_SL, FTS_SLNONE, FTS_DEFAULT].contains(Int32(entry.pointee.fts_info)), let st = entry.pointee.fts_statp?.pointee, st.st_blocks > 0 else { continue }
+            let all = UInt64(st.st_blocks) * 512, clone = cloned(entry.pointee.fts_accpath)
+            let own = clone.map { min(all, $0.own) } ?? all
+            if st.st_nlink > 1 { note(.file(st.st_ino), of: UInt32(st.st_nlink), own); continue }
+            sum += own
+            if let clone, clone.copies > 1 { note(.clone(clone.id), of: clone.copies, all - own) }
         }
-        for path in paths {
-            add(path)
-            let walk = FileManager.default.enumerator(atPath: path)
-            while let rel = walk?.nextObject() as? String { autoreleasepool { add(path + "/" + rel) } }
+        return shared.values.reduce(sum) { $0 + ($1.seen >= $1.of ? $1.bytes : 0) }
+    }
+
+    /// What of a file is its own alone, and its whole copies: their common number and how many there are. nil for a file that shares nothing, and where the volume keeps no clones.
+    private static func cloned(_ file: UnsafePointer<CChar>?) -> (own: UInt64, id: UInt64, copies: UInt32)? {
+        guard let file else { return nil }
+        // The answer: its own length (4 bytes), then what was asked in the order of the bits, packed.
+        func ask(_ what: Int32, _ size: Int) -> [UInt8]? {
+            var list = attrlist(), answer = [UInt8](repeating: 0, count: size)
+            list.bitmapcount = u_short(ATTR_BIT_MAP_COUNT)
+            list.forkattr = attrgroup_t(what)
+            return getattrlist(file, &list, &answer, size, UInt32(FSOPT_ATTR_CMN_EXTENDED | FSOPT_NOFOLLOW)) == 0 ? answer : nil
         }
-        return named.values.reduce(sum) { $0 + ($1.seen >= $1.of ? $1.bytes : 0) }
+        func number<T: FixedWidthInteger>(_ answer: [UInt8], at: Int, as: T.Type) -> T { answer.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: at, as: T.self) } }
+        if let a = ask(ATTR_CMNEXT_PRIVATESIZE | ATTR_CMNEXT_CLONEID | ATTR_CMNEXT_EXT_FLAGS | ATTR_CMNEXT_CLONE_REFCNT, 32) {
+            // A file just written says nothing of its own yet: only one that may share its blocks is asked.
+            guard number(a, at: 20, as: UInt64.self) & UInt64(EF_MAY_SHARE_BLOCKS) != 0 else { return nil }
+            return (UInt64(max(0, number(a, at: 4, as: Int64.self))), number(a, at: 12, as: UInt64.self), number(a, at: 28, as: UInt32.self))
+        }
+        // A macOS that does not count copies.
+        return ask(ATTR_CMNEXT_PRIVATESIZE, 12).map { (UInt64(max(0, number($0, at: 4, as: Int64.self))), 0, 0) }
     }
 
     static func isEngine(_ location: String, home: String) -> Bool {

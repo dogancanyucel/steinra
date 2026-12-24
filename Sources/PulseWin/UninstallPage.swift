@@ -317,7 +317,10 @@ func drawProgramList(_ p: Painter, width: Double) -> (Double, [Drawn]) {
                  DT_CENTER | DT_VCENTER, Ink.dim)  // not words: Segoe Fluent's magnifier
     }
     // Hidden while any of it is under the title band: a text box there would take clicks meant for dragging.
-    searchFieldPlace = field.y >= titleBand * p.k ? p.box(pad + 36, y + 8, fieldW - 36 - 16, fieldH - 16).rect : nil
+    let fieldBox = p.box(pad + 36, y + 8, fieldW - 36 - 16, fieldH - 16)
+    searchFieldPlace = field.y >= titleBand * p.k ? fieldBox.rect : nil
+    // Windows draws the box's own grey words, so the text check holds them against its room here.
+    if fitCuts != nil { fitCuts?.check(t(.unSearchApps), width: textWidth(p.context, t(.unSearchApps), p.f(13, FW_NORMAL)), room: fieldBox.w - 8 * p.k, .cut) }
     y += fieldH + 18
 
     var drawn: [WinInstalled] = []
@@ -378,10 +381,9 @@ func drawProgramList(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     // Only when there is one: most PCs have none, and an empty heading says nothing.
     if uninstallPortable?.isEmpty != true { section(t(.unSectionPortableWindows), uninstallPortable, refusal: nil) }
     if shown == 0, !uninstallSearch.trimmingCharacters(in: .whitespaces).isEmpty, uninstallPrograms != nil {
-        let none = t(.bgNothingMatches)
-        p.text(none, p.box(pad, y, inner, 20), 13, FW_NORMAL, Ink.dim)
-        parts.append(Drawn(box: p.box(pad, y, inner, 20), target: .message) { none })
-        y += 20 + 14
+        let none = t(.bgNothingMatches), h = p.state(none, x: pad, y: y, w: inner)
+        parts.append(Drawn(box: p.box(pad, y, inner, h), target: .message) { none })
+        y += h + 14
     }
     drawnPrograms = drawn
     return (y + pad, parts)
@@ -466,9 +468,9 @@ func drawChosenProgram(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     }
     if found.isEmpty {
         let text = after ? tf(.unNothingLeftWindows, ["program": entry.name]) : tf(.unNothingFoundWindows, ["app": ThisApp.name])
-        p.text(text, p.box(pad, y, inner, 20), 12, FW_NORMAL, Ink.dim)
-        parts.append(Drawn(box: p.box(pad, y, inner, 20), target: .message) { text })
-        y += 30
+        let h = p.state(text, x: pad, y: y, w: inner)
+        parts.append(Drawn(box: p.box(pad, y, inner, h), target: .message) { text })
+        y += h + 10
     }
     var drawn: [WinFoundPiece] = []
     var heading: String?
@@ -485,11 +487,12 @@ func drawChosenProgram(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         for f in group {
             let row = drawn.count
             drawn.append(f)
-            let tags = WinUninstallWords.tags(f, after: after)
-            let h = tags.isEmpty ? 44.0 : 60.0
+            let tags = WinUninstallWords.tags(f, after: after), facts = factLine(tags)
+            // What is known of a piece wraps and its row grows: two facts of one were 752 pt in 650, in English (T261).
+            let textX = after ? pad + 44 : pad + 14, factsW = inner - 14 - (textX - pad)
+            let h = 44 + (tags.isEmpty ? 0 : max(16, wrappedHeight(p.context, facts, p.f(11, FW_SEMIBOLD), width: factsW * p.k) / p.k))
             let b = p.box(pad, y, inner, h)
             let on = uninstallTicked.contains(f.id)
-            let textX = after ? pad + 44 : pad + 14
             let size = f.bytes.map { Format.diskBytes($0) }
             if p.isVisible(b) {
                 p.card(b)
@@ -506,8 +509,8 @@ func drawChosenProgram(_ p: Painter, width: Double) -> (Double, [Drawn]) {
                 p.pathText(WinUninstallWords.label(f.piece), p.box(textX, y, pad + inner - 14 - 118 - textX, 44), 12, FW_SEMIBOLD,
                            Ink.white)
                 if !tags.isEmpty {
-                    p.text(factLine(tags), p.box(textX, y + 34, inner - 14 - (textX - pad), 16), 11, FW_SEMIBOLD,
-                           (after && (f.holdsPrograms || f.startedBy != nil)) || f.piece.match == .name || f.hold != nil ? Ink.amber : Ink.dim)
+                    p.wrapped(facts, x: textX, y: y + 34, w: factsW, 11, FW_SEMIBOLD,
+                              (after && (f.holdsPrograms || f.startedBy != nil)) || f.piece.match == .name || f.hold != nil ? Ink.amber : Ink.dim)
                 }
             }
             let spoken = ([WinUninstallWords.label(f.piece), size].compactMap { $0 } + tags).joined(separator: ", ")

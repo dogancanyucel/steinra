@@ -14,8 +14,10 @@ let activityStore: ActivityStore? = Settings.folder.map { ActivityStore(base: UR
 
 /// How often the minute log's groups are read: the Mac's once a minute. The read walks every process (the same walk
 /// Free up memory makes), off the UI thread.
-let groupReadSeconds = 60.0
+let groupReadSeconds = AlertEngine.listAge
 nonisolated(unsafe) var groupReadAt: Date?
+/// The last walk of any kind: while memory is red the groups alone are read between the minutes (`AlertEngine.wantsList`).
+nonisolated(unsafe) var groupListedAt: Date?
 nonisolated(unsafe) var prunedAt: Date?
 
 /// What the minute's walk read: the groups, and the battery's health and cycles (nil on a PC without one, or unread).
@@ -23,7 +25,7 @@ struct MinuteReads: Sendable {
     /// nil when Windows gave no process list (T108): the minute is stored without groups, never with none running.
     var groups: [String: Double]?
     var battery: (health: Double?, cycles: Int?)?
-    /// This session's processes for `StuckWatch` (T145), and when they were read; nil when Windows gave no list.
+    /// This session's processes for `StuckWatch` (T145), and when they were read; nil when Windows gave no list, and between the minutes.
     var processes: [WinProcess]?
     var readAt: Date
 }
@@ -62,26 +64,28 @@ func recordHistory(now: Date = Date()) {
     // the day file, the Sunday report and the prune, once.
     let store = measuringCopy ? nil : activityStore
     let reads = groupInbox.take()
-    if let groups = reads?.groups { biggestGroup = WinHistoryRecorder.biggest(groups) }
+    if let groups = reads?.groups { biggestGroup = WinHistoryRecorder.biggest(groups, of: readings.total) }
     if let reads, let processes = reads.processes { observeStuck(processes, at: reads.readAt) }
     if let minute = historyRecorder.add(readings, groups: reads?.groups ?? nil, battery: reads?.battery, at: now), let store {
         Task { await store.append(minute) }
     }
     // A clock set back makes the last read lie in the future: read again rather than wait for the clock to catch up.
-    if groupReadAt.map({ abs(now.timeIntervalSince($0)) >= groupReadSeconds }) ?? true, groupInbox.begin() {
-        groupReadAt = now
+    let isMinute = groupReadAt.map { abs(now.timeIntervalSince($0)) >= groupReadSeconds } ?? true
+    if isMinute || AlertEngine.wantsList(readAt: groupListedAt, pressure: WinWarnings.pressure(readings), now: now), groupInbox.begin() {
+        if isMinute { groupReadAt = now }
+        groupListedAt = now
         let folder = windowsFolder
         Thread {
             let groups = RunningPrograms.read().map { WinHistoryRecorder.groupGB(WinGroups.summarize($0, windowsFolder: folder)) }
             // The battery's driver answers in well under a millisecond (an IOCTL); read with the walk, once a minute,
             // as the Mac reads its battery with every sample.
-            let battery: (health: Double?, cycles: Int?)? = switch HealthReadings.battery() {
+            let battery: (health: Double?, cycles: Int?)? = switch isMinute ? HealthReadings.battery() : nil {
             case .read(let percent, let cycles): (percent, cycles)
             case .absent, nil: nil
             }
             // The Mac's sampler feeds its stuck watch from the minute's process list; Windows' group walk keeps no CPU
             // time, so the same walk My jobs makes is read here too (cost: PLAN.md "T145").
-            let processes = WorkProbe.read()
+            let processes = isMinute ? WorkProbe.read() : nil
             groupInbox.finish(MinuteReads(groups: groups, battery: battery, processes: processes, readAt: Date()))
         }.start()
     }

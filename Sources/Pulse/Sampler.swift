@@ -60,7 +60,7 @@ actor Sampler {
     private var renders = Cached<[LongJob]>(every: 30)
 
     private func owners(of pids: [Int32], _ rows: [ProcessRow]) -> JobOwners {
-        OwnerMemory.shared.take(ActiveWork.owners(of: Set(pids), in: rows, myUID: myUID, projectsRoot: JobsProbe.notesRoot, underLaunchd: LaunchdProbe.shared.says,
+        OwnerMemory.shared.take(ActiveWork.owners(of: Set(pids), in: rows, myUID: myUID, projectsRoot: JobsProbe.projectsRoot, underLaunchd: LaunchdProbe.shared.says,
                                                   chatName: ChatNames.shared.name, chatIDs: ChatNames.shared.ids, startedBy: ProcessProbe.startedBy,
                                                   cwd: ProcessProbe.cwd, arguments: ProcessProbe.arguments))
     }
@@ -102,11 +102,11 @@ actor Sampler {
         // No process list: groups, CPU use and the leak watch stay unread for this sample, not "nothing runs" (T123).
         if withGroups, let memory, let rows = processes.read() {
             let since = lastCPURead.map { now.timeIntervalSince($0) } ?? 0
-            let isElectron = { self.processes.isElectron(appPath: $0) }
+            let isElectron = { self.processes.isElectron(appPath: $0) }, simulators = Simulators.names(SimulatorProbe.open(rows))
             // A page that opens has it read again at once: over a few milliseconds a share says nothing, so the last one stands.
             if lastCPURead == nil || since < 0 || since >= SystemProbe.leastWindow {
                 lastCPUUse = since <= Self.cpuGap
-                    ? CPUUse.read(rows, previous: lastCPU, interval: since, cores: ProcessInfo.processInfo.activeProcessorCount, now: now,
+                    ? CPUUse.read(rows, previous: lastCPU, interval: since, cores: ProcessInfo.processInfo.activeProcessorCount, now: now, simulators: simulators,
                                   kind: { self.groupMemo.kind(of: $0, myUID: self.myUID, isElectron: isElectron) })
                     : nil
                 lastCPU = Dictionary(rows.map { ($0.pid, $0.cpuNanos) }, uniquingKeysWith: { a, _ in a })
@@ -116,10 +116,11 @@ actor Sampler {
             let readable = rows.reduce(UInt64(0)) { $0 + $1.footprint }
             // Root processes and the kernel cannot be read without root; what the Mac uses beyond the readable sum is theirs.
             let unreadable = memory.used > readable ? memory.used - readable : 0
-            groups = Grouper.summarize(rows, myUID: myUID, unreadable: unreadable, isElectron: isElectron, memo: groupMemo)
+            groups = Grouper.summarize(rows, myUID: myUID, unreadable: unreadable, isElectron: isElectron, memo: groupMemo, simulators: simulators)
             leaks = leakWatch.observe(rows.map { r in
                 let (g, name) = groupMemo.kind(of: r, myUID: myUID, isElectron: isElectron)
-                return WatchedProcess(pid: r.pid, started: r.started, path: r.path, name: Grouper.leakName(r.path, shown: name), group: g, footprint: r.footprint)
+                let shown = simulators[r.pid].map { Simulators.leakName(r.path, in: $0) } ?? Grouper.leakName(r.path, shown: name)
+                return WatchedProcess(pid: r.pid, started: r.started, path: r.path, name: shown, group: g, footprint: r.footprint)
             }, at: now)
             stuck = stuckWatch.observe(rows, myUID: myUID, at: now)
         }

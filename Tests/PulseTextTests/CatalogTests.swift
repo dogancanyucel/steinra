@@ -164,6 +164,12 @@ import PulseCore
         try Self.stringsTool(["check-all"])
     }
 
+    /// Six sentences no page showed any more stood translated in 105 catalogs, three of them for six weeks (2026-12-24). A file a sentence names is one the code
+    /// knows: My jobs went on naming each project's notes file once nothing read it any more (T295).
+    @Test func everySentenceIsShownSomewhere() throws {
+        try Self.stringsTool(["unused"])
+    }
+
     private static func stringsTool(_ arguments: [String]) throws {
         let python = Process()
         python.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
@@ -177,7 +183,7 @@ import PulseCore
         try python.run()
         try #require(Subprocess.waitForExit(python, seconds: 120), "strings.py check-all ended")
         let said = try String(contentsOf: log, encoding: .utf8)
-        let faults = said.split(separator: "\n").filter { $0.hasPrefix("FAULT") || $0.hasPrefix("check-all") }
+        let faults = said.split(separator: "\n").filter { $0.hasPrefix("FAULT") || $0.hasPrefix("check-all") || $0.hasPrefix("unused") }
         #expect(python.terminationStatus == 0, "\(faults.prefix(10))")
     }
     #endif

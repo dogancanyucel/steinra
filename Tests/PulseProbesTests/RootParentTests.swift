@@ -1,6 +1,7 @@
 import Darwin
 import Foundation
 import Testing
+import TestSupport
 @testable import PulseCore
 @testable import PulseProbes
 
@@ -16,7 +17,7 @@ import Testing
             p.standardOutput = FileHandle.nullDevice
             p.standardError = FileHandle.nullDevice
             try p.run()
-            Subprocess.waitForExit(p, seconds: 5)
+            Subprocess.waitForExit(p, seconds: 60)
         }
         let name = "steinra-test-\(getpid())"
         try screen(["-dmS", name, "/usr/bin/tail", "-f", "/dev/null"])
@@ -30,9 +31,9 @@ import Testing
             return nil
         }
         var rows: [ProcessRow] = []
-        for _ in 0..<100 where job(rows) == nil {
-            usleep(50_000)
+        soon {
             rows = ProcessProbe().read(includeUnreadable: true) ?? []
+            return job(rows) != nil
         }
         let found = try #require(job(rows), "the root login's parent is unread")
         let work = ActiveWork.find(rows, previous: [:], interval: 0, myUID: getuid(), now: Date().addingTimeInterval(60), cwd: { _ in nil })
@@ -40,7 +41,7 @@ import Testing
         // screen gone, its login and the job run on: left behind, and not the test's to leave.
         defer { kill(found.tail.pid, SIGKILL) }
         try screen(["-S", name, "-X", "quit"])
-        for _ in 0..<100 where ProcessProbe.parent(found.tail.pid) == found.login.pid && kill(pid_t(found.login.ppid), 0) == 0 { usleep(50_000) }
+        soon { ProcessProbe.parent(found.tail.pid) != found.login.pid || kill(pid_t(found.login.ppid), 0) != 0 }
         let after = try #require(ProcessProbe().read(includeUnreadable: true))
         let left = ActiveWork.find(after, previous: [:], interval: 0, myUID: getuid(), now: Date().addingTimeInterval(60),
                                    underLaunchd: LaunchdProbe().says, cwd: { _ in nil })

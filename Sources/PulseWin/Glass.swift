@@ -10,6 +10,10 @@ import WinSDK
 /// nil on a left-to-right window and between paints; one thread paints, so one value serves.
 nonisolated(unsafe) var paintMirror: MirrorMap?
 
+/// The text check measures every text of a page nobody looks at: its shapes and letters are left out, and the windows a screen reader and a click would find
+/// (T260). What stands where is worked out before any of them, so what is measured does not change.
+nonisolated(unsafe) var drawsNothing = false
+
 /// Draws `draw`'s shapes and text left to right inside `box` (pixels) on a mirrored window: a chart or a gauge moves to
 /// its mirrored place but does not turn round, as the Mac's shapes do not.
 func keepingLeftToRight(_ box: Box, _ draw: () -> Void) {
@@ -115,6 +119,7 @@ struct GlassPixels {
 
     /// Calls `coverage` for every pixel centre in `box` (plus a pixel of margin) and paints what it returns.
     func shade(_ box: Box, _ colour: UInt32, _ coverage: (Double, Double) -> Double) {
+        guard !drawsNothing else { return }
         let (c0, c1) = columns
         let x0 = max(Int32((box.x - 1).rounded(.down)), c0), x1 = min(Int32((box.right + 1).rounded(.up)), c1)
         let y0 = max(Int32((box.y - 1).rounded(.down)), top), y1 = min(Int32((box.bottom + 1).rounded(.up)), bottom - 1)
@@ -136,7 +141,7 @@ struct GlassPixels {
     /// that is the same for every pixel done once.
     func fillSpan(y: Int32, from: Int32, through: Int32, _ colour: UInt32, _ alpha: Double) {
         let a = min(alpha, 1)
-        guard y >= top, y < bottom, y >= clipTop, y < clipBottom, a > 0.002 else { return }
+        guard y >= top, y < bottom, y >= clipTop, y < clipBottom, a > 0.002, !drawsNothing else { return }
         var lo = from, hi = through
         guard lo <= hi else { return }
         if let mirror = paintMirror { (lo, hi) = mirror.span(lo, hi) }
@@ -170,6 +175,7 @@ struct GlassPixels {
     /// painted as a span, and only the edge pixels go through `coverage`. A full-window repaint every 5 s cost 1.1-1.3 %
     /// of a core when every pixel of every card and the window's wash went through it (measured 2026-11-22).
     func shadeRounded(_ box: Box, radius: Double, inset: Double, _ colour: UInt32, _ coverage: (Double, Double) -> Double) {
+        guard !drawsNothing else { return }
         let (c0, c1) = columns
         let x0 = max(Int32((box.x - 1).rounded(.down)), c0), x1 = min(Int32((box.right + 1).rounded(.up)), c1)
         let y0 = max(Int32((box.y - 1).rounded(.down)), top), y1 = min(Int32((box.bottom + 1).rounded(.up)), bottom - 1)
@@ -212,6 +218,7 @@ struct GlassPixels {
     /// A piece of frosted glass with round ends: each column in its own colour, and a light edge that fades from its top to its bottom.
     /// - byPixel: every pixel through `blend`, the way the runs are checked against (`paintSelftest`).
     func frost(_ box: Box, _ colour: (Int32) -> UInt32, edge: Double, lineWidth: Double, byPixel: Bool = false) {
+        guard !drawsNothing else { return }
         let radius = box.h / 2
         let (c0, c1) = columns
         let x0 = max(Int32((box.x - 1).rounded(.down)), c0), x1 = min(Int32((box.right + 1).rounded(.up)), c1)
@@ -289,7 +296,7 @@ struct GlassPixels {
 
     /// The Mac's Sparkline: a line through the points with a soft fill under it, fading to nothing at `box`'s bottom.
     func sparkline(_ values: [Double], in box: Box, maxValue: Double, _ colour: UInt32, lineWidth: Double) {
-        guard values.count >= 2, maxValue > 0 else { return }
+        guard values.count >= 2, maxValue > 0, !drawsNothing else { return }
         // Time runs left to right in every language, as on the Mac: on a mirrored page the line is drawn again inside
         // its box kept left to right.
         if paintMirror?.turnsText == true {
@@ -359,13 +366,23 @@ private func font(pixels: Int32, _ weight: Int32, _ face: String) -> HFONT? {
     return made
 }
 
+/// A text's units as GDI is given them, to measure and to draw: with the direction marks it knows (`OlderMarks`).
+private func gdiUnits(_ text: String) -> [UInt16] { Array(OlderMarks.forGDI(text).utf16) }
+
 func textWidth(_ context: HDC?, _ text: String, _ chosen: HFONT?) -> Double {
+    if let known = measuredOnce?[MeasuredText(text: text, font: chosen, width: nil)] { return known.w }
     SelectObject(context, chosen)
     var size = SIZE()
-    let units = Array(text.utf16)
+    let units = gdiUnits(text)
     GetTextExtentPoint32W(context, units, Int32(units.count), &size)
+    measuredOnce?[MeasuredText(text: text, font: chosen, width: nil)] = (Double(size.cx), 0)
     return Double(size.cx)
 }
+
+/// What the text check measured already, by text, letters and width (nil: on one line): it asks the same sentence of some 130 states, and Hindi alone took more
+/// than a minute so (T261). nil in every other run: a normal paint asks each text about once.
+nonisolated(unsafe) var measuredOnce: [MeasuredText: (w: Double, h: Double)]?
+struct MeasuredText: Hashable { let text: String, font: HFONT?, width: Double? }
 
 /// Text that writes alpha, so it stays solid on glass. Every text call passes DT_NOPREFIX: Steinra draws no keyboard
 /// mnemonics, and without it a name with `&` (`Cars & Trucks`) drew an underlined next letter instead (2026-11-28).
@@ -379,12 +396,15 @@ func drawText(_ context: HDC?, _ text: String, _ chosen: HFONT?, _ box: Box, _ f
     options.dwFlags = DWORD(DTT_COMPOSITED | DTT_TEXTCOLOR)
     // COLORREF is 0x00BBGGRR.
     options.crText = (colour & 0xFF) << 16 | (colour & 0xFF00) | (colour >> 16) & 0xFF
-    if fitCuts != nil, !mayCut {
-        fitCuts?.check(text, width: textWidth(context, text, chosen), room: box.w, flags & DT_END_ELLIPSIS != 0 ? .cut : .spill)
+    if fitCuts != nil {
+        let width = textWidth(context, text, chosen)
+        if !mayCut { fitCuts?.check(text, width: width, room: box.w, flags & DT_END_ELLIPSIS != 0 ? .cut : .spill) }
+        else { fitCuts?.check(text, width: min(width, textWidth(context, "MMMMM", chosen)), room: box.w, .squeezed) }  // not words: five wide letters
     }
+    guard !drawsNothing else { return }
     let (placed, flags) = placedText(box, flags)
     var rect = placed.rect
-    let units = Array(text.utf16) + [0]
+    let units = gdiUnits(text) + [0]
     DrawThemeTextEx(theme, context, 0, 0, units, -1, DWORD(flags | DT_NOCLIP | DT_SINGLELINE | DT_NOPREFIX), &rect, &options)
 }
 
@@ -392,10 +412,17 @@ func drawText(_ context: HDC?, _ text: String, _ chosen: HFONT?, _ box: Box, _ f
 /// (DrawText centres vertically only on a single line, so the wrapped height is measured first).
 func drawWrapped(_ context: HDC?, _ text: String, _ chosen: HFONT?, _ box: Box, _ colour: UInt32, centred: Bool = true,
                  align: Int32 = DT_LEFT) {
-    let units = Array(text.utf16) + [0]
     // A word longer than the box is not broken: it runs past the box's edge.
-    if fitCuts != nil { fitCuts?.check(text, width: wrappedSize(context, text, chosen, width: box.w).w, room: box.w, .word) }
+    if fitCuts != nil {
+        let size = wrappedSize(context, text, chosen, width: box.w)
+        fitCuts?.check(text, width: size.w, room: box.w, .word)
+        fitCuts?.check(text, width: size.h, room: box.h + 1, .tall)
+    }
+    guard !drawsNothing else { return }
+    let units = gdiUnits(text) + [0]
     let height = wrappedHeight(context, text, chosen, width: box.w)
+    // Its own letters, whoever measured last: a height already known selects none (T261).
+    SelectObject(context, chosen)
     let top = centred ? box.y + max(0, (box.h - height) / 2) : box.y
     var options = DTTOPTS()
     options.dwSize = DWORD(MemoryLayout<DTTOPTS>.size)
@@ -414,11 +441,14 @@ func wrappedHeight(_ context: HDC?, _ text: String, _ chosen: HFONT?, width: Dou
 /// The pixels `text` takes wrapped at word breaks in `width` pixels: wider than `width` when a word is (GDI breaks
 /// only at spaces and never inside a word).
 func wrappedSize(_ context: HDC?, _ text: String, _ chosen: HFONT?, width: Double) -> (w: Double, h: Double) {
+    if let known = measuredOnce?[MeasuredText(text: text, font: chosen, width: width)] { return known }
     SelectObject(context, chosen)
-    var units = Array(text.utf16) + [0]
+    var units = gdiUnits(text) + [0]
     var measured = RECT(left: 0, top: 0, right: Int32(width.rounded()), bottom: 0)
     DrawTextW(context, &units, -1, &measured, UINT(DT_CALCRECT | DT_WORDBREAK | DT_LEFT | DT_NOPREFIX))
-    return (Double(measured.right - measured.left), Double(measured.bottom - measured.top))
+    let size = (w: Double(measured.right - measured.left), h: Double(measured.bottom - measured.top))
+    measuredOnce?[MeasuredText(text: text, font: chosen, width: width)] = size
+    return size
 }
 
 /// The width `drawTracked` takes for `text`, in pixels: its letters one by one, `tracking` between them; the whole

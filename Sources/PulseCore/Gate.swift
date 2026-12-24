@@ -30,12 +30,15 @@ public struct GateRequest: Codable, Sendable, Equatable, Identifiable {
     /// T44: a timed job (`steinra run --at`) — not started before this; nil for a job that may start now. Optional, so a
     /// request written before T44 reads as untimed.
     public var startAfter: Date?
+    /// T269: the gate's job this one was asked in (`Gate.insideVariable`): a suite whose steps ask for themselves. Optional, so a request written
+    /// before reads as asked in none.
+    public var inside: String?
 
     public init(id: String, name: String, folder: String, command: [String], needRAM: UInt64?, gpu: Bool,
-                client: JobKey, askedAt: Date, child: JobKey? = nil, via: String, startAfter: Date? = nil) {
+                client: JobKey, askedAt: Date, child: JobKey? = nil, via: String, startAfter: Date? = nil, inside: String? = nil) {
         self.id = id; self.name = name; self.folder = folder; self.command = command; self.needRAM = needRAM
         self.gpu = gpu; self.client = client; self.askedAt = askedAt; self.child = child; self.via = via
-        self.startAfter = startAfter
+        self.startAfter = startAfter; self.inside = inside
     }
 
     /// Never above what `Gate.ramProblem` takes: a request file is another program's, and a need near `UInt64.max` plus the
@@ -54,6 +57,9 @@ public struct GateRequest: Codable, Sendable, Equatable, Identifiable {
 public struct GateGrant: Codable, Sendable, Equatable {
     public var id: String
     public var grantedAt: Date
+    /// When the owner stopped the job himself in Steinra, for its client to tell its agent (`GateFiles.markStopped`, T258). Optional: a grant written before
+    /// this field reads as none.
+    public var stoppedByOwner: Date?
     public init(id: String, grantedAt: Date) { self.id = id; self.grantedAt = grantedAt }
 }
 
@@ -82,11 +88,14 @@ public struct GateReading: Sendable, Equatable {
     public var hottestSoC: Double?
     /// T101: the owner turned gamer mode on — nothing new starts, whatever room the machine has.
     public var gamerMode: Bool
+    /// T286: full as it is, memory takes a small job (`Gate.startsInFull`): Windows makes room by squeezing what programs hold and do not use, and nothing has strained it
+    /// lately (`WinWarnings.takesSmall`). Never on the Mac, where it was not measured.
+    public var takesSmall: Bool
 
     public init(availableRAM: UInt64?, pressure: PressureLevel, gpuBusy: Double?, totalRAM: UInt64? = nil,
                 renderRunning: Bool = false, cpuBusy: Double? = nil, celsius: Double? = nil, hottestSoC: Double? = nil,
-                gamerMode: Bool = false, commitFree: UInt64? = nil) {
-        self.commitFree = commitFree
+                gamerMode: Bool = false, commitFree: UInt64? = nil, takesSmall: Bool = false) {
+        self.commitFree = commitFree; self.takesSmall = takesSmall
         self.availableRAM = availableRAM; self.pressure = pressure; self.gpuBusy = gpuBusy; self.totalRAM = totalRAM
         self.renderRunning = renderRunning; self.cpuBusy = cpuBusy; self.celsius = celsius
         self.hottestSoC = hottestSoC; self.gamerMode = gamerMode
@@ -97,10 +106,10 @@ extension GateReading {
     /// Windows' reading: its one temperature, the hottest sensor (T107), is both the idle start's `celsius` and `Heat`'s
     /// `hottestSoC` (T116), so the two rules never judge different sensors.
     public static func windows(availableRAM: UInt64?, pressure: PressureLevel, gpuBusy: Double?, totalRAM: UInt64?,
-                               renderRunning: Bool, cpuBusy: Double?, celsius: Double?, gamerMode: Bool, commitFree: UInt64?) -> GateReading {
+                               renderRunning: Bool, cpuBusy: Double?, celsius: Double?, gamerMode: Bool, commitFree: UInt64?, takesSmall: Bool) -> GateReading {
         GateReading(availableRAM: availableRAM, pressure: pressure, gpuBusy: gpuBusy, totalRAM: totalRAM,
                     renderRunning: renderRunning, cpuBusy: cpuBusy, celsius: celsius, hottestSoC: celsius,
-                    gamerMode: gamerMode, commitFree: commitFree)
+                    gamerMode: gamerMode, commitFree: commitFree, takesSmall: takesSmall)
     }
 }
 
@@ -127,6 +136,13 @@ public enum GateWait: Sendable, Equatable, Codable {
     /// T133: the job fits, but the first in line waits for memory and is `gap` short of its start — no more than this
     /// job would take — so it is held for at most `Gate.nearLineHold`. `first` is that job's name.
     case nearLine(first: String, gap: UInt64)
+    /// T269: the processor is full (`Gate.cpuFull`) and a job of the gate's, `behind`, works on it: this one takes its turn. Never written into the state's
+    /// `wait`, which an older `steinra` reads too (`GateState.Waiting`).
+    case cpuBusy(percent: Double, behind: String)
+    /// T290: he put it behind `job` in his run order: it waits for that one's end. Never written into the state's `wait` either.
+    case behind(job: String)
+
+    var isMemory: Bool { if case .memory = self { true } else { false } }
 }
 
 extension PressureLevel: Codable {}
@@ -163,6 +179,109 @@ public enum Gate {
     public static let idleCPU: Double = 30
     public static let idleGPU: Double = 20
     public static let coolCelsius: Double = 75
+
+    /// T269 (owner, 2026-12-24: the agents take no turns, all of them use it at once): at this much of the processor, over the same samples as the GPU's,
+    /// a job waits for one of the gate's that works on it. The jobs of 2026-12-23 replayed, 292 of an agent's in the background: each ends as soon on the
+    /// average (8.0 min instead of 8.1), three at once at most instead of seven, nine of ten wait under 6.1 min. It replaced T198's "no job is held for the
+    /// processor": that measured the held job alone, on days with a full processor in 12 % of the minutes; it was 65 % on 2026-12-24.
+    public static let cpuFull: Double = 85
+    /// A job uses the processor from one whole core on. Under it, its end would make no room: a suite that waits for a lock, a server nobody asks.
+    public static let wholeCore: Double = 100
+    /// A job known to take no longer waits for another short one alone: a build of a minute behind a suite of forty would cost its agent most.
+    public static let shortRun: TimeInterval = 120
+    /// The longest a job is held for the processor: one that never ends must not keep the others for good.
+    public static let cpuHold: TimeInterval = 1800
+    /// What `steinra run` tells its job, so that a `steinra run` in it says whose it is: held for the job it belongs to, the two would wait for each other.
+    public static let insideVariable = "STEINRA_JOB"
+
+    /// The most a small job takes, by its ask and by what its earlier runs held (T286).
+    public static let smallNeed: UInt64 = 2 << 30
+
+    /// Who works on the processor, as one look knows it (T269). None given: nobody is held for it. And who is small (T286): none given, nobody starts in a full memory.
+    public struct Turns: Sendable, Equatable {
+        /// The running jobs that use it (`wholeCore`), or of which that is not known yet.
+        public var working: Set<String>
+        /// The jobs, waiting and running, that take no longer than `shortRun` by their earlier runs.
+        public var short: Set<String>
+        /// The jobs, waiting and running, that take `smallNeed` at the most.
+        public var small: Set<String>
+        public init(working: Set<String> = [], short: Set<String> = [], small: Set<String> = []) { self.working = working; self.short = short; self.small = small }
+    }
+
+    /// What each job's programs used of the processor over the last minute, at the most (T269): between two of its steps a suite uses nothing for a moment, and
+    /// every such moment let one more job in.
+    public struct RecentUse: Sendable, Equatable {
+        public static let lasts: TimeInterval = 60
+        private struct Look: Sendable, Equatable { var at: Date, percent: Double }
+        private var looks: [Int32: [Look]] = [:]
+        private var last: Date?
+        public init() {}
+
+        /// - at: when the process list was read. The same list again is no second look.
+        public mutating func take(_ use: [Int32: Double], at: Date) {
+            guard at != last else { return }
+            last = at
+            for (pid, percent) in use { looks[pid, default: []].append(Look(at: at, percent: percent)) }
+            looks = looks.mapValues { $0.filter { $0.at.isWithin(Self.lasts, of: at) } }.filter { !$0.value.isEmpty }
+        }
+        /// nil for one nobody has read in that time.
+        public func most(_ pid: Int32) -> Double? { looks[pid]?.map(\.percent).max() }
+    }
+
+    /// Whether the processor is full: what a job that waits in the owner's run order waits for (`RunOrder`), and one at the gate only while a job there works on it.
+    /// Unread, it holds nobody: the memory and the heat are read beside it.
+    public static func processorFull(_ reading: GateReading) -> Double? { reading.cpuBusy.flatMap { $0 >= cpuFull ? $0 : nil } }
+
+    /// The running jobs a waiting one stands beside: all but its own suite, the job whose step it is (`GateRequest.inside`), and what that was asked in. Held for one of those,
+    /// the two would wait for each other: for the processor (T269), and for the memory kept for a suite that has just started, of which its first step is a part (T280).
+    static func beside(_ r: GateRequest, _ running: [Running]) -> [Running] {
+        var around: Set<String> = [], up = r.inside
+        while let id = up, around.insert(id).inserted { up = running.first { $0.request.id == id }?.request.inside }
+        return around.isEmpty ? running : running.filter { !around.contains($0.request.id) }
+    }
+
+    /// Whom his order has wait for whom (T290), with the steps such a job has asked for inside it: its suite stands still, and a step let run would work on without it.
+    public static func withSteps(_ behind: [String: String], of requests: [GateRequest]) -> [String: String] {
+        guard !behind.isEmpty else { return behind }
+        var out = behind
+        for r in requests where out[r.id] == nil {
+            var around: Set<String> = [], up = r.inside
+            while let id = up, around.insert(id).inserted {
+                if let job = behind[id] { out[r.id] = job; break }
+                up = requests.first { $0.id == id }?.inside
+            }
+        }
+        return out
+    }
+
+    /// Whether it asks no more than the running job it was asked in: a part of that one's turn, not a new job. Held for the first in line, its suite stood still with the very memory
+    /// the first waited for (T280).
+    static func isPart(_ r: GateRequest, of running: [Running]) -> Bool {
+        running.contains { $0.request.id == r.inside && r.need <= $0.request.need && (!r.gpu || $0.onGPU) }
+    }
+
+    /// The running job a waiting one takes its turn after; nil when it is held for none. Not a `--gpu` one: the GPU has its own line, and would stand idle.
+    static func ahead(of r: GateRequest, running: [Running], reading: GateReading, now: Date, turns: Turns, owners: First) -> Running? {
+        guard !r.gpu, !owners.placed.contains(r.id), processorFull(reading) != nil, r.dueAt.isWithin(cpuHold, of: now) else { return nil }
+        return beside(r, running).first { j in
+            !j.paused && turns.working.contains(j.request.id)
+                && turns.short.contains(j.request.id) == turns.short.contains(r.id)
+                // The project he put first waits for its own alone: the others run slowed for it.
+                && (!owners.ids.contains(r.id) || owners.ids.contains(j.request.id))
+        }
+    }
+
+    /// T286 (owner, 2026-12-24: yes, asked with the numbers and what speaks against it): a small job starts beside a big one of the gate's though memory is full, without `margin`.
+    /// Two of 1.2 and 1.5 GB had waited 20 minutes beside a test of 6.2, the processor at 13 to 16 %; beside a program of 12.7 GB a compile with its tests took 2 % longer.
+    /// - One at a time, a paused one counted; and none while another job still loads, whose memory the reading does not show yet.
+    /// - Only beside a big job that works. Should memory strain after all, the conductor eases off the newest job first, this one, and never the only one; and where the owner's own
+    ///   programs fill the memory, `margin` is theirs.
+    /// - Never for the GPU, whose share of the memory was not measured. What Windows can still promise is asked with `margin` as ever: squeezing makes no more of it.
+    static func startsInFull(_ r: GateRequest, running: [Running], reading: GateReading, now: Date, turns: Turns) -> Bool {
+        guard reading.takesSmall, !r.gpu, turns.small.contains(r.id), let promise = reading.commitFree, promise >= r.need + margin else { return false }
+        return running.contains { !$0.paused && !turns.small.contains($0.request.id) }
+            && !beside(r, running).contains { turns.small.contains($0.request.id) || $0.grantedAt.isWithin(warmup, of: now) }
+    }
 
     /// Idle and cool, with nothing of the gate's still loading and no render running: T105's start without `margin`.
     /// Every reading must be there - an unread one is never read as idle.
@@ -234,7 +353,8 @@ public enum Gate {
         for pattern in ["yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd HH:mm", "yyyy-MM-dd HH:mm:ss"] {  // not words: date patterns
             let f = DateFormatter()
             f.locale = Locale(identifier: "en_US_POSIX")
-            f.calendar = calendar
+            // An agent writes the year as Gregorian: a Mac set to the Buddhist calendar read 2026 as a year of the 15th century, "already past" (T276).
+            f.calendar = MinuteLog.dayCalendar(calendar)
             f.timeZone = calendar.timeZone
             f.dateFormat = pattern
             f.isLenient = false
@@ -301,13 +421,13 @@ public enum Gate {
     /// first waits for memory, and ends when it starts, stops waiting for memory, or every job that fits is far from
     /// it; with no later job that fits, nothing is decided and an approach under way goes on.
     public static func nearLine(previous: NearLine?, waiting: [GateRequest], running: [Running], reading: GateReading,
-                                now: Date, owners: First = First()) -> NearLine? {
-        let line = ordered(waiting.filter { !$0.isEarly(at: now) }, first: owners.ids)
-        let why = reasons(waiting: line, running: running, reading: reading, now: now, owners: owners)
-        // The owner's first project has its own hold (`reasons`): both together held a job for twenty minutes.
-        guard let first = line.first, !owners.ids.contains(first.id), let gap = gap(of: first, why) else { return nil }
+                                now: Date, owners: First = First(), turns: Turns = Turns()) -> NearLine? {
+        let line = ordered(waiting.filter { !$0.isEarly(at: now) }, owners)
+        let why = reasons(waiting: line, running: running, reading: reading, now: now, owners: owners, turns: turns)
+        // What goes first by his word has its own hold (`reasons`): both together held a job for twenty minutes.
+        guard let first = line.first, !owners.goesFirst(first.id), let gap = gap(of: first, why) else { return nil }
         let same = previous?.first == first.id ? previous : nil
-        let fitting = line.dropFirst().filter { why[$0.id] == nil }
+        let fitting = line.dropFirst().filter { why[$0.id] == nil && !isPart($0, of: running) }
         if fitting.isEmpty { return same }
         guard fitting.contains(where: { gap <= $0.need }) else { return nil }
         return same ?? NearLine(first: first.id, since: now)
@@ -344,11 +464,12 @@ public enum Gate {
     /// - running: granted jobs whose client is still alive.
     /// - nearLine: the first's approach (`nearLine(previous:…)`); nil holds nobody.
     /// - owners: the requests of the project the owner put first (T209): they stand before the others.
+    /// - turns: who works on the processor (T269).
     public static func next(waiting: [GateRequest], running: [Running], reading: GateReading, now: Date,
-                            nearLine: NearLine? = nil, owners: First = First()) -> Decision {
-        let line = ordered(waiting, first: owners.ids)
+                            nearLine: NearLine? = nil, owners: First = First(), turns: Turns = Turns()) -> Decision {
+        let line = ordered(waiting, owners)
         guard let first = line.first else { return .idle }
-        let why = reasons(waiting: line, running: running, reading: reading, now: now, nearLine: nearLine, owners: owners)
+        let why = reasons(waiting: line, running: running, reading: reading, now: now, nearLine: nearLine, owners: owners, turns: turns)
         if let starts = line.first(where: { why[$0.id] == nil }) { return .grant(starts.id) }
         return .wait(first.id, why[first.id] ?? .unread)
     }
@@ -356,33 +477,48 @@ public enum Gate {
     /// Why each waiting request does not start now; a request missing from the result may start. Each waits only for
     /// its own room (owner, 2026-12-14), never for a job asked before it - unless the first is near its start for
     /// under `nearLineHold` of its approach (`nearLine`, T133), or a job of the owner's first project waits, which holds every other for as
-    /// long at most (T209).
+    /// long at most (T209). On a full processor its room is its turn (`ahead`, T269).
     public static func reasons(waiting: [GateRequest], running: [Running], reading: GateReading, now: Date,
-                               nearLine: NearLine? = nil, owners: First = First()) -> [String: GateWait] {
+                               nearLine: NearLine? = nil, owners: First = First(), turns: Turns = Turns()) -> [String: GateWait] {
         var why: [String: GateWait] = [:]
         // A timed job before its time is not in the line yet: it neither starts nor holds the line as its first.
         for r in waiting where r.isEarly(at: now) { why[r.id] = .timed(at: r.dueAt) }
-        let line = ordered(waiting.filter { !$0.isEarly(at: now) }, first: owners.ids)
+        let line = ordered(waiting.filter { !$0.isEarly(at: now) }, owners)
         guard let first = line.first else { return why }
-        let (reading, loading) = judged(reading, running: running, now: now)
         for r in line {
+            if let job = owners.behind[r.id] { why[r.id] = .behind(job: job); continue }
+            let (reading, loading) = judged(reading, running: beside(r, running), now: now)
             let heatHolds = !(owners.ignoresHeat && owners.ids.contains(r.id))
-            if let own = room(need: r.need, gpu: r.gpu, reading: reading, loading: loading, heatHolds: heatHolds) { why[r.id] = own }
+            let own = room(need: r.need, gpu: r.gpu, reading: reading, loading: loading, heatHolds: heatHolds)
+            if let own, !(own.isMemory && startsInFull(r, running: running, reading: reading, now: now, turns: turns)) { why[r.id] = own }
+            else if let ahead = ahead(of: r, running: running, reading: reading, now: now, turns: turns, owners: owners), let full = processorFull(reading) {
+                why[r.id] = .cpuBusy(percent: full, behind: ahead.request.name)
+            }
         }
         // Said as T133's hold is: an older `steinra` that reads the state knows no other word for it, and would take Steinra for gone.
         // Ten minutes of the held job's own waiting: counted by the first project's, each new job of it began them again, and with two agents
         // on it another project's small job did not start in four hours.
-        if let waits = line.first(where: { owners.ids.contains($0.id) && why[$0.id] != nil }) {
+        if let waits = line.first(where: { owners.goesFirst($0.id) && owners.behind[$0.id] == nil && why[$0.id] != nil }) {
             let gap = gap(of: waits, why) ?? 0
-            for r in line where !owners.ids.contains(r.id) && why[r.id] == nil && max(r.dueAt, owners.since).isWithin(nearLineHold, of: now) {
+            for r in line where !owners.goesFirst(r.id) && why[r.id] == nil && !isPart(r, of: running) && max(r.dueAt, owners.since).isWithin(nearLineHold, of: now) {
                 why[r.id] = .nearLine(first: waits.name, gap: gap)
             }
         }
         if let nearLine, nearLine.first == first.id, nearLine.since.isWithin(nearLineHold, of: now),
            let gap = gap(of: first, why) {
-            for r in line.dropFirst() where why[r.id] == nil && gap <= r.need { why[r.id] = .nearLine(first: first.name, gap: gap) }
+            for r in line.dropFirst() where why[r.id] == nil && gap <= r.need && !isPart(r, of: running) { why[r.id] = .nearLine(first: first.name, gap: gap) }
         }
         return why
+    }
+
+    /// Whether a waiting job is short of memory, however hot it is (its reason says heat first). The others hold what it waits for, and slowed for it they hold that many times as
+    /// long: one piece of work took 19.9 s slowed and 0.7 s as it was, on a full processor (T289).
+    public static func waitsForMemory(_ r: GateRequest, running: [Running], reading: GateReading, now: Date) -> Bool {
+        let (reading, loading) = judged(reading, running: beside(r, running), now: now)
+        return switch room(need: r.need, gpu: r.gpu, reading: reading, loading: loading, heatHolds: false) {
+        case .memory, .pressure: true
+        default: false
+        }
     }
 
     /// The reading and the loading jobs one look judges every waiting job with: a job granted under `warmup` ago is
@@ -398,7 +534,12 @@ public enum Gate {
 
     /// The free memory a waiting job starts at now, as `reasons` judges it: what its row tells `steinra status` (T36),
     /// the same line its memory reason carries (T113: the row read the idle line while a granted job still loaded).
-    public static func startsAt(need: UInt64, reading: GateReading, running: [Running], now: Date) -> UInt64 {
+    public static func startsAt(_ r: GateRequest, reading: GateReading, running: [Running], now: Date) -> UInt64 {
+        startsAt(need: r.need, reading: reading, running: beside(r, running), now: now)
+    }
+
+    /// The same for a job that is a step of none. Not public: the Mac's keeper asked it of a step too, and logged a line its suite stood in the way of (T284).
+    static func startsAt(need: UInt64, reading: GateReading, running: [Running], now: Date) -> UInt64 {
         let (reading, loading) = judged(reading, running: running, now: now)
         return wanted(need: need, totalRAM: reading.totalRAM, idle: idle(reading, loading: loading))
     }
@@ -411,8 +552,9 @@ public enum Gate {
         return min(wanted, UInt64(Double(total) * maxShareWaitedFor))
     }
 
-    static func ordered(_ waiting: [GateRequest], first: Set<String> = []) -> [GateRequest] {
-        func rank(_ r: GateRequest) -> Int { first.contains(r.id) ? 0 : 1 }
+    /// The jobs with a place in his run order in that order, then the first project's, then the others; within each as they were asked.
+    static func ordered(_ waiting: [GateRequest], _ owners: First = First()) -> [GateRequest] {
+        func rank(_ r: GateRequest) -> Int { owners.placed.firstIndex(of: r.id) ?? owners.placed.count + (owners.ids.contains(r.id) ? 0 : 1) }
         return waiting.sorted { (rank($0), $0.dueAt, $0.id) < (rank($1), $1.dueAt, $1.id) }
     }
 
@@ -448,8 +590,8 @@ public enum Gate {
     }
 
     /// Where each waiting request stands, for the owner and for the agent waiting on it.
-    public static func places(waiting: [GateRequest], first: Set<String> = []) -> [String: Int] {
-        Dictionary(uniqueKeysWithValues: ordered(waiting, first: first).enumerated().map { ($1.id, $0 + 1) })
+    public static func places(waiting: [GateRequest], owners: First = First()) -> [String: Int] {
+        Dictionary(uniqueKeysWithValues: ordered(waiting, owners).enumerated().map { ($1.id, $0 + 1) })
     }
 }
 
@@ -457,7 +599,24 @@ public enum Gate {
 /// also the sign that Steinra is running.
 public struct GateState: Codable, Sendable, Equatable {
     public struct Waiting: Codable, Sendable, Equatable {
-        public var id: String, name: String, place: Int, wait: GateWait?
+        public var id: String, name: String, place: Int
+        /// Why it waits. A wait for the processor (T269), and one for the job it stands behind in his order (T290), stand in the file as the word an older `steinra` knows, with what
+        /// tells them apart beside it: that one reads no state with a word it does not know, and would take Steinra for gone while its job waits.
+        public var wait: GateWait? {
+            get {
+                guard case .nearLine(let job, _)? = told else { return told }
+                if isBehind == true { return .behind(job: job) }
+                return cpuBusy.map { GateWait.cpuBusy(percent: $0, behind: job) } ?? told
+            }
+            set {
+                (told, cpuBusy, isBehind) = (newValue, nil, nil)
+                if case .cpuBusy(let percent, let job)? = newValue { (told, cpuBusy) = (.nearLine(first: job, gap: 0), percent) }
+                if case .behind(let job)? = newValue { (told, isBehind) = (.nearLine(first: job, gap: 0), true) }
+            }
+        }
+        private var told: GateWait?
+        private var cpuBusy: Double?
+        private var isBehind: Bool?
         /// The job's own ask and the free memory it starts at (`Gate.wanted`), so `steinra status` can tell a full Mac
         /// from a cautious rule (T36). Optional: a state written before them reads as unknown.
         public var need: UInt64?, startsAt: UInt64?
@@ -470,9 +629,11 @@ public struct GateState: Codable, Sendable, Equatable {
         public var isStopped: Bool?
         public init(id: String, name: String, place: Int, wait: GateWait?, need: UInt64? = nil, startsAt: UInt64? = nil,
                     folder: String? = nil, client: Int32? = nil, isStopped: Bool? = nil) {
-            self.id = id; self.name = name; self.place = place; self.wait = wait; self.need = need; self.startsAt = startsAt
+            self.id = id; self.name = name; self.place = place; self.need = need; self.startsAt = startsAt
             self.folder = folder; self.client = client; self.isStopped = isStopped
+            self.wait = wait
         }
+        enum CodingKeys: String, CodingKey { case id, name, place, told = "wait", cpuBusy, isBehind, need, startsAt, folder, client, isStopped }  // not words: the file's own keys
     }
     public struct Job: Codable, Sendable, Equatable {
         public var id: String, name: String, pid: Int32?, gpu: Bool, needRAM: UInt64, grantedAt: Date, paused: Bool
@@ -480,12 +641,15 @@ public struct GateState: Codable, Sendable, Equatable {
         public var gpuSeen: Bool?
         /// As `Waiting.folder` and `Waiting.client`.
         public var folder: String?, client: Int32?
+        /// The most memory its whole tree has held at one of Steinra's looks (`MostMemory`, T271), for its client to say as it ends; nil on Windows, whose client
+        /// counts it itself, and in a state written before.
+        public var mostMemory: UInt64?
         /// Asked for the GPU, or seen on it.
         public var onGPU: Bool { gpu || gpuSeen == true }
         public init(id: String, name: String, pid: Int32?, gpu: Bool, needRAM: UInt64, grantedAt: Date, paused: Bool,
-                    gpuSeen: Bool? = nil, folder: String? = nil, client: Int32? = nil) {
+                    gpuSeen: Bool? = nil, folder: String? = nil, client: Int32? = nil, mostMemory: UInt64? = nil) {
             self.id = id; self.name = name; self.pid = pid; self.gpu = gpu; self.needRAM = needRAM
-            self.grantedAt = grantedAt; self.paused = paused; self.gpuSeen = gpuSeen; self.folder = folder; self.client = client
+            self.grantedAt = grantedAt; self.paused = paused; self.gpuSeen = gpuSeen; self.folder = folder; self.client = client; self.mostMemory = mostMemory
         }
     }
     public var time: Date
@@ -511,6 +675,8 @@ public struct GateState: Codable, Sendable, Equatable {
     public var heatMakers: [HeatMaker]?
     /// T228: as `GateReading.commitFree`, for `steinra status`; nil on the Mac, and in a state written before.
     public var commitFree: UInt64?
+    /// T269: as `GateReading.cpuBusy`, for `steinra status`; nil when unread, and in a state written before.
+    public var cpuBusy: Double?
     /// T209: the folder of the project the owner put first, and until when; nil while he put none, and in a state written before.
     public var firstProject: String?
     public var firstUntil: Date?

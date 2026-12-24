@@ -29,6 +29,12 @@ public struct AsusModel: Equatable, Sendable {
     /// One of G-Helper's Dynamic-Lighting-only models: its lighting goes only through Windows' Dynamic Lighting values
     /// (T93 part 4; false on the owner's TUF).
     public var dynamicLightingOnly: Bool = false
+    public init(modeDevice: UInt32, hasChargeLimit: Bool, hasGPUEco: Bool = false, hasOverdrive: Bool = false, hasKeyboardLight: Bool = false, hasLighting: Bool = false,
+                hasLightPower: Bool = false, auraKeyboards: [AuraKeyboard] = []) {
+        (self.modeDevice, self.hasChargeLimit, self.hasGPUEco, self.hasOverdrive) = (modeDevice, hasChargeLimit, hasGPUEco, hasOverdrive)
+        (self.hasKeyboardLight, self.hasLighting, self.hasLightPower, self.auraKeyboards) = (hasKeyboardLight, hasLighting, hasLightPower, auraKeyboards)
+    }
+
     /// Whether the keyboard light's level can be set: through the TUF firmware, USB, or both (G-Helper writes USB on every model).
     public var canSetKeyboardLight: Bool { hasKeyboardLight || !auraLightDevices.isEmpty }
     /// Whether when the keyboard is lit can be set: through the TUF firmware, a USB Aura keyboard, or both.

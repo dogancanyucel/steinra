@@ -29,6 +29,8 @@ public enum WinDiskCategory: String, Sendable, CaseIterable, Identifiable {
     /// T176 (the Mac's T129): Unreal's crash reports, one row per crash folder - each engine version's and the Epic
     /// Games Launcher's (16 reports, 19 MB on the laptop, 2026-12-20).
     case crashReports
+    /// T256: what closed Claude Code chats left in Claude's temporary folder (`ClaudeTemp`), one row per project (7 GB on the laptop, 2026-12-24).
+    case claudeChats
     case steamWebCache, nvidiaShaders, unrealDDC
     /// T97: files of 500 MB or more (`WinLargeFiles`); the owner's own files and programs' files, never ticked.
     case largeFiles
@@ -44,7 +46,8 @@ public enum WinDiskCategory: String, Sendable, CaseIterable, Identifiable {
              .steamWebCache: true
         // T178: what lies in a folder the owner added is his; nothing tells whether it is still wanted.
         // T179: an emulator's installed apps and sign-ins do not come back.
-        case .ownFolders, .huggingFace, .aiModels, .androidEmulators, .nvidiaShaders, .unrealDDC, .largeFiles, .recycleBin: false
+        // T256: a closed chat may have left the only copy of something there.
+        case .ownFolders, .huggingFace, .aiModels, .androidEmulators, .claudeChats, .nvidiaShaders, .unrealDDC, .largeFiles, .recycleBin: false
         }
     }
 
@@ -125,6 +128,8 @@ public struct WinDiskItem: Sendable, Equatable, Identifiable {
         if [.androidEmulators, .androidImages, .unrealEngines, .aiModels].contains(category), let place = paths.first {
             return category.rawValue + ":" + place.lowercased()
         }
+        // What a program still uses stands beside the rest of its project, under the same name (T256).
+        if category == .claudeChats, use.fact?.saysItRuns == true, let place = paths.first { return category.rawValue + ":" + place.lowercased() }
         if case .plain(let name) = label { return category.rawValue + ":" + name }
         return id
     }
@@ -179,6 +184,8 @@ public enum WinDiskRules {
 
     /// Temp entries never offered, whatever their age: `claude` holds the running Claude sessions' scratchpads.
     static let tempKept: Set<String> = ["claude"]
+    /// By its name alone, so that nobody walks through it first: Claude's folder, 33,000 files, was read to its end at each scan and then passed over (T260).
+    public static func tempIsKept(_ name: String) -> Bool { tempKept.contains(name.lowercased()) }
 
     /// The roots whose children may go. `local` is `%LOCALAPPDATA%`, `home` is `%USERPROFILE%`, `programData` is
     /// `%ProgramData%`, each without a trailing backslash; the Launcher's vault, the one root outside the owner's folders,
@@ -208,7 +215,7 @@ public enum WinDiskRules {
     /// Whether a Temp entry is offered: old enough by its newest change inside, and not one that is kept. An entry
     /// whose age could not be read (`newestChange` nil) is not offered: unknown is not old.
     public static func tempOffered(name: String, newestChange: Date?, now: Date) -> Bool {
-        guard !tempKept.contains(name.lowercased()), let newest = newestChange else { return false }
+        guard !tempIsKept(name), let newest = newestChange else { return false }
         return now.timeIntervalSince(newest) >= tempMinimumAge
     }
 
@@ -287,9 +294,9 @@ public enum WinDiskRules {
     }
 
     /// Whether the cache's tool hard-links its files into projects (uv by default on Windows, pnpm always): removing the
-    /// cache frees only the files no project holds (T202, G2-6).
+    /// cache frees only the files no project holds (T202, G2-6). An environment uv made in a chat's folder is the other end of such links (T256).
     public static func hardLinks(_ category: WinDiskCategory, root: String) -> Bool {
-        category == .uv || (category == .devCaches && root.lowercased().hasSuffix("\\pnpm\\store"))
+        category == .uv || category == .claudeChats || (category == .devCaches && root.lowercased().hasSuffix("\\pnpm\\store"))
     }
 
     /// The ticks after a clean-up: a row that went is no longer ticked; one that failed stays, to be tried again. A

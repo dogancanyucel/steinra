@@ -35,9 +35,9 @@ final class WorkControl {
     /// What the page, the menu bar and the preview must know of a render-run render that its own file does not say.
     struct RenderFacts: Sendable, Equatable {
         var waiting = false, paused = false
-        /// Seconds it has stood paused so far.
         /// Paused by Steinra, which it knows whenever My jobs was last read.
         var held = false
+        /// Seconds it has stood paused so far.
         var pausedFor: TimeInterval = 0
     }
 
@@ -45,7 +45,7 @@ final class WorkControl {
     /// had this long to work.
     static let forceAfter: TimeInterval = 10
     /// While an order is on or a stop is pending. One read of the process list takes 2.3 ms (819 pids, measured
-    /// 2026-11-14), so this costs ~0.1 % CPU only while it runs; with no order nothing ticks.
+    /// 2026-11-14), so this costs ~0.1 % CPU only while it runs.
     static let tick: Duration = .seconds(2)
     /// While only a job outside a Terminal tab is paused: killed from elsewhere, it leaves what it started stopped, and with
     /// My jobs closed nothing looked again (T196). A pause may last days, so this look is rare.
@@ -137,6 +137,13 @@ final class WorkControl {
 
     /// Whether the process list is older than `age` (or was never read).
     func readOlder(than age: TimeInterval) -> Bool { lastRead.map { $0.age() > age } ?? true }
+    /// What each of these jobs used of the processor by the last read, and when that was (T269); nil while no two reads near each other tell it.
+    func processorUse(of pids: [Int32]) -> (use: [Int32: Double], at: Date)? {
+        guard cpuKnown, let lastRead else { return nil }
+        let rows = Dictionary(work.compactMap { w in w.cpuPercent.map { (w.pid, $0) } }, uniquingKeysWith: { a, _ in a })
+        let use = pids.compactMap { pid in (rows[pid] ?? renderUse[pid]?.cpuPercent).map { (pid, $0) } }
+        return (Dictionary(use, uniquingKeysWith: { a, _ in a }), lastRead.date)
+    }
     /// The process list read within `age`, for a reader that would read it again (My jobs' refresh, T145); nil when older, or when it lacks one of
     /// these processes: a render begun since had no owner in it and stood on the wrong card for a read (T224).
     func recentRows(within age: TimeInterval, holding pids: Set<Int32> = []) -> [ProcessRow]? {
@@ -165,7 +172,7 @@ final class WorkControl {
         guard freshness.accept(readAt) else { return }
         let now = readAt.date
         let interval = lastRead.map { readAt.awakeSince($0) } ?? 0
-        let previous = lastCPU, last = work
+        let previous = lastCPU, last = work, before = self.rows, then = lastRead?.date ?? now
         let wrapped = Set(renders.map(\.state.pid))
         let gateNames = Dictionary((GateKeeper.shared.state?.running ?? []).compactMap { j in j.pid.map { ($0, j.name) } },
                                    uniquingKeysWith: { a, _ in a })
@@ -176,32 +183,33 @@ final class WorkControl {
         let renderNames = Dictionary(renders.map { ($0.id, $0.state.name) }, uniquingKeysWith: { a, _ in a })
         let (found, states, wrappedUse, runs, began, makers, whose) = await Task.detached(priority: .utility) {
             var whose: [JobOwners.Found] = []
+            let ended = EndedUse.since(before, at: then, now: rows)
             let found = ActiveWork.find(rows, previous: previous, interval: interval, myUID: getuid(), wrapped: wrapped,
                                         gateNames: gateNames, heavyNames: heavyNames, now: now,
-                                        last: last, pipes: ProcessProbe.pipes, underLaunchd: LaunchdProbe.shared.says,
+                                        last: last, simulators: SimulatorProbe.open(rows, previous: previous, interval: interval, now: now), ended: ended, pipes: ProcessProbe.pipes, underLaunchd: LaunchdProbe.shared.says,
                                         atTerminal: ProcessProbe.atTerminal, readsKeys: ProcessProbe.readsKeys, chatName: ChatNames.shared.name, chatIDs: ChatNames.shared.ids, startedBy: ProcessProbe.startedBy,
-                                        projectsRoot: JobsProbe.notesRoot, asked: nameless, owner: { whose.append($0) },
+                                        projectsRoot: JobsProbe.projectsRoot, asked: nameless, owner: { whose.append($0) },
                                         cwd: ProcessProbe.cwd, arguments: ProcessProbe.arguments)
             let busy = SessionActivity.busySessions(found)
-            return (found, SessionActivity.states(found, busy: busy, now: now, said: ChatNames.shared.state) { TranscriptWatch.shared.writes(folder: $0, now: now) },
-                    ActiveWork.use(under: wrapped, rows: rows, previous: previous, interval: interval, now: now),
+            return (found, SessionActivity.states(found, busy: busy, unread: SessionActivity.unreadSessions(found), now: now, said: ChatNames.shared.state) { TranscriptWatch.shared.writes(folder: $0, now: now) },
+                    ActiveWork.use(under: wrapped, rows: rows, previous: previous, interval: interval, now: now, ended: ended),
                     RenderRuns.read(renderPIDs, rows: rows, work: found, heavyNames: heavyNames, names: renderNames, arguments: ProcessProbe.arguments),
                     ActiveWork.renderBegan(rows, previous: previous, myUID: getuid(), arguments: ProcessProbe.arguments),
                     hot ? HeatMakers.top(rows, previous: previous, interval: interval, now: now, folder: ProcessProbe.cwd) : [], whose)
         }.value
+        // A newer reading may have been applied while this one waited.
+        guard freshness.newest?.isNewer(than: readAt) == false else { return }
         renderBegan = began
         let gate = GateKeeper.shared.state
         let asked = (gate?.running.compactMap(\.folder) ?? []) + (gate?.waiting.compactMap(\.folder) ?? [])
         let here = found.filter { $0.kind == .claudeSession }.compactMap { s in s.folder.map { AgentNames.Session(folder: $0, name: s.detail, pid: s.pid) } }
-        let choices = FirstProject.choices(here.map(\.folder) + asked, personal: [JobsProbe.notesRoot])
-        let who = AgentNames(sessions: here, folders: asked, root: JobsProbe.notesRoot)
+        let choices = FirstProject.choices(here.map(\.folder) + asked, personal: [JobsProbe.projectsRoot])
+        let who = AgentNames(sessions: here, folders: asked, root: JobsProbe.projectsRoot)
         let known = OwnerMemory.shared.take(whose)
         if projects != choices { projects = choices }
         if agents != who { agents = who }
         if owners != known { owners = known }
         heatMakers = makers
-        // A newer reading may have been applied while this one waited.
-        guard freshness.newest?.isNewer(than: readAt) == false else { return }
         followChats(found, whose, folders: Dictionary(here.compactMap { s in s.pid.map { ($0, s.folder) } }, uniquingKeysWith: { a, _ in a }), running: gate?.running ?? [], rows: rows)
         if work != found { work = found }
         if sessions != states { sessions = states }
@@ -218,14 +226,31 @@ final class WorkControl {
         if renderTargets != targets { renderTargets = targets }
         followSlowed()
         letTalksGo()
+        followGate()
         apply(stepOrder(now: now))
+        hearEnds(now: now)
         forgetGone(readAt: readAt)
         writeAgain(now: now)
-        if let news, news.isOver(isStopping: { stopping[$0] != nil }) { self.news = nil }
+        if let news, news.isOver(isStopping: { stopping[$0] != nil }, isWaiting: { isQueued($0) }) { self.news = nil }
         schedule()
     }
 
     private var living: Set<JobKey> { Set(rows.map(JobKey.init)) }
+
+    /// The jobs whose end he hears (T292): the page's renders and commands, but no editor he opened and no agent he talks to, which end by his own hand.
+    private func hearEnds(now: Date) {
+        guard arrivalFilter == nil else { return }
+        let atGate = Dictionary((GateKeeper.shared.state?.running ?? []).compactMap { j in j.pid.map { ($0, j.id) } }, uniquingKeysWith: { a, _ in a })
+        let jobs = work.filter { $0.kind.joinsOrder && !$0.isOwnersEditor && !$0.isOpenEditor && !$0.isTalk }.map {
+            JobEnds.Job(key: $0.key, pids: Set($0.treePIDs + [$0.pid]), isLeftBehind: $0.isLeftBehind, request: atGate[$0.pid])
+        } + renders.compactMap { r in
+            renderTargets[r.state.pid].map { JobEnds.Job(key: $0.key, pids: [$0.key.pid], waits: renderRuns.waiting.contains($0.key.pid), request: atGate[$0.key.pid]) }
+        }
+        JobBell.shared.look(jobs, living: living, now: now, isStopped: { stopping[$0] != nil }) { [weak self] in self?.refreshSoon() }
+    }
+
+    /// At launch and at his choice in Settings: jobs are looked for with My jobs closed too, while he wants to hear their ends.
+    func listen() { schedule() }
 
     /// Every row's job in page order: the work list, then render-run's renders. A render may keep the GPU busy.
     private var orderable: [(key: JobKey, name: String, gpu: Bool)] {
@@ -276,10 +301,27 @@ final class WorkControl {
     func isStoppedElsewhere(_ key: JobKey) -> Bool { held[key] == nil && stopped.contains(key) }
 
     /// It waits its turn in the order, paused by it.
-    func isQueued(_ key: JobKey) -> Bool { order.position(of: key) != nil && !order.isRunning(key) }
+    func isQueued(_ key: JobKey?) -> Bool { key.flatMap(placed).map { !order.isRunning($0) } ?? false }
+
+    /// The entry of the order a job goes by: itself, or the render-run script whose step it is.
+    private func placed(_ key: JobKey) -> JobKey? {
+        if order.position(of: key) != nil { return key }
+        guard order.isOn, let script = work.first(where: { $0.key == key && $0.viaGate })?.wrapper else { return nil }
+        return order.entries.first { $0.key.pid == script && $0.request == nil }?.key
+    }
+
+    /// The job it stands behind in his order and waits for, by name (T290).
+    func waitsFor(_ key: JobKey) -> String? { placed(key).flatMap { order.waitsFor[$0] } }
 
     /// How long a job has stood paused by Steinra, this pause included.
-    func pausedSeconds(_ key: JobKey) -> TimeInterval { (pausedFor[key] ?? 0) + (heldAt[key].map(Self.seconds) ?? 0) }
+    func pausedSeconds(_ key: JobKey) -> TimeInterval { (pausedFor[key] ?? 0) + (standsSince(key).map(Self.seconds) ?? 0) }
+    /// Since when it stands paused by Steinra, with the script it is a step of too.
+    private func standsSince(_ key: JobKey) -> ContinuousClock.Instant? {
+        heldAt[key] ?? placed(key).flatMap { held[$0]?.contains(key) == true ? heldAt[$0] : nil }
+    }
+    /// An agent gives up on a job that says nothing for half an hour (bg-guard's limit); its row says so ten minutes before (T290).
+    static let standsLong: TimeInterval = 1_200
+    func hasStoodLong(_ key: JobKey) -> Bool { isQueued(key) && standsSince(key).map { Self.seconds(since: $0) >= Self.standsLong } ?? false }
     private static func seconds(since start: ContinuousClock.Instant) -> TimeInterval { start.duration(to: .now) / .seconds(1) }
 
     /// By render-run's pid. A render that is a gate job is paused through that job's row.
@@ -343,11 +385,14 @@ final class WorkControl {
             ProcessControl.send(.resume, to: members)  // a paused app cannot answer the quit request
             asked = ProcessControl.quitApp(t.key, force: false)
         } else {
+            GateKeeper.shared.markStopped(members, at: Date())
             asked = !ProcessControl.send(.stop, to: members).isEmpty
+            if !asked { GateKeeper.shared.markStopped(members, at: nil) }
             GateKeeper.shared.ended(byHim: members)
         }
         // It ended by itself while the question was open: nothing was asked, and its row goes with the next look.
         guard asked else { news = nil; refreshSoon(); return }
+        JobBell.shared.hush()
         stopping[t.key] = Date()
         Self.log.notice("stop requested")
         say(tf(.jobStopAsked, ["job": t.name, "time": Format.duration(Self.forceAfter)]), stops: t.key)
@@ -357,9 +402,12 @@ final class WorkControl {
     func forceQuit(_ t: Target) {
         let members = t.isApp ? [] : stopReach(of: t.key), waiting = stoppedClients(of: t.key) + stoppedReaders(of: t.key)
         defer { ProcessControl.send(.resume, to: waiting); wakeShell(of: t.key) }
+        GateKeeper.shared.markStopped(members, at: Date())
         let reached = t.isApp ? ProcessControl.quitApp(t.key, force: true) : !ProcessControl.send(.forceQuit, to: members).isEmpty
+        if !reached { GateKeeper.shared.markStopped(members, at: nil) }
         GateKeeper.shared.ended(byHim: members)
         guard reached else { news = nil; refreshSoon(); return }
+        JobBell.shared.hush()
         Self.log.notice("force quit")
         say(tf(.jobForceQuitDone, ["job": t.name]))
         refreshSoon()
@@ -375,22 +423,120 @@ final class WorkControl {
         apply(stepOrder(now: Date()), pressed: true)
         // "Waits as #N" only when it waits: a job the Mac had room for runs at once and its row says "running" (T123); #1
         // waits while gamer mode is on. Its own place: another job may have joined in the same step.
-        news = (order.isRunning(t.key) ? (order.entries.count == 1 ? tf(.orderFirstNote, ["job": t.name]) : nil)
-            : order.position(of: t.key).map { tf(.orderWaitsAs, ["job": t.name, "place": numberText($0 + 1)]) }).map { PageNews($0) }
+        news = order.isRunning(t.key) ? (order.entries.count == 1 ? PageNews(tf(.orderFirstNote, ["job": t.name])) : nil)
+            : order.position(of: t.key).map { PageNews(tf(.orderWaitsAs, ["job": t.name, "place": numberText($0 + 1)]), turn: .init(t.key, waits: true)) }
         schedule()
     }
 
+    /// Out of the order: it runs again at once, and so does one that had waited for it alone.
     func removeFromOrder(_ key: JobKey) {
         spare(key)
         order.remove(key)
         release(key)
+        apply(stepOrder(now: Date()), pressed: true)
         schedule()
     }
 
     func move(_ key: JobKey, by offset: Int) {
         order.move(key, by: offset)
+        orderPressed = Date()
         apply(stepOrder(now: Date()), pressed: true)
     }
+
+    // MARK: - A place in the order for every job (T290)
+
+    /// When he last gave a job a place: at the gate the ones that go first by his word hold the others from then on, ten minutes of their own waiting at most (`Gate.First.since`).
+    @ObservationIgnored private var orderPressed = Date.distantPast
+
+    /// What a row of My jobs is in the order; nil for one that gets no place: a chat, the Claude app, an editor he opened, a job its terminal wakes at once.
+    func entry(_ row: JobCards.Row) -> RunOrder.Entry? {
+        switch row.job {
+        case .work(let w):
+            return w.canBePlaced ? RunOrder.Entry(key: w.key, name: w.called, gpu: w.kind == .render && !w.isBetweenRenders) : nil
+        case .render(let r, let step):
+            guard let t = target(render: r), t.wokenBy == nil, t.pausable || step != nil else { return nil }
+            return RunOrder.Entry(key: t.key, name: t.name, gpu: true)
+        case .waiting(let w, _):
+            // A step of a render-run script: the script has the place, and with it the steps it asks for next.
+            if let script = row.script.flatMap({ target(render: $0) }) { return RunOrder.Entry(key: script.key, name: script.name, gpu: true) }
+            guard let client = w.client.flatMap({ pid in rows.first { $0.pid == pid } }).map(JobKey.init) ?? DemoJobs.key(w.id) else { return nil }
+            return RunOrder.Entry(key: client, name: w.name, gpu: false, request: w.id)
+        case .starting, .reserved, .heavy: return nil
+        }
+    }
+
+    /// His press on a job's Order button.
+    /// - index: 0 is the first. - before: what the button named before it that the order does not hold yet.
+    func place(_ job: RunOrder.Entry, at index: Int, before: [RunOrder.Entry]) {
+        // First by his word: neither slowed for the project he put first nor eased off by the conductor any more.
+        if index == 0 { spare(job.key) }
+        order.place(job, at: index, before: before, present: orderable.map(\.key))
+        guard let place = order.position(of: job.key) else { return }  // not taken: its start is unread
+        orderPressed = Date()
+        Self.log.notice("order: he gave a job place \(place + 1, privacy: .public) of \(self.order.entries.count, privacy: .public)")
+        // As in `addToOrder`: one somebody else stopped is on no list the order wakes.
+        if job.request == nil, isStoppedElsewhere(job.key) { wakeStopped(job.key) }
+        apply(stepOrder(now: Date()), pressed: true)
+        // One that waits at the gate says there what for.
+        let ahead = job.request == nil ? order.entries.prefix(place).last?.name : nil
+        news = order.waitsFor[job.key] != nil ? PageNews(tf(.orderWaitsAs, ["job": job.name, "place": numberText(place + 1)]), turn: .init(job.key, waits: true))
+            : ahead.map { PageNews(tf(.orderRunsOn, ["job": job.name, "first": $0]), turn: .init(job.key, waits: false)) }
+        schedule()
+    }
+
+    /// The gate's waiting jobs that have a place, in its order; whom each waits for; and when he last changed it. A job of the gate's that stands still is named too, for the steps asked
+    /// inside it.
+    func gatePlaces(_ state: GateState?) -> (placed: [String], behind: [String: String], pressed: Date) {
+        guard order.isOn, let state else { return ([], [:], .distantPast) }
+        var placed: [String] = [], behind: [String: String] = [:]
+        for e in order.entries {
+            let ids = e.request.map { [$0] } ?? asked(by: e.key.pid, state).map(\.id) + state.running.filter { $0.pid == e.key.pid }.map(\.id)
+            placed += ids
+            if let ahead = order.waitsFor[e.key] { for id in ids { behind[id] = ahead } }
+        }
+        return (placed, behind, orderPressed)
+    }
+
+    /// The places, from 1, of the gate's waiting jobs that have one, for the page's "#2 waiting".
+    func linePlaces(_ waiting: [GateState.Waiting]) -> [String: Int] {
+        guard order.isOn else { return [:] }
+        return Dictionary(waiting.compactMap { w in
+            let script = w.client.flatMap { renderRuns.clients[$0] }
+            return order.entries.firstIndex { $0.request == w.id || $0.request == nil && $0.key.pid == script }.map { (w.id, $0 + 1) }
+        }, uniquingKeysWith: { a, _ in a })
+    }
+
+    /// What a render-run script has asked for at the gate and waits for.
+    private func asked(by script: Int32, _ state: GateState?) -> [GateState.Waiting] {
+        (state?.waiting ?? []).filter { $0.client.flatMap { renderRuns.clients[$0] } == script }
+    }
+
+    /// The entries that cannot use the Mac now (`RunOrder.step`): at the gate, short of memory or before their time; and a script with nothing at work but such a step.
+    private var stuck: Set<JobKey> {
+        let gate = GateKeeper.shared, cannot = gate.stuck
+        guard order.isOn, !cannot.isEmpty else { return [] }
+        return Set(order.entries.filter { e in
+            if let request = e.request { return cannot.contains(request) }
+            let steps = asked(by: e.key.pid, gate.state)
+            return !steps.isEmpty && steps.allSatisfy { cannot.contains($0.id) } && !renderRuns.isOwn(e.key.pid) && !work.contains { $0.viaGate && $0.wrapper == e.key.pid }
+        }.map(\.key))
+    }
+
+    /// A job of the order that waited at the gate and was let run: the order holds its own process from now on.
+    private func followGate() {
+        let waited = order.entries.filter { $0.request != nil }
+        guard !waited.isEmpty, let running = GateKeeper.shared.state?.running else { return }
+        var next = order
+        for e in waited {
+            guard let pid = running.first(where: { $0.id == e.request })?.pid, let job = rows.first(where: { $0.pid == pid }).map(JobKey.init) else { continue }
+            next.follow(e.key, as: job)
+            if next.position(of: job) == 0 { spare(job) }
+        }
+        if next != order { order = next }
+    }
+
+    /// The gate's steps inside a render-run script, which stand still with it: they are jobs of their own everywhere else. One he paused himself keeps his pause.
+    private func steps(of key: JobKey) -> [JobKey] { work.filter { $0.viaGate && $0.wrapper == key.pid && held[$0.key] == nil }.map(\.key) }
 
     func leaveRunning(_ key: JobKey) { order.leaveRunning(key) }
 
@@ -399,12 +545,7 @@ final class WorkControl {
     /// is an agent frozen mid-answer. Reads the process list first, since My jobs may not have read it for a while.
     /// Returns how many it paused, nil when macOS gave no list of processes; "Resume all" (or `resumeAll`) wakes them.
     func pauseAll() async -> Int? {
-        await readAndObserve()
-        // A Blender opened from the Dock counts as rendering by its CPU alone, which takes two reads.
-        if !cpuKnown {
-            try? await Task.sleep(for: .seconds(1))
-            await readAndObserve()
-        }
+        await readKnowingUse()
         guard !readOlder(than: 10) else { return nil }
         let targets = listed.filter { $0.kind == .render || $0.kind == .command }.map(target)
             + renders.compactMap { target(render: $0) }.filter(\.pausable)
@@ -447,11 +588,8 @@ final class WorkControl {
         }
         guard reading.pressure == .critical || Heat.isHot(reading.hottestSoC) || conductor.isActing else { return }
         if byTest || readOlder(than: 4) { await readAndObserve() }
-        let candidates = managed()
-        let cpu = Dictionary(work.map { ($0.key, $0.cpuPercent) }, uniquingKeysWith: { a, _ in a })
-        let jobs = candidates.map {
-            Conductor.Job(key: $0, place: order.position(of: $0), cpu: cpu[$0] ?? renderUse[$0.pid]?.cpuPercent, isFirst: firstYield.own.contains($0), isSlowed: firstYield.behind.contains($0))
-        }
+        let jobs = Conductor.jobs(managed(), work: work, uses: renderUse, weighs: !byTest, place: { order.position(of: $0) }, isFirst: { firstYield.own.contains($0) },
+                                  isSlowed: { firstYield.behind.contains($0) })
         let change = conductor.step(jobs: jobs, pressure: reading.pressure, heat: reading.hottestSoC,
                                        hold: reading.gamerMode, now: now)
         // A job the conductor let go of — ended, paused by someone else, spared — does not stay slowed, unless the first project has it so.
@@ -506,7 +644,7 @@ final class WorkControl {
     @ObservationIgnored private var firstYield = FirstYield()
 
     /// One look, after the gate's (`FirstYield`).
-    /// - gateWork: it has a job at the gate, waiting or running. - gateFolders: the folder each running gate job was asked from.
+    /// - gateWork: it has a job at the gate that runs, or waits for anything but memory. - gateFolders: the folder each running gate job was asked from.
     func yield(to project: FirstProject?, gateWork: Bool, gateFolders: [Int32: String], now: Date) async {
         guard readingOverride == nil else { return }
         guard let project, project.isOn(at: now) else { giveBack(firstYield.end()); return }
@@ -539,7 +677,7 @@ final class WorkControl {
 
     /// Where a job works (`FirstProject.place`); its chat's folder also once that chat has closed (T237).
     private func folder(of key: JobKey, asked: [Int32: String], for project: FirstProject) -> String? {
-        project.place(asked: asked[key.pid], session: ChatNames.shared.folder(of: key), own: { ProcessProbe.cwd(key.pid) }, personal: [JobsProbe.notesRoot])
+        project.place(asked: asked[key.pid], session: ChatNames.shared.folder(of: key), own: { ProcessProbe.cwd(key.pid) }, personal: [JobsProbe.projectsRoot])
     }
 
     /// The folder of the chat behind each row and each `steinra run`, kept for as long as they live (`ChatFolders`): a chat only guessed by the job's folder is none, or
@@ -599,6 +737,7 @@ final class WorkControl {
     private func followSlowed() {
         guard !slowed.isEmpty || !unslowed.isEmpty else { return }
         let table = ProcessTree.children(rows), alive = living
+        let lent = lendDaemons(table, alive: alive)
         let apart = apart(from: Array(slowed.values.joined()) + unslowed.values.joined(), since: slowedSince)
         // One that hangs under launchd by itself goes back with any of them: whose it was nobody can say.
         var free = slowed.isEmpty ? apart : []
@@ -606,7 +745,7 @@ final class WorkControl {
         ProcessControl.background(false, free)
         unslowed = [:]
         guard let first = slowed.keys.min(by: { $0.pid < $1.pid }) else { slowedSince = nil; return }
-        var found = false
+        var found = lent
         let listed = Set(slowed.values.joined())
         for (key, known) in slowed {
             let seen = Set(known), born = started(by: known, table, alive: alive).filter { !seen.contains($0) } + (key == first ? apart.filter { !listed.contains($0) } : [])
@@ -617,6 +756,17 @@ final class WorkControl {
             found = found || !born.isEmpty
         }
         if found { saveSlowed() }
+    }
+
+    /// A build tool's daemon goes slowed with the job it builds for, and back when that build is over (`BuildDaemons.turns`). true when one did.
+    private func lendDaemons(_ table: [Int32: [ProcessRow]], alive: Set<JobKey>) -> Bool {
+        let turns = BuildDaemons.turns(rows, slowed: slowed, myUID: getuid()) { members(of: $0, table: table, alive: alive) }
+        let moved = turns.back.union(turns.slow.values.joined())
+        guard !moved.isEmpty else { return false }
+        ProcessControl.background(false, Array(turns.back))
+        for (key, known) in slowed where !moved.isDisjoint(with: known) { slowed[key] = known.filter { !moved.contains($0) } }
+        for (key, new) in turns.slow { slowed[key, default: []] += ProcessControl.background(true, new) }
+        return true
     }
 
     /// `ProcessTree.leftBehind` for these processes' groups, in the list just read.
@@ -731,9 +881,9 @@ final class WorkControl {
         // One the conductor paused is its own business: it keeps its ten seconds, and calm wakes it.
         let paused = Set(work.map(\.key).filter { conductor.levels[$0] != .paused && isPaused($0) })
         var next = order
-        let step = readingOverride.map { next.step(living: living, work: work, now: now, reading: $0, paused: paused) }
+        let step = readingOverride.map { next.step(living: living, work: work, now: now, reading: $0, paused: paused, stuck: stuck) }
             ?? next.step(living: living, work: work, now: now, reading: gate.freshReading(now: now), others: gate.loading(now: now),
-                         paused: paused, gamerMode: gate.gamerMode)
+                         paused: paused, gamerMode: gate.gamerMode, stuck: stuck)
         if orderWait != next.waitReason { orderWait = next.waitReason }
         let quiet = next.withoutReason
         if quiet != order { order = quiet }
@@ -762,7 +912,14 @@ final class WorkControl {
         for key in step.ended { release(key) }
         // A job the conductor paused for red stays paused until calm: the order's room rule is not the one to wake it.
         for key in [step.run].compactMap({ $0 }) + step.alsoRun where conductor.levels[key] != .paused { release(key) }
-        for key in step.wait where held[key] == nil { hold(key, pressed: pressed) }
+        for key in step.wait {
+            guard let own = held[key] else { hold(key, pressed: pressed, steps: steps(of: key)); continue }
+            // A step the gate had let run in the very moment its script was held.
+            let late = steps(of: key).filter { !own.contains($0) }.flatMap { members(of: $0) }
+            guard !late.isEmpty else { continue }
+            held[key] = own + ProcessControl.send(.pause, to: late)
+            saveHeld()
+        }
         if !step.joined.isEmpty { say(tf(.orderJoined, ["count": numberText(step.joined.count)])) }
     }
 
@@ -770,11 +927,11 @@ final class WorkControl {
     ///   order's own look and the conductor act on one just read.
     /// false when no process was reached.
     @discardableResult
-    private func hold(_ key: JobKey, pressed: Bool = false) -> Bool {
+    private func hold(_ key: JobKey, pressed: Bool = false, steps: [JobKey] = []) -> Bool {
         let shells = ProcessControl.tabShells(of: key, held: Set(heldShells.values.joined()))
         ProcessControl.send(.pause, to: shells)
         if !shells.isEmpty { heldShells[key] = shells }
-        let paused = ProcessControl.send(.pause, to: pressed ? membersNow(of: key) : members(of: key))
+        let paused = ProcessControl.send(.pause, to: ([key] + steps).flatMap { pressed ? membersNow(of: $0) : members(of: $0) })
         guard !paused.isEmpty else {  // gone meanwhile: nothing to wake later
             wakeShell(of: key)
             return false
@@ -787,7 +944,11 @@ final class WorkControl {
     }
 
     private func release(_ key: JobKey) {
-        if let at = heldAt.removeValue(forKey: key) { pausedFor[key, default: 0] += Self.seconds(since: at) }
+        if let at = heldAt.removeValue(forKey: key) {
+            // With the steps that stood still with their script.
+            let stood = Self.seconds(since: at), steps = work.filter { w in w.key != key && held[key]?.contains(w.key) == true }.map(\.key)
+            for job in [key] + steps { pausedFor[job, default: 0] += stood }
+        }
         // Read before removing: a removal of a missing key still tells every view reading `held` that it changed, and the
         // order releases its running jobs on every read (T145b).
         guard held[key] != nil, let members = held.removeValue(forKey: key) else { return }
@@ -895,11 +1056,12 @@ final class WorkControl {
         write(held.values.flatMap { $0 } + heldShells.values.flatMap { $0.reversed() }, to: heldFile)
     }
 
-    /// Ticks while an order is on, a stop waits for its Force quit or a Terminal tab is paused, slowly while any other job is;
-    /// otherwise nothing runs.
+    /// Ticks while an order is on, a stop waits for its Force quit or a Terminal tab is paused, slowly while any other job is, and as `JobSound.pace` says while he wants to hear the
+    /// jobs' ends; otherwise nothing runs.
     private func schedule() {
         // A paused tab too: its job may be ended from another tab, and nothing else would look and wake the shell.
-        let pace: Duration? = order.isOn || !stopping.isEmpty || !heldShells.isEmpty ? Self.tick : held.isEmpty ? nil : Self.heldTick
+        let paces: [Duration?] = [order.isOn || !stopping.isEmpty || !heldShells.isEmpty ? Self.tick : nil, held.isEmpty ? nil : Self.heldTick, JobBell.chosen.pace.map { .seconds($0) }]
+        let pace = paces.compactMap { $0 }.min()
         guard pace != ticking else { return }
         ticker?.cancel()
         ticker = nil
@@ -907,7 +1069,8 @@ final class WorkControl {
         guard let pace else { return }
         ticker = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: pace)
+                // Loose, so that macOS wakes the processor for several timers at once.
+                try? await Task.sleep(for: pace, tolerance: pace / 10)
                 guard let self, !Task.isCancelled else { return }
                 await self.readAndObserve()
             }
@@ -929,5 +1092,20 @@ final class WorkControl {
         // No list is no news: the last reading stands, rather than every job read as ended.
         guard let rows else { return }
         await observe(rows: rows, renders: renders, reservations: reservations, lock: lock, readAt: readAt)
+    }
+
+    /// A Blender opened from the Dock counts as rendering by its CPU alone, which takes two reads.
+    private func readKnowingUse() async {
+        await readAndObserve()
+        guard !cpuKnown else { return }
+        try? await Task.sleep(for: .seconds(1))
+        await readAndObserve()
+    }
+
+    /// The apps his jobs and Claude Code sessions run in now (`RunningList.hosts`), read for a yes to quit: the question, or the list he ticked on, may have stood for minutes, and an
+    /// app that a job had begun in since was quit with that job (T282, the laptop's T277).
+    func appsWithJobs() async -> Set<String> {
+        await readKnowingUse()
+        return RunningList.hosts(work, rows: rows, renderRuns: renders.map(\.state.pid))
     }
 }

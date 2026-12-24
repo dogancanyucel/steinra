@@ -127,6 +127,51 @@ private final class Asked<T>: @unchecked Sendable {
         #expect(seen == [true, true, false], "alone, under a layer that lets clicks through (its glass would have stood still for as long as the layer did), under a film")
     }
 
+    /// T267: a click on the strip took the keyboard. The click itself is tried live by `scripts/windows/focus-probe.ps1`: Windows alone decides whom one brings to the front.
+    @Test func noClickBringsTheStripToTheFront() {
+        #expect(WindowOrder.stripStyle & DWORD(WS_EX_NOACTIVATE) != 0)
+        #expect(WindowOrder.stripStyle & DWORD(WS_EX_TOPMOST) != 0 && WindowOrder.stripStyle & DWORD(WS_EX_TOOLWINDOW) != 0, "over the others, and in no taskbar")
+    }
+
+    /// T267: Windows' own button takes the focus as it is pressed, and its window is the active one, the strip's style or not; so the label answers its clicks itself.
+    @Test func aClickOnTheLabelLeavesTheKeyboardWhereItIs() throws {
+        let quiet: SUBCLASSPROC = { button, message, wParam, lParam, _, _ in
+            guard let button, [UINT(WM_LBUTTONDOWN), UINT(WM_LBUTTONUP)].contains(message) else { return DefSubclassProc(button, message, wParam, lParam) }
+            return WindowOrder.quietClick(button, message, lParam)
+        }
+        let counts: SUBCLASSPROC = { window, message, wParam, lParam, _, _ in
+            if message == UINT(WM_COMMAND), wParam == 7 { WindowOrderTests.clicks += 1 }
+            return DefSubclassProc(window, message, wParam, lParam)
+        }
+        let inside = LPARAM(5 << 16 | 5), beside = LPARAM(5 << 16 | 500)
+        let found = try Self.onADesktopOfItsOwn { () -> [String] in
+            [false, true].map { isQuiet in
+                func made(_ style: DWORD) -> HWND? {
+                    withWide("STATIC") { kind in withWide("") { CreateWindowExW(style, kind, $0, DWORD(WS_POPUP) | DWORD(WS_VISIBLE), 40, 40, 60, 20, nil, nil, nil, nil) } }
+                }
+                guard let program = made(0), let strip = made(WindowOrder.stripStyle) else { return "no windows" }
+                defer { DestroyWindow(strip); DestroyWindow(program) }
+                SetWindowSubclass(strip, counts, 1, 0)
+                let label = button(strip, 7)
+                SetWindowPos(label, nil, 0, 0, 60, 20, UINT(SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW))
+                if isQuiet { SetWindowSubclass(label, quiet, 1, 0) }
+                SetActiveWindow(program)
+                guard GetActiveWindow() == program else { return "the program never had it" }
+                WindowOrderTests.clicks = 0
+                SendMessageW(label, UINT(WM_LBUTTONDOWN), WPARAM(MK_LBUTTON), inside)
+                SendMessageW(label, UINT(WM_LBUTTONUP), 0, inside)
+                let one = WindowOrderTests.clicks, active = GetActiveWindow()
+                SendMessageW(label, UINT(WM_LBUTTONDOWN), WPARAM(MK_LBUTTON), inside)
+                SendMessageW(label, UINT(WM_LBUTTONUP), 0, beside)
+                return "\(active == strip ? "the strip" : active == program ? "the program" : "nobody"), clicks \(one) and \(WindowOrderTests.clicks - one)"
+            }
+        }
+        // Windows' own hears of a release beside it by the mouse's move there, which nobody sends here: only whose keyboard it is counts of that one.
+        #expect(found.first?.hasPrefix("the strip, clicks 1") == true, "the cause: \(found)")
+        #expect(found.last == "the program, clicks 1 and 0", "\(found)")
+    }
+    nonisolated(unsafe) static var clicks = 0
+
     /// A window that stays on top and takes clicks, 40 points in from the desktop's corner.
     func window(_ width: Int32, _ height: Int32, _ more: Int32 = 0) -> HWND? {
         withWide("STATIC") { kind in withWide("") {

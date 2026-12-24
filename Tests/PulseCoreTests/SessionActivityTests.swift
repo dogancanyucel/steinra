@@ -114,6 +114,25 @@ import Testing
         #expect(SessionActivity.busySessions([daemon, build, unread, render]) == [20, 40])
     }
 
+    /// T258: on the first read after the page opened no CPU is known, and a chat whose turn had ended with its game left running read "idle since" over it.
+    @Test func aChatIsNotCalledIdleBeforeItsJobsCPUIsRead() {
+        func work(_ kind: WorkItem.Kind, _ pid: Int32, cpu: Double?, session: Int32, between: Bool = false) -> WorkItem {
+            var w = WorkItem(kind: kind, name: "x", detail: "", cpuPercent: cpu, bytes: 0, started: nil, pid: pid, session: session)
+            w.isBetweenRenders = between
+            return w
+        }
+        let jobs = [work(.command, 1, cpu: nil, session: 10), work(.command, 2, cpu: 0, session: 20), work(.command, 3, cpu: 85, session: 30), work(.render, 4, cpu: nil, session: 40),
+                    work(.render, 5, cpu: nil, session: 50, between: true), Self.session(60, "/p/f")]
+        #expect(SessionActivity.unreadSessions(jobs) == [10, 50])
+        // 10's own word is idle, 20 has none and its transcript stands still, 30 says that it works.
+        let idle = SessionActivity.State.idle(since: Self.ago(720)), chats = [Self.session(10, "/p/a"), Self.session(20, "/p/b"), Self.session(30, "/p/c")]
+        func states(unread: Set<Int32>) -> [Int32: SessionActivity.State] {
+            SessionActivity.states(chats, busy: [], unread: unread, now: Self.now, said: { [10: idle, 30: .working][$0] }) { _ in [Self.ago(720)] }
+        }
+        #expect(states(unread: [10, 20, 30]) == [30: .working], "of the others nobody can say")
+        #expect(states(unread: []) == [10: idle, 20: idle, 30: .working])
+    }
+
     // MARK: - The rows listed
 
     @Test func anIdleSessionIsNotListedAndAWorkingOrUnknownOneIs() {

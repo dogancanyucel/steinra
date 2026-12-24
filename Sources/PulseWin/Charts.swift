@@ -20,7 +20,7 @@ extension GlassPixels {
     /// segments within the line's reach and the rows they cross, so a 24 h chart costs its width, not its area.
     func plotLine(_ points: [(x: Double, y: Double)], top: Double, bottom: Double, _ colour: UInt32,
                   lineWidth: Double, fillAlpha: Double) {
-        guard points.count >= 2, let start = points.first, let end = points.last else { return }
+        guard points.count >= 2, let start = points.first, let end = points.last, !drawsNothing else { return }
         var segment = 0
         for column in Int32(start.x.rounded(.down))...Int32(end.x.rounded(.up)) {
             let x = Double(column) + 0.5

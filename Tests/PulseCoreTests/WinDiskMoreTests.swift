@@ -126,8 +126,33 @@ import Testing
                 == "system-images\\android-34\\google_apis\\x86_64")
         #expect(WinDiskRules.avdImage(config: "image.sysdir.1 = system-images/android-35/default/x86_64/") == "system-images\\android-35\\default\\x86_64")
         #expect(WinDiskRules.avdImage(config: "hw.ramSize=2048") == nil)
-        #expect(WinDiskRules.avdFolder(ini: "path=C:\\Users\\me\\.android\\avd\\Pixel.avd", home: home) == "C:\\Users\\me\\.android\\avd\\Pixel.avd")
-        #expect(WinDiskRules.avdFolder(ini: "path.rel=avd/Pixel.avd", home: home) == home + "\\.android\\avd\\Pixel.avd")
+        #expect(WinDiskRules.avdFolders(ini: "path.rel=avd/Pixel.avd\npath=D:/Big/Pixel.avd\n", bases: [home + "\\.android"]) == ["D:\\Big\\Pixel.avd", home + "\\.android\\avd\\Pixel.avd"], "the whole path first")
+        #expect(WinDiskRules.avdFolders(ini: "target=android-35\npath.rel=avd\\Pixel.avd\n", bases: ["E:\\a", home + "\\.android"]) == ["E:\\a\\avd\\Pixel.avd"] + [home + "\\.android\\avd\\Pixel.avd"])
+        #expect(WinDiskRules.avdFolders(ini: "target=android-35\n", bases: [home]).isEmpty)
+        #expect(WinDiskRules.avdFolders(ini: "path=/Users/me/.android/avd/P.avd\n", bases: [home]).isEmpty, "a Mac's path is no place here (T254)")
+        #expect(WinDiskRules.avdFolders(ini: "path=//server/avd/P.avd\n", bases: []) == ["\\\\server\\avd\\P.avd"])
+    }
+
+    /// T254: each variable by the folder it stands for, whatever its case, quotes and slashes; one that names no folder here is said so. A HOME that is no path
+    /// of Windows' is passed over, one on another computer is not: the emulator goes there, and what lies there nobody can say (T257).
+    @Test func eachVariableNamesItsPlaceForTheEmulators() {
+        let own = home + "\\.android\\avd"
+        func folders(_ name: String, _ value: String) -> WinDiskRules.AndroidFolders { WinDiskRules.androidFolders(home: home, variables: [.init(name: name, value: value)]) }
+        #expect(WinDiskRules.androidFolders(home: home, variables: []) == .init(avds: [own], bases: [home + "\\.android"]))
+        #expect(folders("Android_Avd_Home", " \"D:/A/avd/\" ") == .init(avds: [own, "D:\\A\\avd"], bases: ["D:\\A", home + "\\.android"], named: ["D:\\A\\avd"]))
+        #expect(folders("ANDROID_EMULATOR_HOME", "D:\\A").avds == [own, "D:\\A\\avd"])
+        for name in ["ANDROID_USER_HOME", "ANDROID_PREFS_ROOT", "ANDROID_SDK_HOME"] { #expect(folders(name, "D:\\").avds == [own, "D:\\avd", "D:\\.android\\avd"], "\(name)") }
+        #expect(folders("HOME", "D:\\A") == .init(avds: [own, "D:\\A\\.android\\avd"], bases: ["D:\\A\\.android", home + "\\.android"]))
+        for (value, home) in [("\\\\server\\avd", true), ("avd", false), ("D:avd", false), ("/c/Users/me", false)] {
+            #expect(folders("ANDROID_AVD_HOME", value).isElsewhere && folders("HOME", value).isElsewhere == home, "\(value)")
+        }
+        #expect(folders("ANDROID_AVD_HOME", "  ") == folders("PATH", "D:\\A") && !folders("ANDROID_AVD_HOME", "").isElsewhere)
+    }
+
+    /// T254: any emulator at all, and one Windows shows by its name alone.
+    @Test func anEmulatorIsKnownWhicheverItIsAndByItsName() {
+        #expect(WinDiskRules.runsAnEmulator(args: ["emulator.exe", "-AVD", "P"]) && WinDiskRules.runsAnEmulator(args: ["@P"]) && !WinDiskRules.runsAnEmulator(args: ["emulator.exe", "-list-avds"]))
+        #expect(["Emulator.exe", "qemu-system-x86_64-headless.exe"].allSatisfy(WinDiskRules.isNamedLikeAnEmulator) && !WinDiskRules.isNamedLikeAnEmulator("dolphin-emulator.exe"))
     }
 
     @Test func anImageIsUnusedOnlyWhenEveryEmulatorWasRead() {

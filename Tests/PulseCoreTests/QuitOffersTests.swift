@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import PulseCore
 
@@ -33,6 +34,33 @@ import Testing
         #expect(q.settled(docker, .cameBack) == .cameBack("Docker"))
         #expect(q.apps == [docker, slack], "the card left although Docker runs again")
         #expect(!q.isQuitting(docker), "its Quit must answer again")
+    }
+
+    /// T285: one press on Quit took an editor with the build in its terminal, and nothing on the page said that one ran there.
+    @Test func anAppAJobRunsInIsNamedAtTheFirstPressAndHisAtTheSecond() {
+        var q = QuitOffers()
+        q.offer([docker, slack])
+        func press(_ app: RunningApp, _ hosts: Set<String>) -> QuitOffers.News? { _ = q.asked(app); return q.held(app, hosts: hosts) }
+        #expect(press(docker, [docker.path]) == .mayRunAJob("Docker"))
+        #expect(!q.isQuitting(docker) && q.apps == [docker, slack], "its Quit answers again")
+        #expect(press(slack, [docker.path]) == nil && q.isQuitting(slack), "no job runs in this one")
+        #expect(press(docker, [docker.path]) == nil && q.isQuitting(docker), "he knows")
+        // The next quit of it is another question: it stayed open or came back, or that job has ended and another began.
+        _ = q.settled(docker, .stillOpen)
+        #expect(press(docker, [docker.path]) == .mayRunAJob("Docker"))
+        #expect(press(docker, []) == nil)
+        #expect(press(docker, [docker.path]) == .mayRunAJob("Docker"))
+    }
+
+    /// T284: told of on Monday, the editor went on Friday at one press, with another job in it.
+    @Test func whatHeWasToldHoldsForAFewMinutes() {
+        var q = QuitOffers()
+        let t = Date(timeIntervalSince1970: 1_800_000_000), minutes = QuitOffers.toldHolds
+        func press(_ after: TimeInterval) -> QuitOffers.News? { _ = q.asked(docker); return q.held(docker, hosts: [docker.path], now: t + after) }
+        #expect(press(0) == .mayRunAJob("Docker"))
+        #expect(press(minutes) == .mayRunAJob("Docker") && !q.isQuitting(docker), "another job may run in it by now")
+        #expect(press(2 * minutes - 1) == nil && q.isQuitting(docker), "he has just been told")
+        #expect(press(0) == .mayRunAJob("Docker"), "a clock set back: nobody knows how long ago that was")
     }
 
     @Test func offeringTheSameAppTwiceShowsOneCard() {

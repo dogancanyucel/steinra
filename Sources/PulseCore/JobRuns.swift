@@ -11,9 +11,11 @@ public struct JobRun: Codable, Sendable, Equatable {
     /// nil when nobody was left to see how it ended.
     public var exit: Int32?
     public var ended: Date
+    /// The most memory it held at once (`GateFiles.Done.mostMemory`); nil where that is not counted.
+    public var memory: UInt64?
 
-    public init(name: String, folder: String, seconds: Double, exit: Int32?, ended: Date) {
-        self.name = name; self.folder = folder; self.seconds = seconds; self.exit = exit; self.ended = ended
+    public init(name: String, folder: String, seconds: Double, exit: Int32?, ended: Date, memory: UInt64? = nil) {
+        self.name = name; self.folder = folder; self.seconds = seconds; self.exit = exit; self.ended = ended; self.memory = memory
     }
 }
 
@@ -45,7 +47,7 @@ public struct PastRuns: Sendable, Equatable {
     /// Runs kept of one name: enough for its latest in each of a few projects.
     static let kept = 40
 
-    struct Run: Sendable, Equatable { var place: String, seconds: Double }
+    struct Run: Sendable, Equatable { var place: String, seconds: Double, memory: UInt64? }
     private var own: [String: [Run]] = [:]
 
     public init(_ runs: [JobRun] = []) { for r in runs { add(r) } }
@@ -54,7 +56,7 @@ public struct PastRuns: Sendable, Equatable {
     public mutating func add(_ run: JobRun) {
         guard run.exit == 0, run.seconds > 0 else { return }
         for key in [run.name, Self.numbered(run.name)].compactMap({ $0 }) {
-            own[key] = Array(((own[key] ?? []) + [Run(place: Self.place(run.folder), seconds: run.seconds)]).suffix(Self.kept))
+            own[key] = Array(((own[key] ?? []) + [Run(place: Self.place(run.folder), seconds: run.seconds, memory: run.memory)]).suffix(Self.kept))
         }
     }
 
@@ -81,6 +83,17 @@ public struct PastRuns: Sendable, Equatable {
     func runs(of name: String, in folder: String?) -> [Double] {
         let place = folder.map(Self.place) ?? ""
         return (own[name] ?? []).filter { place.isEmpty || $0.place.isEmpty || $0.place == place }.map(\.seconds)
+    }
+
+    /// The most memory a job of this name holds: the middle of its latest runs that were counted, by its own name, else by one that differs in a number only; nil when
+    /// none was. One run is enough, unlike for a time (T271): a render that asked 6 GB and held 14 was let in as one of 6 each time, and the others beside it.
+    public func memory(_ name: String, in folder: String?) -> UInt64? {
+        let place = folder.map(Self.place) ?? ""
+        func latest(_ key: String?) -> [Double] {
+            let runs = key.flatMap { own[$0] } ?? []
+            return Array(runs.filter { place.isEmpty || $0.place.isEmpty || $0.place == place }.compactMap { $0.memory.map { Double($0) } }.suffix(Self.latest))  // `Double.init` alone took the bits, and read 0
+        }
+        return (Self.middle(latest(name)) ?? Self.middle(latest(Self.numbered(name)))).map { UInt64($0) }
     }
 
     /// The same of heavy-run's own ledger (`Ledger.runs`), which knows no project: only for a job heavy-run runs now.

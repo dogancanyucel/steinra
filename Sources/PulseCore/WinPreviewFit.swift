@@ -11,4 +11,17 @@ public enum WinPreviewFit {
         guard dpiScale > 0, points > 0, room > 0 else { return max(dpiScale, 1) }
         return min(dpiScale, room / (points + gapPoints))
     }
+
+    /// The same for a panel whose height depends on the scale: GDI rounds each letter at each scale, and the smaller the panel is drawn, the wider its words are and
+    /// the more lines they take. Game mode's frame was measured at 100 % and drawn at 89: a line that just fitted was two, over the list under it (T264).
+    /// Only ever smaller, so that two scales never take turns.
+    public static func scale(dpiScale: Double, room: Double, gapPoints: Double, points: (Double) -> Double) -> Double {
+        var k = scale(dpiScale: dpiScale, points: points(dpiScale), room: room, gapPoints: gapPoints)
+        for _ in 0..<5 {
+            let next = scale(dpiScale: dpiScale, points: points(k), room: room, gapPoints: gapPoints)
+            guard next < k - 0.002 else { break }
+            k = next
+        }
+        return k
+    }
 }

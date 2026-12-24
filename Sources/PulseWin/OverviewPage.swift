@@ -114,8 +114,7 @@ func drawOverview(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     }
     // The answer to the card's Quit (T145), under the card or where it stood.
     if pageMessagePage == .overview, let message = pageMessage {
-        p.text(message, p.box(pad, y - 8, inner, 18), 12, FW_NORMAL, Ink.dim)
-        y += 20
+        y += max(18, p.wrapped(message, x: pad, y: y - 8, w: inner, 12, FW_NORMAL, Ink.dim)) + 2
     }
 
     // The six cards, as the Mac's grid: as many 220-point columns as fit, 12 apart.

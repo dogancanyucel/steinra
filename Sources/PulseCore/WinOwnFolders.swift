@@ -77,11 +77,11 @@ public enum WinOwnFolders {
             if parts.count > 1, parts[1] == "$recycle.bin" { return .privateSettings }
             if parts.count > 1, driveSystemTops.contains(parts[1]) { return .systemPlace }
         }
-        for root in places.offered where same(p, root) || inside(p, root) || inside(root, p) {
-            return .alreadyOffered
-        }
-        return nil
+        return places.offered.contains { meet(p, $0) } ? .alreadyOffered : nil
     }
+
+    /// Whether one of the two is the other or lies in it.
+    public static func meet(_ a: String, _ b: String) -> Bool { same(a, b) || inside(a, b) || inside(b, a) }
 
     /// A plain drive path (`WinDiskRules.isPlainPath`) or a whole drive.
     static func isFolderPath(_ p: String) -> Bool { WinDiskRules.isPlainPath(p) || isDrive(p) }
@@ -104,12 +104,17 @@ public enum WinOwnFolders {
     /// The guard a child passes right before it moves: it lies directly in a folder of the saved list (read again at
     /// that moment), Windows reaches it inside that folder (a junction in it pointing at Documents is refused), and the
     /// folder still passes every rule of `refusal`. `resolve` is Windows' final path, nil when it cannot be opened.
+    /// Of a folder in which another section's place came to lie since it was added, the child that is, holds or lies in that place stays and the rest may go: an old
+    /// store's name kept all of it (T251, the Mac's T242). A folder that itself lies in such a place keeps everything, for each child does too.
     public static func isRemovable(_ child: String, saved: [String], places: Places, resolve: (String) -> String?,
                                    holdsProject: (String) -> Bool) -> Bool {
         guard WinDiskRules.isPlainPath(child), let cut = child.lastIndex(of: "\\") else { return false }
         let parent = String(child[..<cut])
         guard let folder = saved.first(where: { same($0, parent) }), let realFolder = resolve(folder), let realChild = resolve(child), inside(realChild, realFolder) else { return false }
-        return refusal(folder, real: realFolder, places: places, saved: [], holdsProject: holdsProject) == nil
+        var around = places
+        around.offered = []
+        return refusal(folder, real: realFolder, places: around, saved: [], holdsProject: holdsProject) == nil
+            && !places.offered.contains { meet(child, $0) || meet(realChild, $0) }
     }
 
     /// The saved list after `path` is added (in the order added), or why it is not.

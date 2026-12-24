@@ -107,7 +107,7 @@ import Testing
         #expect(user([:], ["x": ["$HOME/Library/Containers/org.gone.app/Data/run"]]) == .startedBy("x") && user([:], ["x": [mine[0]]]) == .startedBy("x"))
         // As they really stand there: quoted, in another letter case, as a flag's value, and by the folder a program works in (T239).
         for text in ["cd \"$HOME\"/Library/'Application Support'/org.gone.app; ./run", "/users/o/library/containers/ORG.gone.app/data/run", "--home=" + mine[1], "${HOME}/Library/Containers/org.gone.app", mine[0]] {
-            #expect(user(["java": [text]]) == .running("java") && user([:], ["x": [text]]) == .startedBy("x"), "\\(text)")
+            #expect(user(["java": [text]]) == .running("java") && user([:], ["x": [text]]) == .startedBy("x"), "\(text)")
         }
         // A home whose own path has a quote in it, written out, by its short names and as a shell has it (T240).
         let anna = "/Volumes/Anna's SSD/o", there = anna + "/Library/Containers/org.gone.app"

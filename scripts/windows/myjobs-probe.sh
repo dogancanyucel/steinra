@@ -2,10 +2,10 @@
 # Starts one harmless command of each shape Windows My jobs must read right (T153-T158, 2026-12-18), all for ~45 s, so
 # the page can be read while they run: `scripts/windows/uia-rows.ps1 -ProcessId <app pid>` after ~15 s (commands
 # younger than 10 s are no rows). Run it from a Claude Code Bash tool (through bg-guard), so every row is that session's.
-# Expected rows, all "Claude Code · <project>": feeder (render, python + ffmpeg's memory), wtping, PING (twice: under
+# Expected rows, all on the card of the chat that ran it (T229): feeder (render, python + ffmpeg's memory), wtping, PING (twice: under
 # timeout and in a pipeline), napper, outer (T182: its `bash -c` worker and its own python child are inside it, no
 # "worker" row); a third PING and a second napper, but no findstr row (T183: it reads a pipe); two tail and no sleep
-# (T189); Renders 1 (the 0.5 s ffmpeg calls are none). Light: sleeps, pings, a small
+# (T189); one render, feeder (the 0.5 s ffmpeg calls are none). Light: sleeps, pings, a small
 # ffmpeg null encode. Files go to a temporary folder, removed at the end.
 # Usage: bash scripts/windows/myjobs-probe.sh
 set -u

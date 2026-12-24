@@ -111,6 +111,14 @@ struct UpdateKey {
         clipboard.clear()
     }
 
+    /// A new Mac takes the saved copy from the clipboard, which is emptied whatever comes of it: a refusal left the key there (T247).
+    func restore(from clipboard: SecretClipboard = .init(), appsKey: Data = NewVersion.makersKey) throws {
+        let saved = try Self.key(clipboard.text ?? "")
+        clipboard.clear()
+        guard saved.publicKey.rawRepresentation == appsKey else { throw Trouble.notTheAppsKey }
+        try store(saved)
+    }
+
     private func query(_ what: [CFString: Any]) -> [CFString: Any] {
         var query: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: Self.service]
         if let keychain { query[kSecMatchSearchList] = [keychain] }
@@ -129,6 +137,28 @@ struct SecretClipboard {
         for mark in ["org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType"] { board.setData(Data(), forType: .init(mark)) }
     }
     func clear() { board.clearContents() }
+}
+
+/// While it lives, Ctrl-C, Ctrl-\, `kill` or a closed window takes the private half off the clipboard before the tool ends, and Ctrl-Z does not stop it there. It works beside the main thread, which
+/// waits in `readLine`, so it does not stand in main.swift: a closure there belongs to the main actor, and Swift ended the tool in it before the
+/// clipboard was emptied (T247, his closed tab of 2026-12-23).
+final class ClipboardGuard {
+    private let sources: [any DispatchSourceSignal]
+
+    init(_ clipboard: SecretClipboard) {
+        let board = clipboard.board.name.rawValue
+        signal(SIGTSTP, SIG_IGN)
+        sources = [SIGINT, SIGTERM, SIGHUP, SIGQUIT].map { number in
+            signal(number, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: number, queue: .global())
+            source.setEventHandler { @Sendable in
+                SecretClipboard(board: NSPasteboard(name: .init(board))).clear()
+                exit(128 + number)
+            }
+            source.resume()
+            return source
+        }
+    }
 }
 
 /// Who may read the item unasked. macOS keeps this only for keychain files, whose calls are marked deprecated; the newer keychain

@@ -64,7 +64,10 @@ import WinSDK
         for d in digests { try file(store + "\\blobs\\sha256-" + d, bytes: 500) }
         let both = try rows(.aiModels).items
         try #require(both.count == 2)
-        #expect(DiskFolders.moveToRecycleBin(both, places, now: now).isEmpty)
+        // The shared file goes with the second, and is told with it: without it he read 500 bytes too few (T254, the Mac's 4ef39077).
+        let second = both[1], manifestBytes = UInt64(try #require(fm.contents(atPath: second.paths[0])).count)
+        try #require(second.bytes == manifestBytes + 500, "the row holds what is its own alone")
+        #expect(DiskFolders.moveToRecycleBin(both, places, now: now) == [DiskFailure(label: second.label, problems: [], key: second.tickKey, freed: manifestBytes + 1000)])
         #expect(!fm.fileExists(atPath: library + "\\one\\latest") && !fm.fileExists(atPath: library + "\\two\\latest"))
         for d in digests { #expect(!fm.fileExists(atPath: store + "\\blobs\\sha256-" + d), "\(d.prefix(1)): the file both used stayed, on no page (T214)") }
     }

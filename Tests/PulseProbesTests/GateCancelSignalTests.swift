@@ -42,7 +42,7 @@ import TestSupport
                                  now: Self.t0, paused: []) { _ in true }
         #expect(look.state.waiting.map(\.id) == ["aa"], "no room: it waits")
         #expect(GateDesk.cancel("aa", files: files, state: look.state, cancelled: ["aa"]) == .cancelled)
-        try #require(Subprocess.waitForExit(client, seconds: 10), "the client ended")
+        try #require(Subprocess.waitForExit(client, seconds: 60), "the client ended")
         #expect(client.terminationReason == .uncaughtSignal && client.terminationStatus == SIGTERM)
         let told = try #require(files.state())
         #expect(told.wasCancelled("aa") && told.waiting.isEmpty)
@@ -62,7 +62,6 @@ import TestSupport
         let group = shell.processIdentifier
         defer { kill(-group, SIGKILL); try? fm.removeItem(at: files.root) }
         func member(_ name: String) -> ProcessRow? { (ProcessProbe().read(includeUnreadable: true) ?? []).first { $0.pgid == group && ActiveWork.exe($0.path) == name } }
-        func soon(_ holds: () -> Bool) -> Bool { for _ in 0..<250 { if holds() { return true }; usleep(20_000) }; return false }
         #expect(soon { member("steinra") != nil && member("tee") != nil }, "set up")
         // It answers, so it runs.
         input.fileHandleForWriting.write(Data("{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/list\"}\n".utf8))

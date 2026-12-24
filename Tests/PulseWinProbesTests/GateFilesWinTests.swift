@@ -136,6 +136,30 @@ import WinSDK
         #expect(look.granted.isEmpty && look.state.running.map(\.id) == ["aa"] && look.state.waiting.isEmpty)
     }
 
+    /// T258: his Stop goes into the grant of the running job. One that could not be read has no date to write back: written without it, the job had run since the year 1.
+    @Test func aGrantNobodyCouldReadIsNotWrittenAgain() throws {
+        let root = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("steinra-gate-" + UUID().uuidString)
+        defer { Self.remove(root) }
+        let files = GateFiles(root: root), child = JobKey(pid: 8, started: Date()), granted = Date(timeIntervalSince1970: 1_800_000_000)
+        var request = GateRequest(id: "aa", name: "job", folder: "C:\\work", command: ["a"], needRAM: nil, gpu: false,
+                                  client: JobKey(pid: 7, started: Date()), askedAt: Date(), via: "cli")
+        request.child = child
+        try files.ask(request)
+        try files.write(grant: GateGrant(id: "aa", grantedAt: granted))
+        let path = root.appendingPathComponent("grants").appendingPathComponent("aa.json").path.replacingOccurrences(of: "/", with: "\\")
+        // Held so that nobody reads it and anybody may put another in its place.
+        let held = path.withCString(encodedAs: UTF16.self) {
+            CreateFileW($0, GENERIC_READ, DWORD(FILE_SHARE_WRITE | FILE_SHARE_DELETE), nil, DWORD(OPEN_EXISTING), DWORD(FILE_ATTRIBUTE_NORMAL), nil)
+        }
+        let handle = try #require(held == INVALID_HANDLE_VALUE ? nil : held, "the grant opened, shared for all but reading")
+        #expect(files.grants()["aa"]?.grantedAt == .distantPast, "setup: it cannot be read")
+        files.markStopped([child], at: Date())
+        CloseHandle(handle)
+        #expect(files.grant("aa")?.grantedAt == granted, "\(String(describing: files.grant("aa")))")
+        files.markStopped([child], at: Date())
+        #expect(files.wasStoppedByOwner("aa", now: Date()) && files.grant("aa")?.grantedAt == granted, "let go, it takes his Stop")
+    }
+
     /// T205: a request any program may write names a pid below zero: it ended Steinra at every look.
     @Test func aPidThatIsNoneIsNotAlive() {
         let now = Date()

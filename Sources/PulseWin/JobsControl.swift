@@ -4,6 +4,7 @@
 // strip's 2 s timer, and everything Steinra paused or slowed is undone when it quits, or at its next start after a crash.
 import Foundation
 import PulseCore
+import PulseGateKit
 import PulseStore
 import PulseText
 import PulseWinProbes
@@ -14,6 +15,9 @@ nonisolated(unsafe) var jobItems: [WorkItem]?
 nonisolated(unsafe) var jobProcesses: [WinProcess] = []
 /// What a row's CPU % is measured against: never a read milliseconds old (T165).
 nonisolated(unsafe) var jobCPUBase = CPUBaseline()
+/// The same for the gate's jobs by their job objects' own accounts, and what each used at the last read (`GateJobObject.use`, T277).
+nonisolated(unsafe) private var gateCPUBase = CPUBaseline()
+nonisolated(unsafe) var jobGateUse: (whole: [Int32: Double], own: [Int32: Double]) = ([:], [:])
 nonisolated(unsafe) var jobReadAt: Date?
 /// The answer to the last button, or the order's own news (`sayJobs`). It leaves by itself (T229, the Mac's T225): "Asked x to stop" stood there for hours.
 nonisolated(unsafe) var jobNews: PageNews?
@@ -24,7 +28,7 @@ func sayJobs(_ text: String?, stops: JobKey? = nil) { jobNews = text.map { PageN
 /// The sentence the page shows now: asked as it is drawn too, for the laptop may have slept over the timer's last tick.
 var shownJobNews: String? { jobNews.flatMap { isOldNews($0) ? nil : $0.text } }
 
-private func isOldNews(_ news: PageNews) -> Bool { news.isOver(isStopping: { jobAsked?.key == $0 }) }
+private func isOldNews(_ news: PageNews) -> Bool { news.isOver(isStopping: { jobsAsked[$0] != nil }) }
 
 /// On the strip's timer and after each read; the page is drawn again as its sentence leaves, whoever read.
 func dropOldNews() {
@@ -36,17 +40,17 @@ nonisolated(unsafe) var jobControl = WinJobs(ownPID: Int32(bitPattern: GetCurren
 
 /// A job with a window that was asked to close; Force Quit… is offered on its row once `jobForceAfter` has passed.
 struct AskedStop {
-    var key: JobKey
-    var name: String
+    var item: WorkItem
     var tree: [WinProcess]
     var at: Date
 }
-nonisolated(unsafe) var jobAsked: AskedStop?
+/// Each job its own: with room for one, a second job's Stop took Force Quit… from the first, still at its "Save?" (T229).
+nonisolated(unsafe) var jobsAsked: [JobKey: AskedStop] = [:]
 /// The Mac's wait before Force Quit is offered (`jobStopAsked` names it).
 let jobForceAfter: TimeInterval = 10
 /// One that outlived its Stop this long goes on (its own question answered with Cancel): its row gets its Stop back, the reads every 2 s
-/// end, and it no longer holds back an update of Steinra (T205).
-let jobAskedFor: TimeInterval = 600
+/// end, and it no longer holds back an update of Steinra (T205); by then its end is its own for its agent too.
+let jobAskedFor = GateFiles.stopHolds
 
 /// The owner's switch (the Mac's Settings › "Ease off jobs when memory is red or the SoC is hot"), on unless he turned it
 /// off; drawn on Settings and at the foot of My jobs, where it acts.
@@ -67,7 +71,7 @@ func limitJobsForCheck() {
 
 func toggleConductor() {
     Settings.write(conductorKey, conductorOn ? "off" : "on")
-    jobControl.conduct(pressure: jobsPressure(), heat: readings.celsius, on: conductorOn, gameMode: gameModeOn, now: Date())
+    jobControl.conduct(pressure: jobsPressure(), heat: readings.celsius, on: conductorOn, gameMode: gameModeOn, isFull: WinWarnings.isFull(readings), now: Date())
     if let mainWindow { InvalidateRect(mainWindow, nil, false) }
 }
 
@@ -81,9 +85,6 @@ nonisolated(unsafe) var jobHeatMakers: [HeatMaker] = []
 nonisolated(unsafe) var jobProjects: [String] = []
 /// Whose a folder's work is, by the chats at work now, as of the last read (T222).
 nonisolated(unsafe) var jobAgents = AgentNames()
-/// Whose each waiting job is, by its request's id (`nameGateAskers`). Never put in the gate's state: `steinra status` shows that to every agent.
-nonisolated(unsafe) var gateAskers: [String: String] = [:]
-
 /// Whose the waiting jobs are by who stands above their `steinra run`, as of the last read (`JobOwners`).
 nonisolated(unsafe) var jobOwners = JobOwners()
 /// The words each `steinra run`'s row would have said at the last read: its job's row takes them over (T223, G3-6).
@@ -91,14 +92,6 @@ nonisolated(unsafe) var jobAskerRows: [JobKey: String] = [:]
 
 /// Whether each chat works now, by its process, as of the last read (T229): a job of its own at work, else what Claude Code writes down of it.
 nonisolated(unsafe) var jobStates: [Int32: SessionActivity.State] = [:]
-
-/// By who stands above its `steinra run`, as its row will say once it starts; else by the folder it was asked from: one he asked for in a
-/// terminal, in an agent's folder, carried that agent's name while it waited (T223).
-func nameGateAskers() {
-    gateAskers = (gateState?.waiting ?? []).reduce(into: [:]) { names, job in
-        names[job.id] = job.client.flatMap { jobOwners[$0] } ?? jobAgents.name(of: job.folder)
-    }
-}
 
 /// His Desktop, Documents and Downloads, asked of Windows once.
 let personalFolders = WorkProbe.personalFolders()
@@ -110,9 +103,18 @@ func readJobs() {
     let members = gateMembers, askers = gateAsked
     let asked = (gateState?.running.compactMap(\.folder) ?? []) + (gateState?.waiting.compactMap(\.folder) ?? [])
     let base = jobCPUBase.base(for: processes, now: now)
+    let accounts = processes.filter { members[$0.pid] != nil }.compactMap { p in
+        WorkProbe.gateJobCPU(p.pid).map { WinProcess(pid: p.pid, ppid: 0, path: p.path, cpuNanos: $0, started: p.started) }
+    }
+    let gateBase = gateCPUBase.base(for: accounts, now: now)
+    jobGateUse = GateJobObject.use(accounts, previous: gateBase?.previous ?? [:], interval: gateBase?.interval ?? 0, now: now, members: members)
+    gateCPUBase.add(accounts, at: now)
+    let gateUse = (gateState?.running ?? []).compactMap { j in
+        j.pid.flatMap { pid in jobGateUse.own[pid].map { WinWork.GateUse(name: j.name, percent: $0, members: members[pid] ?? [], folder: j.folder) } }
+    }
     jobMayRender = WinWork.mayRender(processes, previous: base?.previous ?? [:], interval: base?.interval ?? 0)
     jobHeatMakers = Heat.isHot(readings.celsius)
-        ? WinWork.heatMakers(processes, previous: base?.previous ?? [:], interval: base?.interval ?? 0, now: now, folder: WorkProbe.folder) : []
+        ? WinWork.heatMakers(processes, previous: base?.previous ?? [:], interval: base?.interval ?? 0, now: now, gate: gateUse, folder: WorkProbe.folder) : []
     var windows: Set<Int32>?, owners: [JobOwners.Found] = [], rows: [JobKey: String] = [:]
     let items = WinWork.find(processes, previous: base?.previous ?? [:], interval: base?.interval ?? 0,
                              now: now, ownPID: Int32(bitPattern: GetCurrentProcessId()), cwd: WorkProbe.folder,
@@ -123,7 +125,7 @@ func readJobs() {
                                  return owners.contains(pid)
                              },
                              gateNames: gateNames,
-                             gateMembers: members, chatName: { WinChatNames.shared.name($0) }, chatIDs: { WinChatNames.shared.ids($0) },
+                             gateMembers: members, gateUse: jobGateUse.own, chatName: { WinChatNames.shared.name($0) }, chatIDs: { WinChatNames.shared.ids($0) },
                              startedBy: WorkProbe.startedBy, personal: personalFolders, asked: asked, last: jobItems ?? [], askers: jobAskerRows,
                              askerOwners: Dictionary(uniqueKeysWithValues: jobAskerRows.keys.compactMap { k in jobOwners.found(k.pid)?.owner.map { (k, $0) } }), nameless: Set(askers.map(\.client)), owner: { owners.append($0); rows[$0.key] = $1 })
     jobOwners.take(owners)
@@ -140,12 +142,11 @@ func readJobs() {
     jobStates = WinWork.states(items) { WinChatNames.shared.state($0) }
     jobProjects = FirstProject.choices(sessions.map(\.folder) + asked, personal: personalFolders)
     jobAgents = AgentNames(sessions: sessions, folders: asked, personal: personalFolders)
-    nameGateAskers()
     let joined = jobControl.observe(processes: processes, work: items, readAt: now, reading: orderRoom(items))
-    jobControl.conduct(pressure: jobsPressure(), heat: readings.celsius, on: conductorOn, gameMode: gameModeOn, now: now)
+    jobControl.conduct(pressure: jobsPressure(), heat: readings.celsius, on: conductorOn, gameMode: gameModeOn, isFull: WinWarnings.isFull(readings), now: now)
     if joined > 0 { sayJobs(tf(.orderJoined, ["count": numberText(joined)])) }
     // A stop that was asked and came true: its row is gone, and so are the offer and the sentence.
-    if let asked = jobAsked, !asked.at.isWithin(jobAskedFor, of: now) || !asked.tree.contains(where: WorkProbe.isRunning) { jobAsked = nil }
+    jobsAsked = jobsAsked.filter { _, asked in asked.at.isWithin(jobAskedFor, of: now) && asked.tree.contains(where: WorkProbe.isRunning) }
     dropOldNews()
 }
 
@@ -168,7 +169,8 @@ func laptopRoom(_ items: [WorkItem]) -> GateReading? {
                     renderRunning: jobMayRender || items.contains { $0.kind == .render && !jobControl.isPaused($0.key) },
                     cpuBusy: cpu, celsius: readings.celsius,
                     // T115 (the Mac's T101): while game mode is on no gate or run-order job starts.
-                    gamerMode: gameModeOn, commitFree: readings.commitFree)
+                    // T286: with the conductor off nobody would ease the small job off again, should memory strain.
+                    gamerMode: gameModeOn, commitFree: readings.commitFree, takesSmall: conductorOn && WinWarnings.takesSmall(readings, shortAt: memoryShortAt, now: Date()))
 }
 
 /// The strip's 2 s timer: while the jobs need a reading (an order, the conductor, a pause: `WinJobs.needsReading`),
@@ -178,7 +180,7 @@ func laptopRoom(_ items: [WorkItem]) -> GateReading? {
 func tickJobs() {
     dropOldNews()
     let pressing = conductorOn && (jobsPressure() == .critical || Heat.isHot(readings.celsius))
-    guard jobControl.needsReading(at: Date()) || jobAsked != nil || pressing
+    guard jobControl.needsReading(at: Date()) || !jobsAsked.isEmpty || pressing
     else { return }
     readJobs()
     if currentPage == .jobs, let mainWindow, IsWindowVisible(mainWindow) { InvalidateRect(mainWindow, nil, false) }
@@ -199,14 +201,13 @@ func repaintJobs() {
 }
 
 func pauseDrawnJob(_ index: Int) {
-    guard index < drawnJobs.count else { return }
-    let item = drawnJobs[index]
+    guard let item = drawnJobs[index] else { return }
     if jobControl.isPaused(item.key) {
         jobControl.resume(item.key)
-        sayJobs(tf(.jobResumedNote, ["job": item.name]))
+        sayJobs(tf(.jobResumedNote, ["job": item.called]))
     } else {
         // Reached nothing (the job ended, Windows refused): said so, never "Paused" over a job that runs on (T167).
-        sayJobs(pauseJob(item.key) ? tf(.jobPausedNote, ["job": item.name]) : notReached(item.name))
+        sayJobs(pauseJob(item.key) ? tf(.jobPausedNote, ["job": item.called]) : notReached(item.called))
     }
     repaintJobs()
 }
@@ -218,38 +219,47 @@ func pauseJob(_ key: JobKey) -> Bool {
     return jobControl.pause(key, now: Date())
 }
 
+/// Ctrl+C on a paused job's `steinra run`, which can end no pause of Steinra's itself (T278): as his Resume, or the job never hears of its stop.
+func wakeForItsStop(_ pid: Int32) {
+    guard let key = jobControl.held.first(where: { $0.value.contains { $0.pid == pid } })?.key else { return }
+    jobControl.resume(key)
+    repaintJobs()
+}
+
 func stopDrawnJob(_ index: Int) {
-    guard index < drawnJobs.count else { return }
-    stopJob(drawnJobs[index])
+    guard let item = drawnJobs[index] else { return }
+    stopJob(item)
 }
 
 /// Stop...: a job with a window is asked to close (Force Quit... offered later on its row); one without is ended
 /// after a second confirmation. `parent`: the window the confirmations sit on (My jobs, or the preview's game frame).
+/// Every sentence names the chat (`called`): the questions are the last guard against a wrong press, and eight chats' all said "Claude Code" (T229).
 func stopJob(_ item: WorkItem, parent: HWND? = mainWindow) {
-    let before = jobTree(item.key)
+    let before = jobTree(item.key), name = item.called
     if WorkProbe.windowed(before.map(\.pid)) {
-        guard confirm(title: tf(.stopTitle, ["job": item.name]), body: t(.jobsQuitBody), action: t(.stopButton),
+        guard confirm(title: tf(.stopTitle, ["job": name]), body: t(.jobsQuitBody), action: t(.stopButton),
                       parent: parent) else { return }
-        let tree = stopTree(item.key, before: before)
+        let tree = stopTree(item, before: before)
         // Awake and out of the order first: a suspended window cannot answer the close.
         jobControl.letGo(item.key)
+        tellGateHeStops(tree)
         // No window asked (the job ended while the question was open): no Force Quit offer to wait for (T167).
         guard WorkProbe.askToClose(tree) > 0 else {
-            sayJobs(notReached(item.name))
+            tellGateHeStops(tree, takeBack: true)
+            sayJobs(notReached(name))
             repaintJobs()
             return
         }
-        gateBook.endedByHim(tree.map(\.pid))
-        jobAsked = AskedStop(key: item.key, name: item.name, tree: tree, at: Date())
-        sayJobs(tf(.jobStopAsked, ["job": item.name, "time": Format.duration(jobForceAfter)]), stops: item.key)
+        jobsAsked[item.key] = AskedStop(item: item, tree: tree, at: Date())
+        sayJobs(tf(.jobStopAsked, ["job": name, "time": Format.duration(jobForceAfter)]), stops: item.key)
     } else {
-        guard confirm(title: tf(.stopTitle, ["job": item.name]), body: tf(.jobStopNoWindowWindows, ["job": item.name]),
+        guard confirm(title: tf(.stopTitle, ["job": name]), body: StopWords.withoutWindow(item),
                       action: t(.stopButton), parent: parent),
-              confirm(title: tf(.forceQuitTitle, ["job": item.name]), body: "", action: t(.forceQuitButton),
+              confirm(title: tf(.forceQuitTitle, ["job": name]), body: "", action: t(.forceQuitButton),
                       parent: parent) else { return }
-        let tree = stopTree(item.key, before: before)
+        let tree = stopTree(item, before: before)
         jobControl.letGo(item.key)
-        endJob(name: item.name, tree: tree)
+        endJob(item, tree: tree)
     }
     repaintJobs()
 }
@@ -257,33 +267,33 @@ func stopJob(_ item: WorkItem, parent: HWND? = mainWindow) {
 /// What Stop... reaches, read once its questions are answered: they can stay open for minutes, and the tree read before
 /// them missed a child started meanwhile, which ran on while the page said the job ended (T192 W2). The job's tree now,
 /// plus what is left of `before` and what that started (`WinJobs.stopMembers`).
-func stopTree(_ key: JobKey, before: [WinProcess]) -> [WinProcess] {
+func stopTree(_ item: WorkItem, before: [WinProcess]) -> [WinProcess] {
     readJobs()
     let byKey = Dictionary(jobProcesses.map { (JobKey(pid: $0.pid, started: $0.started), $0) }, uniquingKeysWith: { a, _ in a })
-    return jobControl.stopMembers(of: key, before: before.map { JobKey(pid: $0.pid, started: $0.started) })
+    return jobControl.stopMembers(of: item.key, before: before.map { JobKey(pid: $0.pid, started: $0.started) }, ofChat: item.kind == .claudeSession)
         .compactMap { byKey[$0] }
 }
 
 /// Force Quit… on the row of a job that did not close when asked.
 func forceDrawnJob(_ index: Int) {
-    guard index < drawnJobs.count, let asked = jobAsked, drawnJobs[index].key == asked.key else { return }
-    guard confirm(title: tf(.forceQuitTitle, ["job": asked.name]), body: t(.forceQuitBody), action: t(.forceQuitButton)) else { return }
+    guard let item = drawnJobs[index], let asked = jobsAsked[item.key] else { return }
+    guard confirm(title: tf(.forceQuitTitle, ["job": asked.item.called]), body: t(.forceQuitBody), action: t(.forceQuitButton)) else { return }
     // The dialog keeps the timer's repaints going: by now `drawnJobs` may hold another row at this index, or fewer rows
     // (T160, seen: the asked job closed while the dialog was open and Force Quit ended the next row's job). The asked
     // job's own key, read again now, is the only thing this button may end - with what is left of the tree it was asked
     // to close and what that started since (a root that closed leaves its children: T192 W2).
-    let tree = stopTree(asked.key, before: asked.tree)
-    jobControl.letGo(asked.key)
-    endJob(name: asked.name, tree: tree)
+    let tree = stopTree(asked.item, before: asked.tree)
+    jobControl.letGo(asked.item.key)
+    endJob(asked.item, tree: tree)
     repaintJobs()
 }
 
 /// Ends the tree leaves first, so nothing it started lives on without it. "Force quit" only when none of it runs after:
 /// ending nothing said nothing, and a tree whose root refused while its children ended said done (T167).
-func endJob(name: String, tree: [WinProcess]) {
-    jobAsked = nil
-    let live = tree.filter(WorkProbe.isRunning)
-    gateBook.endedByHim(live.map(\.pid))
+func endJob(_ item: WorkItem, tree: [WinProcess]) {
+    jobsAsked[item.key] = nil
+    let live = tree.filter(WorkProbe.isRunning), name = item.called
+    tellGateHeStops(live)
     // Gone by itself while the questions stood: said so, not as out of reach.
     sayJobs(live.isEmpty ? tf(.quitDone, ["app": name])
         : WorkProbe.endAll(live.reversed()).isEmpty ? tf(.jobForceQuitDone, ["job": name]) : notReached(name))
@@ -294,8 +304,7 @@ func notReached(_ job: String) -> String { tf(.jobNotReached, ["app": ThisApp.na
 
 /// Start an order / Add to order / Add now.
 func addDrawnJob(_ index: Int) {
-    guard index < drawnJobs.count else { return }
-    let item = drawnJobs[index]
+    guard let item = drawnJobs[index] else { return }
     // The order pauses the ones that wait, so it takes their trees as they are now, as Pause does (`pauseJob`): a render
     // its script had started since the last read ran on (T210, the Mac's 3a43030e).
     readJobs()
@@ -309,15 +318,14 @@ func addDrawnJob(_ index: Int) {
 }
 
 func leaveDrawnJob(_ index: Int) {
-    guard index < drawnJobs.count else { return }
-    jobControl.leaveRunning(drawnJobs[index].key)
+    guard let item = drawnJobs[index] else { return }
+    jobControl.leaveRunning(item.key)
     repaintJobs()
 }
 
 /// ↑ (-1), ↓ (+1) on the order card's entry.
 func moveOrderEntry(_ index: Int, by offset: Int) {
-    guard index < drawnOrderKeys.count else { return }
-    let key = drawnOrderKeys[index]
+    guard let key = drawnOrderKeys[index] else { return }
     readJobs()  // the one that waits now is paused as it is now, as in `addDrawnJob`
     jobControl.move(key, by: offset, now: Date(), reading: orderRoom(jobItems ?? []))
     repaintJobs()
@@ -325,8 +333,8 @@ func moveOrderEntry(_ index: Int, by offset: Int) {
 
 /// ✕: out of the order, running again.
 func takeOutOrderEntry(_ index: Int) {
-    guard index < drawnOrderKeys.count else { return }
-    jobControl.remove(drawnOrderKeys[index])
+    guard let key = drawnOrderKeys[index] else { return }
+    jobControl.remove(key)
     repaintJobs()
 }
 
@@ -343,7 +351,7 @@ func resumeAllJobs() {
 let windowsHands = measuringCopy ? JobHands.none : JobHands(pause: WorkProbe.pause, resume: WorkProbe.resume, slow: WorkProbe.slow, unslow: WorkProbe.unslow,
                             save: { held, slowed in
                                 // A dead Steinra's lists the start could not read (W9): woken now, except what this one holds.
-                                let a = JobsFile.held.save(held, late: { old in WorkProbe.resume(old.filter { !held.contains($0) }) })
+                                let a = JobsFile.held.save(held, late: { old in WorkProbe.wakeLeft(old.filter { !held.contains($0) }) })
                                 let b = JobsFile.slowed.save(slowed, late: { giveBackSlowed($0, but: slowed) })
                                 return a == nil && b == nil
                             }, free: WorkProbe.free, look: WorkProbe.read, idle: WorkProbe.idle, folder: WorkProbe.folder)
@@ -410,9 +418,12 @@ func recoverJobs() {
     // Emptied before they are taken up: a crash from here on finds them only on held.json, which wakes them.
     if !kept.isEmpty { JobsFile.kept.save([KeptPause]()) }
     let recovery = KeptPause.recovery(held: held, kept: kept, alive: WorkProbe.alive)
-    WorkProbe.resume(recovery.wake)
+    WorkProbe.wakeLeft(recovery.wake)
     giveBackSlowed(slowed)
     JobsFile.slowed.save([SlowedProcess](), late: { giveBackSlowed($0) })
     // Taking them up writes held.json with only their processes (and slowed.json empty).
-    if recovery.adopt.isEmpty { JobsFile.held.save([JobKey](), late: WorkProbe.resume) } else { jobControl.adopt(recovery.adopt, at: Date()) }
+    if recovery.adopt.isEmpty { JobsFile.held.save([JobKey](), late: WorkProbe.wakeLeft) } else {
+        jobControl.adopt(recovery.adopt, at: Date())
+        WorkProbe.takeOver(recovery.adopt.flatMap(\.processes))
+    }
 }

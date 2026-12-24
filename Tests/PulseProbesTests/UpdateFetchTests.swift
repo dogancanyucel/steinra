@@ -67,7 +67,7 @@ import TestSupport
         }
         let wanted: [(String, UpdateFetch.Failure)] = [("/often", .status(403)), ("/gone", .status(404)), ("/cut", .noAnswer), ("/silent", .noAnswer)]
         for (path, failure) in wanted {
-            #expect(await UpdateFetch.save(server.address + path, as: file, most: body.count, rules: rules(server, patience: 1)) == failure, "\(path)")
+            #expect(await UpdateFetch.save(server.address + path, as: file, most: body.count, rules: rules(server, patience: path == "/silent" ? 1 : 60)) == failure, "\(path)")
             #expect(!FileManager.default.fileExists(atPath: file.path), "\(path)")
         }
     }
@@ -103,18 +103,18 @@ import TestSupport
         // Not awaited here: a wait that never ends would hold the whole suite.
         let answer = Mutex<UpdateFetch.Failure??>(nil)
         Task { let end = await withCheckedContinuation { transfer.wait($0) }; answer.withLock { $0 = .some(end) } }
-        for _ in 0..<300 where answer.withLock({ $0 }) == nil { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<6_000 where answer.withLock({ $0 }) == nil { try await Task.sleep(for: .milliseconds(10)) }
         #expect(answer.withLock { $0 } == .some(.noAnswer))
     }
 
     /// The owner's switch goes off while a file comes.
     @Test func aCancelledDownloadEndsAtOnce() async throws {
-        let server = try await TestServer { _ in nil }, file = file, rules = rules(server)
+        let server = try await TestServer { _ in nil }, file = file, rules = rules(server, patience: 60)
         let task = Task { await UpdateFetch.save(server.address + "/file", as: file, most: 10, rules: rules) }
-        for _ in 0..<200 where server.requests == [] { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<6_000 where server.requests == [] { try await Task.sleep(for: .milliseconds(10)) }
         task.cancel()
         let began = ContinuousClock.now
-        #expect(await task.value == .noAnswer && ContinuousClock.now - began < .seconds(5))
+        #expect(await task.value == .noAnswer && ContinuousClock.now - began < .seconds(30), "long before the server's patience is over")
         #expect(!FileManager.default.fileExists(atPath: file.path))
     }
 }

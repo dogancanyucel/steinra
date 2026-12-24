@@ -33,6 +33,37 @@ import WinSDK
         #expect(written == JobKey(pid: me, started: row.started))
     }
 
+    /// T276: My jobs says of a program what Free up memory and Task Manager say. Half a gigabyte Windows has promised this very process, and no one has touched, is none of it.
+    @Test func aRowsMemoryIsWhatLiesInMemory() throws {
+        let me = Int32(GetCurrentProcessId())
+        func mine() throws -> UInt64 { try #require(WorkProbe.read()?.first { $0.pid == me }).bytes }
+        let before = try mine(), size = SIZE_T(512 << 20)
+        let block = try #require(VirtualAlloc(nil, size, DWORD(MEM_COMMIT | MEM_RESERVE), DWORD(PAGE_READWRITE)))
+        defer { VirtualFree(block, 0, DWORD(MEM_RELEASE)) }
+        // Other tests of this process run beside it.
+        #expect(try mine() < before + 384 << 20, "promised, not used")
+        for at in stride(from: 0, to: Int(size), by: 4096) { block.storeBytes(of: 1, toByteOffset: at, as: UInt8.self) }
+        #expect(try mine() > 400 << 20, "used")
+    }
+
+    /// T276: what a job holds of the memory is counted by two offsets more: this process's own against what Windows says of it by its documented call. A file two programs share counts once.
+    @Test func whatAProcessHoldsInMemoryIsWindowsOwnNumber() throws {
+        var counters = PROCESS_MEMORY_COUNTERS()
+        counters.cb = DWORD(MemoryLayout<PROCESS_MEMORY_COUNTERS>.size)
+        var own: UInt64 = 0, all: UInt64 = 0
+        #expect(WorkProbe.walk { pid, _, field in
+            guard pid == Int32(GetCurrentProcessId()) else { return true }
+            (own, all) = (UInt64(field(WorkProbe.Layout.ownInMemory)), UInt64(field(WorkProbe.Layout.inMemory)))
+            return false
+        })
+        try #require(K32GetProcessMemoryInfo(GetCurrentProcess(), &counters, counters.cb))
+        let said = UInt64(counters.WorkingSetSize)
+        #expect(all > said / 2 && all < said * 2, "\(all) read, \(said) said")
+        #expect(own > 1 << 20 && own < all, "\(own) of \(all)")
+        #expect(WorkProbe.inMemory([(own: 100, all: 5_100), (own: 200, all: 5_200), (own: 30, all: 40)]) == 5_330, "the model both read is there once")
+        #expect(WorkProbe.inMemory([]) == 0 && WorkProbe.inMemory([(own: 9, all: 7)]) == 9, "read at two moments, the part may pass the whole")
+    }
+
     /// T229: a process's own word of who started it, of a 64-bit program and a 32-bit one, and of this very process against what it knows of itself.
     @Test func aProcessSaysWhichChatStartedIt() throws {
         let mine = try #require(WorkProbe.environment(Int32(GetCurrentProcessId())))
@@ -57,6 +88,14 @@ import WinSDK
         #expect(WorkProbe.startedBy(JobKey(pid: 4, started: Date())) == nil, "Windows' own does not say")
     }
 
+    /// T229: what Windows holds for a program that Git Bash started, as measured: not "no chat", or the row of every `tail` and `make` of a chat was gone.
+    @Test func aGitBashProgramDoesNotSayWhoStartedIt() {
+        let stub = ["MSYSTEM=MINGW64", "PATH=C:/x", "SYSTEMDRIVE=C:", "SYSTEMROOT=C:/Windows", "WINDIR=C:/Windows"]
+        #expect(WorkProbe.said(in: stub) == nil)
+        #expect(WorkProbe.said(in: stub + ["UserProfile=C:/Users/me"]) == .noChat)
+        #expect(WorkProbe.said(in: stub + ["CLAUDE_CODE_SESSION_ID=s"]) == .chat(["s"]) && WorkProbe.said(in: []) == nil)
+    }
+
     /// T184: a read keeps each settled process's path (`PathMemo`), and the path a later read gives from it is the one
     /// Windows gives when asked again.
     @Test func aReadRemembersPathsWindowsStillGives() throws {
@@ -67,7 +106,9 @@ import WinSDK
         #expect(WorkProbe.rememberedPaths >= settled.count)
         let asked = settled.filter { !WorkProbe.imagePath($0.pid).isEmpty }
         #expect(asked.count > 20)
-        #expect(asked.allSatisfy { WorkProbe.imagePath($0.pid) == $0.path })
+        // One that has ended since says nothing; and an install moves the gate's running command aside, whose path is then another (red once beside one, 2026-12-24).
+        let moved = asked.map { (was: $0.path, now: WorkProbe.imagePath($0.pid)) }.filter { !$0.now.isEmpty && $0.now != $0.was && !$0.now.contains("steinra-old-gate") }
+        #expect(moved.isEmpty, "\(moved.map { $0.was + " -> " + $0.now })")
     }
 
     /// T117: the path-free list gives this process the same parent and start time as the full read, with no path.
@@ -359,10 +400,16 @@ import WinSDK
             defer { CloseHandle(h) }
             try #require(AssignProcessToJobObject(job, h), "the child joined the job")
         }
-        Sleep(1000)
-        let rows = try #require(WorkProbe.read())
+        // Until each is at its loop: a PowerShell still starting on a loaded laptop was not held by the pause (T254's last red round, after a second's wait).
+        let pids = Set([a, b, alone].map(\.processIdentifier)), deadline = Date().addingTimeInterval(60)
+        var rows = try #require(WorkProbe.read())
+        while rows.filter({ pids.contains($0.pid) && $0.cpuNanos > 1_500_000_000 }).count < 3, Date() < deadline {
+            Sleep(200)
+            rows = try #require(WorkProbe.read())
+        }
         let keys = [a, b, alone].map { p in JobKey(pid: p.processIdentifier, started: rows.first { $0.pid == p.processIdentifier }?.started) }
-        #expect(WorkProbe.pause(keys) == keys)
+        // By the count, as before Windows 11 and by another tool; a pause Steinra holds only Steinra ends (`BoundPauseTests`).
+        #expect(WorkProbe.setPaused(true, keys.map(WorkProbe.process)) == 3)
         func suspended(_ p: Process) -> Bool? { WorkProbe.read()?.first { $0.pid == p.processIdentifier }?.isSuspended }
         // The pause holds before any wake: otherwise the wake below proves nothing.
         #expect([a, b, alone].map(suspended) == [true, true, true])

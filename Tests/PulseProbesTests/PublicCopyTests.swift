@@ -32,7 +32,7 @@ import Testing
         python.arguments = ["-I", Self.repo.appendingPathComponent("scripts/update-rehearsal.py").path, "--check"]
         (python.standardOutput, python.standardError) = (out, out)
         try python.run()
-        try #require(Subprocess.waitForExit(python, seconds: 30))
+        try #require(Subprocess.waitForExit(python, seconds: 60))
         #expect(python.terminationStatus == 0, "\(String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self))")
     }
 

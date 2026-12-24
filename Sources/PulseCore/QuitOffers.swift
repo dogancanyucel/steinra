@@ -1,3 +1,5 @@
+import Foundation
+
 /// The "still running — Quit" cards Background items and Open at login show after the owner switched off an app's
 /// helper or login entry (owner, 2026-11-12: the app's menu bar icon stayed after its daemon was stopped).
 ///
@@ -11,6 +13,10 @@ public struct QuitOffers: Sendable, Equatable {
     public private(set) var apps: [RunningApp] = []
     /// The places of the ones asked to quit whose answer is not in yet; their buttons wait.
     public private(set) var quitting: Set<String> = []
+    /// The places of the ones he was told a job may run in (`held`), and when: until one is quit or its job has ended, and no longer than `toldHolds`.
+    private var told: [String: Date] = [:]
+    /// Time to look at My jobs, where the sentence sends him, and to come back. It held for good: days later one press took the app with another job in it, and not a word (T284).
+    static let toldHolds: TimeInterval = 300
 
     public init() {}
 
@@ -34,6 +40,8 @@ public struct QuitOffers: Sendable, Equatable {
     /// What the page says about a quit request; PulseText writes it.
     public enum News: Sendable, Equatable {
         case asking(String), quit(String), stillOpen(String), cameBack(String)
+        /// It was not asked: a job of his runs in it, and he had not been told so (`RunningList.hosts`).
+        case mayRunAJob(String)
 
         public init(_ outcome: QuitOutcome, _ name: String) {
             switch outcome {
@@ -50,10 +58,22 @@ public struct QuitOffers: Sendable, Equatable {
         return .asking(app.name)
     }
 
+    /// Why his Quit does not ask the app yet: a job of his runs in it. These pages quit at one press, and an editor went with the build in its terminal without a word of it (T285).
+    /// Told a moment ago, it is his to quit: nil, as with an app no job runs in.
+    /// - hosts: the apps his jobs run in now (`RunningList.hosts`).
+    public mutating func held(_ app: RunningApp, hosts: Set<String>, now: Date = Date()) -> News? {
+        guard hosts.contains(app.path) else { told[app.path] = nil; return nil }
+        if let at = told[app.path], at.isWithin(Self.toldHolds, of: now) { return nil }
+        told[app.path] = now
+        quitting.remove(app.path)
+        return .mayRunAJob(app.name)
+    }
+
     /// The wait is over. Only an app that ended and stayed away loses its card: one still open, or one something
     /// opened again (T58), keeps its Quit. Returns what the page says now.
     public mutating func settled(_ app: RunningApp, _ outcome: QuitOutcome) -> News {
         quitting.remove(app.path)
+        told[app.path] = nil
         if outcome == .gone { apps.removeAll { $0.path == app.path } }
         return News(outcome, app.name)
     }

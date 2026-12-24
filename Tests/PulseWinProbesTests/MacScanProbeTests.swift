@@ -142,7 +142,7 @@ import Testing
     /// The app target has no test module: that its pages ask these rules is read from their sources.
     @Test func thePagesAskTheRules() throws {
         let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources/PulseWin")
-        for (page, words) in [("DiskPage.swift", ["WinDiskRules.ticks(diskTicked, rescanned: g, seen: diskSeen)", "WinDiskWords.result(lastCleanSelection, cleaned.failures,", "places: winPlaces, own: mine, offered: DiskFolders.offeredElsewhere(places))", "programs.map { $0.flatMap(\\.places) }"]),
+        for (page, words) in [("DiskPage.swift", ["WinDiskRules.ticks(diskTicked, rescanned: g, seen: diskSeen)", "WinDiskWords.result(lastCleanSelection, cleaned.failures,", "places: winPlaces, own: mine, offered: DiskFolders.keptOffLargeFiles(places),", "programs.map { $0.flatMap(\\.places) }"]),
                               ("LoginPage.swift", ["WinFreeUp.rows([program],"]), ("BackgroundPage.swift", ["WinBackground.stillOpen(item, among:", "item.running ? (factLine([t(.bgStateDisabled), t(.commonRunning)])"]), ("UpdatesApps.swift", ["let running = WinFreeUp.rows(open,", "WinApps.open(running, "]),
                               ("FreeUpMemoryPage.swift", ["WinFreeUp.runningNow(waiting.program, in: programs)", "WinFreeUp.runningNow(offer, in: programs)"])] {
             let source = try String(contentsOf: folder.appendingPathComponent(page), encoding: .utf8)

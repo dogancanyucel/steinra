@@ -9,7 +9,7 @@ import Foundation
 /// T94 (owner 2026-12-05): a hot chip counts as red too — the hottest SoC die at `Heat.hotAt` or above — and calm needs
 /// it below `Heat.coolBelow` as well as normal pressure. T147 (owner 2026-12-18): while only the chip is hot, the job
 /// eased off first is the one using the most CPU (`hottestFirst`), not the least needed one: the heat came from a Blender
-/// at 300 % while Cairn's idle build was paused for it.
+/// at 300 % while Cairn's idle build was paused for it. T285: red memory asks only the jobs that hold some (`memoryFloor`).
 ///
 /// Pure: it decides one change per look, the caller sends it. Slowing frees no memory and a paused job keeps its
 /// memory — both only stop a job from growing and give the CPU and GPU to the others; that is why it goes step by step.
@@ -26,12 +26,14 @@ public struct Conductor: Sendable, Equatable {
         public var place: Int?
         /// CPU % over the last read (its tree's for a gate job); nil before two reads.
         public var cpu: Double?
+        /// What its tree holds in memory; nil when unread.
+        public var bytes: UInt64?
         /// Of the project the owner put first (T209): eased off for red memory after every other, for heat never.
         public var isFirst: Bool
         /// Runs slowed already, for that project: the next step on it is the pause.
         public var isSlowed: Bool
-        public init(key: JobKey, place: Int?, cpu: Double? = nil, isFirst: Bool = false, isSlowed: Bool = false) {
-            self.key = key; self.place = place; self.cpu = cpu; self.isFirst = isFirst; self.isSlowed = isSlowed
+        public init(key: JobKey, place: Int?, cpu: Double? = nil, bytes: UInt64? = nil, isFirst: Bool = false, isSlowed: Bool = false) {
+            self.key = key; self.place = place; self.cpu = cpu; self.bytes = bytes; self.isFirst = isFirst; self.isSlowed = isSlowed
         }
     }
 
@@ -90,6 +92,25 @@ public struct Conductor: Sendable, Equatable {
 
     /// Below this a job adds little heat: easing it off cools nothing and only stalls its agent (T147).
     public static let heatFloor = ActiveWork.busyPercent
+
+    /// Red memory, the same: a job that holds less is left alone, and is not the one left at full speed in place of those that hold more. An 85 MB
+    /// game copy, the older of two, kept the laptop's one suite paused, and the suite's own 6.3 GB kept memory red: nothing would have ended it
+    /// (T285). Of 327 gate runs on that laptop 99 peaked under it and 5 between it and its double.
+    public static let memoryFloor: UInt64 = 256 << 20
+
+    /// What one look hands over, on the Mac and on Windows: each job's processor use and memory by its row, or by `uses` for one no row tells (a gate job's program, a
+    /// render's wrapper). The Mac's own hand-over left the memory out, so a small old job kept the one that held it paused there after the laptop's was fixed (T288).
+    /// - weighs: false for a check's own jobs, shells and pings of a few MB, each of which counts there as a build does (`--order-selftest`, `WinJobs.only`).
+    public static func jobs(_ keys: [JobKey], work: [WorkItem], uses: [Int32: ActiveWork.Use] = [:], weighs: Bool = true,
+                            place: (JobKey) -> Int?, isFirst: (JobKey) -> Bool, isSlowed: (JobKey) -> Bool) -> [Job] {
+        let rows = Dictionary(work.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
+        return keys.map { key in
+            let row = rows[key], use = uses[key.pid], bytes = row?.bytes ?? use?.bytes ?? 0
+            // 0 is unread: no running program holds nothing.
+            return Job(key: key, place: place(key), cpu: row.map(\.reachablePercent) ?? use?.cpuPercent, bytes: weighs && bytes > 0 ? bytes : nil,
+                       isFirst: isFirst(key), isSlowed: isSlowed(key))
+        }
+    }
 
     /// Hot chip, normal memory: the jobs using the most CPU first, down to `heatFloor`. The order's #1 is the owner's own
     /// choice of most needed and is left out; without an order the job making the heat may be eased off, oldest or not.
@@ -150,7 +171,14 @@ public struct Conductor: Sendable, Equatable {
             steps.removeAll { $0.key == key }
             return .free(key)
         }
-        if !hold, let key = Self.mostNeeded(jobs, byAge: cool), levels[key] != nil,
+        // Whom red memory asks. One with the owner's own word counts whatever it holds, and so does one eased off already: Windows empties a paused job's
+        // memory, and left out for that it would wait for calm with nothing at work. One slowed for heat still runs, and counts by what it holds.
+        let weighed = jobs.filter {
+            $0.place != nil || $0.isFirst || $0.bytes.map { $0 >= Self.memoryFloor } ?? true
+                || levels[$0.key] == .paused || (levels[$0.key] != nil && !forHeat.contains($0.key))
+        }
+        let holding = Set(weighed.map(\.key))
+        if !hold, let key = Self.mostNeeded(weighed, byAge: cool), levels[key] != nil,
            !forHeat.contains(key) || pressure == .critical || jobs.contains(where: { $0.key == key && $0.place == 0 }) {
             if forHeat.contains(key) { lastStep = now }
             levels[key] = nil
@@ -161,13 +189,16 @@ public struct Conductor: Sendable, Equatable {
         case .critical:
             calmSince = nil
             if let lastStep, now.timeIntervalSince(lastStep) < Self.stepEvery { return nil }
-            let pool = jobs.filter { !spared.contains($0.key) }
-            // Red memory: the least needed first, as ever. Only the chip hot: the job making the heat first (T147).
-            let ranked = pressure != .critical && Heat.isHot(heat) ? Self.hottestFirst(pool) : Self.leastNeededFirst(pool)
+            let asked = jobs.filter { !spared.contains($0.key) }
+            // Red memory: the least needed first, as ever. Only the chip hot: the job making the heat first (T147). Both: after those that hold the memory
+            // the small ones that make the heat, slowed and never paused: the red of one long job would keep them stopped long after the chip is cool.
+            let ranked = pressure != .critical ? Self.hottestFirst(asked)
+                : Self.leastNeededFirst(asked.filter { holding.contains($0.key) })
+                    + (Heat.isHot(heat) ? Self.hottestFirst(asked.filter { !holding.contains($0.key) && levels[$0.key] == nil && !$0.isSlowed }) : [])
             guard let key = ranked.first(where: { levels[$0] != .paused }) else { return nil }
             let to: Level = levels[key] == nil && jobs.first(where: { $0.key == key })?.isSlowed != true ? .slowed : .paused
             levels[key] = to
-            if pressure != .critical { forHeat.insert(key) }
+            if pressure != .critical || !holding.contains(key) { forHeat.insert(key) }
             steps.append((key, to))
             lastStep = now
             return to == .slowed ? .slow(key) : .pause(key)

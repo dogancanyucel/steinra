@@ -12,6 +12,15 @@ public enum WinHealthWords {
         return verdict + "\n" + tf(.healthSmartLifeWindows, ["percent": Format.percent(Double(life))])
     }
 
+    /// T287: on or off, and what it would give while it is off.
+    public static func compression(_ state: WinCompression?) -> String {
+        switch state {
+        case .on: t(.compressionOn)
+        case .off: t(.compressionOff) + "\n" + t(.compressionWhy)
+        case nil: t(.healthNotRead)
+        }
+    }
+
     /// The share of design capacity a full charge holds, why a low one matters, and the cycle count when it is kept.
     public static func battery(percent: Double?, cycles: Int?) -> String {
         var lines: [String] = []

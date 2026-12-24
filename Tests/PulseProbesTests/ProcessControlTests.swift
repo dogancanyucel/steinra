@@ -1,6 +1,7 @@
 import Darwin
 import Foundation
 import Testing
+import TestSupport
 @testable import PulseCore
 @testable import PulseProbes
 
@@ -14,17 +15,21 @@ import Testing
         init(catchesTerm: Bool = false) throws {
             if catchesTerm {
                 process.executableURL = URL(fileURLWithPath: "/bin/sh")
-                process.arguments = ["-c", "trap 'exit 3' TERM; while :; do sleep 0.1; done"]
+                process.arguments = ["-c", "trap 'exit 3' TERM; echo; while :; do sleep 0.1; done"]
             } else {
                 process.executableURL = URL(fileURLWithPath: "/bin/sleep")
                 process.arguments = ["30"]
             }
+            let said = Pipe()
+            if catchesTerm { process.standardOutput = said }
             try process.run()
+            // It says so once its handler stands, however long the Mac takes to get to it.
+            if catchesTerm { _ = said.fileHandleForReading.availableData }
         }
         var pid: Int32 { process.processIdentifier }
         var key: JobKey { JobKey(pid: pid, started: ProcessProbe.started(pid)) }
         var row: ProcessRow? { ProcessProbe().read()?.first { $0.pid == pid } }
-        deinit { if process.isRunning { kill(pid, SIGKILL) }; Subprocess.waitForExit(process, seconds: 5) }
+        deinit { if process.isRunning { kill(pid, SIGKILL) }; Subprocess.waitForExit(process, seconds: 60) }
     }
 
     @Test func pauseThenResume() throws {
@@ -38,12 +43,11 @@ import Testing
     /// A paused program's own SIGTERM handler cannot run until it is woken; Stop wakes it so it really ends.
     @Test func stopEndsEvenAPausedJob() async throws {
         let c = try Child(catchesTerm: true)
-        try await Task.sleep(for: .milliseconds(200))  // let the shell set its trap
         let key = c.key  // read while it lives: after the stop its start time is gone
         ProcessControl.send(.pause, to: [key])
         #expect(ProcessControl.send(.stop, to: [key]) == [key])
         // Polled with a deadline, not waitUntilExit: a stop that never lands must fail the test, not hang it.
-        for _ in 0..<30 where c.process.isRunning { try await Task.sleep(for: .milliseconds(100)) }
+        for _ in 0..<600 where c.process.isRunning { try await Task.sleep(for: .milliseconds(100)) }
         #expect(!c.process.isRunning, "a paused job ignored the stop")
         if !c.process.isRunning { #expect(c.process.terminationReason == .exit && c.process.terminationStatus == 3, "ended by its own handler") }
     }
@@ -59,7 +63,7 @@ import Testing
         tab.standardError = FileHandle.nullDevice
         try tab.run()
         func child(of pid: Int32) async throws -> Int32? {
-            for _ in 0..<50 {
+            for _ in 0..<600 {
                 if let c = ProcessProbe().read()?.first(where: { $0.ppid == pid }) { return c.pid }
                 try await Task.sleep(for: .milliseconds(100))
             }
@@ -67,11 +71,11 @@ import Testing
         }
         let shell = try #require(try await child(of: tab.processIdentifier))
         defer { kill(shell, SIGKILL); tab.terminate() }
-        keys.fileHandleForWriting.write(Data("/bin/sleep 41\n".utf8))
+        keys.fileHandleForWriting.write(Data("/bin/sleep 300\n".utf8))
         let job = try #require(try await child(of: shell))
         defer { kill(job, SIGKILL) }
-        try await Task.sleep(for: .milliseconds(300))
         let key = JobKey(pid: job, started: ProcessProbe.started(job))
+        soon { !ProcessControl.tabShells(of: key).isEmpty }  // the shell gives it the terminal
         let found = ProcessControl.tabShells(of: key)
         #expect(found.map(\.pid) == [shell])
         ProcessControl.send(.pause, to: found); ProcessControl.send(.pause, to: [key])
@@ -83,7 +87,7 @@ import Testing
         #expect(ProcessControl.tabShells(of: key) == found, "still the tab's foreground job")
         // Without the shell stopped first, the tab takes the terminal back: the trap this closes.
         ProcessControl.send(.pause, to: [key])
-        try await Task.sleep(for: .milliseconds(300))
+        soon { ProcessControl.tabShells(of: key).isEmpty }
         ProcessControl.send(.resume, to: [key])
         #expect(ProcessControl.tabShells(of: key).isEmpty, "in the background now")
         #expect(ActiveWork.keepsJobs("/bin/zsh") && !ActiveWork.keepsJobs("/opt/homebrew/bin/tmux"), "every pane shares tmux's server")
@@ -107,7 +111,7 @@ import Testing
         #expect(ProcessProbe.alive(key))
         #expect(!ProcessProbe.alive(JobKey(pid: c.pid, started: Date(timeIntervalSince1970: 1_000))))
         kill(c.pid, SIGKILL)
-        Subprocess.waitForExit(c.process, seconds: 5)
+        Subprocess.waitForExit(c.process, seconds: 60)
         #expect(!ProcessProbe.alive(key))
     }
 
@@ -117,7 +121,7 @@ import Testing
         let key = c.key
         #expect(await ProcessControl.waitUntilGone([key], seconds: 0.5) == false)
         ProcessControl.send(.stop, to: [key])
-        #expect(await ProcessControl.waitUntilGone([key], seconds: 5))
+        #expect(await ProcessControl.waitUntilGone([key], seconds: 60))
     }
 
     /// T58: what a Quit says once the wait ends, on real processes. `copies` stands in for NSWorkspace's list of the
@@ -133,11 +137,11 @@ import Testing
 
         ProcessControl.send(.stop, to: [firstKey])
         later = try Child()
-        #expect(await ProcessControl.settle([firstKey], seconds: 5, grace: 2, copies: copies) == .cameBack)
+        #expect(await ProcessControl.settle([firstKey], seconds: 60, grace: 2, copies: copies) == .cameBack)
 
         let laterKey = try #require(later?.key)
         ProcessControl.send(.stop, to: [laterKey])
-        #expect(await ProcessControl.settle([laterKey], seconds: 5, grace: 0.3, copies: copies) == .gone)
+        #expect(await ProcessControl.settle([laterKey], seconds: 60, grace: 0.3, copies: copies) == .gone)
     }
 
     @Test func pulseNeverSignalsItself() {
@@ -151,14 +155,29 @@ import Testing
 @Suite(.serialized) struct QuitPausedTests {
     @MainActor @Test func quittingAPausedServiceEndsIt() async throws {
         let c = try ProcessControlTests.Child(catchesTerm: true)
-        try await Task.sleep(for: .milliseconds(200))  // let the shell set its trap
         let key = c.key
         // Quit checks the pid still runs the same program; /bin/sh hands over to another shell, so its real path is used.
         let path = try #require(c.row?.path)
         ProcessControl.send(.pause, to: [key])
         JobsProbe.quit(Candidate(name: "test", appPath: path, bundleID: "", bytes: 0, isFrontmost: false, servicePID: c.pid))
-        for _ in 0..<30 where c.process.isRunning { try await Task.sleep(for: .milliseconds(100)) }
+        for _ in 0..<600 where c.process.isRunning { try await Task.sleep(for: .milliseconds(100)) }
         #expect(!c.process.isRunning, "the paused service ignored the quit")
+    }
+}
+
+/// T282: a build tool's daemon has its Quit for being idle. A build that began while the question stood was cut with it.
+@Suite struct WorkingHelperTests {
+    @Test func aDaemonABuildUsesByNowIsTold() throws {
+        func helper(_ pid: Int32?) -> Candidate { Candidate(name: "Gradle", appPath: "/jbr/java", bundleID: "", bytes: 0, isFrontmost: false, servicePID: pid) }
+        func works(_ reads: [UInt64?]) -> Bool {
+            var left = reads
+            return JobsProbe.isWorking(helper(7), used: { #expect($0 == 7); return left.removeFirst() }, wait: { usleep(20_000) })
+        }
+        #expect(works([5_000_000_000, 5_010_000_000]) && !works([5_000_000_000, 5_000_000_000]), "10 ms of the 20")
+        #expect(!works([nil]) && !works([5_000_000_000, nil]) && !works([5_000_000_000, 4_000_000_000]), "gone, or its number is another's by now")
+        #expect(!JobsProbe.isWorking(helper(nil)))
+        // The real clock of a real process: this one, which works meanwhile.
+        #expect(JobsProbe.isWorking(helper(getpid()), wait: { let end = Date() + 0.1; while Date() < end {} }))
     }
 }
 

@@ -164,48 +164,6 @@ public enum Progress {
 
 }
 
-public enum RunningNow {
-    /// The bullet lines under "## Running now" in a contextwindows.md, without the lines that say nothing runs.
-    public static func lines(_ markdown: String) -> [String] {
-        var inSection = false, out: [String] = []
-        for raw in markdown.split(separator: "\n", omittingEmptySubsequences: false) {
-            let line = raw.trimmingCharacters(in: .whitespaces)
-            if line.hasPrefix("## ") { inSection = line.lowercased().hasPrefix("## running now"); continue }
-            guard inSection, line.hasPrefix("- ") else { continue }
-            let text = String(line.dropFirst(2))
-            if saysNothingRuns(text) { continue }
-            out.append(text)
-        }
-        return out
-    }
-
-    /// A note as My jobs draws it: the inline Markdown agents write (`**bold**`, `` `code` ``, `_italic_`) rendered, so
-    /// the page no longer shows the asterisks and backticks (seen 2026-11-27). Links are dropped: a note comes from
-    /// another project's file, so it is not trusted, and a click in Steinra must never open a page. Off Darwin
-    /// (the Windows build) the text stays plain: Markdown parsing is in Apple's Foundation only.
-    public static func display(_ text: String) -> AttributedString {
-        #if canImport(Darwin)
-        if var styled = try? AttributedString(markdown: text,
-                                              options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) {
-            for range in styled.runs.filter({ $0.link != nil }).map(\.range) { styled[range].link = nil }
-            return styled
-        }
-        #endif
-        return AttributedString(text)
-    }
-
-    /// Agents mark an empty section in more than one way — "Nothing of this chat runs.", "(none)", "None." — and the
-    /// page showed "(none)" as a running job (2026-11-17). The first word decides, so a job named "nothingburger" is
-    /// still a job. "No heavy job is running." takes two: "no" first and "run" after it.
-    static func saysNothingRuns(_ text: String) -> Bool {
-        let low = text.lowercased(), first = low.split(whereSeparator: { !$0.isLetter }).first.map(String.init) ?? ""
-        // "No frames yet - render s12 running" is a job: only the first clause says that none is.
-        let clause = low.split(whereSeparator: { ",.;:·-–—(".contains($0) }).first ?? ""
-        return first == "nothing" || first == "none" || first.isEmpty
-            || (low.hasPrefix("no ") && clause.split(separator: " ").contains { $0.hasPrefix("run") })
-    }
-}
-
 /// An app — or a macOS background service — Pulse may suggest closing to free memory.
 public struct Candidate: Sendable, Equatable, Identifiable, Hashable {
     /// The app's name; for a background service its executable's ("mediaanalysisd") — PulseText's `title` names both.
@@ -216,10 +174,12 @@ public struct Candidate: Sendable, Equatable, Identifiable, Hashable {
     public var isFrontmost: Bool
     /// Set for a background service: it is ended with SIGTERM by pid, and launchd starts it again when needed.
     public var servicePID: Int32?
+    /// Set for a simulator that stands open (`OpenSimulator`): the start of it he was asked about. `appPath` is its device's folder.
+    public var simulator: JobKey?
     public var id: String { servicePID.map { "pid:\($0)" } ?? (bundleID.isEmpty ? appPath : bundleID) }
-    public init(name: String, appPath: String, bundleID: String, bytes: UInt64, isFrontmost: Bool, servicePID: Int32? = nil) {
+    public init(name: String, appPath: String, bundleID: String, bytes: UInt64, isFrontmost: Bool, servicePID: Int32? = nil, simulator: JobKey? = nil) {
         self.name = name; self.appPath = appPath; self.bundleID = bundleID; self.bytes = bytes; self.isFrontmost = isFrontmost
-        self.servicePID = servicePID
+        self.servicePID = servicePID; self.simulator = simulator
     }
 }
 
@@ -234,12 +194,14 @@ public enum SafeServices {
         "siriknowledged", "knowledge-agent", "suggestd",
     ]
 
+    /// macOS's own copy of one: each simulator's system has a Spotlight and a Siri of its own, which stood here as the Mac's (T272).
+    static func isOne(_ path: String) -> Bool { names.contains(String(path.lastPathPart)) && Grouper.isSystemPath(path) }
+
     /// Background services of the owner's own user worth suggesting (≥ 100 MB), from the process list.
     public static func candidates(_ rows: [ProcessRow], myUID: UInt32, minBytes: UInt64 = 100 << 20) -> [Candidate] {
         rows.compactMap { r in
-            let exe = String(r.path.lastPathPart)
-            guard r.uid == myUID, names.contains(exe), r.footprint >= minBytes else { return nil }
-            return Candidate(name: exe, appPath: r.path, bundleID: "", bytes: r.footprint, isFrontmost: false, servicePID: r.pid)
+            guard r.uid == myUID, isOne(r.path), r.footprint >= minBytes else { return nil }
+            return Candidate(name: String(r.path.lastPathPart), appPath: r.path, bundleID: "", bytes: r.footprint, isFrontmost: false, servicePID: r.pid)
         }
     }
 }
@@ -248,7 +210,7 @@ public enum FreeUpPlanner {
     /// Never suggested: what the owner is working with (Claude sessions), what keeps jobs alive (Blender, Unreal, Python
     /// jobs are judged by the Jobs list, not closed for memory), the Finder, Pulse itself and anything Apple's own.
     public static func isProtected(_ c: Candidate) -> Bool {
-        if c.servicePID != nil { return false }  // only services from SafeServices ever become candidates
+        if c.servicePID != nil || c.simulator != nil { return false }  // only services from SafeServices and simulators left open ever become candidates
         let id = c.bundleID.lowercased(), name = c.name.lowercased()
         return id.hasPrefix("com.apple.") || id == ThisApp.bundleID || id.contains("anthropic") || name == "claude"
             || RunningList.mayHoldJobs(c.name)

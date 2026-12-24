@@ -2,7 +2,7 @@
 // label along the top edge (Strip.swift), the Mac's preview under it (Preview.swift) and the main window
 // (FreeUpMemoryPage.swift), on the shared PulseCore and PulseText.
 // Flags: `--exit-after <s>`, `--log <file>` (rectangles, DWM and PDH answers, language, first readings),
-// `--force-warning`, `--force-notify-off` (Weekly report's notifications-off card), `--force-aura-usb` (the Laptop page's colour card as on a USB Aura keyboard), `--show-main`, `--page free-up`, `--open-preview`, `--backdrop <n>`, `--alert-selftest` (one test
+// `--force-warning`, `--force-compression-off` (Free up memory's card), `--force-notify-off` (Weekly report's notifications-off card), `--force-aura-usb` (the Laptop page's colour card as on a USB Aura keyboard), `--show-main`, `--page free-up`, `--open-preview`, `--backdrop <n>`, `--alert-selftest` (one test
 // alert through the real pressure rule into the alert log, as the Mac's); `STEINRA_LANGUAGE=tr` shows a translation;
 // `--background` (the sign-in task, the gate's and Windows' restarts: a second copy then shows nothing); `--crash-after <s>` (T90's
 // check that Windows restarts a crashed Steinra; it must run 60 s first); `--update-search-log <file>` (T94's search).
@@ -95,6 +95,7 @@ guard let catalogs = Catalogs.folder() else {
     Catalogs.missing()
 }
 Strings.directory = catalogs
+Strings.prepare = { language, sentences in LineBreaks.scripts.contains(language.rawValue) ? sentences.mapValues { LineBreaks.marked($0, language: language.rawValue) } : sentences }
 loadLanguagePick()
 // The last Steinra may have died holding jobs paused or slowed (a crash, End task): wake them first.
 if !measuringCopy { recoverJobs() }
@@ -113,12 +114,14 @@ registerClass(previewClass, previewProcedure, background: nil)
 registerClass(mainClass, mainProcedure, background: nil)
 
 // Tool windows have no taskbar button and no Alt+Tab entry; topmost keeps the strip and the preview above other windows.
-strip = CreateWindowExW(DWORD(WS_EX_TOOLWINDOW | WS_EX_TOPMOST), stripClass, wideForever(ThisApp.name), WS_POPUP,
+strip = CreateWindowExW(WindowOrder.stripStyle, stripClass, wideForever(ThisApp.name), WS_POPUP,
                         0, 0, 10, 10, nil, nil, GetModuleHandleW(nil), nil)
 guard let stripWindow = strip else { fatalError("CreateWindowExW(strip) failed: \(GetLastError())") }
 // A Steinra run as administrator still opens its main window for a normal launch's click on the pin: Windows drops a
 // message from a lower integrity level unless the window lets that one message in (T192 W8).
 ChangeWindowMessageFilterEx(stripWindow, showMainMessage, DWORD(MSGFLT_ALLOW), nil)
+// And the wake a paused job's `steinra run` asks for (T278).
+ChangeWindowMessageFilterEx(stripWindow, wakeJobMessage, DWORD(MSGFLT_ALLOW), nil)
 preview = CreateWindowExW(DWORD(WS_EX_TOOLWINDOW | WS_EX_TOPMOST), previewClass, wideForever(ThisApp.name), WS_POPUP,
                           0, 0, 10, 10, nil, nil, GetModuleHandleW(nil), nil)
 mainWindow = CreateWindowExW(0, mainClass, wideForever(ThisApp.name), DWORD(WS_OVERLAPPEDWINDOW),
@@ -148,6 +151,9 @@ if !measuringCopy {
 }
 refreshLabel()
 ShowWindow(stripWindow, SW_SHOWNOACTIVATE)
+// The strip is drawn before the look, which reads every process: he does not wait for it, and whoever asks the gate not for the first tick (T262).
+UpdateWindow(stripWindow)
+if !measuringCopy { lookAtGateAtStart() }
 // Steinra's own crashes since its last start, for the rail's dot (T86): a crash of the app is only seen by its next start.
 startCrashRead(thenSeen: false)
 // `--page free-up`, or any page by its name in RailPage (`--page disk`), for screenshots.

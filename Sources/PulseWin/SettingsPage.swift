@@ -9,6 +9,8 @@ import WinSDK
 
 /// The Mac's UserDefaults key for the language pick; not words.
 let languageKey = "language"
+/// The language button's words as another language says them while it follows Windows (`--fit-check` alone sets it).
+nonisolated(unsafe) var forcedLanguageTitle: String?
 /// Whether the language card shows its list of choices (the Mac's pop-up menu, drawn in the card).
 nonisolated(unsafe) var languageListOpen = false
 
@@ -49,7 +51,7 @@ func drawSettings(_ p: Painter, width: Double) -> (Double, [Drawn]) {
 private func drawLanguageCard(_ p: Painter, x: Double, y: Double, w: Double, parts: inout [Drawn]) -> Double {
     let inner = w - 32, title = t(.languageTitle)
     let picked = Language.choice
-    let current = LanguageMenu.title(picked)
+    let current = forcedLanguageTitle ?? LanguageMenu.title(picked)
     let choices = LanguageMenu.choices
     let cellH = 28.0, gap = 6.0
     let columns = LanguageMenu.columns(width: inner, minimum: 170, gap: 8)

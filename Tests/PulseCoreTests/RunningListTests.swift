@@ -107,6 +107,23 @@ import Testing
         #expect(list.first { $0.processCount == 1 }?.note == .toolOrJob)
     }
 
+    /// T293 (owner, 2026-12-24: he had closed most of his agents, and the swap had not come back): whose memory is compressed or in swap, the most first, each with the Quit it has in the list.
+    @Test func whoseMemoryIsInSwapComesWithItsQuit() throws {
+        let slack = "/Applications/Slack.app/Contents/"
+        let rows = [Self.row(50, Self.jbr, mb: 4800), Self.row(51, slack + "MacOS/Slack", mb: 900), Self.row(52, slack + "Frameworks/Slack Helper.app/Contents/MacOS/Slack Helper", mb: 300),
+                    Self.row(53, "/opt/homebrew/bin/node", mb: 200)]
+        func held(_ squeezed: [Int32: UInt64]) -> [RunningEntry] {
+            RunningList.swapped(RunningList.build(rows, apps: Self.apps, myUID: Self.me, unreadable: 1 << 30, helpers: [50: "Gradle"], idle: [50], squeezed: squeezed))
+        }
+        let most = held([50: 4600 << 20, 51: 200 << 20, 52: 100 << 20, 53: 99 << 20])
+        #expect(most.map(\.name) == [.plain("Gradle"), .plain("Slack")] && most.map(\.squeezed) == [4600 << 20, 300 << 20], "an app counts with its helpers; what holds little is not named")
+        #expect(most.first?.quit?.servicePID == 50 && most.last?.quit?.appPath == "/Applications/Slack.app")
+        #expect(held([:]).isEmpty, "not read is nobody's")
+        let many = (60..<70).map { Self.row(Int32($0), "/opt/homebrew/bin/tool\($0)", mb: 500) }
+        let five = RunningList.swapped(RunningList.build(many, apps: [], myUID: Self.me, unreadable: 0, squeezed: Dictionary(uniqueKeysWithValues: many.map { ($0.pid, UInt64($0.pid) << 21) })))
+        #expect(five.map(\.bytes).count == 5 && five.first?.squeezed == 69 << 21)
+    }
+
     @Test func noRemainderLineWhenEverythingWasReadable() {
         #expect(!RunningList.build(Self.rows, apps: Self.apps, myUID: Self.me, unreadable: 0).contains { $0.id == "remainder" })
     }

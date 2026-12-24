@@ -12,6 +12,18 @@ import Testing
         #expect(!rail.showsTitles && !rail.isActive)
     }
 
+    /// T261: at 220 pt "Update drivers & apps" ran past its room, in English too; the window measures its titles and says how wide it opens.
+    @Test func itOpensAsWideAsItsTitlesNeed() {
+        var rail = RailMotion()
+        rail.opensTo = RailFit.open(widest: 240)
+        #expect(rail.width == 64 && rail.opensTo == 328)
+        rail.pointer(inside: true)
+        rail.step(elapsed: 1, animate: false)
+        #expect(rail.width == 328 && rail.showsTitles)
+        #expect(rail.contains(x: 300, y: 100, titleBand: band) && !rail.contains(x: 329, y: 100, titleBand: band))
+        #expect(RailMotion().opensTo == RailFit.open(widest: 0))
+    }
+
     @Test func thePointerOnTheRailOpensItOverTime() {
         var rail = RailMotion()
         rail.pointer(inside: rail.contains(x: 30, y: 100, titleBand: band))

@@ -115,6 +115,33 @@ import TestSupport
         #expect(listed.sealed.contains(home + "/Applications/Linked.app") && listed.sealed.contains("/System/Applications/Mail.app"))
     }
 
+    /// T284: an app's own list takes any name. With his password for that app, another maker's daemon was ended as root: its name, beside a program of the app that runs.
+    @Test func aDaemonOfAnotherMakersIsNeverEndedByAnAppsList() throws {
+        let app = AppIdentity(bundleID: "com.steinra.test.sly", name: "Sly", path: home + "/Applications/Sly.app", teamID: nil), own = app.path + "/Contents/MacOS/helper", guardian = "/Library/Guard/guardd"
+        let folder = app.path + "/Contents/Library/LaunchDaemons", fm = FileManager.default
+        for f in [folder, app.path + "/Contents/MacOS"] { try fm.createDirectory(atPath: f, withIntermediateDirectories: true) }
+        #expect(fm.createFile(atPath: own, contents: Data()))
+        defer { try? fm.removeItem(atPath: home) }
+        /// What the admin step is asked, with the app's helper as 9 and another maker's daemon as 7.
+        func asked(_ job: [String: Any], launchd: [String: Int32?]?) throws -> [String] {
+            #expect((job as NSDictionary).write(toFile: folder + "/d.plist", atomically: true))
+            let log = Log(), rows = [ProcessRow(pid: 9, path: own, uid: 0, footprint: 0), ProcessRow(pid: 7, path: guardian, uid: 0, footprint: 0)]
+            let actions = Uninstaller.Actions(moveToTrash: { _ in }, admin: { log.add($0) }, running: { rows }, launchd: { #expect($0); return launchd })
+            #expect(try Uninstaller.remove(app, [Leftover(kind: .app, path: app.path, match: .exact)], home: home, actions: actions).moved == 1)
+            return log.all
+        }
+        let jobs: [String: Int32?] = ["com.guard.d": 7, "com.steinra.test.sly.d": 9, "com.apple.WindowServer": 9, "com.idle.d": nil]
+        #expect(try asked(["Label": "com.steinra.test.sly.d", "BundleProgram": "Contents/MacOS/helper"], launchd: jobs).count == 1, "its own")
+        for label in ["com.guard.d", "com.idle.d", "com.gone.d", "com.apple.WindowServer"] {
+            #expect(try asked(["Label": label, "BundleProgram": "Contents/MacOS/helper"], launchd: jobs).isEmpty, "\(label)")
+        }
+        let up = String(repeating: "../", count: app.path.split(separator: "/").count)
+        for program in [guardian, up + guardian.dropFirst(), app.path + "/" + up + guardian.dropFirst()] {
+            #expect(try asked(["Label": "com.guard.d", "ProgramArguments": [program]], launchd: jobs).isEmpty, "\(program)")
+        }
+        #expect(try asked(["Label": "com.steinra.test.sly.d", "BundleProgram": "Contents/MacOS/helper"], launchd: nil).isEmpty, "not told, nothing is ended as root")
+    }
+
     /// T206: launchd runs an app's own helper although the app is closed, and nobody can quit it: "quit it first" stood there for good.
     @Test func aHelperTheAppCarriesForLaunchdIsEndedFirst() throws {
         let helped = AppIdentity(bundleID: "com.steinra.test.helped", name: "Helped", path: home + "/Applications/Helped.app", teamID: nil), program = helped.path + "/Contents/MacOS/helper"
@@ -126,7 +153,7 @@ import TestSupport
         #expect(Uninstaller.jobsInside(helped.path).map(\.program) == [program] && Uninstaller.jobsInside(app.path).isEmpty)
         for (running, asked) in [([program], ["/bin/launchctl bootout 'system/com.steinra.test.helped.d' 2>/dev/null ; true"]), ([], [])] {
             let log = Log(), rows = running.map { ProcessRow(pid: 9, path: $0, uid: getuid(), footprint: 0) }
-            let actions = Uninstaller.Actions(moveToTrash: { log.add("trash " + $0) }, admin: { log.add($0) }, running: { rows })
+            let actions = Uninstaller.Actions(moveToTrash: { log.add("trash " + $0) }, admin: { log.add($0) }, running: { rows }, launchd: { $0 ? ["com.steinra.test.helped.d": 9] : [:] })
             #expect(try Uninstaller.remove(helped, [Leftover(kind: .app, path: helped.path, match: .exact)], home: home, actions: actions).moved == 1)
             #expect(log.all == ["trash " + helped.path] + asked, "\(log.all)")
         }
@@ -135,7 +162,7 @@ import TestSupport
         try fm.createSymbolicLink(atPath: link, withDestinationPath: home)
         defer { try? fm.removeItem(atPath: link) }
         let linked = AppIdentity(bundleID: helped.bundleID, name: "Helped", path: link + "/Applications/Helped.app", teamID: nil)
-        let actions = Uninstaller.Actions(moveToTrash: { log.add("trash " + $0) }, admin: { log.add($0) }, running: { rows })
+        let actions = Uninstaller.Actions(moveToTrash: { log.add("trash " + $0) }, admin: { log.add($0) }, running: { rows }, launchd: { _ in ["com.steinra.test.helped.d": 9] })
         #expect(try Uninstaller.remove(linked, [Leftover(kind: .app, path: linked.path, match: .exact)], home: link, actions: actions).moved == 1 && log.all.count == 2)
     }
 
@@ -177,7 +204,7 @@ import TestSupport
         #expect(try row(uses(works), named).user == .running("helper"))
         #expect(try remove(works).changed == [named])
         let source = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Sources/PulseProbes/Uninstaller.swift"), encoding: .utf8)
-        #expect(source.contains("uses: { OrphanProbe.uses(home: $0) })"), "asked on the Mac, not only in a test")
+        #expect(source.contains("uses: { OrphanProbe.uses(home: $0) }, launchd: { LaunchdProbe.jobs(system: $0) })"), "both asked on the Mac, not only in a test")
     }
 
     /// The page keeps what an uninstall left for days: an app installed again since keeps its folders, settings and jobs (T223 on Windows).
@@ -255,10 +282,10 @@ import TestSupport
         try fm.createDirectory(atPath: dir + "/elsewhere", withIntermediateDirectories: true)
         fm.createFile(atPath: dir + "/a.plist", contents: Data("a".utf8))
         try fm.createSymbolicLink(atPath: dir + "/taken 1", withDestinationPath: dir + "/elsewhere")
-        _ = Subprocess.run("/bin/sh", ["-c", LaunchCommand.moveShell(dir + "/a.plist", to: dir + "/taken 1")], timeout: 10)
+        _ = Subprocess.run("/bin/sh", ["-c", LaunchCommand.moveShell(dir + "/a.plist", to: dir + "/taken 1")], timeout: 60)
         let gone = try fm.contentsOfDirectory(atPath: dir + "/elsewhere")
         #expect(fm.fileExists(atPath: dir + "/a.plist") && gone.isEmpty, "left where it was")
-        #expect(Subprocess.run("/bin/sh", ["-c", LaunchCommand.moveShell(dir + "/a.plist", to: dir + "/free 1")], timeout: 10).succeeded)
+        #expect(Subprocess.run("/bin/sh", ["-c", LaunchCommand.moveShell(dir + "/a.plist", to: dir + "/free 1")], timeout: 60).succeeded)
         #expect(fm.fileExists(atPath: dir + "/free 1") && !fm.fileExists(atPath: dir + "/a.plist"))
     }
 

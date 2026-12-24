@@ -5,16 +5,25 @@ import PulseCore
 import PulseProbes
 
 /// `steinra keep-up --pid PID` (T90-Mac): started by Steinra beside itself in its own session, it sleeps until that
-/// process ends, then opens Steinra again when `CrashRestart.reopens` says it crashed. Not in the usage text: Steinra
-/// starts it, not an agent.
+/// process ends. Then it gives back what Steinra held, unless it closed by itself (T275), and opens Steinra again when
+/// `CrashRestart.reopens` says it crashed. Not in the usage text: Steinra starts it, not an agent.
 enum KeepUp {
     static func run(_ arguments: [String]) -> Int32 {
         guard arguments.count == 2, arguments[0] == "--pid", let pid = Int32(arguments[1]), pid > 1 else { return 64 }
-        // Gone before the watch began: whatever ended it, the next Steinra starts its own watcher.
-        guard let started = ProcessProbe.started(pid) else { return 0 }
-        waitForExit(pid)
+        let started = ProcessProbe.started(pid)
+        if started != nil { waitForExit(pid) }
         let ended = Date()
         let closedBy = GateFiles().state()?.closedBy
+        // A quit has given it back itself, and a script's close keeps his pauses on purpose (T174). On a busy Mac this may wake late, beside a Steinra that runs again and has taken
+        // his pauses up.
+        if closedBy == nil, !isOpenAgain() {
+            let back = LeftPaused.giveBack()
+            if back.woken + back.sped > 0 {
+                Logger(subsystem: ThisApp.bundleID, category: "gate").notice("gate: Steinra was ended; woke \(back.woken, privacy: .public) and sped up \(back.sped, privacy: .public) processes it had held")
+            }
+        }
+        // Gone before the watch began: whatever ended it, the next Steinra starts its own watcher.
+        guard let started else { return 0 }
         // A quit or a short run needs no report: answered without looking.
         guard closedBy == nil, ended.timeIntervalSince(started) >= CrashRestart.minimumRun else { return 0 }
         let deadline = ended + CrashRestart.reportWait
@@ -29,6 +38,11 @@ enum KeepUp {
             sleep(1)
         }
         return 0
+    }
+
+    private static func isOpenAgain() -> Bool {
+        guard let app = OwnApp.url, let rows = ProcessProbe.shared.read() else { return false }
+        return rows.contains { $0.path == app.path + "/Contents/MacOS/" + ThisApp.name }
     }
 
     /// Sleeps in the kernel until `pid` ends: no polling, no CPU while Steinra runs. - seconds: at most this long.

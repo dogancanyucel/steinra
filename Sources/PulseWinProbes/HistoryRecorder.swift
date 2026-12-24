@@ -66,15 +66,17 @@ public struct WinHistoryRecorder: Sendable {
     }
 
     /// The pressure alert's "biggest now": the largest group that is not Windows' own, from the last group read (the
-    /// Mac's `Monitor.biggestGroup`).
-    public static func biggest(_ groups: [String: Double]) -> GroupMemory? {
+    /// Mac's `Monitor.biggestGroup`). nil when even that one holds under a tenth of the PC's memory: then something no
+    /// program's own memory shows fills it, as a shared section does, and "Claude 269 MB" was named with 15 GB in use.
+    /// - of: the PC's memory in bytes.
+    public static func biggest(_ groups: [String: Double], of total: UInt64) -> GroupMemory? {
         var best: (group: AppGroup, gb: Double)?
         for (key, gb) in groups {
             guard let group = AppGroup(rawValue: key), group != .system else { continue }
             if let b = best, b.gb > gb || (b.gb == gb && b.group < group) { continue }
             best = (group, gb)
         }
-        guard let best else { return nil }
+        guard let best, best.gb * 1_073_741_824 >= Double(total) / 10 else { return nil }
         return GroupMemory(group: best.group, bytes: UInt64(best.gb * 1_073_741_824))
     }
 

@@ -33,7 +33,7 @@ import Testing
             var y = FirstYield()
             return Self.look(&y, at: 0, jobs: jobs, known: known, gate: gate, cpu: cpu, paused: paused, held: held).slow == [Self.key(9)]
         }
-        #expect(slows([9], gate: true), "a job of its at the gate, waiting or running")
+        #expect(slows([9], gate: true), "a job of its at the gate that runs, or waits for anything but memory")
         #expect(slows([1, 9], cpu: [1: 10]) && !slows([1, 9], cpu: [1: 9.9]), "a dev server only stands there")
         #expect(slows([9], known: [2], cpu: [2: 60]), "one let go with & is its work too")
         #expect(slows([1, 9], held: [1]), "heat or memory paused it: it wants to work")

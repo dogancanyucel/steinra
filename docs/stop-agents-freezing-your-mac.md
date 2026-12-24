@@ -40,7 +40,7 @@ For Claude Desktop, Cursor or another MCP client, add `"steinra": { "command": "
 `mcpServers` in its settings. The server's instructions already tell the agent to send heavy jobs through `run_job`.
 To be sure, add one line to your project's `CLAUDE.md` (or the rules file your agent reads):
 
-> Run every heavy GPU or memory job (renders, local AI models, big builds) through Steinra's `run_job`, or as
+> Run every heavy job (renders, local AI models, builds, test suites) through Steinra's `run_job`, or as
 > `steinra run --name <job> --ram <GB> [--gpu] -- <command>`.
 
 ## 3. Wrap heavy commands yourself
@@ -53,7 +53,10 @@ steinra run --name release-build --ram 6 -- xcodebuild -scheme App archive
 ```
 
 `steinra run` waits until there is room, then runs the command here, with the command's own output and exit code.
-`steinra status` shows what is waiting and why ("memory", "GPU busy").
+`steinra status` shows what is waiting and why ("memory", "GPU busy", "the processor is full").
+
+Builds and test suites rarely need much memory, so it is the processor they fight over. While it is full, jobs without
+`--gpu` run one after another; a job known to take under two minutes does not wait for a long one.
 
 An agent can also set a job for later, such as a bake at night: `steinra run --at 03:00 …` (or `at` in `run_job`). It
 runs once, at that time or later if the Mac is busy then. You get a notification that it was set, and My jobs lists it

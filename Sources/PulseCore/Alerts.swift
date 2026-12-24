@@ -40,7 +40,8 @@ public struct Alert: Codable, Sendable, Equatable, Identifiable {
 /// What an alert says, as numbers and names (T20: the log keeps facts, so a line reads in whatever language the app
 /// speaks when it is shown).
 public enum AlertFacts: Codable, Sendable, Equatable {
-    case pressure(redSeconds: Int, biggest: GroupMemory?)
+    /// `floorPercent`: the share of memory Windows' line of red lay at (T286); nil on the Mac, and in a line written before, when it was 7 % on every PC.
+    case pressure(redSeconds: Int, biggest: GroupMemory?, floorPercent: Int? = nil)
     case disk(percentFree: Int, free: UInt64, total: UInt64)
     case jobMemory(job: String, usedGB: Double, needGB: Double)
     case jobTime(job: String, elapsedSeconds: Double, typicalSeconds: Double)
@@ -90,26 +91,42 @@ public struct AlertInput: Sendable {
     public var job: RunningJob?
     /// The biggest app group right now, named in the pressure alert when known.
     public var biggestGroup: GroupMemory?
+    /// Where Windows' line of red memory lies now (`WinMemoryRule`), for the alert's words; nil on the Mac.
+    public var floorPercent: Int?
 
     public init(pressure: PressureLevel, diskFree: UInt64? = nil, diskTotal: UInt64? = nil, job: RunningJob? = nil,
-                biggestGroup: GroupMemory? = nil) {
+                biggestGroup: GroupMemory? = nil, floorPercent: Int? = nil) {
         self.pressure = pressure; self.diskFree = diskFree; self.diskTotal = diskTotal; self.job = job
-        self.biggestGroup = biggestGroup
+        self.biggestGroup = biggestGroup; self.floorPercent = floorPercent
     }
 }
 
 /// Rings once for each time a condition holds, and never the same key twice within an hour: a disk that stays at 12 % free for
 /// a week rings once (the plan's "at most once per hour" is a ceiling, not a repeat). A condition that clears and comes back
 /// within the hour rings when the hour is up, if it still holds then: dropped for good, red memory that came back after ten
-/// calm minutes and stayed for six hours never rang (T206).
+/// calm minutes and stayed for six hours never rang (T206). A disk around its line is one low disk, told once (`diskClear`, T255).
 public struct AlertEngine: Sendable {
     public static let redSeconds: TimeInterval = 30
     public static let diskFreeFraction = 0.15
+    /// A disk once told of as low is over it when it has stayed over the line this long, or has had twice the line free. Every build and render takes it over the
+    /// line and back, and macOS's own number takes some 40 GB it could purge in and out within a minute: from 2026-12-22 to 24 it crossed the line 61 times, and
+    /// Steinra told of it 20 times.
+    public static let diskClear: TimeInterval = 6 * 3600
+    /// Under this it is told of once more: the first notice may be days old by then.
+    public static let diskLowFraction = 0.05
     public static let jobTimeFactor = 1.5
     public static let cooldown: TimeInterval = 3600
     /// Two looks further apart than this had a sleep between them (they come every 2 to 5 s): that time is neither red nor
     /// running time. A lid closed for the night read as "red for 8 hours" and as a job that ran too long (T206).
     public static let maxGap: TimeInterval = 60
+
+    /// How old the list of what holds the memory may be: a minute, and while memory is red eight seconds. The notice comes `redSeconds` into the red, and named what
+    /// had been biggest before the program came that filled it: "Claude, 1.8 GB" on a PC where Unreal held 14 (T266).
+    public static let listAge: TimeInterval = 60, redListAge: TimeInterval = 8
+    /// Whether that list has to be read again. A time that lies ahead of now is a clock set back: read again too.
+    public static func wantsList(readAt: Date?, pressure: PressureLevel, now: Date) -> Bool {
+        readAt.map { !$0.isWithin(pressure == .critical ? redListAge : listAge, of: now) } ?? true
+    }
 
     private var redSince: Date?
     private var firstLook: Date?, lastLook: Date?
@@ -120,6 +137,9 @@ public struct AlertEngine: Sendable {
     /// Keys told of since their condition began to hold; the others still owe a ring.
     private var told: Set<String> = []
     private var lastFired: [String: Date] = [:]
+    /// Since when the disk is back over a line it was told of; whether it has had twice the line free since the last notice.
+    private var overLine: [String: Date] = [:]
+    private var hadRoom = false
     /// The kinds whose condition holds at the last evaluation, fired or not (a cooldown silences the notification, not
     /// the condition). The menu bar warning reads this, so it and the alerts share one rule (T24).
     public private(set) var holding: Set<AlertKind> = []
@@ -147,15 +167,14 @@ public struct AlertEngine: Sendable {
         }
         if let since = redSince, now.timeIntervalSince(since) >= Self.redSeconds {
             let secs = Int(now.timeIntervalSince(since))
-            conditions.append(("pressure", .pressure, .pressure(redSeconds: secs, biggest: input.biggestGroup)))
+            conditions.append(("pressure", .pressure, .pressure(redSeconds: secs, biggest: input.biggestGroup, floorPercent: input.floorPercent)))
         }
 
         if let free = input.diskFree, let total = input.diskTotal, total > 0 {
-            let fraction = Double(free) / Double(total)
-            if fraction < Self.diskFreeFraction {
-                let pct = Int((fraction * 100).rounded(.down))
-                conditions.append(("disk", .disk, .disk(percentFree: pct, free: free, total: total)))
-            }
+            let fraction = Double(free) / Double(total), facts = AlertFacts.disk(percentFree: Int((fraction * 100).rounded(.down)), free: free, total: total)
+            if fraction >= 2 * Self.diskFreeFraction { hadRoom = true }
+            if fraction < Self.diskFreeFraction { conditions.append(("disk", .disk, facts)) }
+            if fraction < Self.diskLowFraction { conditions.append(("diskLow", .disk, facts)) }
         }
 
         if let job = input.job {
@@ -175,7 +194,10 @@ public struct AlertEngine: Sendable {
         let holds = Set(conditions.map(\.key)), first = firstLook ?? now
         firstLook = first
         began = began.filter { holds.contains($0.key) }
-        told.formIntersection(holds)
+        // A moment later than now: the clock was set back, and the wait begins again.
+        overLine = overLine.filter { !holds.contains($0.key) }.mapValues { min($0, now) }
+        for key in told.subtracting(holds) where key.hasPrefix("disk") && overLine[key] == nil { overLine[key] = now }
+        told = told.filter { key in holds.contains(key) || !hadRoom && (overLine[key].map { now.timeIntervalSince($0) < Self.diskClear } ?? false) }
         holding = Set(conditions.map(\.kind))
         var fired: [Alert] = []
         for c in conditions {
@@ -183,13 +205,18 @@ public struct AlertEngine: Sendable {
             let since = began[c.key] ?? (c.kind == .pressure ? redSince ?? now : now)
             began[c.key] = since
             guard !told.contains(c.key) else { continue }
-            if let last = lastFired[c.key], last.isWithin(Self.cooldown, of: now) {
+            // Nearly full says it for both lines.
+            if c.key == "disk", holds.contains("diskLow") { told.insert(c.key); continue }
+            // One that lies ahead by more than the hour says nothing: the clock was set back.
+            if let last = lastFired[c.key], last.timeIntervalSince(now) < Self.cooldown,
+               now.timeIntervalSince(last) < (c.kind == .disk && !hadRoom ? Self.diskClear : Self.cooldown) {
                 // It held at the first look already and the log has its alert: the Steinra before this one told of it.
                 if since <= first { told.insert(c.key) }
                 continue
             }
             lastFired[c.key] = now
             told.insert(c.key)
+            if c.kind == .disk { hadRoom = false }
             fired.append(Alert(kind: c.kind, key: c.key, facts: c.facts, time: now))
         }
         return fired

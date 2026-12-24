@@ -166,4 +166,16 @@ if ($Start) {
     # Started by Explorer, as a click on the pin would start it (its environment, not this shell's).
     Start-Process explorer.exe -ArgumentList "`"$entry`""
     'started through the Start menu entry'
+    # How soon it answers its agents (T262: 16 s and more, once): the gate's first state, counted from the process's own start.
+    $state = Join-Path $env:LOCALAPPDATA 'Steinra\gate\state.json'
+    $limit = (Get-Date).AddSeconds(60)
+    $answered = $null
+    while ($null -eq $answered -and (Get-Date) -lt $limit) {
+        Start-Sleep -Milliseconds 100
+        $app = Get-Process Steinra -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | Select-Object -First 1
+        $written = (Get-Item $state -ErrorAction SilentlyContinue).LastWriteTime
+        if ($app -and $written -gt $app.StartTime) { $answered = ($written - $app.StartTime).TotalSeconds }
+    }
+    if ($null -eq $answered) { 'WARNING: `steinra status` got no answer from it within 60 s' }
+    else { "answers its agents $($answered.ToString('0.0', [cultureinfo]::InvariantCulture)) s after its start" + $(if ($answered -gt 10) { ' - WARNING: more than 10 s (T262)' }) }
 }

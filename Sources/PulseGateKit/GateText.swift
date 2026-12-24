@@ -30,10 +30,11 @@ public enum GateText {
     public static let usage = """
         usage:
           steinra run [--name NAME] [--ram GB] [--gpu] [--at TIME] -- COMMAND [ARGS…]
-              waits until Steinra says the GPU and RAM are enough, then runs COMMAND here (its output and exit code are
-              the command's own). --ram: the most memory the job takes (default 4); --gpu: it keeps the GPU busy.
+              waits until Steinra says the GPU, the RAM and the processor are enough, then runs COMMAND here (its output
+              and exit code are the command's own). --ram: the most memory the job takes (default 4); --gpu: it keeps the
+              GPU busy. While the processor is full, jobs without --gpu run one after another.
               --name: the same name each time for the same kind of job ("nightly-tests", not "nightly-tests-41"): after
-              three runs the owner sees when it ends.
+              three runs the owner sees when it ends, and one that takes under two minutes waits for no long one.
               --at: a timed job, run once no earlier than TIME (HH:MM = the next such time, YYYY-MM-DDTHH:MM local, or
               ISO 8601 with a zone; at most 7 days ahead). It goes on in the background and this returns at once with its
               id and log; the owner is notified and can cancel it. It survives Steinra being quit, not a restart.
@@ -42,12 +43,15 @@ public enum GateText {
           steinra mcp
               an MCP server on stdin/stdout with the tools gpu_status, run_job, job_status and cancel_job.
         exit codes: the command's own; 75 when Steinra is not running; 64 for a usage mistake.
+        as a job ends, the most memory it held is said on stderr when --ram was too small or more than twice too large; MCP's job_status always says it.
+        a job the owner cancels or stops in Steinra ends with that on stderr and in job_status: do not run it again unless the owner asks.
         """ + windowsNote
 
     /// Git Bash rewrites an argument such as `/c` into `C:/` before a Windows program sees it (MSYS path conversion):
     /// `steinra run -- cmd /c "…"` started a bare cmd on the laptop (2026-11-28).
     #if os(Windows)
-    static let windowsNote = "\nfrom Git Bash: write cmd's /c as //c, or run the command line with bash -lc \"…\" instead."
+    static let windowsNote = "\na job of 2 GB at the most, by --ram and by what its earlier runs held, starts beside a big one even while memory is full, one at a time."
+        + "\nfrom Git Bash: write cmd's /c as //c, or run the command line with bash -lc \"…\" instead."
     #else
     static let windowsNote = ""
     #endif
@@ -56,6 +60,37 @@ public enum GateText {
 
     /// A reading from state.json as a whole number; "?" for one no number fits (a forged or broken file, T202).
     static func whole(_ x: Double) -> String { wholeNumber(x).map(String.init) ?? "?" }
+
+    /// What a job's most memory says of its ask, so that the next one is a measured one (T238); nil when the ask was about right: a line at every end would stand where a
+    /// script that reads `2>&1 | tail -1` looks for the job's own.
+    /// - asked: nil asked for the default. - exit: one that failed may not have come to its most, so nothing is said of too much.
+    /// - physical: an ask that leaves no margin is refused (`Gate.ramProblem`), and a job may have held more than that.
+    public static func askNote(most: UInt64, asked: UInt64?, exit: Int32, physical: UInt64) -> String? {
+        let ask = asked ?? Gate.defaultNeed
+        // "4.0 GB, asked 4.0 GB" is no miss. Under 2 GB a job starts nearly always.
+        let isShort = most > ask && gb(most) != gb(ask), isTooMuch = most < ask / 2 && ask >= 2 << 30 && exit == 0
+        guard isShort || isTooMuch else { return nil }
+        func halves(_ bytes: UInt64) -> Double { Double(bytes) / Double(1 << 30) * 2 }
+        let wanted = max(0.5, halves(most).rounded(.up) / 2), room = halves(physical > Gate.margin ? physical - Gate.margin : 0).rounded(.down) / 2
+        let said = "most memory \(gb(most)), asked \(gb(ask)): next time --ram "
+        func number(_ x: Double) -> String { String(format: x == x.rounded() ? "%.0f" : "%.1f", x) }
+        return wanted > room ? said + number(max(0.5, room)) + ", the most this \(machine) can be asked for" : said + number(wanted)
+    }
+
+    /// What a running job's agent hears as Steinra or the owner pauses it, and as it goes on (T266): nothing said so. A job that had asked 3 GB and held 14 stood under red memory,
+    /// its agent waited for it, and it was the job itself that kept the memory red.
+    /// - most: the most memory it has held so far; nil where nobody counts it. - asked: nil asked for the default.
+    public static func stands(_ paused: Bool, in state: GateState, most: UInt64?, asked: UInt64?) -> String {
+        guard paused else { return "the job goes on" }
+        let isRed = state.pressure == .critical
+        guard isRed || Heat.isHot(state.hottestSoC) else { return "the job is paused, by the owner or by Steinra for a while" }
+        let head = "the job is paused: " + (isRed ? "memory is red" : "the \(machine) is too hot"), ask = asked ?? Gate.defaultNeed
+        guard isRed, let most, most > ask, gb(most) != gb(ask) else { return head + "; it goes on by itself once that is over" }
+        return head + ", and it has held \(gb(most)) where it asked \(gb(ask)). Paused it gives nothing back: if it is what fills the memory, end it and run it with less"
+    }
+
+    /// What the agent of a job he stopped himself hears from its client and from MCP's job_status (T258): the words of a waiting job's Cancel (`GateWaitEnd.cancelledByOwner`).
+    public static let stoppedByOwner = "stopped by the owner in Steinra — do not run it again unless the owner asks"
 
     /// Which of the two amounts on `status`'s memory line a job is short of (`promised` of `GateWait.memory`).
     static func kind(_ promised: Bool?) -> String { promised == true ? "left to commit" : "free" }
@@ -76,6 +111,9 @@ public enum GateText {
         case .nearLine(let first, let gap):
             // Held for a job that waits for no memory (the owner's first project, T209): nothing is short.
             return "fits, held so \(first) can start first\(gap > 0 ? " — it is \(gb(gap)) short" : ""); held at most \(Int(Gate.nearLineHold / 60)) min"
+        case .cpuBusy(let p, let behind):
+            return "the processor is \(whole(p)) % busy and \(behind) works on it — starts once that ends or the processor is under \(Int(Gate.cpuFull)) %; held at most \(Int(Gate.cpuHold / 60)) min"
+        case .behind(let job): return "the owner put it behind \(job) in Steinra — starts by itself once that has ended and there is room; nothing is wrong with it"
         case .unread: return "Steinra has not read the \(machine) yet"
         case .timed(let at): return "timed — starts at \(GateClock.local(at)) or later, when the GPU and RAM allow"
         }
@@ -121,14 +159,23 @@ public enum GateText {
         }
     }
 
+    /// Closed for an install or an update, Steinra is back in a moment and a job asked meanwhile waits for it (`Gate.whileStale`): for that half minute its
+    /// agents were told "not running", as of one that is gone (T262).
+    static func startsAgain(_ state: GateState?, now: Date) -> Bool {
+        state.map { !$0.isFresh(now: now) && Gate.whileStale(startAfter: nil, state: $0, now: now, reopens: 0) == .keepWaiting } ?? false
+    }
+
     /// `steinra status` and MCP's gpu_status.
     public static func status(_ s: GateState, running: Bool, now: Date = Date()) -> String {
         var lines: [String] = []
-        lines.append(running ? "Steinra: running" : "Steinra: not running (last look \(whole(now.timeIntervalSince(s.time))) s ago)")
+        let ago = whole(now.timeIntervalSince(s.time)) + " s ago"
+        lines.append(running ? "Steinra: running" : startsAgain(s, now: now) ? "Steinra: starting again (closed \(ago) for an install or an update); `steinra run` waits for it"
+            : "Steinra: not running (last look \(ago))")
         let pressure = ["unknown", "normal", "yellow", "red"][s.pressure.rawValue]
         let promise = s.commitFree.map { ", \(gb($0)) left to commit" } ?? ""
         lines.append("memory: \(s.availableRAM.map(gb) ?? "?") free\(promise) · pressure \(pressure)")
         lines.append("GPU: \(s.gpuBusy.map { "\(whole($0)) % busy" } ?? "not read")")
+        if let cpu = s.cpuBusy { lines.append("processor: \(whole(cpu)) % busy" + (cpu >= Gate.cpuFull ? " — full, jobs without --gpu take turns" : "")) }
         // T94: nothing new starts at the hot line, and the conductor eases off a running job there (the Mac's SoC
         // dies, Windows' hottest sensor, T116).
         if let c = s.hottestSoC { lines.append("\(heated): \(whole(c)) °C" + (Heat.isHot(c) ? " — hot, nothing new starts" : "")) }
@@ -138,7 +185,7 @@ public enum GateText {
         if let holders = s.gpuHolders, !holders.isEmpty { lines.append("GPU held by: \(GPUHolders.line(holders))") }
         // T209: an agent that waits longer than usual can tell why, and one of that project that it is not held for the others.
         if let folder = s.firstProject {
-            lines.append("first: \(JobName.oneLine(HomePath.tilde(folder)))\(s.firstUntil.map { " until " + GateClock.local($0) } ?? "") — put first by the owner: its jobs go ahead, the others run slowed while it has work")
+            lines.append("first: \(JobName.oneLine(HomePath.tilde(folder)))\(s.firstUntil.map { " until " + GateClock.local($0) } ?? "") — put first by the owner: its jobs go ahead, the others run slowed while it works")
         }
         lines.append("running: \(s.running.count)")
         for j in s.running {

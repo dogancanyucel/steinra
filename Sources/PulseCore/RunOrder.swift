@@ -183,7 +183,8 @@ extension ProcessTree {
 /// The owner's run order (2026-11-14, DECISIONS): the jobs in it run one after another, the rest wait paused. Since
 /// T30 (owner 2026-11-16: "there is GPU and RAM, so why do jobs wait instead of starting" → "run the
 /// laptop at full capacity but still let me use it freely") a waiting job runs as soon as the Mac has room for it by
-/// the gate's rule (`Gate.room`): the order says who goes first, not that only one goes. While an order is on, work
+/// the gate's rule (`Gate.room`): the order says who goes first, not that only one goes. That is what joined by itself: a job the owner puts behind another
+/// stands still while one before it is at work, whatever room there is, and goes on by itself after that (T290, owner 2026-12-24). While an order is on, work
 /// that starts later joins its end after `joinDelay` seconds unless the owner adds it sooner or leaves it running.
 public struct RunOrder: Sendable, Equatable {
     public struct Entry: Sendable, Equatable, Identifiable {
@@ -191,9 +192,17 @@ public struct RunOrder: Sendable, Equatable {
         public var name: String
         /// A render: it may keep the GPU busy, so it runs only while the GPU is not. A command needs memory only.
         public var gpu: Bool
+        /// Its request while it waits in the gate's line: it has no process yet but its `steinra run`, whose key this is. Nothing of it is paused, the gate holds it (T290).
+        public var request: String?
         /// It joined by itself, and he has not moved it since.
         public var byItself = false
+        /// He put it behind another (T290).
+        public var isBehind = false
         public var id: JobKey { key }
+
+        public init(key: JobKey, name: String, gpu: Bool, request: String? = nil, byItself: Bool = false) {
+            self.key = key; self.name = name; self.gpu = gpu; self.request = request; self.byItself = byItself
+        }
     }
 
     /// Owner: "if I do nothing for 10 seconds, let it join the order by itself".
@@ -214,13 +223,14 @@ public struct RunOrder: Sendable, Equatable {
     public private(set) var roomy: [JobKey: Date] = [:]
     /// Why the first waiting entry waits; nil when none waits.
     public private(set) var waitReason: GateWait?
+    /// Entries the full processor alone keeps waiting -> since when (T269).
+    private var fullSince: [JobKey: Date] = [:]
     /// The entries the last step let run.
     private var ranLast: Set<JobKey> = []
-    /// A waiting entry the owner moved above the running #1: that one runs on, and this one starts when there is room or
-    /// nothing else in the order runs (owner, 2026-12-19: a move decides only who starts next).
-    private var movedUp: JobKey?
+    /// What each job he put behind another waits for, by name; none for one whose turn it is (T290).
+    public private(set) var waitsFor: [JobKey: String] = [:]
     /// #1 that does not run: gamer mode is on and it did not run before (T101 / T115: nothing new starts while the owner
-    /// plays; one he adds as #1 meanwhile too, owner 2026-12-19), or it was `movedUp` and has no room yet. nil otherwise.
+    /// plays; one he adds as #1 meanwhile too, owner 2026-12-19). nil otherwise.
     public private(set) var heldFirst: JobKey?
 
     public init() {}
@@ -236,8 +246,11 @@ public struct RunOrder: Sendable, Equatable {
 
     public func position(of key: JobKey) -> Int? { entries.firstIndex { $0.key == key } }
 
-    /// Runs now: first in the order (unless it is held, `heldFirst`), or let run because the Mac had room.
-    public func isRunning(_ key: JobKey) -> Bool { (entries.first?.key == key && heldFirst != key) || roomy[key] != nil }
+    /// Runs now: first in the order (unless it is held, `heldFirst`), or let run because the Mac had room or nothing before it is at work. One at the gate does not yet.
+    public func isRunning(_ key: JobKey) -> Bool {
+        guard let first = entries.first, first.key == key else { return roomy[key] != nil }
+        return first.request == nil && heldFirst != key
+    }
 
     /// When the arriving job joins on its own; nil when it is not arriving.
     public func joinsAt(_ key: JobKey) -> Date? { arriving[key].map { $0.addingTimeInterval(Self.joinDelay) } }
@@ -260,6 +273,7 @@ public struct RunOrder: Sendable, Equatable {
         roomy[key] = nil
         arriving[key] = nil
         ranLast.remove(key)
+        waitsFor[key] = nil
         settled.insert(key)
         if entries.isEmpty { reset() }
     }
@@ -281,21 +295,61 @@ public struct RunOrder: Sendable, Equatable {
         settled.insert(key)
     }
 
-    /// Moves the job one place up (-1) or down (+1).
+    /// Moves the job one place up (-1) or down (+1). Of the two that changed places the lower one waits for the upper, as if he had given it that place.
     public mutating func move(_ key: JobKey, by offset: Int) {
         guard let i = position(of: key) else { return }
         let j = i + offset
         guard entries.indices.contains(j), let first = entries.first?.key else { return }
         entries[i].byItself = false
         entries.swapAt(i, j)
-        guard let next = entries.first?.key, next != first else { return }
-        // Let run long ago: its load is in the reading already.
-        if ranLast.contains(first) { roomy[first] = .distantPast }
-        movedUp = ranLast.contains(next) ? nil : next
+        putBehind([max(i, j)], displaced: first)
+    }
+
+    /// He gives a job its place (T290; owner, 2026-12-24: one he takes to the second or third stands still, and goes on by itself at its turn). 0 is the first. Whatever his press puts
+    /// behind another waits for it, what stood there before too.
+    /// - before: what is to stand before it where the order is shorter than that, as the page ranks the jobs: they go on as they were. - present: as for `add`.
+    public mutating func place(_ job: Entry, at index: Int, before: [Entry] = [], present: [JobKey]) {
+        guard job.key.started > 0, index >= 0 else { return }
+        if entries.isEmpty { settled = Set(present); arriving = [:] }
+        let first = entries.first?.key
+        entries.removeAll { $0.key == job.key }
+        for other in before where entries.count < index && other.key != job.key && other.key.started > 0 && position(of: other.key) == nil {
+            entries.append(other)
+            arriving[other.key] = nil
+            guard other.request == nil else { continue }
+            // It ran before it was named here: its load is in the reading already.
+            ranLast.insert(other.key)
+            if entries.count > 1 { roomy[other.key] = .distantPast }
+        }
+        let at = min(index, entries.count)
+        var job = job
+        job.byItself = false
+        entries.insert(job, at: at)
+        arriving[job.key] = nil
+        putBehind(Set(at..<entries.count), displaced: first)
+    }
+
+    /// - places: what a press of his put behind another. - displaced: the first until then.
+    private mutating func putBehind(_ places: Set<Int>, displaced: JobKey?) {
+        for i in places where i > 0 && !entries[i].byItself { entries[i].isBehind = true }
+        entries[0].isBehind = false
+        // One that joined by itself keeps the room's rule, and runs on.
+        if let displaced, let now = position(of: displaced), now > 0, !entries[now].isBehind, ranLast.contains(displaced) { roomy[displaced] = .distantPast }
+    }
+
+    /// The gate let a job run that waited in its line: from now on it is its own process, no more its `steinra run`.
+    public mutating func follow(_ client: JobKey, as job: JobKey) {
+        guard job.started > 0, position(of: job) == nil, let i = position(of: client) else { return }
+        entries[i].key = job
+        entries[i].request = nil
+        waitsFor[client] = nil
+        ranLast.remove(client)
+        ranLast.insert(job)
+        if i > 0 { roomy[job] = .distantPast }
     }
 
     public mutating func reset() {
-        entries = []; settled = []; began = nil; arriving = [:]; roomy = [:]; waitReason = nil; ranLast = []; movedUp = nil; heldFirst = nil
+        entries = []; settled = []; began = nil; arriving = [:]; roomy = [:]; fullSince = [:]; waitReason = nil; ranLast = []; waitsFor = [:]; heldFirst = nil
     }
 
     public struct Step: Sendable, Equatable {
@@ -319,9 +373,11 @@ public struct RunOrder: Sendable, Equatable {
     /// - paused: jobs the owner or somebody else paused (Ctrl-Z). One that is arriving does not join — the order would
     ///   wake a pause that is not its own — and its ten seconds start once it runs again.
     /// - gamerMode: the owner's switch itself, known while no reading is fresh; nil = as the reading says.
+    /// - stuck: entries that cannot use the Mac now: at the gate, and short of memory or before their time. Nobody stands still for one of them: the one behind may hold the very
+    ///   memory it waits for, and the two would wait for each other (T290).
     public mutating func step(living: Set<JobKey>, work: [(key: JobKey, name: String, gpu: Bool)], now: Date,
                               reading: GateReading?, others: [Gate.Loading] = [], paused: Set<JobKey> = [],
-                              gamerMode: Bool? = nil) -> Step {
+                              gamerMode: Bool? = nil, stuck: Set<JobKey> = []) -> Step {
         let ended = entries.filter { !living.contains($0.key) }.map(\.key)
         entries.removeAll { !living.contains($0.key) }
         guard isOn else {
@@ -335,7 +391,6 @@ public struct RunOrder: Sendable, Equatable {
         let listed = Set(work.map(\.key))
         arriving = arriving.filter { living.contains($0.key) && listed.contains($0.key) }.mapValues { min($0, now) }
         roomy = roomy.filter { key, _ in entries.dropFirst().contains { $0.key == key } }.mapValues { min($0, now) }
-        if movedUp != entries.first?.key || roomy.isEmpty { movedUp = nil }
         let start = min(began ?? now, now)
         began = start
         var joined: [JobKey] = []
@@ -354,43 +409,79 @@ public struct RunOrder: Sendable, Equatable {
         let gamer = gamerMode ?? reading?.gamerMode ?? false
         var reading = reading
         reading?.gamerMode = gamer
+        // #1 always runs, except one gamer mode holds (it did not run yet) and one that waits at the gate, which lets it run itself.
+        let first = entries.first.flatMap { $0.request == nil ? $0.key : nil }
+        heldFirst = first.flatMap { gamer && !ranLast.contains($0) ? $0 : nil }
         letRun(now: now, reading: reading, others: others)
-        // #1 always runs, except one gamer mode holds (it did not run yet) and one moved up that has no room yet.
-        let first = entries.first?.key
-        if let first, gamer, !ranLast.contains(first) {
-            heldFirst = first
-            waitReason = .gamerMode
-        } else {
-            heldFirst = movedUp
-        }
-        let rest = entries.dropFirst()
+        takeTurns(gamer: gamer, stuck: stuck)
+        if heldFirst != nil { waitReason = .gamerMode }
+        let rest = entries.dropFirst().filter { $0.request == nil }
         let wait = (heldFirst.map { [$0] } ?? []) + rest.filter { roomy[$0.key] == nil }.map(\.key)
         ranLast = Set(entries.map(\.key)).subtracting(wait)
-        return Step(run: heldFirst == nil ? entries.first?.key : nil, alsoRun: rest.filter { roomy[$0.key] != nil }.map(\.key),
+        return Step(run: heldFirst == nil ? first : nil, alsoRun: rest.filter { roomy[$0.key] != nil }.map(\.key),
                     wait: wait, joined: joined, ended: ended)
+    }
+
+    /// The jobs he put behind others, from the top down: each stands still while one before it is at work. At its turn it runs whatever room there is, as #1 does; what waits at the gate the
+    /// gate lets run.
+    private mutating func takeTurns(gamer: Bool, stuck: Set<JobKey>) {
+        waitsFor = [:]
+        var atWork: String?, reason: GateWait?, isFirstWaiting = true
+        for (i, e) in entries.enumerated() {
+            if i > 0, e.isBehind {
+                if let atWork {
+                    waitsFor[e.key] = atWork
+                    roomy[e.key] = nil
+                } else if e.request == nil, roomy[e.key] == nil, !gamer || ranLast.contains(e.key) {
+                    roomy[e.key] = .distantPast
+                }
+            }
+            let runs = isRunning(e.key)
+            if !runs, isFirstWaiting, e.request == nil || waitsFor[e.key] != nil {
+                // The card says why the first waiting one waits: a job it stands behind comes before the room.
+                isFirstWaiting = false
+                if let job = waitsFor[e.key] { reason = GateWait.behind(job: job) } else if e.isBehind { reason = GateWait.gamerMode }
+            }
+            if atWork == nil, !stuck.contains(e.key), e.request == nil ? runs : waitsFor[e.key] == nil { atWork = e.name }
+        }
+        if let reason { waitReason = reason }
     }
 
     /// Every waiting job the Mac has room for goes on, in order; a render let run less than `Gate.warmup` ago keeps the next
     /// render waiting until the GPU meter shows its load. A job that does not fit does not hold back one behind it
     /// that does — a command waits for nothing a render waits for ("tam kapasite"); the order decides who goes first
     /// when both fit. A job let run is not paused again here when room runs out: red pressure is the conductor's
-    /// (`Conductor`), the one place that answers it.
+    /// (`Conductor`), the one place that answers it. On a full processor there is no room for a command (T269): an order let all of its jobs run at once
+    /// beside a processor at 100 %, since only the memory was asked.
     private mutating func letRun(now: Date, reading: GateReading?, others: [Gate.Loading]) {
         waitReason = nil
-        let waiting = entries.enumerated().filter { i, e in i == 0 ? movedUp == e.key : roomy[e.key] == nil }.map(\.element)
+        let waiting = entries.dropFirst().filter { !$0.isBehind && $0.request == nil && roomy[$0.key] == nil }
         guard let reading else {
             if !waiting.isEmpty { waitReason = .unread }
             return
         }
         var loading = others + entries.filter { roomy[$0.key].map { now.timeIntervalSince($0) < Gate.warmup } ?? false }
             .map { Gate.Loading(need: Self.resumeNeed, gpu: $0.gpu) }
+        fullSince = fullSince.filter { key, _ in waiting.contains { $0.key == key } }.mapValues { min($0, now) }
         for entry in waiting {
-            if let why = Gate.room(need: Self.resumeNeed, gpu: entry.gpu, reading: reading, loading: loading) {
+            if let why = Gate.room(need: Self.resumeNeed, gpu: entry.gpu, reading: reading, loading: loading) ?? turn(of: entry, reading: reading, now: now) {
                 waitReason = waitReason ?? why
                 continue
             }
-            if movedUp == entry.key { movedUp = nil } else { roomy[entry.key] = now }
+            roomy[entry.key] = now
             loading.append(Gate.Loading(need: Self.resumeNeed, gpu: entry.gpu))
         }
+    }
+
+    /// The job of the order a command waits for while the processor is full; nil when none of the others runs, or when it has waited its time: one that joined by
+    /// itself is an agent's, whose own deadline runs on while the job stands. What he put there himself waits as long as he wants.
+    private mutating func turn(of entry: Entry, reading: GateReading, now: Date) -> GateWait? {
+        guard !entry.gpu, let full = Gate.processorFull(reading), let ahead = entries.first(where: { $0.key != entry.key && isRunning($0.key) }) else {
+            fullSince[entry.key] = nil
+            return nil
+        }
+        let since = fullSince[entry.key] ?? now
+        fullSince[entry.key] = since
+        return entry.byItself && now.timeIntervalSince(since) >= Gate.nearLineHold ? nil : .cpuBusy(percent: full, behind: ahead.name)
     }
 }

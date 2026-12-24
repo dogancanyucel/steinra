@@ -225,6 +225,9 @@ import Testing
         let pressure = Alert(kind: .pressure, key: "pressure", facts: .pressure(redSeconds: 30, biggest: nil), time: now)
         #expect(pressure.bodyText(.windows).hasPrefix("Memory pressure has been red for 30 sec — under 7% of memory is available"))
         #expect(pressure.bodyText(.windows).contains("page file") && !pressure.bodyText(.windows).contains("macOS"))
+        // T286: the line hangs on the PC, so an alert keeps the one it was told by; the one above is from before, told by 7 %.
+        let squeezed = Alert(kind: .pressure, key: "pressure", facts: .pressure(redSeconds: 30, biggest: nil, floorPercent: 4), time: now)
+        #expect(squeezed.bodyText(.windows).hasPrefix("Memory pressure has been red for 30 sec — under 4% of memory is available"))
         #expect(pressure.bodyText(.mac).contains("macOS"))
         let disk = Alert(kind: .disk, key: "disk", facts: .disk(percentFree: 9, free: 45_000_000_000, total: 500_000_000_000), time: now)
         #expect(disk.titleText(.windows) == "The system disk is 9% free")

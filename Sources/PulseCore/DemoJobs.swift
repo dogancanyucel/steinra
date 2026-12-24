@@ -50,7 +50,8 @@ public enum DemoJobs {
     /// The Mac's page of cards (T226): the rows above with their owners and earlier runs, a third session that waits for him while its render works, one with a
     /// command, two that run nothing, and a copy in a Terminal tab. `--demo-jobs` shows it, and `--label-selftest` draws it into a picture.
     /// - first: the first session's project is put first.
-    public static func page(now: Date, first: Bool = false) -> (cards: JobCards, times: JobTimes) {
+    /// - waitsFor: whom a job stands behind in a made-up order.
+    public static func page(now: Date, first: Bool = false, waitsFor: @escaping (JobKey) -> String? = { _ in nil }) -> (cards: JobCards, times: JobTimes) {
         func ago(_ s: Double) -> Date { now.addingTimeInterval(-s) }
         func session(_ n: Int32, _ name: String) -> WorkItem {
             WorkItem(kind: .claudeSession, name: "Claude Code", detail: name, cpuPercent: 1, bytes: 290_000_000, started: ago(9_000), pid: pid(n))  // not words: a product name
@@ -72,7 +73,7 @@ public enum DemoJobs {
         let states: [Int32: SessionActivity.State] = [pid(5): .idle(since: ago(20_000)), pid(6): .working, pid(7): .idle(since: ago(900)), pid(8): .idle(since: ago(900))]
         let cards = JobCards(work: work, states: sessions(now: now).merging(states) { a, _ in a }, waiting: waiting(), granted: granted, renders: render.map { [$0] } ?? [],
                              uses: [pid(12): .init(cpuPercent: 343, bytes: 8_600_000_000)], owners: owners, projects: work.compactMap(\.folder), first: first ? FirstProject(folder: "/my-app", now: now) : nil,
-                             now: now, isPaused: { _ in false })
+                             now: now, isPaused: { _ in false }, isQueued: { waitsFor($0) != nil }, waitsFor: waitsFor)
         return (cards, JobTimes(past: past, granted: granted, now: now))
     }
 }

@@ -41,7 +41,7 @@ import Testing
         let line = [Self.ask("other", at: 0), Self.ask("mine", at: 60)], owners = Gate.First(ids: ["mine"], since: Self.t0)
         #expect(Gate.next(waiting: line, running: [], reading: Self.reading(), now: Self.t0 + 61, owners: owners) == .grant("mine"))
         #expect(Gate.next(waiting: line, running: [], reading: Self.reading(), now: Self.t0 + 61) == .grant("other"))
-        #expect(Gate.places(waiting: line, first: ["mine"]) == ["mine": 1, "other": 2])
+        #expect(Gate.places(waiting: line, owners: Gate.First(ids: ["mine"])) == ["mine": 1, "other": 2])
     }
 
     /// Each waits only for its own room (owner, 2026-12-14), so a small job of another project took the memory the first one waited for.

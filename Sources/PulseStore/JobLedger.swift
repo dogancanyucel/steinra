@@ -15,14 +15,22 @@ public actor JobLedger {
     public init(base: URL = StoredJSON<Int>.supportURL("")) { url = base.appendingPathComponent("job-runs.jsonl") }
 
     /// The runs kept, oldest first. A line that does not read costs that line.
-    public func runs() -> [JobRun] {
-        let read: ActivityStore.Lines<JobRun> = ActivityStore.decodeLines(url)
-        lines = read.values.count + read.bad
-        return read.values
+    public func runs() -> [JobRun] { read().values }
+
+    private func read() -> ActivityStore.Lines<JobRun> {
+        let found: ActivityStore.Lines<JobRun> = ActivityStore.decodeLines(url)
+        if found.isRead { lines = found.values.count + found.bad }
+        return found
     }
 
     /// What they say of the next ones, made here: 2,000 lines are no work for the main thread.
     public func past() -> PastRuns { PastRuns(runs()) }
+
+    /// `past`, or nil while the file is there and cannot be read: to be asked again, not taken for no runs (T229).
+    public func pastIfRead() -> PastRuns? {
+        let found = read()
+        return found.isRead ? PastRuns(found.values) : nil
+    }
 
     public func append(_ run: JobRun) {
         let before = lines ?? runs().count

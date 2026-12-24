@@ -1,4 +1,4 @@
-// Health check, the Mac's page (T33) on Windows (T51), drawn in the Mac's look: six read-only rows, each with its state,
+// Health check, the Mac's page (T33) on Windows (T51), drawn in the Mac's look: seven read-only rows, each with its state,
 // what Windows reports, and a button to the place it is fixed - a Steinra page or Windows Settings. Nothing on it
 // changes anything, asks for admin rights or goes to the network. Each row is read on its own worker thread when the
 // page opens and on Refresh, and lands when it arrives (Windows Update's local search takes about 2 s); a Refresh
@@ -9,12 +9,13 @@ import PulseText
 import PulseWinProbes
 import WinSDK
 
-enum HealthRow: Int, CaseIterable, Sendable { case space, smart, battery, backup, updates, login }
+enum HealthRow: Int, CaseIterable, Sendable { case space, compression, smart, battery, backup, updates, login }
 
 /// What the page has read. A row not in `read` is still loading; a read row with a nil fact could not be read.
 struct HealthFacts {
     var read: Set<HealthRow> = []
     var space: (free: UInt64, total: UInt64)?
+    var compression: WinCompression?
     var disk: WinHealth.Disk?
     var battery: HealthReadings.Battery?
     var backup: WinHealth.Backup?
@@ -24,12 +25,13 @@ struct HealthFacts {
 
 /// One row's answer, carried from its worker to the window's thread.
 enum HealthAnswer: @unchecked Sendable {
-    case space((free: UInt64, total: UInt64)?), disk(WinHealth.Disk?), battery(HealthReadings.Battery?)
+    case space((free: UInt64, total: UInt64)?), compression(WinCompression?), disk(WinHealth.Disk?), battery(HealthReadings.Battery?)
     case backup(WinHealth.Backup?), updates(WinHealth.Updates?), login((on: Int, off: Int)?)
 
     var row: HealthRow {
         switch self {
         case .space: .space
+        case .compression: .compression
         case .disk: .smart
         case .battery: .battery
         case .backup: .backup
@@ -68,7 +70,7 @@ func startHealthRead() {
     InvalidateRect(mainWindow, nil, false)
     let generation = healthGeneration, window = UInt(bitPattern: mainWindow)
     let reads: [@Sendable () -> HealthAnswer] = [
-        { .space(HealthReadings.space()) }, { .disk(HealthReadings.disk()) }, { .battery(HealthReadings.battery()) },
+        { .space(HealthReadings.space()) }, { .compression(readCompression()) }, { .disk(HealthReadings.disk()) }, { .battery(HealthReadings.battery()) },
         { .backup(HealthReadings.backup()) }, { .updates(HealthReadings.updates()) }, { .login(HealthReadings.login()) },
     ]
     for read in reads {
@@ -83,6 +85,7 @@ func takeHealthNews() {
     for (generation, answer) in healthInbox.take() where generation == healthGeneration {
         switch answer {
         case .space(let v): healthFacts.space = v
+        case .compression(let v): healthFacts.compression = v
         case .disk(let v): healthFacts.disk = v
         case .battery(let v): healthFacts.battery = v
         case .backup(let v): healthFacts.backup = v
@@ -103,6 +106,7 @@ func healthStatus(_ row: HealthRow) -> HealthCheck.Status {
     let f = healthFacts
     switch row {
     case .space: return f.space.map { HealthCheck.space(free: $0.free, total: $0.total) } ?? .unknown
+    case .compression: return WinCompression.status(f.compression, word: compressionWord)
     case .smart: return HealthCheck.status(f.disk?.smart)
     case .battery:
         if case .read(let percent, _) = f.battery { return WinHealth.batteryStatus(percent: percent) }
@@ -116,6 +120,7 @@ func healthStatus(_ row: HealthRow) -> HealthCheck.Status {
 func healthTitle(_ row: HealthRow) -> String {
     switch row {
     case .space: t(.healthSpaceTitle)
+    case .compression: t(.compressionTitle)
     case .smart: t(.healthSmartTitle)
     case .battery: t(.cardBattery)
     case .backup: t(.healthBackupTitle)
@@ -128,6 +133,7 @@ func healthDetail(_ row: HealthRow) -> String {
     let f = healthFacts
     switch row {
     case .space: return f.space.map { HealthWords.space(free: $0.free, total: $0.total) } ?? t(.healthNotRead)
+    case .compression: return WinHealthWords.compression(f.compression)
     case .smart: return WinHealthWords.disk(f.disk)
     case .battery:
         if case .read(let percent, let cycles) = f.battery { return WinHealthWords.battery(percent: percent, cycles: cycles) }
@@ -142,6 +148,7 @@ func healthDetail(_ row: HealthRow) -> String {
 func healthButton(_ row: HealthRow) -> String {
     switch row {
     case .space: t(.sectionDisk)
+    case .compression: t(.sectionOptimize)
     case .login: t(.healthReview)
     case .smart, .battery, .backup, .updates: t(.commonOpenSettings)
     }
@@ -151,6 +158,9 @@ func runHealthAction(_ index: Int) {
     guard index < drawnHealthRows.count else { return }
     switch drawnHealthRows[index] {
     case .space: showPage(.disk)
+    case .compression:
+        showPage(.freeUp)
+        compressionAsked = true
     case .login: showPage(.login)
     case .smart: openAddress("ms-settings:disksandvolumes")
     case .battery: openAddress("ms-settings:batterysaver")

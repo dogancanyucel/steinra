@@ -1,27 +1,19 @@
 import AppKit
 import Darwin
 import Foundation
+import os
 import PulseCore
 import Synchronization
 
 /// Reads the heavy-run / render-run state from disk (never writes it) and the running apps Pulse may suggest closing;
 /// `quit` ends the one the owner confirmed.
 public enum JobsProbe {
-    public struct Note: Sendable, Identifiable, Hashable {
-        public var project: String
-        public var text: String
-        /// Its line among the project's notes: two equal lines are two rows.
-        public var line = 0
-        public var id: String { "\(project)\n\(line)\n\(text)" }
-    }
-
     /// Equatable so a page sets it only when a read changed something (T92).
     public struct Snapshot: Sendable, Equatable {
         public var lock: HeavyLock?
         public var reservations: [Reservation]
         public var paused: [PausedSession]
         public var renders: [RenderRun]
-        public var notes: [Note]
         /// heavy-run's ledger (`Ledger.runs`): how long the earlier runs of each name took.
         public var heavyRuns: [String: [Double]]
 
@@ -29,7 +21,7 @@ public enum JobsProbe {
         public var pids: Set<Int32> { Set(renders.map(\.id) + reservations.map(\.pid) + (lock.map { [$0.pid] } ?? [])) }
 
         /// Nothing from heavy-run: what My jobs reads in T102's demo, which shows no file of the owner's.
-        public static let none = Snapshot(lock: nil, reservations: [], paused: [], renders: [], notes: [], heavyRuns: [:])
+        public static let none = Snapshot(lock: nil, reservations: [], paused: [], renders: [], heavyRuns: [:])
     }
 
     static var heavyDir: String { NSHomeDirectory() + "/.claude/heavy" }
@@ -37,7 +29,7 @@ public enum JobsProbe {
     public static func read() -> Snapshot {
         let lock = heavyLock(heavyDir + "/lock.json")
         let paused = pausedSessions(in: heavyDir + "/paused", lock: lock)
-        return Snapshot(lock: lock, reservations: reservations(), paused: paused, renders: renders(), notes: notes(), heavyRuns: ledgerFile.runs(heavyDir + "/ledger.csv"))
+        return Snapshot(lock: lock, reservations: reservations(), paused: paused, renders: renders(), heavyRuns: ledgerFile.runs(heavyDir + "/ledger.csv"))
     }
 
     /// heavy-run's lock alone, for a reader of the process list.
@@ -90,7 +82,7 @@ public enum JobsProbe {
     /// the job lost its name and its row's key until the clock had caught up (T205).
     static func isHeavyRun(_ arguments: [String]?) -> Bool { arguments?.contains { ($0 as NSString).lastPathComponent == "heavy_run.py" } ?? false }
 
-    /// Only what the alert rules need, without the renders, notes and skill table `read()` also parses: the lock, its
+    /// Only what the alert rules need, without the renders `read()` also parses: the lock, its
     /// reservation and — only while a job runs — how long its earlier runs took. nil when no job holds the lock
     /// or it waits for memory (a waiting job takes nothing yet).
     public static func runningJob() -> RunningJob? {
@@ -117,7 +109,7 @@ public enum JobsProbe {
     static func renders(in dirs: [String]) -> [RenderRun] {
         dirs.flatMap { dir in
             ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.hasSuffix(".state") }.compactMap { f -> RenderRun? in
-                guard let text = try? String(contentsOfFile: dir + "/" + f, encoding: .utf8), let s = RenderState(text: text),
+                guard let text = SmallFile.text(dir + "/" + f, largest: 64 << 10), let s = RenderState(text: text),
                       isRun(s) else { return nil }
                 return RenderRun(state: s, framesDone: s.out.isEmpty ? nil : countFrames(outFolder(s), newerThan: s.stamp, started: s.start))
             }
@@ -169,37 +161,8 @@ public enum JobsProbe {
         return n
     }
 
-    /// Where the owner keeps his projects, each with its notes.
-    public static let notesRoot = NSHomeDirectory() + "/Desktop/Projects"
-
-    /// "## Running now" lines from every project's contextwindows.md under `notesRoot`.
-    static func notes(root: String = notesRoot) -> [Note] {
-        let fm = FileManager.default
-        let seen = notesSeen.withLock { $0 }
-        var next: [String: NotesEntry] = [:]
-        let out = ((try? fm.contentsOfDirectory(atPath: root)) ?? []).sorted().flatMap { p -> [Note] in
-            let path = root + "/" + p + "/contextwindows.md"
-            guard let attrs = try? fm.attributesOfItem(atPath: path), let date = attrs[.modificationDate] as? Date,
-                  let size = (attrs[.size] as? NSNumber)?.intValue else { return [] }
-            let lines: [String]
-            if let e = seen[path], e.date == date, e.size == size {
-                lines = e.lines
-            } else {
-                guard let md = try? String(contentsOfFile: path, encoding: .utf8) else { return [] }
-                lines = RunningNow.lines(md)
-            }
-            next[path] = NotesEntry(date: date, size: size, lines: lines)
-            return lines.enumerated().map { Note(project: p, text: $1, line: $0) }
-        }
-        // A project gone from the folder leaves the memory too.
-        notesSeen.withLock { $0 = next }
-        return out
-    }
-
-    /// Each project's "Running now" lines, kept until its contextwindows.md changes date or size: My jobs asks every
-    /// 5 s, and reading and parsing every project's file each time was a fifth of its background reads (T57).
-    private struct NotesEntry: Sendable { let date: Date; let size: Int; let lines: [String] }
-    private static let notesSeen = Mutex<[String: NotesEntry]>([:])
+    /// Where the owner keeps his projects.
+    public static let projectsRoot = NSHomeDirectory() + "/Desktop/Projects"
 
     /// EPERM means it exists (heavylib.alive learnt this the hard way, 2026-11-07).
     static func isAlive(_ pid: Int32) -> Bool {
@@ -207,8 +170,8 @@ public enum JobsProbe {
         return kill(pid, 0) == 0 || errno == EPERM
     }
 
-    /// Running regular apps with the memory of every process inside their bundle.
-    @MainActor public static func candidates(processes: [ProcessRow]) -> [Candidate] {
+    /// Running regular apps with the memory of every process inside their bundle, macOS's services that start again by themselves, and the simulators left open.
+    @MainActor public static func candidates(processes: [ProcessRow], simulators: [OpenSimulator] = [], now: Date = Date()) -> [Candidate] {
         var byApp: [String: UInt64] = [:]
         for r in processes { if let app = Grouper.outerApp(of: r.path) { byApp[app, default: 0] += r.footprint } }
         let front = FrontApp.path
@@ -217,7 +180,7 @@ public enum JobsProbe {
             return Candidate(name: a.localizedName ?? (path as NSString).lastPathComponent, appPath: path,
                              bundleID: a.bundleIdentifier ?? "", bytes: byApp[path] ?? 0, isFrontmost: path == front)
         }
-        return apps + SafeServices.candidates(processes, myUID: getuid())
+        return apps + SafeServices.candidates(processes, myUID: getuid()) + simulators.filter { $0.isLeftOpen(now: now) }.map(\.candidate)
     }
 
     /// Every app macOS reports as running — Dock apps and background (menu bar, helper) apps — for `RunningList`.
@@ -250,10 +213,27 @@ public enum JobsProbe {
         return out
     }
 
-    /// A normal quit for an app; SIGTERM for a service (launchd restarts it when something needs it). Services are
+    /// Whether a build tool's daemon works now: it had its Quit for being idle, and a build may have begun while the question stood. A second of its processor time, for the page's
+    /// own reads may lie a moment apart.
+    public static func isWorking(_ helper: Candidate, used: (Int32) -> UInt64? = ProcessProbe.cpuNanos, wait: () -> Void = { Thread.sleep(forTimeInterval: 1) }) -> Bool {
+        guard let pid = helper.servicePID, let before = used(pid) else { return false }
+        let began = ContinuousClock.now
+        wait()
+        guard let after = used(pid), after >= before else { return false }
+        return Double(after - before) / ((ContinuousClock.now - began) / .nanoseconds(1)) * 100 >= BuildHelpers.idlePercent
+    }
+
+    /// A normal quit for an app; SIGTERM for a service (launchd restarts it when something needs it); a simulator is shut down, which takes five seconds. Services are
     /// re-checked by path right before the signal, so a recycled pid never gets it.
-    @MainActor public static func quit(_ c: Candidate) {
-        if let pid = c.servicePID {
+    /// - told: how a simulator answered.
+    @MainActor public static func quit(_ c: Candidate, told: @escaping @MainActor (SimulatorProbe.Answer) -> Void = { _ in }) {
+        if c.simulator != nil {
+            Task {
+                let answer = await Task.detached(priority: .userInitiated) { SimulatorProbe.close(c) }.value
+                Logger(subsystem: ThisApp.bundleID, category: "jobs").notice("a simulator closed: \(answer == .closed, privacy: .public)")
+                told(answer)
+            }
+        } else if let pid = c.servicePID {
             var buf = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
             let len = proc_pidpath(pid, &buf, UInt32(buf.count))
             guard len > 0, String(decoding: buf.prefix(Int(len)).map { UInt8(bitPattern: $0) }, as: UTF8.self) == c.appPath else { return }

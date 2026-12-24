@@ -273,8 +273,8 @@ struct WinGateRun {
         }
         let id = options.id ?? GateFiles.newID()
         /// Every way out once the id is known writes the done record first (T39), as on the Mac.
-        func end(_ code: Int32, _ waitEnd: GateWaitEnd? = nil, stopped: Bool? = nil) -> Int32 {
-            files.end(.init(id: id, exitCode: code, endedAt: Date(), waitEnd: waitEnd, stopped: stopped))
+        func end(_ code: Int32, _ waitEnd: GateWaitEnd? = nil, stopped: Bool? = nil, byOwner: Bool? = nil, most: UInt64? = nil) -> Int32 {
+            files.end(.init(id: id, exitCode: code, endedAt: Date(), waitEnd: waitEnd, stopped: stopped, byOwner: byOwner, mostMemory: most))
             return code
         }
         let startAfter: Date?
@@ -294,7 +294,7 @@ struct WinGateRun {
             id: id, name: options.jobName, folder: folder, command: options.command,
             needRAM: options.ramGB.map { UInt64($0 * Double(1 << 30)) }, gpu: options.gpu,
             client: WorkProbe.key(Int32(bitPattern: GetCurrentProcessId())), askedAt: Date(), via: options.via,
-            startAfter: startAfter)
+            startAfter: startAfter, inside: GateClient.askedIn())
         do { try files.ask(request) } catch {
             WinSteinra.say("could not write the request: \(error.localizedDescription)")
             return end(75)
@@ -324,6 +324,8 @@ struct WinGateRun {
             WinSteinra.say(waitEnd.note)
             return end(128 + s, waitEnd)
         }
+        // The job's own steps that ask for themselves say whose they are (T269): none waits for its own suite.
+        _ = withWide(Gate.insideVariable) { name in withWide(id) { SetEnvironmentVariableW(name, $0) } }
         let child: WinSpawn.Child
         switch WinSpawn.child(options.command) {
         case .success(let c): child = c
@@ -333,27 +335,48 @@ struct WinGateRun {
         // Unsaid, Steinra never learnt the job's process: no pause, no memory of its own in My jobs (T202, G4-11). The job
         // itself runs on.
         do { try files.ask(request) } catch { WinSteinra.say("could not tell Steinra the job's process: \(error.localizedDescription)") }
-        let ended = wait(child, id: id)
-        return end(ended.code, stopped: ended.wasStopped ? true : nil)
+        let ended = wait(child, id: id, asked: request.needRAM)
+        // Asked before `end`: with the request gone the next look takes the grant away. A stop its agent asked for itself is no news to it.
+        let byOwner = !ended.wasStopped && files.wasStoppedByOwner(id, now: Date())
+        let code = end(ended.code, stopped: ended.wasStopped || byOwner ? true : nil, byOwner: byOwner ? true : nil, most: ended.most)
+        if byOwner { WinSteinra.say(GateText.stoppedByOwner) }
+        // One that was stopped had not come to its most yet.
+        if !ended.wasStopped, !byOwner, let most = ended.most,
+           let note = GateText.askNote(most: most, asked: request.needRAM, exit: code, physical: ProcessInfo.processInfo.physicalMemory) { WinSteinra.say(note) }
+        return code
     }
 
     /// The job's exit code. A stop request (MCP's cancel_job) ends its whole tree; Ctrl+C was the job's own to answer.
     /// - wasStopped: either came while it ran: how long it did is no whole run's time, whatever it answered with (`GateFiles.Done.stopped`).
-    private func wait(_ child: WinSpawn.Child, id: String) -> (code: Int32, wasStopped: Bool) {
+    /// - most: the most memory its whole tree was seen to hold (`WorkProbe.inMemory`), in the unit of `--ram`, which is held against free memory. The job object's own peak is what
+    ///   Windows had promised: by it an agent whose job took 3 of its 4 GB was told to ask for 8, and this PC has 10 free in no minute of a week (T276). nil for one that ended before
+    ///   the first look, and for one in no job object, of which only the first process is known.
+    private func wait(_ child: WinSpawn.Child, id: String, asked: UInt64?) -> (code: Int32, wasStopped: Bool, most: UInt64?) {
         defer {
             CloseHandle(child.process)
             if let job = child.job { CloseHandle(job) }
         }
-        var stopping = false, woken = false
+        var stopping = false, woken = false, stood = false, turns = 0, most: UInt64?
+        func count() { if let now = child.job.flatMap(WorkProbe.inMemory(job:)) { most = max(most ?? 0, now) } }
         while WaitForSingleObject(child.process, 500) == DWORD(WAIT_TIMEOUT) {
+            turns += 1
+            // Each turn of its first four seconds, for a short job; then every other second: a look costs 2 ms.
+            if turns <= 8 || turns % 4 == 0 { count() }
+            // Steinra looks every 3.5 s: every fourth turn is soon enough.
+            if turns % 4 == 0, !stopping, let state = files.state(), state.isFresh(now: Date()), let job = state.running.first(where: { $0.id == id }), job.paused != stood {
+                stood = job.paused
+                WinSteinra.say(GateText.stands(stood, in: state, most: most, asked: asked))
+            }
             // The console's stop reached the job too; one the conductor or the owner paused answers it only once
             // running again (the Mac's T93: steinra run sends SIGCONT with the signal).
             if !woken, consoleStop != 0 {
                 woken = true
                 WorkProbe.wake(job: child.job, pid: child.pid)
+                OneSteinra.askToWake(child.pid)
             }
             if !stopping, consoleStop == 1 || files.stopAsked(id) {
                 stopping = true
+                count()
                 if consoleStop != 1 { WinSteinra.say("asked to stop — ending the job") }
                 if let job = child.job { TerminateJobObject(job, UINT(Self.stopCode)) } else { TerminateProcess(child.process, UINT(Self.stopCode)) }
             }
@@ -361,8 +384,8 @@ struct WinGateRun {
         var code: DWORD = 0
         // Asked again here: a job that ends at Ctrl+C is gone before the next turn of the loop.
         let wasStopped = stopping || consoleStop != 0
-        guard GetExitCodeProcess(child.process, &code) else { return (1, wasStopped) }
-        return (Int32(bitPattern: code), wasStopped)
+        guard GetExitCodeProcess(child.process, &code) else { return (1, wasStopped, most) }
+        return (Int32(bitPattern: code), wasStopped, most)
     }
 
     /// Starts this same run detached, timed, with the id and the absolute time; prints where to follow it.

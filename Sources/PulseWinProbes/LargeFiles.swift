@@ -20,14 +20,15 @@ public enum LargeFiles {
     /// The files a scan lists, largest first, and whether a folder could not be read (the list is then a floor). Laptop
     /// 2026-12-05: PLAN.md "T97".
     /// - own: the folders of Your folders, whose files that section already counts (T211, the Mac's T206). - offered: the other sections'
-    ///   (`DiskFolders.offeredElsewhere`; T223, B3). Each by where Windows reaches too: the walk comes to a junction's target by its own path (B15).
-    public static func scan(_ depth: OldFiles.Depth, places: WinPlaces, own: [String] = [], offered: [String] = [], now: Date = Date()) -> (files: [WinLargeFile], unread: Bool) {
-        let left = (own + offered).flatMap { [$0, DiskFolders.finalPath($0) ?? $0] }
+    ///   (`DiskFolders.keptOffLargeFiles`; T223, B3). Each by where Windows reaches too: the walk comes to a junction's target by its own path (B15).
+    /// - noEmulators: not every emulator could be read (`DiskFolders.mayMissAnEmulator`), so what lies in a folder `.avd` is left out (T254), and the list says that it is not whole (T257).
+    public static func scan(_ depth: OldFiles.Depth, places: WinPlaces, own: [String] = [], offered: [String] = [], noEmulators: Bool = false, now: Date = Date()) -> (files: [WinLargeFile], unread: Bool) {
+        let left = DiskFolders.everyName(of: own + offered, home: places.home)
         // Whose a file is goes by every entry of Windows', as for a folder: a hidden component's file was nobody's, "Not used" (T223).
         let registered = InstalledApps.registered(), owners = GoneLeftovers.owners(registered), listed = Set(registered.listed.map(\.name))
         var files: [WinLargeFile] = [], unread = false
         for root in WinLargeFiles.roots(depth, places: places, drives: fixedDrives()) {
-            let found = walk(root, hidden: depth == .deep, places: places, own: left)
+            let found = walk(root, hidden: depth == .deep, places: places, own: left, noEmulators: noEmulators)
             unread = unread || found.unread
             for (path, bytes, touched) in found.files {
                 var file = WinLargeFile(path: path, bytes: bytes, touched: touched,
@@ -51,7 +52,7 @@ public enum LargeFiles {
     /// package cache (laptop 2026-12-05); its own folders there are left out by name (`WinLargeFiles.isSkipped`); a
     /// cloud-only file (OneDrive's placeholder) is skipped, as reading it would download it. `hidden`: whether hidden
     /// folders are entered (the deep scan's AppData is hidden).
-    static func walk(_ root: String, hidden: Bool, places: WinPlaces, own: [String] = []) -> (files: [(String, UInt64, Date?)], unread: Bool) {
+    static func walk(_ root: String, hidden: Bool, places: WinPlaces, own: [String] = [], noEmulators: Bool = false) -> (files: [(String, UInt64, Date?)], unread: Bool) {
         var out: [(String, UInt64, Date?)] = [], unread = false
         let start = root.hasSuffix("\\") ? String(root.dropLast()) : root
         let own = Set(own.map { $0.lowercased() })
@@ -77,7 +78,10 @@ public enum LargeFiles {
                 let path = folder + "\\" + name
                 if data.dwFileAttributes & DWORD(FILE_ATTRIBUTE_DIRECTORY) != 0 {
                     if !hidden, data.dwFileAttributes & DWORD(FILE_ATTRIBUTE_HIDDEN) != 0 { continue }
-                    if !own.contains(path.lowercased()), !WinLargeFiles.isSkipped(path, places: places) { stack.append(path) }
+                    if own.contains(path.lowercased()) || WinLargeFiles.isSkipped(path, places: places) { continue }
+                    // Said, or a disk image of 20 GB that no emulator uses any more stood on no page (T257).
+                    if noEmulators, path.lowercased().hasSuffix(".avd") { unread = true; continue }
+                    stack.append(path)
                     continue
                 }
                 let bytes = UInt64(data.nFileSizeHigh) << 32 | UInt64(data.nFileSizeLow)
@@ -186,8 +190,8 @@ public enum LargeFiles {
 
     /// Moves each ticked file to the Recycle Bin, one at a time, each checked again right before: the guard, still the
     /// same untouched large file, and no running program holding it. Returns one failure per file that stayed.
-    public static func moveToRecycleBin(_ files: [WinLargeFile], depth: OldFiles.Depth, places: WinPlaces, offered: [String] = [], now: Date = Date()) -> [DiskFailure] {
-        let drives = fixedDrives(), offered = offered.flatMap { [$0, DiskFolders.finalPath($0) ?? $0] }
+    public static func moveToRecycleBin(_ files: [WinLargeFile], depth: OldFiles.Depth, places: WinPlaces, offered: [String] = [], noEmulators: Bool = false, now: Date = Date()) -> [DiskFailure] {
+        let drives = fixedDrives(), offered = DiskFolders.everyName(of: offered, home: places.home)
         var failures: [DiskFailure] = []
         for file in files {
             let label = DiskLabel.plain(file.path)
@@ -195,7 +199,7 @@ public enum LargeFiles {
             func stays(_ problem: DiskProblem) { failures.append(DiskFailure(label: label, problems: [problem], key: key)) }
             // Deleted since the scan: no failure (T113), and nothing that was moved (T223, B6).
             if DiskFolders.isGone(file.path) { failures.append(DiskFailure(label: label, problems: [], key: key, freed: 0)); continue }
-            guard let real = DiskFolders.finalPath(file.path),
+            guard !noEmulators || !file.path.lowercased().contains(".avd\\"), let real = DiskFolders.finalPath(file.path),
                   WinLargeFiles.isRemovable(file.path, resolved: real, depth: depth, places: places, drives: drives, offered: offered) else {
                 stays(.outsideTheSafeFolders(file.path)); continue
             }

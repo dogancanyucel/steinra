@@ -22,6 +22,6 @@ import Testing
         let paint = try #require(refresh.range(of: "InvalidateRect(preview"))
         #expect(fit.lowerBound < paint.lowerBound, "the preview is repainted before it is fitted")
         let keep = try Self.body("Preview.swift", of: "keepPreviewFitted")
-        #expect(keep.contains("previewHeight()") && keep.contains("placePreview("), "the fit does not follow the panel's height")
+        #expect(keep.contains("previewHeight(scale: k)") && keep.contains("placePreview("), "the fit does not follow the panel's height")
     }
 }

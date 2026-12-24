@@ -174,8 +174,31 @@ import Testing
         #expect(!list.contains("candidates") && list.contains("let chosen = suggested.filter { !unticked.contains($0.id) }") && list.contains("ForEach(suggested)"))
         let start = try JobsRedrawTests.window(panel, from: "private func startOptimize() {", to: "\n    }")
         #expect(start.contains("suggested = read ? FreeUpPlanner.plan(jobs.candidates).suggestions : []\n            listRead = read"))
+        // T272: every other row stands ticked, and one press quits them; an agent may come back to a simulator.
+        #expect(start.contains("unticked = Set(suggested.filter { $0.simulator != nil }.map(\\.id))"))
         let gamer = try JobsRedrawTests.window(panel, from: "private func toggleGamer() {", to: "\n    }")
         #expect(gamer.contains("offer = await jobs.refresh() ? GamerPick.offer(saved, entries: jobs.running, hosts: jobs.hosts) : []"))
+    }
+
+    /// T272: every reader of the programs is told which stand in a simulator; left out of one, it named their 160 one by one again, or a job's memory was told without it.
+    @Test func everyReaderKnowsTheSimulators() throws {
+        let sampler = try JobsRedrawTests.source("Sources/Pulse/Sampler.swift"), page = try JobsRedrawTests.source("Sources/Pulse/JobsView.swift")
+        #expect(sampler.contains("simulators = Simulators.names(SimulatorProbe.open(rows))") && sampler.components(separatedBy: "simulators: simulators").count == 3)
+        #expect(page.contains("JobsProbe.candidates(processes: rows, simulators: simulators, now: readAt)") && page.contains("hosts: hosts, simulators: simulators, squeezed: SwapProbe.squeezed("))
+        #expect(page.contains("SimulatorProbe.open(rows, previous: before, interval: interval, now: readAt)"), "an app open in one is told idle by two reads")
+        let work = try JobsRedrawTests.source("Sources/Pulse/WorkControl.swift")
+        #expect(work.contains("simulators: SimulatorProbe.open(rows, previous: previous, interval: interval, now: now)"))
+        // T281: a job of many short programs, and a render's wrapper, with what came and went between two reads.
+        #expect(work.contains("let ended = EndedUse.since(before, at: then, now: rows)") && work.components(separatedBy: "ended: ended").count == 3 && work.contains("before = self.rows, then = lastRead?.date ?? now"))
+        #expect(try JobsRedrawTests.source("Sources/Pulse/GateKeeper.swift").contains("simulators: { SimulatorProbe.open(rows) }, arguments: ProcessProbe.arguments)"))
+        // A simulator that stays open says so wherever several are closed at once, and gamer mode's offer knows an idle app from a busy one.
+        #expect(page.contains("if let why = answer.refusal(of: c) { news.wrappedValue = [news.wrappedValue, why].compactMap { $0 }.joined(separator: \"\\n\") }"))
+        #expect(try JobsRedrawTests.source("Sources/Pulse/MenuPanel.swift").contains("if saved.ids.contains(where: OpenSimulator.isID), await jobs.refresh() { try? await Task.sleep(for: .seconds(1)) }"))
+        #expect(sampler.contains("simulators[r.pid].map { Simulators.leakName(r.path, in: $0) } ?? Grouper.leakName(r.path, shown: name)"))
+        #expect(try JobsRedrawTests.source("Sources/PulseGate/KeepUp.swift").contains("if closedBy == nil, !isOpenAgain() {"), "a Steinra that runs again has taken his pauses up")
+        // Under heat the conductor goes by what a slowing reaches: by `Conductor.jobs`, which ConductorTests hold to it.
+        let conduct = try JobsRedrawTests.window(JobsRedrawTests.source("Sources/Pulse/WorkControl.swift"), from: "func conduct(reading: GateReading", to: "\n    }\n")
+        #expect(conduct.contains("Conductor.jobs(managed(), work: work, uses: renderUse,") && !conduct.contains("cpuPercent"))
     }
 
     /// T206: "no battery" stood on a MacBook whose battery macOS had not read; the slow card said "quit" of an app that was not open; a
@@ -297,7 +320,64 @@ import Testing
         let section = try JobsRedrawTests.source("Sources/Pulse/GamerSection.swift")
         #expect(section.contains("Button { asking = chosen } label: {"))
         let dialog = try JobsRedrawTests.window(section, from: ".confirmationDialog(tf(.gamerQuitTicked", to: "/// The usable height")
-        #expect(dialog.contains("let asked = asking ?? []") && !dialog.contains("chosen"))
+        #expect(dialog.contains("let asked = asking ?? []") && dialog.contains("Task { await quit(asked); quitting = false }") && !dialog.contains("chosen"))
+    }
+
+    /// T282: a job begins while a question stands, or a list he ticked on: his yes quit the app with it, and Optimize's one press did minutes after its list was read. Every Quit of
+    /// these pages goes through the store, which reads the jobs first.
+    @Test func aYesIsHeldAgainstTheJobsOfNow() throws {
+        let folder = LanguageListTests.repo.appendingPathComponent("Sources/Pulse")
+        let callers = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).filter {
+            try $0.pathExtension == "swift" && String(contentsOf: $0, encoding: .utf8).contains("JobsProbe.quit(")
+        }
+        #expect(callers.map(\.lastPathComponent) == ["JobsView.swift"])
+        let store = try JobsRedrawTests.window(JobsRedrawTests.source("Sources/Pulse/JobsView.swift"), from: "final class JobsStore {", to: "/// A list of apps Pulse suggests closing")
+        let one = try JobsRedrawTests.window(String(store), from: "func quit(_ c: Candidate,", to: "return\n        }"), held = try JobsRedrawTests.window(String(store), from: "private func isStillFree(", to: "\n    }")
+        #expect(one.contains("Task {\n                guard await isStillFree(c, told: note) else { message = c.jobBegan; return }\n                JobsProbe.quit(c)"))
+        #expect(held.contains("case .mayRunAJob: return true") && held.contains("default: return await !control.appsWithJobs().contains(c.appPath)"))
+        // A build tool's daemon has its Quit for being idle: a build that has begun since uses it.
+        #expect(held.contains("case .buildHelper: return await Task.detached(priority: .userInitiated) { !JobsProbe.isWorking(c) }.value"))
+        let several = try JobsRedrawTests.window(String(store), from: "func quit(_ all: [Candidate], news:", to: "\n    }")
+        #expect(several.contains("let held = await control.appsWithJobs()\n        let asked = all.filter { !held.contains($0.appPath) }") && several.contains("for c in asked {\n            JobsProbe.quit(c)"))
+        #expect(several.contains("Candidate.quitNews(asked, stay: all.filter { held.contains($0.appPath) })"))
+        let now = try JobsRedrawTests.window(JobsRedrawTests.source("Sources/Pulse/WorkControl.swift"), from: "func appsWithJobs() async -> Set<String> {", to: "\n    }")
+        #expect(now.contains("await readKnowingUse()\n        return RunningList.hosts(work, rows: rows, renderRuns: renders.map(\\.state.pid))"))
+        let read = try JobsRedrawTests.window(JobsRedrawTests.source("Sources/Pulse/WorkControl.swift"), from: "private func readKnowingUse() async {", to: "\n    }")
+        #expect(read.components(separatedBy: "await readAndObserve()").count == 3 && read.contains("guard !cpuKnown else { return }"), "a Blender he opened renders by its CPU alone")
+        // The slow card names an app that holds no work; the full list says of each row whether one may run in it.
+        let slow = try JobsRedrawTests.window(JobsRedrawTests.source("Sources/Pulse/WhySlowCard.swift"), from: "private func quit(_ a: AppToQuit) {", to: "ProcessControl.quitAndWait(")
+        #expect(slow.contains("guard !(await WorkControl.shared.appsWithJobs().contains(a.path)) else {"))
+        #expect(try JobsRedrawTests.source("Sources/Pulse/JobsView.swift").contains("store.quit(c, note: pendingNote)"))
+    }
+
+    /// T285: Open at login and Background items quit at one press, with a job in the app too.
+    @Test func aPageThatQuitsAtOnePressLooksForAJobFirst() throws {
+        for (file, quits) in [("BackgroundView", "quits"), ("LoginItemsView", "page.quits")] {
+            let quit = try JobsRedrawTests.window(JobsRedrawTests.source("Sources/Pulse/\(file).swift"), from: "func quit(_ app: RunningApp) {", to: "ProcessControl.quitAndWait(appPath: app.path)")
+            #expect(quit.contains("let hosts = await WorkControl.shared.appsWithJobs()\n            if let why = \(quits).held(app, hosts: hosts) { ") && quit.contains("; return }\n"), "\(file)")
+        }
+        // Whoever else comes to quit an app stands here first.
+        let folder = LanguageListTests.repo.appendingPathComponent("Sources/Pulse")
+        let callers = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).filter {
+            try $0.pathExtension == "swift" && String(contentsOf: $0, encoding: .utf8).contains("ProcessControl.quitAndWait(")
+        }
+        #expect(Set(callers.map(\.lastPathComponent)) == ["BackgroundView.swift", "LoginItemsView.swift", "WhySlowCard.swift"])
+    }
+
+    /// T282: the preview closes at each click beside it, on the "Save?" of an app it has just asked to quit too. Opened again it had the saved ticks in place of his.
+    @Test func hisTicksInGamerModeOutliveOneOpeningOfThePreview() throws {
+        let section = try JobsRedrawTests.source("Sources/Pulse/GamerSection.swift"), panel = try JobsRedrawTests.source("Sources/Pulse/MenuPanel.swift")
+        #expect(section.contains("@Binding var choice: GamerPick.Choice") && !section.contains(".onAppear") && section.contains("try Self.saved.save(choice.saved)"))
+        #expect(section.contains("GamerPick.lists(jobs.running, hosts: jobs.hosts, named: choice.named)") && section.contains("Button { choice.toggle(e.id) } label: {"))
+        #expect(panel.contains("GamerSection(jobs: jobs, choice: $gamerChoice, quit: quitForGame)"))
+        #expect(panel.components(separatedBy: "gamerChoice = GamerPick.Choice(").count == 3, "its first value, and the press that turns gamer mode on")
+        let on = try JobsRedrawTests.window(panel, from: "private func toggleGamer() {", to: "\n    }")
+        #expect(on.contains("guard gate.gamerMode else { return }\n        let saved = GamerSection.saved.current()\n        gamerChoice = GamerPick.Choice(saved)"))
+        // The saved choice's question and Quit ticked's end alike.
+        let quit = try JobsRedrawTests.window(panel, from: "private func quitForGame(_ asked: [RunningEntry]) async {", to: "\n    }")
+        #expect(quit.contains("let went = await jobs.quit(asked.compactMap(\\.quit), news: $jobs.message)\n        gamerChoice.quit(asked.filter { e in went.contains { $0 == e.quit } }.map(\\.id))"))
+        let offer = try JobsRedrawTests.window(panel, from: "private func actOnOffer() {", to: "\n    }")
+        #expect(offer.contains("let asked = offer, pause = offerPause") && offer.contains("if !asked.isEmpty { await quitForGame(asked) }\n            if pause { _ = await WorkControl.shared.pauseAll() }"))
     }
 
     /// T196: macOS refused, the owner allowed Steinra in System Settings and came back: the row went on saying it was refused.

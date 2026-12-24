@@ -11,6 +11,10 @@ import PulseProbes
 struct GamerSection: View {
     @Environment(\.pulseTheme) private var theme
     let jobs: JobsStore
+    /// The preview's own, for his ticks outlive one opening of it.
+    @Binding var choice: GamerPick.Choice
+    /// What his yes named, quit and taken into `choice`: the saved choice's question goes the same way.
+    let quit: ([RunningEntry]) async -> Void
     /// The lists' full height, where they start in the window and the button row's height: the lists take at most what
     /// the screen leaves (`PanelFit.listRoom`) and scroll past it, while the note above and the buttons below stay put
     /// (owner, 2026-12-06: the frame pushed the preview off the screen). None of the three moves with the lists' height.
@@ -21,20 +25,18 @@ struct GamerSection: View {
     private static let underRow: CGFloat = 72
     /// The owner's saved choice (`GamerPick.Saved`), kept beside Steinra's other records.
     static let saved = StoredJSON<GamerPick.Saved>(url: StoredJSON<GamerPick.Saved>.supportURL("gamer.json"), fresh: .none)
-    @State private var ticked: Set<String> = []
-    @State private var pauseJobs = false
     /// The apps named when Quit ticked was pressed, waiting for his yes: the lists are read again every 5 s, under the open
     /// question too, and it quit what was ticked by then (T196).
-    @State private var asking: [Candidate]?
-    @State private var result: String?
+    @State private var asking: [RunningEntry]?
+    @State private var quitting = false
 
     var body: some View {
         let control = jobs.control
         let work = control.listed.filter { $0.kind.joinsOrder }
         // render-run's own renders have no row in the work list.
         let renders = control.renders.compactMap { control.target(render: $0) }.filter(\.pausable)
-        let lists = GamerPick.lists(jobs.running, hosts: jobs.hosts)
-        let chosen = GamerPick.chosen(lists, ticked: ticked)
+        let lists = GamerPick.lists(jobs.running, hosts: jobs.hosts, named: choice.named)
+        let chosen = GamerPick.chosen(lists, ticked: choice.ticked)
         VStack(alignment: .leading, spacing: 6) {
             Text(t(.gamerOnNote)).font(.system(size: 11)).foregroundStyle(theme.text).fixedSize(horizontal: false, vertical: true)
             let room = PanelFit.listRoom(screen: Self.screenHeight, top: listTop,
@@ -66,39 +68,38 @@ struct GamerSection: View {
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(MenuPanel.space)).minY.rounded() } action: { listTop = $0 }
             // Fixed under the lists: what a press did, the pause tick and Save, Tick all and Quit ticked.
             VStack(alignment: .leading, spacing: 6) {
-                if let result {
-                    Text(result).font(.system(size: 11)).foregroundStyle(theme.dim).fixedSize(horizontal: false, vertical: true)
+                if let news = jobs.message {
+                    Text(news).font(.system(size: 11)).foregroundStyle(theme.dim).fixedSize(horizontal: false, vertical: true)
                 }
                 // Saved choice (owner, 2026-12-06): the ticks and "pause all heavy jobs" are offered on the next press,
                 // behind one confirmation (MenuPanel).
                 HStack(spacing: 6) {
-                    Toggle(isOn: $pauseJobs) {
+                    Toggle(isOn: $choice.pauseJobs) {
                         Text(t(.gamerPauseAll)).font(.system(size: 11)).foregroundStyle(theme.text).lineLimit(2)
                     }
                     .toggleStyle(.checkbox).controlSize(.small)
                     Spacer(minLength: 4)
                     PillButton(title: t(.gamerSave)) {
                         do {
-                            try Self.saved.save(GamerPick.Saved(ids: ticked.sorted(), pauseJobs: pauseJobs))
-                            result = t(.gamerSaved)
-                        } catch { result = Refusal(error).text }
+                            try Self.saved.save(choice.saved)
+                            jobs.message = t(.gamerSaved)
+                        } catch { jobs.message = Refusal(error).text }
                     }
                 }
                 // Tick all (owner, 2026-12-06): every line of both lists at once — the game too, so the confirmation stays.
-                let all = Set((lists.apps + lists.background).map(\.id))
+                let all = (lists.apps + lists.background).map(\.id), none = chosen.isEmpty || quitting
                 HStack(spacing: 6) {
-                    let allTicked = !all.isEmpty && all.isSubset(of: ticked)
-                    PillButton(title: t(allTicked ? .diskUntickAll : .diskTickAll)) { ticked = allTicked ? [] : all }
+                    PillButton(title: t(choice.areTicked(all) ? .diskUntickAll : .diskTickAll)) { choice.tickAll(all) }
                         .disabled(all.isEmpty)
                     Button { asking = chosen } label: {
                         Text(tf(.gamerQuitTicked, ["count": numberText(chosen.count)]))
                             .font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(.white)
                             .lineLimit(2).minimumScaleFactor(0.7)
                             .frame(maxWidth: .infinity).padding(.vertical, 7)
-                            .background(Neon.red.opacity(chosen.isEmpty ? 0.3 : 0.85), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .background(Neon.red.opacity(none ? 0.3 : 0.85), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
                     .buttonStyle(.plain)
-                    .disabled(chosen.isEmpty)
+                    .disabled(none)
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded() } action: { rowHeight = $0 }
@@ -108,24 +109,17 @@ struct GamerSection: View {
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Neon.amber.opacity(0.3), lineWidth: 1))
         // Read every 5 s only while the section shows (the preview open with gamer mode on).
         .task { await jobs.loop() }
-        .onAppear {
-            let s = Self.saved.current()
-            ticked = Set(s.ids)
-            pauseJobs = s.pauseJobs
-        }
         .confirmationDialog(tf(.gamerQuitTicked, ["count": numberText(asking?.count ?? 0)]),
                             isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), titleVisibility: .visible) {
             Button(t(.commonQuit), role: .destructive) {
                 let asked = asking ?? []
-                for c in asked { JobsProbe.quit(c) }
-                result = tf(.panelAskedToQuit, ["count": numberText(asked.count),
-                                                "size": Format.bytes(asked.reduce(0) { $0 + $1.bytes })])
-                ticked = []
+                quitting = true
+                Task { await quit(asked); quitting = false }
             }
             Button(t(.commonCancel), role: .cancel) {}
         } message: {
             // Named: the ticks scroll out of sight, and a saved choice ticks lines he did not just press.
-            Text((asking ?? []).map(\.title).joined(separator: "\n") + "\n\n" + t(.jobsQuitBody))
+            Text((asking ?? []).map(\.title).joined(separator: "\n") + "\n\n" + Candidate.quitBody((asking ?? []).compactMap(\.quit)))
         }
     }
 
@@ -143,8 +137,8 @@ struct GamerSection: View {
     }
 
     private func tick(_ e: RunningEntry) -> some View {
-        let on = ticked.contains(e.id)
-        return Button { if on { ticked.remove(e.id) } else { ticked.insert(e.id) } } label: {
+        let on = choice.ticked.contains(e.id)
+        return Button { choice.toggle(e.id) } label: {
             HStack(spacing: 6) {
                 Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 12))
                     .foregroundStyle(on ? Neon.cyan : theme.dim)

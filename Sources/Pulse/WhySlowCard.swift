@@ -69,6 +69,11 @@ struct WhySlowCard: View {
         }
         quitNews = QuitOffers.News.asking(appName(a.name)).text
         Task {
+            // One that holds work gets no Quit here; a job may have begun in it while the question stood.
+            guard !(await WorkControl.shared.appsWithJobs().contains(a.path)) else {
+                quitNews = QuitOffers.News.mayRunAJob(appName(a.name)).text
+                return
+            }
             let outcome = await ProcessControl.quitAndWait(appPath: a.path)
             quitNews = QuitOffers.News(outcome, appName(a.name)).text
         }

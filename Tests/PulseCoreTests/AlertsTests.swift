@@ -16,6 +16,35 @@ import Testing
         #expect(fired[0].facts == .pressure(redSeconds: 30, biggest: browsers))
     }
 
+    /// T286: the alert keeps the line it was told by. A line of the laptop's log from before (2026-12-24 21:58) has none, and still reads.
+    @Test func theRedAlertKeepsWindowsLine() throws {
+        var e = AlertEngine()
+        _ = e.evaluate(.init(pressure: .critical, floorPercent: 4), now: at(0))
+        let fired = e.evaluate(.init(pressure: .critical, floorPercent: 4), now: at(30))
+        #expect(fired.map(\.facts) == [.pressure(redSeconds: 30, biggest: nil, floorPercent: 4)])
+        #expect(try JSONDecoder().decode(Alert.self, from: JSONEncoder().encode(fired[0])) == fired[0])
+        let old = #"{"facts":{"pressure":{"biggest":{"bytes":282341376,"group":"claude"},"redSeconds":30}},"key":"pressure","kind":"pressure","time":1798145892.5634155}"#
+        #expect(try JSONDecoder().decode(Alert.self, from: Data(old.utf8)).facts == .pressure(redSeconds: 30, biggest: GroupMemory(group: .claude, bytes: 282_341_376)))
+    }
+
+    /// T266, the owner's laptop on 2026-12-24: Unreal came at 06:36:25 and held 14 GB a minute later. The notice of 06:37:23 named Claude, by a list 59 s old.
+    @Test func theRedNoticeNamesWhatHoldsTheMemoryNow() {
+        let claude = GroupMemory(group: .claude, bytes: 1_936_195_584), unreal = GroupMemory(group: .blenderUnreal, bytes: 7_300_000_000)
+        var e = AlertEngine(), list: (at: Date, biggest: GroupMemory)?, fired: [Alert] = [], reads = 0
+        // Two seconds a tick, as the strip's; what a tick reads the next one knows. Unreal passes Claude at 12 s, and memory is red from 28 s on.
+        for t in stride(from: 0.0, through: 58, by: 2) {
+            let pressure: PressureLevel = t >= 28 ? .critical : .normal
+            fired += e.evaluate(.init(pressure: pressure, biggestGroup: list?.biggest), now: at(t))
+            if AlertEngine.wantsList(readAt: list?.at, pressure: pressure, now: at(t)) { list = (at(t), t < 12 ? claude : unreal); reads += 1 }
+        }
+        #expect(fired.map(\.facts) == [.pressure(redSeconds: 30, biggest: unreal)])
+        #expect(reads == 5, "one as it began, then one every eight seconds of the red: \(reads)")
+        // Calm, the minute's own pace; a clock set back reads again.
+        #expect(!AlertEngine.wantsList(readAt: at(0), pressure: .normal, now: at(58)) && AlertEngine.wantsList(readAt: at(0), pressure: .normal, now: at(60)))
+        #expect(!AlertEngine.wantsList(readAt: at(0), pressure: .unknown, now: at(30)), "unread is not red")
+        #expect(AlertEngine.wantsList(readAt: at(600), pressure: .normal, now: at(0)) && AlertEngine.wantsList(readAt: nil, pressure: .normal, now: at(0)))
+    }
+
     @Test func aBreakInTheRedRestartsTheThirtySeconds() {
         var e = AlertEngine()
         _ = e.evaluate(.init(pressure: .critical), now: at(0))
@@ -60,6 +89,56 @@ import Testing
         #expect(e.evaluate(low, now: at(1200)).isEmpty)          // back within the hour: silent
         _ = e.evaluate(ok, now: at(3000))
         #expect(e.evaluate(low, now: at(3700)).count == 1)       // back after the hour: rings
+    }
+
+    /// T255: the owner's SSD from 2026-12-22 06:08 to 12-24 06:26, each time its free space went over the 15 % line of 994.61 GB or under it (minute, GB). It rang 20 times.
+    @Test func aDiskAroundItsLineIsToldOfOnce() {
+        let crossings: [(Double, Double)] = [
+            (0, 147.42), (3, 149.47), (729, 141.94), (731, 181.89), (870, 144.25), (897, 182.40), (898, 144.73), (902, 184.64), (919, 145.42), (953, 149.37),
+            (1032, 126.63), (1033, 163.70), (1038, 125.03), (1063, 167.51), (1067, 127.62), (1075, 163.58), (1082, 123.45), (1084, 163.70), (1088, 124.60), (1098,
+            155.99), (1099, 117.13), (1100, 153.50), (1103, 110.76), (1111, 156.35), (1119, 116.49), (1133, 152.55), (1177, 148.69), (1206, 150.19), (1245,
+            148.62), (1246, 152.18), (1362, 148.03), (1365, 150.98), (1371, 149.13), (1372, 149.36), (1376, 140.72), (1384, 177.90), (1402, 139.00), (1407,
+            175.34), (1413, 135.54), (1415, 168.62), (1416, 130.47), (1442, 170.63), (1984, 130.70), (1997, 168.10), (2067, 122.66), (2080, 160.33), (2097,
+            119.66), (2099, 157.89), (2116, 117.34), (2132, 150.78), (2177, 109.67), (2562, 151.17), (2734, 149.10), (2736, 149.72), (2776, 148.74), (2781,
+            149.85), (2783, 144.07), (2786, 149.67), (2806, 148.65), (2837, 150.94), (2865, 148.98)
+        ]
+        var e = AlertEngine(), rung: [Double] = []
+        for (n, (minute, gb)) in crossings.enumerated() {
+            let end = n + 1 < crossings.count ? crossings[n + 1].0 : minute + 60
+            for m in stride(from: minute, to: end, by: 1) {
+                rung += e.evaluate(.init(pressure: .normal, diskFree: UInt64(gb * 1e9), diskTotal: 994_610_000_000), now: at(m * 60)).map { $0.time.timeIntervalSince(t0) / 60 }
+            }
+        }
+        #expect(rung == [0, 729, 1984], "once each time it had been over the line for six hours")
+    }
+
+    @Test func aDiskThatHadRoomInBetweenIsToldOfAgain() {
+        func disk(_ percent: UInt64) -> AlertInput { AlertInput(pressure: .normal, diskFree: percent, diskTotal: 100) }
+        var e = AlertEngine()
+        #expect(e.evaluate(disk(14), now: at(0)).count == 1)
+        _ = e.evaluate(disk(29), now: at(3600))
+        #expect(e.evaluate(disk(14), now: at(2 * 3600)).isEmpty, "a build's worth over the line")
+        _ = e.evaluate(disk(30), now: at(2 * 3600 + 60))
+        #expect(e.evaluate(disk(14), now: at(3 * 3600)).count == 1, "he had cleaned up, and it is full again")
+        _ = e.evaluate(disk(16), now: at(3 * 3600 + 60))
+        #expect(e.evaluate(disk(14), now: at(3 * 3600 + 60 + AlertEngine.diskClear - 1)).isEmpty)
+        _ = e.evaluate(disk(16), now: at(10 * 3600))
+        _ = e.evaluate(disk(16), now: at(10 * 3600 + AlertEngine.diskClear))
+        #expect(e.evaluate(disk(14), now: at(10 * 3600 + AlertEngine.diskClear + 60)).count == 1)
+        #expect(e.holding == [.disk], "the warning in the menu bar goes by the disk as it is")
+    }
+
+    /// One notice for days would say nothing of a disk that goes on to its end.
+    @Test func aNearlyFullDiskIsToldOfOnceMore() {
+        func disk(_ percent: UInt64) -> AlertInput { AlertInput(pressure: .normal, diskFree: percent, diskTotal: 100) }
+        var e = AlertEngine()
+        #expect(e.evaluate(disk(14), now: at(0)).map(\.key) == ["disk"])
+        #expect(e.evaluate(disk(5), now: at(60)).isEmpty)
+        #expect(e.evaluate(disk(4), now: at(120)).map(\.facts) == [.disk(percentFree: 4, free: 4, total: 100)])
+        #expect(e.evaluate(disk(6), now: at(180)).isEmpty && e.evaluate(disk(3), now: at(240)).isEmpty)
+        var full = AlertEngine()
+        #expect(full.evaluate(disk(4), now: at(0)).map(\.key) == ["diskLow"], "one notice, not two")
+        #expect(full.evaluate(disk(8), now: at(60)).isEmpty, "nor one as it gets better")
     }
 
     /// T206: red for 10 minutes, calm for 10, then red for six hours: the second time never rang, since the hour had silenced
@@ -123,7 +202,10 @@ import Testing
         var e = AlertEngine(recent: [old])
         #expect(e.evaluate(.init(pressure: .normal, diskFree: 10, diskTotal: 100), now: at(600)).isEmpty)
         var fresh = AlertEngine(recent: [old])
-        #expect(fresh.evaluate(.init(pressure: .normal, diskFree: 10, diskTotal: 100), now: at(3601)).count == 1)
+        #expect(fresh.evaluate(.init(pressure: .normal, diskFree: 10, diskTotal: 100), now: at(AlertEngine.diskClear + 1)).count == 1)
+        var red = AlertEngine(recent: [Alert(kind: .pressure, key: "pressure", facts: nil, time: at(0))])
+        _ = red.evaluate(.init(pressure: .critical), now: at(3601))
+        #expect(red.evaluate(.init(pressure: .critical), now: at(3631)).count == 1, "red memory after the hour, as ever")
     }
 
     /// T196: a clock set back put the last alert, and the start of the red, later than now: Steinra stayed silent until the

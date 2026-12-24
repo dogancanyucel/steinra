@@ -5,6 +5,9 @@
 #        [-Class SteinraMain] [-ProcessId <pid>] [-Scroll <notches down>] [-Scale 0.5]
 # -ProcessId: that process's window of the class, as a measuring copy beside the owner's Steinra has the same
 # classes (F4, 2026-12-20); without it the first window of the class, which may be his.
+# A window that another one covers, or that reaches past the screen, is asked for its own pixels (PrintWindow) and the line says so: Windows lets no
+# program of the background take the front, and four pictures of pages showed the windows over them (2026-12-24). The strip's and the preview's glass is
+# not in such a picture.
 param([Parameter(Mandatory = $true)][string]$Out, [string]$Class = 'SteinraMain', [int]$ProcessId = 0, [int]$Scroll = 0,
       [double]$Scale = 1.0)
 Add-Type -AssemblyName System.Drawing
@@ -24,6 +27,21 @@ public static class SteinraShot {
   [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc proc, IntPtr data);
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassNameW(IntPtr window, System.Text.StringBuilder name, int size);
+  [StructLayout(LayoutKind.Sequential)] public struct Pt { public int X, Y; }
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Pt point);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr window, uint flags);
+  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags);
+  // What lies over the window at 9 by 9 points of it: a window's class, or the screen's edge; null when all of it is in sight.
+  public static string Over(IntPtr window, Rect r) {
+    for (int i = 1; i < 18; i += 2) for (int k = 1; k < 18; k += 2) {
+      var p = new Pt { X = r.Left + (r.Right - r.Left) * i / 18, Y = r.Top + (r.Bottom - r.Top) * k / 18 };
+      IntPtr there = GetAncestor(WindowFromPoint(p), 2);
+      if (there == window) continue;
+      if (there == IntPtr.Zero) return "the screen's edge";
+      var name = new System.Text.StringBuilder(256); GetClassNameW(there, name, name.Capacity); return name.ToString();
+    }
+    return null;
+  }
   public static IntPtr FindOwn(string windowClass, uint process) {
     IntPtr found = IntPtr.Zero;
     EnumWindows((window, data) => {
@@ -55,7 +73,12 @@ Start-Sleep -Milliseconds 400
 $width = $rect.Right - $rect.Left; $height = $rect.Bottom - $rect.Top
 $bitmap = New-Object System.Drawing.Bitmap $width, $height
 $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
-$graphics.CopyFromScreen($rect.Left, $rect.Top, 0, 0, $bitmap.Size)
+$over = [SteinraShot]::Over($window, $rect)
+if ($over) {
+    $dc = $graphics.GetHdc()
+    [SteinraShot]::PrintWindow($window, $dc, 2) | Out-Null
+    $graphics.ReleaseHdc($dc)
+} else { $graphics.CopyFromScreen($rect.Left, $rect.Top, 0, 0, $bitmap.Size) }
 if ($Scale -ne 1.0) {
     $small = New-Object System.Drawing.Bitmap ([int]($width * $Scale)), ([int]($height * $Scale))
     $g = [System.Drawing.Graphics]::FromImage($small)
@@ -65,4 +88,4 @@ if ($Scale -ne 1.0) {
 }
 New-Item -ItemType Directory -Force (Split-Path $Out) | Out-Null
 $bitmap.Save($Out, [System.Drawing.Imaging.ImageFormat]::Png)
-"$Out ${width}x${height}"
+"$Out ${width}x${height}" + $(if ($over) { " (its own pixels: under $over)" })

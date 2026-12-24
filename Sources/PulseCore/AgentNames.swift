@@ -111,7 +111,11 @@ public struct JobOwners: Sendable, Equatable {
         public var isAbove: Bool
         /// nil for a job a terminal or another app started.
         public var owner: JobOwner?
-        public init(key: JobKey, name: String, isAbove: Bool, owner: JobOwner? = nil) { self.key = key; self.name = name; self.isAbove = isAbove; self.owner = owner }
+        /// The bare program above a job (`ActiveWork.find`), whose name it has until it says itself which chat started it.
+        public var script: String?
+        public init(key: JobKey, name: String, isAbove: Bool, owner: JobOwner? = nil, script: String? = nil) {
+            (self.key, self.name, self.isAbove, self.owner, self.script) = (key, name, isAbove, owner, script)
+        }
     }
     private var known: [JobKey: Found] = [:]
     public init() {}
@@ -123,6 +127,8 @@ public struct JobOwners: Sendable, Equatable {
     /// - keepingOthers: jobs this reader did not ask about stay (`OwnerMemory`).
     public mutating func take(_ found: [Found], keepingOthers: Bool = false) {
         let now = Dictionary(found.map { f in
+            // An app had started it and has quit since: his, whatever chat the script it left behind names (T250).
+            if let before = known[f.key], before.owner == nil, f.owner != nil, let script = f.script, before.name != script { return (f.key, before) }
             guard !f.isAbove, let before = known[f.key] else { return (f.key, f) }
             guard let was = before.owner, let owner = f.owner, owner.isSame(as: was) else { return (f.key, before) }
             return (f.key, f)

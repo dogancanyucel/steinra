@@ -25,12 +25,16 @@ enum GamerLine: Equatable {
 nonisolated(unsafe) var gamerJobs: [WorkItem] = []
 nonisolated(unsafe) var gamerRows: [WinFreeUp.Row] = []
 nonisolated(unsafe) var gamerLists = WinGamerPick.Lists(apps: [], background: [])
-/// The jobs and programs as last drawn: a press and a screen reader's name take these by their place, so a click that
-/// comes after a read (every 5 s, the lines move with CPU and memory) but before its repaint reaches what was on the
-/// screen (T113 change scan of T115).
-nonisolated(unsafe) var gamerShownJobs: [WorkItem] = []
-nonisolated(unsafe) var gamerShownPrograms: [WinProgram] = []
+/// The jobs and programs as last drawn, each by the place its line keeps for itself (`RowSlots`): a press and a screen
+/// reader's name reach the line they were made on. The lists are read every 5 s and move with CPU and memory, and by its
+/// number a press reached the neighbour when a repaint came before the release (T115, T229).
+nonisolated(unsafe) private var gamerJobSlots = RowSlots<JobKey>(capacity: GamerJobIDs.jobs)
+nonisolated(unsafe) private var gamerProgramSlots = RowSlots<String>(capacity: GamerJobIDs.ticks)
+nonisolated(unsafe) var gamerShownJobs: [Int: WorkItem] = [:]
+nonisolated(unsafe) var gamerShownPrograms: [Int: WinProgram] = [:]
 nonisolated(unsafe) var gamerTicked: Set<String> = []
+/// What Quit ticked or the saved choice has closed since game mode began: still of his choice (`WinGamerPick.saving`).
+nonisolated(unsafe) var gamerClosed: Set<String> = []
 nonisolated(unsafe) var gamerPauseTicked = false
 /// The answer to the frame's last button.
 nonisolated(unsafe) var gamerNews: String?
@@ -87,7 +91,7 @@ func readGamer(now: Date = Date(), force: Bool = false) {
     // No process list from Windows (T108): the lists stay as last read.
     guard let programs = RunningPrograms.read() else { return }
     gamerRows = WinFreeUp.rows(programs, windowsFolder: windowsFolder, ownName: ownName)
-    gamerLists = WinGamerPick.lists(gamerRows, jobPIDs: jobHostPIDs(), windowsFolder: windowsFolder, ownName: ownName)
+    gamerLists = WinGamerPick.lists(gamerRows, jobPIDs: jobHostPIDs(), ticked: gamerTicked, windowsFolder: windowsFolder, ownName: ownName)
 }
 
 /// The frame's list, top to bottom: the jobs (or "no heavy jobs"), then the apps and the background programs under
@@ -111,6 +115,7 @@ func gamerLines() -> [GamerLine] {
 func gamerStarted() {
     let saved = gamerFile.load(fresh: GamerPick.Saved.none)
     gamerTicked = Set(saved.ids)
+    gamerClosed = []
     gamerPauseTicked = saved.pauseJobs
     gamerNews = nil
     gamerScroll = 0
@@ -154,21 +159,32 @@ func askFromPreview(title: String, body: String, action: String) -> Bool {
 }
 
 /// Apps are asked to close as their own close button asks; background programs have no window, so they end only
-/// after Force Quit's own confirmation (HARD RULES: force quit only after a second confirmation).
+/// after Force Quit's own confirmation (HARD RULES: force quit only after a second confirmation). The jobs are read again
+/// after each question: one that a job has begun in since stays open (`WinGamerPick.isFree`).
 func quitGamerPrograms(apps: [WinProgram], background: [WinProgram]) {
-    var answers = apps.map { (program: $0, answer: WinGamerPick.answer(windowsAsked: ProgramControl.askToClose($0), stillRuns: !ProgramControl.running($0).isEmpty)) }
+    readJobs()
+    var hosts = jobHostPIDs()
+    var answers = apps.map { one -> (program: WinProgram, answer: WinGamerPick.Answer) in
+        guard WinGamerPick.isFree(one, of: hosts) else { return (one, .open) }
+        return (one, WinGamerPick.answer(windowsAsked: ProgramControl.askToClose(one), stillRuns: !ProgramControl.running(one).isEmpty))
+    }
     if !background.isEmpty {
         let names = background.map(\.label).joined(separator: ", ")
         if askFromPreview(title: tf(.forceQuitTitle, ["job": names]), body: tf(.jobStopNoWindowWindows, ["job": names]),
                           action: t(.forceQuitButton)) {
+            readJobs()
+            hosts = jobHostPIDs()
             answers += background.map { one -> (program: WinProgram, answer: WinGamerPick.Answer) in
+                guard WinGamerPick.isFree(one, of: hosts) else { return (one, .open) }
                 let end = ProgramControl.forceEnd(one)
                 return (one, WinGamerPick.answer(WinFreeUp.forced(ran: end.ran, ended: end.ended)))
             }
         }
     }
     gamerNews = WinGamerWords.news(answers)
-    gamerTicked.subtract(answers.filter { $0.answer != .open }.map { WinGamerPick.id($0.program) })
+    let went = answers.filter { $0.answer != .open }.map { WinGamerPick.id($0.program) }
+    gamerTicked.subtract(went)
+    gamerClosed.formUnion(went)
     readGamer(force: true)
 }
 
@@ -190,26 +206,24 @@ func gamerChosenCount() -> Int {
 }
 
 func toggleGamerTick(_ index: Int) {
-    guard index < gamerShownPrograms.count else { return }
-    let id = WinGamerPick.id(gamerShownPrograms[index])
-    if gamerTicked.contains(id) { gamerTicked.remove(id) } else { gamerTicked.insert(id) }
+    guard let program = gamerShownPrograms[index] else { return }
+    WinGamerPick.toggle(WinGamerPick.id(program), ticked: &gamerTicked, closed: &gamerClosed)
 }
 
 /// Tick all, or Untick all once every line is ticked (the Mac's, owner 2026-12-06).
 func toggleGamerTickAll() {
-    let all = Set(gamerLists.all.map(WinGamerPick.id))
-    gamerTicked = !all.isEmpty && all.isSubset(of: gamerTicked) ? gamerTicked.subtracting(all) : gamerTicked.union(all)
+    gamerTicked = WinGamerPick.tickAll(gamerLists, ticked: gamerTicked)
+    if gamerTicked.isEmpty { gamerClosed = [] }
 }
 
 func saveGamerChoice() {
     // "Saved" only when it is (T203, the Mac's 7aa0c984): on a full disk the next game offered the old choice.
-    let refusal = gamerFile.save(GamerPick.Saved(ids: gamerTicked.sorted(), pauseJobs: gamerPauseTicked))
+    let refusal = gamerFile.save(GamerPick.Saved(ids: WinGamerPick.saving(ticked: gamerTicked, closed: gamerClosed), pauseJobs: gamerPauseTicked))
     gamerNews = refusal?.text ?? t(.gamerSaved)
 }
 
 func toggleGamerJob(_ index: Int) {
-    guard index < gamerShownJobs.count else { return }
-    let item = gamerShownJobs[index]
+    guard let item = gamerShownJobs[index] else { return }
     if jobControl.isPaused(item.key) {
         jobControl.resume(item.key)
     } else if !pauseJob(item.key) {
@@ -219,13 +233,13 @@ func toggleGamerJob(_ index: Int) {
 
 /// Stop... as My jobs' row does it, the confirmations over the preview.
 func stopGamerJob(_ index: Int) {
-    guard index < gamerShownJobs.count else { return }
+    guard let item = gamerShownJobs[index] else { return }
     previewAsking = true
     defer {
         previewAsking = false
         if let preview, IsWindowVisible(preview) { SetForegroundWindow(preview) }
     }
-    stopJob(gamerShownJobs[index], parent: preview.flatMap { IsWindowVisible($0) ? $0 : nil } ?? mainWindow)
+    stopJob(item, parent: preview.flatMap { IsWindowVisible($0) ? $0 : nil } ?? mainWindow)
     readGamer(force: true)
 }
 
@@ -266,13 +280,14 @@ func gamerScreenPoints() -> Double {
 /// - above: where the frame starts in the panel; under it come 10 points and the Optimize / Game mode row (48 with the
 ///   panel's padding). The list takes what the screen leaves (`PanelFit.listRoom`, the Mac's rule), never under
 ///   `PanelFit.listMinimum`, built only from what the list's own height does not move.
-func gamerLayout(above: Double) -> GamerLayout {
+/// - scale: the preview's own (`previewScale`): measured in the letters it is drawn in (T264).
+func gamerLayout(above: Double, scale k: Double) -> GamerLayout {
     let measure = GetDC(nil)
     defer { ReleaseDC(nil, measure) }
     let text = previewWidth - 2 * 12 - 20
-    let note = wrappedHeight(measure, t(.gamerOnNote), font(11, FW_NORMAL, scale: 1), width: text)
-    let news = gamerNews.map { wrappedHeight(measure, $0, font(11, FW_SEMIBOLD, scale: 1), width: text) + 6 } ?? 0
-    let foot = gamerFoot(measure, width: text)
+    let note = wrappedHeight(measure, t(.gamerOnNote), font(11, FW_NORMAL, scale: k), width: text * k) / k
+    let news = gamerNews.map { wrappedHeight(measure, $0, font(11, FW_SEMIBOLD, scale: k), width: text * k) / k + 6 } ?? 0
+    let foot = gamerFoot(measure, width: text, scale: k)
     let total = gamerLines().count
     let below = 6 + news + foot.height + 10 + 10 + 48
     let room = PanelFit.listRoom(screen: gamerScreenPoints(), top: above + 10 + note + 6, below: below)
@@ -293,15 +308,16 @@ func gamerQuitWords(widest: Bool = false) -> String {
 }
 
 /// The foot measured in points (fonts at scale 1): the layout and the paint both take it from here.
-func gamerFoot(_ measure: HDC?, width: Double) -> GamerFit.Foot {
+func gamerFoot(_ measure: HDC?, width: Double, scale k: Double) -> GamerFit.Foot {
     let pause = t(.gamerPauseAll), quit = gamerQuitWords(widest: true)
-    let normal = font(11, FW_NORMAL, scale: 1), bold = font(11, FW_SEMIBOLD, scale: 1)
-    return GamerFit.foot(width: width, pauseWords: textWidth(measure, pause, normal),
-                         pauseWrapped: wrappedHeight(measure, pause, normal, width: width - 20),
-                         save: textWidth(measure, t(.gamerSave), bold) + 20,
-                         tickAll: textWidth(measure, t(gamerAllTicked() ? .diskUntickAll : .diskTickAll), bold) + 20,
-                         quit: { textWidth(measure, quit, font($0, FW_SEMIBOLD, scale: 1)) },
-                         quitWrapped: wrappedHeight(measure, quit, bold, width: width - 16))
+    let normal = font(11, FW_NORMAL, scale: k), bold = font(11, FW_SEMIBOLD, scale: k)
+    func wide(_ words: String, _ chosen: HFONT?) -> Double { textWidth(measure, words, chosen) / k }
+    return GamerFit.foot(width: width, pauseWords: wide(pause, normal),
+                         pauseWrapped: wrappedHeight(measure, pause, normal, width: (width - 20) * k) / k,
+                         save: wide(t(.gamerSave), bold) + 20,
+                         tickAll: wide(t(gamerAllTicked() ? .diskUntickAll : .diskTickAll), bold) + 20,
+                         quit: { wide(quit, font($0, FW_SEMIBOLD, scale: k)) },
+                         quitWrapped: wrappedHeight(measure, quit, bold, width: (width - 16) * k) / k)
 }
 
 /// Draws the frame from `top` (points) and adds its buttons; returns its height.
@@ -310,8 +326,9 @@ func paintGamerFrame(_ context: HDC?, _ canvas: GlassPixels, k: Double, top: Dou
     func box(_ x: Double, _ y: Double, _ w: Double, _ h: Double) -> Box { Box(x: x * k, y: y * k, w: w * k, h: h * k) }
     func f(_ size: Int32, _ weight: Int32, _ face: String = Face.text) -> HFONT? { font(size, weight, face, scale: k) }
     let pad = 12.0, inner = previewWidth - 2 * pad
-    gamerShownJobs = gamerJobs
-    gamerShownPrograms = gamerLists.all
+    let now = Date(), all = gamerLists.all
+    let jobs = gamerJobSlots.take(gamerJobs, by: \.key, now: now), programs = gamerProgramSlots.take(all, by: WinGamerPick.id, now: now)
+    (gamerShownJobs, gamerShownPrograms) = (jobs.rows, programs.rows)
     let frame = box(pad, top, inner, layout.height)
     canvas.fillRounded(frame, radius: 10 * k, Ink.amber, alpha: 0.10)
     canvas.strokeRounded(frame, radius: 10 * k, Ink.amber, alpha: 0.30, lineWidth: 1 * k)
@@ -324,17 +341,16 @@ func paintGamerFrame(_ context: HDC?, _ canvas: GlassPixels, k: Double, top: Dou
     let lines = gamerLines()
     gamerScroll = min(gamerScroll, max(0, lines.count - layout.shown))
     let rowW = layout.scrolls ? w - 22 : w
-    let all = gamerLists.all
     for (n, line) in lines.dropFirst(gamerScroll).prefix(layout.shown).enumerated() {
         let rowY = y + Double(n) * gamerLineHeight
         switch line {
         case .heading(let title):
-            drawTracked(context, capitals(title), f(9, FW_SEMIBOLD), x: x * k, y: (rowY + 8) * k, h: 14 * k, tracking: 1.5 * k, Ink.dim)
+            drawTracked(context, capitals(title), f(9, FW_SEMIBOLD), x: x * k, y: (rowY + 8) * k, h: 14 * k, tracking: 1.5 * k, room: rowW * k, Ink.dim)
         case .noJobs:
             // Unread is not "no heavy jobs" (T170): a dash until Windows gave a process list.
             drawText(context, jobItems == nil ? "\u{2014}" : t(.gamerNoJobs), f(11, FW_NORMAL), box(x, rowY, rowW, gamerLineHeight), DT_LEFT | DT_VCENTER, Ink.dim)
         case .job(let index):
-            let item = gamerJobs[index]
+            let item = gamerJobs[index], place = jobs.places[item.key] ?? noPlace
             let paused = jobControl.isPaused(item.key)
             let stopWords = t(.stopEllipsis), pauseWords = t(paused ? .commonResume : .commonPause)
             func wide(_ words: String) -> Double { textWidth(context, words, f(11, FW_SEMIBOLD)) / k + 16 }
@@ -355,10 +371,10 @@ func paintGamerFrame(_ context: HDC?, _ canvas: GlassPixels, k: Double, top: Dou
             canvas.fillRounded(stop, radius: 10 * k, Ink.red, alpha: 0.22)
             drawText(context, words ? stopWords : "\u{E71A}", words ? f(11, FW_SEMIBOLD) : icon, stop, DT_CENTER | DT_VCENTER,
                      Ink.red)
-            targets.append((pause, .gamerJobPause(index)))
-            targets.append((stop, .gamerJobStop(index)))
+            targets.append((pause, .gamerJobPause(place)))
+            targets.append((stop, .gamerJobStop(place)))
         case .program(let index):
-            let program = all[index]
+            let program = all[index], place = programs.places[WinGamerPick.id(program)] ?? noPlace
             let on = gamerTicked.contains(WinGamerPick.id(program))
             let size = Format.bytes(program.bytes)
             canvas.dot(cx: (x + 7) * k, cy: (rowY + gamerLineHeight / 2) * k, radius: 6 * k, on ? Ink.cyan : Ink.dim,
@@ -367,7 +383,7 @@ func paintGamerFrame(_ context: HDC?, _ canvas: GlassPixels, k: Double, top: Dou
             let sizeW = textWidth(context, size, f(11, FW_SEMIBOLD, "Consolas")) / k
             drawText(context, program.label, f(11, FW_NORMAL), box(x + 20, rowY, rowW - 20 - sizeW - 8, gamerLineHeight),
                      DT_LEFT | DT_VCENTER | DT_END_ELLIPSIS, Ink.white, mayCut: true)
-            targets.append((box(x, rowY, rowW, gamerLineHeight), .gamerTick(index)))
+            targets.append((box(x, rowY, rowW, gamerLineHeight), .gamerTick(place)))
         }
     }
     if layout.scrolls {

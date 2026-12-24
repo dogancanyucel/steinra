@@ -170,7 +170,8 @@ func drawLogin(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         let missing = item.fileFound == false ? t(.loginMissingWindows) : nil
         let carries = carriers.contains(index)
         let answerH = carries ? answer.map { wrappedHeight(p.context, $0, p.f(11, FW_SEMIBOLD), width: (inner - 28) * p.k) / p.k } ?? 0 : 0
-        let h = (missing == nil ? 54.0 : 72.0) + (carries ? answerH + 6 : 0)
+        let missingH = missing.map { max(16, wrappedHeight(p.context, $0, p.f(11, FW_SEMIBOLD), width: (inner - 28) * p.k) / p.k) + 2 } ?? 0
+        let h = 54 + missingH + (carries ? answerH + 6 : 0)
         let shows = p.isVisible(p.box(pad, y, inner, h))
         if shows { p.card(p.box(pad, y, inner, h)) }
         var right = pad + inner - 12
@@ -215,9 +216,9 @@ func drawLogin(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         if shows {
             p.text(item.name, p.box(pad + 14, y + 8, textW, 20), 13, FW_SEMIBOLD, item.state == .on ? Ink.white : Ink.dim, mayCut: true)
             p.text(item.command, p.box(pad + 14, y + 28, textW, 16), 11, FW_NORMAL, Ink.dim, mayCut: true)
-            if let missing { p.text(missing, p.box(pad + 14, y + 46, inner - 28, 16), 11, FW_SEMIBOLD, Ink.amber) }
+            if let missing { p.wrapped(missing, x: pad + 14, y: y + 46, w: inner - 28, 11, FW_SEMIBOLD, Ink.amber) }
             if carries, let answer {
-                let top = y + (missing == nil ? 48 : 66)
+                let top = y + 48 + missingH
                 drawWrapped(p.context, answer, p.f(11, FW_SEMIBOLD), p.box(pad + 14, top, inner - 28, answerH + 2), quitAnswerInk(), centred: false)
             }
         }

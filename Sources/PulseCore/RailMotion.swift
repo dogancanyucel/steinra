@@ -27,12 +27,16 @@ public struct RailMotion: Equatable, Sendable {
     /// What the pointer asks for: true while it is on the rail.
     public private(set) var wantsOpen = false
 
+    /// How wide it opens: as its longest title in the language needs (`RailFit.open`), which the window measures. At a fixed 220 pt "Update drivers & apps" ran 11 pt
+    /// past its room in English, and nothing said so: the text check never saw the rail open (T261).
+    public var opensTo = Self.openWidth
+
     public init() {}
 
     /// The rail's width now, in points. Eased out (fast first, slow at the end), as a spring opens.
     public var width: Double {
         let eased = 1 - (1 - progress) * (1 - progress) * (1 - progress)
-        return Self.closedWidth + (Self.openWidth - Self.closedWidth) * eased
+        return Self.closedWidth + (opensTo - Self.closedWidth) * eased
     }
 
     /// The titles beside the icons are drawn only once the rail is fully open: a title drawn while the rail moves

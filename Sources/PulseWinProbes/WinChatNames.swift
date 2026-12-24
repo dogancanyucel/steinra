@@ -38,12 +38,26 @@ public final class WinChatNames: Sendable {
     /// Whether the chat works now, as Claude Code writes it down itself at each change (six chats, 2026-12-23); nil where it says neither.
     public func state(_ pid: Int32) -> SessionActivity.State? { entry(pid)?.state }
 
-    static func state(_ json: [String: Any]) -> SessionActivity.State? {
-        switch json["status"] as? String {
-        case "busy": .working  // not words: what the file says
-        case "idle": (json["statusUpdatedAt"] as? NSNumber).map { .idle(since: Date(timeIntervalSince1970: $0.doubleValue / 1000)) }  // not words: what the file says
-        default: nil
+    /// Every chat that runs now by its process, with its ids, for the temporary folders named after them (T256); nil when one of them cannot be read, or a Claude Code runs that keeps
+    /// no such file: whose a folder is nobody can say then. Its own helpers run under its name below it.
+    /// - list: this session's processes.
+    public func running(_ list: [WinProcess], arguments: (Int32) -> [String]?) -> [Int32: Set<String>]? {
+        let above = Dictionary(list.map { ($0.pid, $0.ppid) }, uniquingKeysWith: { a, _ in a }), claudes = Set(list.filter { WinWork.isClaude($0, arguments: arguments) }.map(\.pid))
+        // A file left by a session that was killed stays, and Windows hands its pid out again: only a Claude Code process has one of its own.
+        let chats = claudes.reduce(into: [Int32: Set<String>]()) { out, pid in
+            let ids = ids(pid)
+            if !ids.isEmpty { out[pid] = ids }
         }
+        func isBelowOne(_ pid: Int32) -> Bool {
+            var at = pid
+            for _ in 0..<64 {
+                if chats[at] != nil { return true }
+                guard let up = above[at], up != at else { return false }
+                at = up
+            }
+            return false
+        }
+        return claudes.allSatisfy(isBelowOne) ? chats : nil
     }
 
     private func entry(_ pid: Int32) -> Entry? {
@@ -60,7 +74,7 @@ public final class WinChatNames: Sendable {
         guard Self.isMine(json, date: date, began: began) else { return nil }
         // Any script of the owner's can write it: one line, at most `JobName.limit`.
         let read = Entry(began: began, date: date, size: size, name: (json["name"] as? String).flatMap(JobName.tidy),
-                         ids: Set(["hostSessionId", "sessionId"].compactMap { (json[$0] as? String).flatMap { $0.isEmpty ? nil : $0 } }), state: Self.state(json))
+                         ids: Set(["hostSessionId", "sessionId"].compactMap { (json[$0] as? String).flatMap { $0.isEmpty ? nil : $0 } }), state: SessionActivity.State(sessionFile: json))
         seen.withLock { if $0.count > 64 { $0 = [:] }; $0[pid] = read }
         return read
     }

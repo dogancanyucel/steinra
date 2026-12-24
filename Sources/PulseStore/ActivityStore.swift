@@ -253,7 +253,8 @@ public actor ActivityStore {
         return String(decoding: (try? enc.encode(v)) ?? Data(), as: UTF8.self) + "\n"
     }
 
-    struct Lines<T: Sendable>: Sendable { var values: [T] = []; var bad = 0 }
+    /// - isRead: false for a file that is there and could not be read.
+    struct Lines<T: Sendable>: Sendable { var values: [T] = []; var bad = 0; var isRead = true }
 
     /// Every line that decodes, and how many did not (a line cut short by a crash or a full disk). A missing file is
     /// no lines at all; a file that exists but cannot be read counts as one bad line, so it is not taken for empty.
@@ -262,7 +263,7 @@ public actor ActivityStore {
         if read == .missing { return Lines() }
         guard case .data(let data) = read else {
             log.error("\(url.lastPathComponent) could not be read")
-            return Lines(values: [], bad: 1)
+            return Lines(values: [], bad: 1, isRead: false)
         }
         // Not UTF-8 in a torn line costs that line only (T202, G8-2: one such byte hid every alert, past and future).
         let text = String(decoding: data, as: UTF8.self)

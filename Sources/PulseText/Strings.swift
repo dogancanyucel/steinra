@@ -39,7 +39,10 @@ public enum Strings {
     /// the languages in use are held in memory (budget: < 60 MB steady).
     private static let loaded = Mutex<[Language: [String: String]]>([:])
 
-    static func table(for language: Language) -> [String: String] { table(for: language, in: loaded, read: { read($0) }) }
+    static func table(for language: Language) -> [String: String] { table(for: language, in: loaded, read: { prepare?($0, read($0)) ?? read($0) }) }
+
+    /// Set once at the start, before a sentence is read, and by Windows alone: a language's sentences as its text engine needs them (`LineBreaks`).
+    public nonisolated(unsafe) static var prepare: (@Sendable (Language, [String: String]) -> [String: String])?
 
     /// A table read empty - its file held right after an install, or not there - is not kept: kept, every screen showed
     /// raw keys, or English, for the rest of the session (T202, G8-5). The next lookup reads it again.

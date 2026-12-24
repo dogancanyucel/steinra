@@ -34,7 +34,8 @@ import WinSDK
         for _ in 0..<2 { #expect(WinUpdateFetch.data(address, most: body.count, rules: rules(server)) == .success(body)) }
         #expect(WinUpdateFetch.save(address, as: file, most: body.count, rules: rules(server)) == nil)
         #expect(try Data(contentsOf: URL(fileURLWithPath: file)) == body)
-        #expect(server.requests.count == 3)
+        // Red once, on 2026-12-24, with nothing said of what had come (T263).
+        #expect(server.requests.count == 3, "\(server.requests)")
         for head in server.requests {
             let lines = head.split(separator: "\r\n").map { $0.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) } }
             let said = Dictionary(lines.dropFirst().filter { $0.count == 2 }.map { ($0[0].lowercased(), $0[1]) }, uniquingKeysWith: { $0 + $1 })

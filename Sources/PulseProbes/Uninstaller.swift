@@ -163,27 +163,31 @@ public enum Uninstaller {
         public var pieces: @Sendable (AppIdentity, String) -> [Leftover]?
         /// Who works where now (`OrphanProbe.uses`); nil: not asked.
         public var uses: @Sendable (String) -> OrphanRules.Uses?
+        /// launchd's jobs, the system's or his own, with the process of each that runs (`LaunchdProbe.jobs`); nil when it gives none.
+        public var launchd: @Sendable (_ system: Bool) -> [String: Int32?]?
         public static let mac = Actions(
             moveToTrash: { try FileManager.default.trashItem(at: URL(fileURLWithPath: $0), resultingItemURL: nil) },
             admin: { try LaunchControl.runAdmin($0) }, running: { ProcessProbe().read(includeUnreadable: true) }, receipts: { Uninstaller.receipts() },
-            pieces: { Uninstaller.pieces(of: $0, home: $1).all }, uses: { OrphanProbe.uses(home: $0) })
+            pieces: { Uninstaller.pieces(of: $0, home: $1).all }, uses: { OrphanProbe.uses(home: $0) }, launchd: { LaunchdProbe.jobs(system: $0) })
         public init(moveToTrash: @escaping @Sendable (String) throws -> Void, admin: @escaping @Sendable (String) throws -> Void,
                     running: @escaping @Sendable () -> [ProcessRow]? = { [] }, receipts: @escaping @Sendable () -> [String]? = { [] },
-                    pieces: @escaping @Sendable (AppIdentity, String) -> [Leftover]? = { _, _ in nil }, uses: @escaping @Sendable (String) -> OrphanRules.Uses? = { _ in nil }) {
-            self.moveToTrash = moveToTrash; self.admin = admin; self.running = running; self.receipts = receipts; self.pieces = pieces; self.uses = uses
+                    pieces: @escaping @Sendable (AppIdentity, String) -> [Leftover]? = { _, _ in nil }, uses: @escaping @Sendable (String) -> OrphanRules.Uses? = { _ in nil },
+                    launchd: @escaping @Sendable (Bool) -> [String: Int32?]? = { _ in [:] }) {
+            self.moveToTrash = moveToTrash; self.admin = admin; self.running = running; self.receipts = receipts; self.pieces = pieces; self.uses = uses; self.launchd = launchd
         }
     }
 
     /// The app's own launchd jobs whose lists lie inside it (`SMAppService`), each with its program. launchd runs one although the app is
-    /// closed, and nobody can quit it: "X is running, quit it first" would have stood there for good (T206).
+    /// closed, and nobody can quit it: "X is running, quit it first" would have stood there for good (T206). Only a program of the app's: its list may name any other.
     static func jobsInside(_ app: String) -> [(label: String, program: String, isDaemon: Bool)] {
         [("LaunchAgents", false), ("LaunchDaemons", true)].flatMap { folder, isDaemon in
             let dir = app + "/Contents/Library/" + folder
             return ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.hasSuffix(".plist") }.sorted().compactMap { name -> (label: String, program: String, isDaemon: Bool)? in
                 let job = NSDictionary(contentsOfFile: dir + "/" + name) as? [String: Any] ?? [:]
-                guard let label = job["Label"] as? String, BackgroundPolicy.isSafeLabel(label),
-                      let program = job["BundleProgram"] as? String ?? job["Program"] as? String ?? (job["ProgramArguments"] as? [String])?.first else { return nil }
-                return (label, program.hasPrefix("/") ? program : app + "/" + program, isDaemon)
+                guard let label = job["Label"] as? String, BackgroundPolicy.isSafeLabel(label), !BackgroundPolicy.isUntouchable(label),
+                      let named = job["BundleProgram"] as? String ?? job["Program"] as? String ?? (job["ProgramArguments"] as? [String])?.first else { return nil }
+                let program = named.hasPrefix("/") ? named : app + "/" + named
+                return program.hasPrefix(app + "/") && !program.split(separator: "/").contains("..") ? (label, program, isDaemon) : nil
             }
         }
     }
@@ -215,7 +219,13 @@ public enum Uninstaller {
             guard let running = actions.running() else { throw Refusal.processesUnread }
             // By its real path too: macOS names a program of a linked app by where it lies.
             func paths(_ program: String) -> [String] { [program, (program as NSString).resolvingSymlinksInPath] }
-            let inside = jobsInside(app.path).filter { job in running.contains { paths(job.program).contains($0.path) } }
+            // launchd's word that the job of this name is this program: an app's list takes any name, and with his password another maker's daemon was ended by it (T284).
+            // Where launchd says nothing, only what needs no password goes by the list alone.
+            let inside = jobsInside(app.path).filter { job in
+                let pids = running.filter { paths(job.program).contains($0.path) }.map(\.pid)
+                guard !pids.isEmpty, let jobs = actions.launchd(job.isDaemon) else { return !pids.isEmpty && !job.isDaemon }
+                return (jobs[job.label] ?? nil).map(pids.contains) ?? false
+            }
             let ticked: [String] = selected.filter { $0.kind == .launchItem }.compactMap { launchByPath[$0.path]?.program }
             let ended = Set(ticked).union(inside.flatMap { paths($0.program) })
             if let holder = UninstallRules.holder(of: app, running: running.filter { $0.uid == getuid() }, endedFirst: ended) { throw Refusal.appRunning(holder) }

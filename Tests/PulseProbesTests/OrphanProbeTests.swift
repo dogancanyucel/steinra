@@ -1,6 +1,7 @@
 import Foundation
 import Synchronization
 import Testing
+import TestSupport
 @testable import PulseCore
 @testable import PulseProbes
 
@@ -70,8 +71,11 @@ import Testing
             Leftover(kind: .cache, path: home + "/Library/Caches", match: .name),
         ], reason: .unproven, lastWritten: Date())
         let moved = Moved()
-        func remove() -> OrphanProbe.Result { OrphanProbe.remove([forged], home: home, isOwned: { _ in false }, ownedGroups: [], moveToTrash: { moved.add($0) }) }
-        #expect(remove().failed.count == 3)
+        // Nobody works there: the Mac's own list held a command with "$HOME/Library/Caches/…" in it, which reads as this home's (2026-12-24).
+        let nobody = OrphanRules.Uses(running: [:], jobs: [:], home: home)
+        func remove() -> OrphanProbe.Result { OrphanProbe.remove([forged], home: home, isOwned: { _ in false }, ownedGroups: [], uses: nobody, moveToTrash: { moved.add($0) }) }
+        let first = remove()
+        #expect(first.failed.count == 3, "\(first)")
         forged.reason = .likely
         #expect(remove().changed == ["org.gone.app"], "one the scan would not tick")
         #expect(moved.all.isEmpty)
@@ -105,20 +109,20 @@ import Testing
         try helper.run()
         defer { helper.terminate() }
         // macOS's sh starts another shell in its place: in that moment nobody can read its words (seen once in twenty runs, on a loaded Mac).
-        for _ in 0..<100 where ProcessProbe.arguments(helper.processIdentifier)?.contains(script) != true { usleep(20_000) }
+        soon { ProcessProbe.arguments(helper.processIdentifier)?.contains(script) == true }
         let told = try look()
         guard case .running(let program) = told.reason else { Issue.record("\(told.reason)"); return }
         #expect(program.hasSuffix("sh"))
         #expect(remove(free).changed == ["org.gone.app"] && moved.all.isEmpty, "it runs since the scan")
         #expect(remove(told).moved == 2, "he was told, and ticked it")
         helper.terminate()
-        helper.waitUntilExit()
+        Subprocess.waitForExit(helper, seconds: 60)
         // `cd` there and `./x`: only the working folder names it. And a folder that is a link to another one.
         func working(in folder: String) throws -> Orphan.Reason {
             let here = Process()
             (here.executableURL, here.arguments, here.currentDirectoryURL) = (URL(fileURLWithPath: "/bin/sleep"), ["20"], URL(fileURLWithPath: folder))
             try here.run()
-            defer { here.terminate(); here.waitUntilExit() }
+            defer { here.terminate(); Subprocess.waitForExit(here, seconds: 60) }
             return try look().reason
         }
         #expect(try working(in: (script as NSString).deletingLastPathComponent) == .running("sleep"))

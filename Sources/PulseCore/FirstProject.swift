@@ -81,9 +81,14 @@ extension Gate {
         public var since: Date
         /// Its wait for heat is over: the others were slowed and the machine is as hot (`heatWait`).
         public var ignoresHeat: Bool
-        public init(ids: Set<String> = [], since: Date = .distantPast, ignoresHeat: Bool = false) {
-            self.ids = ids; self.since = since; self.ignoresHeat = ignoresHeat
+        /// The waiting jobs with a place in his run order, in that order (T290): they go before the project's too, his newer word on single jobs.
+        public var placed: [String]
+        /// Those of them that wait for the end of one before them, by its name.
+        public var behind: [String: String]
+        public init(ids: Set<String> = [], since: Date = .distantPast, ignoresHeat: Bool = false, placed: [String] = [], behind: [String: String] = [:]) {
+            self.ids = ids; self.since = since; self.ignoresHeat = ignoresHeat; self.placed = placed; self.behind = behind
         }
+        func goesFirst(_ id: String) -> Bool { ids.contains(id) || placed.contains(id) }
         /// How long its job waits for heat once the others run slowed.
         public static let heatWait: TimeInterval = 30
     }

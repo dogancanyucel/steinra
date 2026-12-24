@@ -26,7 +26,51 @@ import Testing
         let many = (0..<12).map { Self.entry("app\($0)", .app, mb: UInt64(1000 - $0)) }
         let lists = GamerPick.lists(many)
         #expect(lists.apps.count == GamerPick.shown && lists.apps.first?.id == "app0")
-        #expect(GamerPick.chosen(lists, ticked: ["app1", "gone"]).map(\.bundleID) == ["app1"])
+        #expect(GamerPick.chosen(lists, ticked: ["app1", "gone"]).map(\.id) == ["app1"])
+    }
+
+    /// T282 (the laptop's T277): his saved choice is offered from every app that runs, and the ones past the eighth place had no line: seen and unticked nowhere, offered each time.
+    @Test func whatHeTickedHasALineWhateverItsSize() {
+        let apps = (0..<12).map { Self.entry("app\($0)", .app, mb: UInt64(1000 - $0)) }, tray = (0..<10).map { Self.entry("tray\($0)", .backgroundApp, mb: UInt64(100 - $0)) }
+        var choice = GamerPick.Choice(GamerPick.Saved(ids: ["app1", "app10", "tray9", "gone"], pauseJobs: false))
+        func lists(_ hosts: Set<String> = []) -> GamerPick.Lists { GamerPick.lists(apps + tray, hosts: hosts, named: choice.named) }
+        #expect(lists().apps.map(\.id) == (0..<8).map { "app\($0)" } + ["app10"], "after the biggest eight, among which app1 has its line already")
+        #expect(lists().background.map(\.id) == (0..<8).map { "tray\($0)" } + ["tray9"])
+        #expect(GamerPick.chosen(lists(), ticked: choice.ticked) == GamerPick.offer(choice.saved, entries: apps + tray), "Quit ticked asks what the offer did")
+        #expect(!lists(["app10"]).apps.contains { $0.id == "app10" }, "a job's app is not offered, ticked or not")
+        // It stays when its tick goes: it would vanish under the pointer, and a slip could not be put right.
+        choice.toggle("app10")
+        #expect(!choice.ticked.contains("app10") && lists().apps.last?.id == "app10")
+        #expect(GamerPick.Choice(choice.saved).named == ["app1", "tray9", "gone"], "the next time it has none")
+    }
+
+    /// T282: Quit ticked first, Save choice then: the next game offered nothing.
+    @Test func whatGamerModeQuitIsStillOfHisChoice() {
+        var choice = GamerPick.Choice(GamerPick.Saved(ids: ["mail"], pauseJobs: true))
+        choice.toggle("chat")
+        choice.quit(["chat", "mail"])
+        #expect(choice.ticked.isEmpty && choice.saved == GamerPick.Saved(ids: ["chat", "mail"], pauseJobs: true))
+        // It asks him to save and stands there still, or he has opened it again: his tick and untick take it out, as they do any line.
+        choice.toggle("chat")
+        #expect(choice.ticked == ["chat"] && choice.saved.ids == ["chat", "mail"])
+        choice.toggle("chat")
+        #expect(choice.ticked.isEmpty && choice.saved.ids == ["mail"])
+        choice.pauseJobs = false
+        #expect(choice.saved == GamerPick.Saved(ids: ["mail"], pauseJobs: false))
+    }
+
+    /// T282: Tick all dropped a saved app that does not run now, and Untick all left it ticked where he could not see it.
+    @Test func tickAllKeepsWhatHasNoLineAndUntickAllLeavesNothing() {
+        var choice = GamerPick.Choice(ticked: ["mail", "gone"])
+        #expect(!choice.areTicked(["mail", "chat"]) && !choice.areTicked([]))
+        choice.quit(["mail"])
+        choice.tickAll(["mail", "chat"])
+        #expect(choice.ticked == ["mail", "chat", "gone"] && choice.named == choice.ticked && choice.areTicked(["mail", "chat"]))
+        choice.tickAll(["mail", "chat"])
+        #expect(choice.saved.isEmpty, "what it had quit goes too")
+        choice.toggle("gone")
+        choice.tickAll([])
+        #expect(choice.ticked == ["gone"], "no line, nothing to untick")
     }
 
     /// The saved choice: offered from the whole list (past the shown eight), only what runs now and can be quit; a pid

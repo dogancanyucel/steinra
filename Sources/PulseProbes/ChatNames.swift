@@ -27,6 +27,30 @@ public final class ChatNames: Sendable {
     /// Whether the chat works now, as Claude Code writes it down at each change; nil where it says neither.
     public func state(_ pid: Int32) -> SessionActivity.State? { entry(pid)?.state }
 
+    /// Every chat that runs now by its process, with its ids, for the temporary folders named after them (T256); nil when one of them cannot be read, or a Claude Code runs that keeps no such file:
+    /// whose a folder is nobody can say then. Its own helpers run under its name below it.
+    public func running(_ rows: [ProcessRow], arguments: (Int32) -> [String]? = ProcessProbe.arguments) -> [Int32: Set<String>]? {
+        var chats: [Int32: Set<String>] = [:]
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [] where name.hasSuffix(".json") {
+            guard let pid = Int32(name.dropLast(5)), let a = try? FileManager.default.attributesOfItem(atPath: folder + "/" + name),
+                  let date = a[.modificationDate] as? Date, JobsProbe.wrote(pid, by: date) else { continue }
+            let ids = ids(pid)
+            guard !ids.isEmpty else { return nil }
+            chats[pid] = ids
+        }
+        let above = Dictionary(rows.map { ($0.pid, $0.ppid) }, uniquingKeysWith: { a, _ in a })
+        func isBelowOne(_ pid: Int32) -> Bool {
+            var at = pid
+            for _ in 0..<64 {
+                if chats[at] != nil { return true }
+                guard let up = above[at], up > 1, up != at else { return false }
+                at = up
+            }
+            return false
+        }
+        return rows.contains { ActiveWork.isClaude($0, arguments: arguments) && !isBelowOne($0.pid) } ? nil : chats
+    }
+
     /// The folder of the session above a process, for a job asked from a folder that is nobody's; nil when none stands above it.
     public func sessionFolder(above pid: Int32) -> String? {
         var cur = pid

@@ -26,6 +26,8 @@ final class LoginItemsStore {
     func quit(_ app: RunningApp) {
         page.news = .quit(page.quits.asked(app))
         Task {
+            let hosts = await WorkControl.shared.appsWithJobs()
+            if let why = page.quits.held(app, hosts: hosts) { page.news = .quit(why); return }
             let outcome = await ProcessControl.quitAndWait(appPath: app.path)
             page.news = .quit(page.quits.settled(app, outcome))
         }

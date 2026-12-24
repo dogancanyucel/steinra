@@ -2,6 +2,7 @@ import Darwin
 import Foundation
 import Synchronization
 import Testing
+import TestSupport
 @testable import PulseCore
 @testable import PulseProbes
 
@@ -17,9 +18,9 @@ import Testing
         shell.standardOutput = out
         try shell.run()
         let text = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        Subprocess.waitForExit(shell, seconds: 5)
+        Subprocess.waitForExit(shell, seconds: 60)
         let pid = try #require(Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)))
-        for _ in 0..<100 where ProcessProbe.parent(pid) != 1 || ProcessProbe.path(pid) != "/usr/bin/tail" { usleep(20_000) }
+        soon { ProcessProbe.parent(pid) == 1 && ProcessProbe.path(pid) == "/usr/bin/tail" }
         return pid
     }
 

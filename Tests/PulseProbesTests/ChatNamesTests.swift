@@ -110,7 +110,7 @@ import Testing
             (run.executableURL, run.arguments, run.environment) = (GateCommandTests.binary, ["mcp", "one more"], environment)
             (run.standardInput, run.standardOutput, run.standardError) = (Pipe(), Pipe(), Pipe())
             try run.run()
-            defer { run.terminate(); run.waitUntilExit() }
+            defer { run.terminate(); Subprocess.waitForExit(run, seconds: 60) }
             let key = JobKey(pid: run.processIdentifier, started: ProcessProbe.started(run.processIdentifier))
             return (ProcessProbe.startedBy(key), ProcessProbe.arguments(key.pid))
         }

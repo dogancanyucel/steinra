@@ -34,6 +34,10 @@ struct MenuPanel: View {
     @State private var offer: [RunningEntry] = []
     @State private var offerPause = false
     @State private var offering = false
+    /// His ticks in gamer mode's frame, from the press that turns it on: this view's state stays while the preview is closed.
+    @State private var gamerChoice = GamerPick.Choice()
+    /// Optimize's yes is being held against the jobs of now.
+    @State private var quitting = false
 
     var body: some View {
         let s = monitor.sample
@@ -65,7 +69,7 @@ struct MenuPanel: View {
             if optimizing { optimizeList }
             // Opens right above its button (owner, 2026-12-06: it opened in the top frame, far from where he pressed).
             if GateKeeper.shared.gamerMode {
-                GamerSection(jobs: jobs)
+                GamerSection(jobs: jobs, choice: $gamerChoice, quit: quitForGame)
             }
             // The bottom frame split in two (owner, 2026-12-06: the gamer button in the header was not seen): Optimize
             // on the left, T101's gamer mode on the right, filled while on. While Optimize's list is open, gamer mode
@@ -132,6 +136,8 @@ struct MenuPanel: View {
             let read = await jobs.refresh()
             suggested = read ? FreeUpPlanner.plan(jobs.candidates).suggestions : []
             listRead = read
+            // One press quits every ticked row here, without a question: a simulator an agent may come back to is his to tick.
+            unticked = Set(suggested.filter { $0.simulator != nil }.map(\.id))
         }
     }
 
@@ -186,8 +192,12 @@ struct MenuPanel: View {
         gate.gamerMode.toggle()
         guard gate.gamerMode else { return }
         let saved = GamerSection.saved.current()
+        gamerChoice = GamerPick.Choice(saved)
+        jobs.message = nil
         guard !saved.isEmpty else { return }
         Task {
+            // Whether an app that stands open in a saved simulator does anything there is told by two reads.
+            if saved.ids.contains(where: OpenSimulator.isID), await jobs.refresh() { try? await Task.sleep(for: .seconds(1)) }
             // Without a list there is nothing to offer: the store still holds the last opening's.
             offer = await jobs.refresh() ? GamerPick.offer(saved, entries: jobs.running, hosts: jobs.hosts) : []
             offerPause = saved.pauseJobs
@@ -199,15 +209,25 @@ struct MenuPanel: View {
         var lines: [String] = []
         if !offer.isEmpty {
             lines.append(tf(.gamerQuitTicked, ["count": numberText(offer.count)]) + " — " + offer.map(\.title).joined(separator: ", "))
+            lines.append(Candidate.quitBody(offer.compactMap(\.quit)))
         }
         if offerPause { lines.append(t(.gamerPauseAll)) }
         return lines.joined(separator: "\n")
     }
 
     private func actOnOffer() {
-        for e in offer { if let c = e.quit { JobsProbe.quit(c) } }
-        if offerPause { Task { _ = await WorkControl.shared.pauseAll() } }
+        let asked = offer, pause = offerPause
         offer = []
+        Task {
+            if !asked.isEmpty { await quitForGame(asked) }
+            if pause { _ = await WorkControl.shared.pauseAll() }
+        }
+    }
+
+    /// What he said yes to in gamer mode, the saved choice's question or Quit ticked's. What went is of his choice still, without its tick.
+    private func quitForGame(_ asked: [RunningEntry]) async {
+        let went = await jobs.quit(asked.compactMap(\.quit), news: $jobs.message)
+        gamerChoice.quit(asked.filter { e in went.contains { $0 == e.quit } }.map(\.id))
     }
 
     private func bottomButton(_ title: String, symbol: String, color: Color, filled: Bool,
@@ -348,15 +368,15 @@ extension MenuPanel {
                     .buttonStyle(.plain)
                 }
                 Button {
-                    for c in chosen { JobsProbe.quit(c) }
-                    result = tf(.panelAskedToQuit, ["count": numberText(chosen.count), "size": Format.bytes(bytes)])
+                    quitting = true
+                    Task { await jobs.quit(chosen, news: $result); quitting = false }
                 } label: {
                     Text(tf(.panelFree, ["size": Format.bytes(bytes)])).font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(.white)
                         .frame(maxWidth: .infinity).padding(.vertical, 7)
-                        .background(Neon.red.opacity(chosen.isEmpty ? 0.3 : 0.85), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .background(Neon.red.opacity(chosen.isEmpty || quitting ? 0.3 : 0.85), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
                 .buttonStyle(.plain)
-                .disabled(chosen.isEmpty)
+                .disabled(chosen.isEmpty || quitting)
             }
         }
         .padding(10)

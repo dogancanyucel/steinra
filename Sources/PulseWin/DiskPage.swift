@@ -19,6 +19,8 @@ nonisolated(unsafe) var diskCleaning = false
 /// The ticked rows by `diskKey`, and each row as it was last read (`WinDiskRules.ticks`).
 nonisolated(unsafe) var diskTicked: Set<String> = []
 nonisolated(unsafe) var diskSeen: [String: WinDiskItem] = [:]
+/// When each section was read: the page keeps a list for days, and its sizes with it (T251).
+nonisolated(unsafe) var diskReadAt: [WinDiskCategory: Date] = [:]
 nonisolated(unsafe) var diskMessage: String?
 /// Which large-files scan the page holds (T97): Scan and Scan again run the quick one, Deep scan replaces it.
 nonisolated(unsafe) var diskLargeDepth = OldFiles.Depth.quick
@@ -84,7 +86,8 @@ func startDiskScanThenDeep() {
 func largeScanLog(_ file: String, depth: OldFiles.Depth) -> Int32 {
     guard let places = InstalledApps.places() else { return 2 }
     let started = Date()
-    let scan = LargeFiles.scan(depth, places: places, offered: DiskFolders.Places.current().map(DiskFolders.offeredElsewhere) ?? [])
+    let scan = LargeFiles.scan(depth, places: places, offered: DiskFolders.Places.current().map(DiskFolders.keptOffLargeFiles) ?? [],
+                               noEmulators: DiskFolders.Places.current().map(DiskFolders.mayMissAnEmulator) ?? true)
     let now = Date()
     var lines = scan.files.map { f in
         "\(WinLargeFiles.section(f, depth: depth, now: now)) | \(f.bytes) | \(f.path) | \(WinDiskWords.largeReason(f))"  // not words: a check's line
@@ -133,7 +136,7 @@ func scanDisk(_ categories: [WinDiskCategory]) {
             let found: [WinDiskGroup]
             if category == .largeFiles {
                 if let winPlaces = InstalledApps.places() {
-                    let scan = LargeFiles.scan(depth, places: winPlaces, own: mine, offered: DiskFolders.offeredElsewhere(places))
+                    let scan = LargeFiles.scan(depth, places: winPlaces, own: mine, offered: DiskFolders.keptOffLargeFiles(places), noEmulators: DiskFolders.mayMissAnEmulator(places))
                     found = [WinLargeFiles.group(scan.files, depth: depth, unread: scan.unread, now: Date())]
                 } else {
                     found = [WinDiskGroup(category: .largeFiles, items: [], note: .folderUnread)]
@@ -154,6 +157,7 @@ func takeDiskNews() {
     diskScanning = news.reading
     if let picked = news.picked { addPicked(picked.folders, picked.rules) }
     for g in news.groups {
+        diskReadAt[g.category] = Date()
         // A deep scan's large files take the quick list's place; Your folders, read alone after an add, stay first.
         if let i = diskGroups.firstIndex(where: { $0.category == g.category }) {
             diskGroups[i] = g
@@ -247,7 +251,7 @@ func cleanUpSelected() {
     InvalidateRect(mainWindow, nil, false)
     let window = UInt(bitPattern: mainWindow), binRow = bin, emptyBin = bin != nil, depth = diskLargeDepth
     let binName = t(.diskTitleRecycleBinWindows)
-    let large = toBin.compactMap(\.large), caches = (toBin + forGood).filter { $0.large == nil }
+    let readAt = diskReadAt, large = toBin.compactMap(\.large), caches = (toBin + forGood).filter { $0.large == nil }
     Thread {
         // The shell's file operations use COM, which wants its own apartment on this thread.
         CoInitializeEx(nil, DWORD(COINIT_APARTMENTTHREADED.rawValue))
@@ -255,9 +259,10 @@ func cleanUpSelected() {
         // The bin first, then the moves into it (T202): never this clean-up's own moves emptied for good.
         let done = DiskFolders.cleanUp(bin: binRow, binName: binName, readBin: DiskFolders.recycleBinNow,
                                        emptyBin: DiskFolders.emptyRecycleBin) {
-            var failures = DiskFolders.moveToRecycleBin(caches, places, ownFolders: ownFolders)
+            var failures = DiskFolders.moveToRecycleBin(caches, places, readAt: readAt, ownFolders: ownFolders)
             if !large.isEmpty, let winPlaces = InstalledApps.places() {
-                failures += LargeFiles.moveToRecycleBin(large, depth: depth, places: winPlaces, offered: DiskFolders.offeredElsewhere(places))
+                failures += LargeFiles.moveToRecycleBin(large, depth: depth, places: winPlaces, offered: DiskFolders.keptOffLargeFiles(places),
+                                                              noEmulators: DiskFolders.mayMissAnEmulator(places))
             }
             return failures
         }
@@ -467,17 +472,19 @@ func drawDiskSide(_ p: Painter, _ rows: [DiskSideRow], shown: WinDiskPane, x: Do
         let sizeWidth = p.width(size, 11, FW_SEMIBOLD)
         let count = row.ticks > 0 && row.pane != .selected ? numberText(row.ticks) : nil
         let countWidth = count.map { p.width($0, 10, FW_SEMIBOLD) + 12 } ?? 0
-        let nameRoom = w - 20 - (count == nil ? 0 : countWidth + 6) - (row.fraction == nil ? sizeWidth + 8 : 0)
-        let weight = on ? FW_SEMIBOLD : FW_NORMAL
+        let weight = on ? FW_SEMIBOLD : FW_NORMAL, whole = w - 20 - (count == nil ? 0 : countWidth + 6), beside = max(1, whole - sizeWidth - 8)
+        // "Size unknown" is up to 170 pt, and left a name 14 of its 184: where the name's longest word has no room beside it, it stands under the name (T261).
+        let isBeside = row.fraction == nil && wrappedSize(p.context, row.title, p.f(12, weight), width: beside * p.k).w <= beside * p.k
+        let nameRoom = isBeside ? beside : whole
         let nameHeight = max(16, wrappedHeight(p.context, row.title, p.f(12, weight), width: nameRoom * p.k) / p.k)
-        let h = 8 + nameHeight + (row.fraction == nil ? 0 : 14) + 8
+        let h = 8 + nameHeight + (isBeside ? 0 : 14) + 8
         let b = p.box(x, y, w, h)
         if p.isVisible(b) {
             if on { p.canvas.fillCut(b, cut: Rog.smallCut * p.k, Rog.accent) { _ in 0.14 } }
             drawWrapped(p.context, row.title, p.f(12, weight), p.box(x + 10, y + 8, nameRoom, nameHeight + 2),
                         unscanned ? Ink.dim : Ink.white, centred: false)
             if let count {
-                let chipBox = p.box(x + w - 10 - (row.fraction == nil ? sizeWidth + 8 : 0) - countWidth, y + 8, countWidth, 16)
+                let chipBox = p.box(x + w - 10 - (isBeside ? sizeWidth + 8 : 0) - countWidth, y + 8, countWidth, 16)
                 p.canvas.fillCut(chipBox, cut: 3 * p.k, Rog.accent) { _ in 0.18 }
                 drawText(p.context, count, p.f(10, FW_SEMIBOLD), chipBox, DT_CENTER | DT_VCENTER, Rog.warm)
             }
@@ -486,7 +493,7 @@ func drawDiskSide(_ p: Painter, _ rows: [DiskSideRow], shown: WinDiskPane, x: Do
                 p.bar(p.box(x + 10, barY + 2, w - 20 - sizeWidth - 8, 3), fraction: fraction, on ? Rog.accent : Ink.dim)
                 p.text(size, p.box(x + w - 10 - sizeWidth, barY - 3, sizeWidth, 14), 11, FW_SEMIBOLD, Ink.dim, DT_RIGHT | DT_VCENTER)
             } else {
-                p.text(size, p.box(x + w - 10 - sizeWidth, y + 8, sizeWidth, 16), 11, FW_SEMIBOLD, Ink.dim, DT_RIGHT | DT_VCENTER)
+                p.text(size, p.box(x + w - 10 - sizeWidth, y + 8 + (isBeside ? 0 : nameHeight), sizeWidth, 16), 11, FW_SEMIBOLD, Ink.dim, DT_RIGHT | DT_VCENTER)
             }
         }
         let spoken = [row.title, row.busy ? nil : size, row.ticks > 0 ? labelledText(t(.diskSelected), numberText(row.ticks)) : nil]
@@ -590,6 +597,14 @@ func drawDiskDetail(_ p: Painter, _ shown: WinDiskPane, groups: [WinDiskCategory
     return y - top
 }
 
+/// A folder of his own has its minus at the row's end, what closed chats left a look in File Explorer (T256): only he can tell whether something of it is still wanted.
+private func hasEndButton(_ item: WinDiskItem) -> Bool { item.folder != nil || item.category == .claudeChats }
+
+func showDrawnDiskFiles(_ index: Int) {
+    guard index < drawnDiskItems.count else { return }
+    selectInExplorer(drawnDiskItems[index].paths)
+}
+
 /// Rows as one grouped list (the Mac's inset grouped list, T139): one panel, hairlines inset past the tick, instead of a
 /// card per row. Returns where the list ends.
 func drawDiskRows(_ p: Painter, _ rows: [WinDiskItem], x: Double, y top: Double, w: Double, drawn: inout [WinDiskItem],
@@ -597,7 +612,7 @@ func drawDiskRows(_ p: Painter, _ rows: [WinDiskItem], x: Double, y top: Double,
     // Two lines a row (F6): the name and its size, then the state chip and the fact behind it, wrapped. One line held
     // all four until T180's right column left the fact 7 to 120 pt in long languages (fit-check, 4595 cuts in 106).
     func layout(_ item: WinDiskItem) -> (chipWidth: Double, factX: Double, factWidth: Double, factSize: Int32, height: Double) {
-        let minus = item.folder == nil ? 0.0 : 34.0
+        let minus = hasEndButton(item) ? 34.0 : 0.0
         let chipWidth = p.width(item.use.state.text, 11, FW_SEMIBOLD) + 18
         let fact = WinDiskWords.useLine(item)
         let room = w - 44 - 14 - minus
@@ -616,7 +631,7 @@ func drawDiskRows(_ p: Painter, _ rows: [WinDiskItem], x: Double, y top: Double,
         let row = drawn.count, l = layouts[n], h = l.height
         drawn.append(item)
         // T178: a folder of the owner's comes off the list by the minus at its row's end; nothing on the disk changes.
-        let minus = item.folder == nil ? 0.0 : 34.0
+        let minus = hasEndButton(item) ? 34.0 : 0.0
         let on = diskTicked.contains(diskKey(item))
         let b = p.box(x, y, w, h)
         // T103 (the Mac's T73): the state on a chip, the fact behind it beside or under it.
@@ -671,6 +686,11 @@ func drawDiskRows(_ p: Painter, _ rows: [WinDiskItem], x: Double, y top: Double,
             let help = tf(.diskRemoveFromList, ["item": WinDiskWords.label(item)])
             parts.append(Drawn(box: box, target: .diskRemoveFromList(folders.count), region: diskDetailRegion) { help })
             folders.append(folder)
+        } else if item.category == .claudeChats {
+            let box = p.box(x + w - 14 - 26, y + 6, 26, 26)
+            if p.isVisible(b) { drawText(p.context, "\u{E838}", p.f(12, FW_NORMAL, Face.icons), box, DT_CENTER | DT_VCENTER, Ink.dim) }  // an open folder
+            let help = t(.commonShowInExplorerWindows) + ", " + WinDiskWords.label(item)
+            parts.append(Drawn(box: box, target: .diskShowFiles(row), region: diskDetailRegion) { help })
         }
         y += h
     }

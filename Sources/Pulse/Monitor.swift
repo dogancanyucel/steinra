@@ -141,7 +141,7 @@ final class Monitor {
         loop = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
-                let withGroups = self.groupViewers > 0 || !self.lastGroupRead.isWithin(60, of: Date())
+                let withGroups = self.groupViewers > 0 || AlertEngine.wantsList(readAt: self.lastGroupRead, pressure: self.sample?.memory?.pressure ?? .unknown, now: Date())
                 let s = await self.sampler.sample(withGroups: withGroups, visible: self.viewers > 0, renderFacts: WorkControl.shared.renderFacts)
                 if Task.isCancelled { return }
                 self.apply(s)

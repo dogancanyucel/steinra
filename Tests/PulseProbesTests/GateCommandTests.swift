@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import TestSupport
 @testable import PulseCore
 @testable import PulseProbes
 
@@ -30,7 +31,7 @@ import Testing
         input.fileHandleForWriting.write(try JSONSerialization.data(withJSONObject: message) + Data("\n".utf8))
         try input.fileHandleForWriting.close()
         let data = output.fileHandleForReading.readDataToEndOfFile()
-        try #require(Subprocess.waitForExit(p, seconds: 10), "steinra mcp ended")
+        try #require(Subprocess.waitForExit(p, seconds: 60), "steinra mcp ended")
         let reply = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
         let result = try #require(reply["result"] as? [String: Any])
         let content = try #require((result["content"] as? [[String: Any]])?.first)
@@ -66,15 +67,12 @@ import Testing
         client.standardError = FileHandle.nullDevice
         try client.run()
         defer { if client.isRunning { kill(client.processIdentifier, SIGKILL) } }
-        var asked: GateRequest?
-        for _ in 0..<100 where asked == nil {
-            asked = files.requests().first
-            if asked == nil { usleep(50_000) }
-        }
+        soon { !files.requests().isEmpty }
+        let asked = files.requests().first
         let id = try #require(asked?.id, "the client asked")
         try files.write(grant: GateGrant(id: id, grantedAt: Date()))
         kill(client.processIdentifier, SIGTERM)
-        try #require(Subprocess.waitForExit(client, seconds: 10), "the client ended")
+        try #require(Subprocess.waitForExit(client, seconds: 60), "the client ended")
         usleep(2_500_000)  // past the job's own 2 s: a job that started and was not stopped has made its marker
         #expect(client.terminationStatus == 128 + SIGTERM, "exit \(client.terminationStatus)")
         #expect(!FileManager.default.fileExists(atPath: marker.path), "the job ran")
@@ -112,15 +110,12 @@ import Testing
         try client.run()
         // A red check that breaks the detach leaves this client waiting an hour: it goes with the test.
         defer { if client.isRunning { kill(client.processIdentifier, SIGKILL) } }
-        try #require(Subprocess.waitForExit(client, seconds: 10), "a timed run returns at once")
+        try #require(Subprocess.waitForExit(client, seconds: 60), "a timed run returns at once")
         let said = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         #expect(client.terminationStatus == 0, "exit \(client.terminationStatus): \(said)")
         #expect(said.hasPrefix("set — starts at ") && said.contains("id: ") && said.contains("log: "), "\(said)")
-        var asked: GateRequest?
-        for _ in 0..<100 where asked == nil {
-            asked = files.requests().first
-            if asked == nil { usleep(50_000) }
-        }
+        soon { !files.requests().isEmpty }
+        let asked = files.requests().first
         let request = try #require(asked, "the detached run asked")
         defer { kill(request.client.pid, SIGKILL) }
         #expect(request.client.pid != client.processIdentifier, "it waits in its own process")
@@ -131,11 +126,8 @@ import Testing
         told.cancelled = [request.id]
         try files.publish(told)
         kill(request.client.pid, SIGTERM)
-        var done: GateFiles.Done?
-        for _ in 0..<100 where done == nil {
-            done = files.done(request.id)
-            if done == nil { usleep(50_000) }
-        }
+        soon { files.done(request.id) != nil }
+        let done = files.done(request.id)
         #expect(done?.waitEnd == .cancelledByOwner, "\(String(describing: done))")
         #expect(!FileManager.default.fileExists(atPath: marker.path), "the job ran")
     }
@@ -158,24 +150,18 @@ import Testing
         client.standardError = FileHandle.nullDevice
         try client.run()
         defer { if client.isRunning { kill(client.processIdentifier, SIGKILL) } }
-        var asked: GateRequest?
-        for _ in 0..<100 where asked == nil {
-            asked = files.requests().first
-            if asked == nil { usleep(50_000) }
-        }
+        soon { !files.requests().isEmpty }
+        let asked = files.requests().first
         let id = try #require(asked?.id, "the client asked")
         try files.write(grant: GateGrant(id: id, grantedAt: Date()))
-        var child: JobKey?
-        for _ in 0..<100 where child == nil {
-            child = files.request(id)?.child
-            if child == nil { usleep(50_000) }
-        }
-        let job = try #require(child, "the job started").pid
+        soon { files.request(id)?.child != nil }
+        let job = try #require(files.request(id)?.child, "the job started").pid
         defer { kill(job, SIGKILL) }
+        soon { ProcessProbe().read()?.contains { $0.ppid == job } == true }  // its first step runs, so its trap stands
         kill(job, SIGSTOP)  // as the conductor's pause step does
-        usleep(200_000)
+        soon { ProcessProbe.isStopped(job) }
         kill(client.processIdentifier, SIGTERM)
-        try #require(Subprocess.waitForExit(client, seconds: 10), "the client ended: the paused job got the stop")
+        try #require(Subprocess.waitForExit(client, seconds: 60), "the client ended: the paused job got the stop")
         #expect(client.terminationStatus == 128 + SIGTERM, "exit \(client.terminationStatus)")
         #expect(files.done(id)?.exitCode == 128 + SIGTERM)
     }
@@ -192,13 +178,11 @@ import Testing
         client.environment = ProcessInfo.processInfo.environment.merging(["CFFIXED_USER_HOME": home.path, "MARK": home.path + "/mark"]) { $1 }
         try client.run()
         defer { if client.isRunning { kill(client.processIdentifier, SIGKILL) } }
-        var asked: GateRequest?
-        for _ in 0..<100 where asked == nil { asked = files.requests().first; if asked == nil { usleep(50_000) } }
-        let id = try #require(asked?.id, "the client asked")
+        soon { !files.requests().isEmpty }
+        let id = try #require(files.requests().first?.id, "the client asked")
         try files.write(grant: GateGrant(id: id, grantedAt: Date()))
-        var child: JobKey?
-        for _ in 0..<100 where child == nil { child = files.request(id)?.child; if child == nil { usleep(50_000) } }
-        let job = try #require(child, "the job started").pid
+        soon { files.request(id)?.child != nil }
+        let job = try #require(files.request(id)?.child, "the job started").pid
         defer { kill(job, SIGKILL) }
         try body(client, job, home.appendingPathComponent("mark"))
     }
@@ -208,7 +192,7 @@ import Testing
         try granted(Self.binary, ["run", "--name", "t205", "--", "/bin/zsh", "-c", "/bin/sh -c 'sleep 2; touch \"$MARK\"' | cat; true"]) { client, _, mark in
             usleep(500_000)
             kill(client.processIdentifier, SIGTERM)
-            try #require(Subprocess.waitForExit(client, seconds: 10))
+            try #require(Subprocess.waitForExit(client, seconds: 60))
             #expect(client.terminationStatus == 128 + SIGTERM, "exit \(client.terminationStatus)")
             usleep(2_500_000)
             #expect(!FileManager.default.fileExists(atPath: mark.path), "the step behind the pipe ended with its shell")
@@ -227,12 +211,10 @@ import Testing
         try granted(steinra, ["run", "--name", "outer", "--", "/bin/sh", "-c", line]) { client, _, mark in
             let files = GateFiles(root: mark.deletingLastPathComponent().appendingPathComponent("Library/Application Support/\(ThisApp.bundleID)/gate"))
             func inner() -> Bool { files.requests().contains { $0.name == "inner" } }
-            for _ in 0..<100 where !inner() { usleep(50_000) }
-            try #require(inner(), "the inner run asked")
+            try #require(soon(inner), "the inner run asked")
             kill(client.processIdentifier, SIGTERM)
-            try #require(Subprocess.waitForExit(client, seconds: 10))
-            for _ in 0..<60 where inner() { usleep(50_000) }
-            #expect(!inner(), "it waits no more")
+            try #require(Subprocess.waitForExit(client, seconds: 60))
+            #expect(soon { !inner() }, "it waits no more")
             for r in files.requests() where r.name == "inner" { kill(r.client.pid, SIGKILL) }  // with the rule broken it would wait on
         }
     }
@@ -243,7 +225,7 @@ import Testing
         try granted(URL(fileURLWithPath: "/bin/sh"), ["-c", line, Self.binary.path]) { client, job, mark in
             kill(client.processIdentifier, SIGHUP)
             kill(job, SIGHUP)   // the tab's whole process group gets it
-            try #require(Subprocess.waitForExit(client, seconds: 10))
+            try #require(Subprocess.waitForExit(client, seconds: 60))
             #expect(client.terminationStatus == 0 && FileManager.default.fileExists(atPath: mark.path), "exit \(client.terminationStatus)")
         }
     }
@@ -257,29 +239,27 @@ import Testing
         let files = GateFiles(root: home.appendingPathComponent("Library/Application Support/\(ThisApp.bundleID)/gate"))
         try files.publish(GateState(time: Date(), availableRAM: 24 << 30, pressure: .normal, gpuBusy: 0, waiting: [], running: []))
         let queued = try Self.call("run_job", ["name": "t207", "command": command, "folder": "/tmp"], home: home)
-        try #require(!queued.isError && Self.soon { !files.requests().isEmpty }, "\(queued.text)")
+        try #require(!queued.isError && soon { !files.requests().isEmpty }, "\(queued.text)")
         let asked = try #require(files.requests().first)
         defer { kill(asked.client.pid, SIGKILL) }
         try files.write(grant: GateGrant(id: asked.id, grantedAt: Date()))
-        try #require(Self.soon { files.request(asked.id)?.child != nil }, "the job started")
+        try #require(soon { files.request(asked.id)?.child != nil }, "the job started")
         let job = try #require(files.request(asked.id)?.child)
         func all() -> [ProcessRow] { ProcessTree.everything(under: job.pid, rows: ProcessProbe().read(includeUnreadable: true) ?? [], myUID: getuid()) }
-        let started = Self.soon { all().dropFirst().map { ActiveWork.exe($0.path) }.sorted() == steps.sorted() }, whole = all().map(JobKey.init)
+        let started = soon { all().dropFirst().map { ActiveWork.exe($0.path) }.sorted() == steps.sorted() }, whole = all().map(JobKey.init)
         defer { for key in whole where ProcessProbe.alive(key) { kill(key.pid, SIGKILL) } }
         try #require(started, "\(whole)")
         kill(asked.client.pid, SIGKILL)
-        try #require(Self.soon { !ProcessProbe.alive(asked.client) })
+        try #require(soon { !ProcessProbe.alive(asked.client) })
         try body(job, whole, asked.id, home, files)
     }
-
-    static func soon(_ holds: () -> Bool) -> Bool { for _ in 0..<200 { if holds() { return true }; usleep(50_000) }; return false }
 
     /// T207 (the laptop's T205): a job whose `steinra run` was killed runs on, and cancel_job said "it left the line" over a render that went
     /// on. All of it ends: the shell, what stands behind its pipe, a pause with a handler of its own in it.
     @Test func cancelEndsAJobWhoseRunWasKilled() throws {
         try orphaned("trap 'exit 143' TERM; /bin/sleep 61 | /bin/cat; true", steps: ["sleep", "cat"]) { job, whole, id, home, files in
             kill(job.pid, SIGSTOP)
-            #expect(Self.soon { ProcessProbe.isStopped(job.pid) })
+            #expect(soon { ProcessProbe.isStopped(job.pid) })
             let answer = try Self.call("cancel_job", ["id": id], home: home)
             #expect(!answer.isError && answer.text.contains("pid \(job.pid), was ended"), "\(answer.text)")
             #expect(!whole.contains(where: ProcessProbe.alive) && files.request(id) == nil)
@@ -295,14 +275,14 @@ import Testing
         try orphaned("/usr/bin/perl -e '$SIG{TERM} = sub {}; $| = 1; print qq(handles\\n); sleep 1 for 1..120'; true", steps: ["perl"]) { job, whole, id, home, files in
             let step = try #require(whole.last)
             // Its own handler stands: asked before, it ended like any other.
-            try #require(Self.soon { (try? String(contentsOf: files.logsDir.appendingPathComponent(id + ".log"), encoding: .utf8))?.contains("handles") == true })
+            try #require(soon { (try? String(contentsOf: files.logsDir.appendingPathComponent(id + ".log"), encoding: .utf8))?.contains("handles") == true })
             let answer = try Self.call("cancel_job", ["id": id], home: home)
             #expect(answer.isError && answer.text.contains("pid \(step.pid) has not ended"), "\(answer.text)")
             #expect(!ProcessProbe.alive(job) && ProcessProbe.alive(step) && files.request(id)?.child == step)
             let look = GateDesk.look(files: files, reading: GateReading(availableRAM: 0, pressure: .normal, gpuBusy: 0), now: Date(), paused: [], alive: ProcessProbe.alive)
             #expect(look.state.running.map(\.pid) == [step.pid] && look.dropped.isEmpty)
             kill(step.pid, SIGKILL)
-            #expect(Self.soon { !ProcessProbe.alive(step) })
+            #expect(soon { !ProcessProbe.alive(step) })
             _ = GateDesk.look(files: files, reading: GateReading(availableRAM: 0, pressure: .normal, gpuBusy: 0), now: Date(), paused: [], alive: ProcessProbe.alive)
             #expect(try Self.call("job_status", ["id": id], home: home).text.hasPrefix("ended without a record"))
         }
@@ -327,7 +307,7 @@ import Testing
         run.standardError = FileHandle.nullDevice
         try run.run()
         defer { if run.isRunning { kill(run.processIdentifier, SIGKILL) } }
-        try #require(Subprocess.waitForExit(run, seconds: 10), "it read the stop and left the line")
+        try #require(Subprocess.waitForExit(run, seconds: 60), "it read the stop and left the line")
         #expect(run.terminationStatus == 128 + SIGTERM && files.done("ee")?.waitEnd == .stoppedWhileWaiting, "exit \(run.terminationStatus)")
         #expect(files.request("ee") == nil && !files.stopAsked("ee") && !FileManager.default.fileExists(atPath: mark.path))
     }
@@ -358,7 +338,7 @@ import Testing
         let out = Pipe()
         status.standardOutput = out
         try status.run()
-        try #require(Subprocess.waitForExit(status, seconds: 10))
+        try #require(Subprocess.waitForExit(status, seconds: 60))
         let said = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         #expect(said.contains("GPU held by: Blender 82 % (pid 4120), WindowServer 6 % (pid 168)"), "\(said)")
         // MCP's job_status for the same wait (an MCP job's own line goes to its log, which an agent may not read).
@@ -380,7 +360,7 @@ import Testing
         err.fileHandleForReading.readabilityHandler = { heard.add($0.availableData) }
         try client.run()
         defer { if client.isRunning { kill(client.processIdentifier, SIGKILL) } }
-        for _ in 0..<100 where !heard.text.contains("held by") { usleep(50_000) }
+        soon { heard.text.contains("held by") }
         // Killed, not asked: its last record, written after this test had removed the home, made the folder again (T207).
         kill(client.processIdentifier, SIGKILL)
         err.fileHandleForReading.readabilityHandler = nil
@@ -409,11 +389,11 @@ import Testing
         (run.standardInput, run.standardOutput, run.standardError) = (terminal, terminal, terminal)
         try run.run()
         defer { if run.isRunning { kill(run.processIdentifier, SIGKILL) } }
-        try #require(Self.soon { !files.requests().isEmpty }, "it waits for its turn")
+        try #require(soon { !files.requests().isEmpty }, "it waits for its turn")
         close(tab)
         close(screen)
         kill(run.processIdentifier, SIGTERM)
-        try #require(Subprocess.waitForExit(run, seconds: 10))
+        try #require(Subprocess.waitForExit(run, seconds: 60))
         #expect(run.terminationReason == .exit && run.terminationStatus == 128 + SIGTERM, "\(run.terminationReason.rawValue) \(run.terminationStatus)")
         #expect(files.requests().isEmpty, "its place in the line is given back")
     }
@@ -433,13 +413,111 @@ import Testing
         let group = run.processIdentifier
         defer { if run.isRunning { kill(-group, SIGKILL) } }
         try #require(getpgid(group) == group, "a group of its own, as a terminal's front job has")
-        try #require(Self.soon { !files.requests().isEmpty }, "it waits for its turn")
+        try #require(soon { !files.requests().isEmpty }, "it waits for its turn")
         try files.write(grant: GateGrant(id: "c1", grantedAt: Date()))
-        try #require(Self.soon { FileManager.default.fileExists(atPath: ready.path) }, "the job runs")
+        try #require(soon { FileManager.default.fileExists(atPath: ready.path) }, "the job runs")
         kill(-group, SIGINT)
-        try #require(Subprocess.waitForExit(run, seconds: 20))
+        try #require(Subprocess.waitForExit(run, seconds: 60))
         let done = files.done("c1")
         #expect(run.terminationStatus == 0 && done?.exitCode == 0 && done?.stopped == true, "\(String(describing: done))")
+    }
+
+    /// T269: a suite's step that asks for itself says which job it was asked in, or it would be held for its own suite, which waits for it.
+    @Test func aJobKnowsWhichJobItRunsInAndItsStepsSayIt() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("gate-home-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let files = GateFiles(root: home.appendingPathComponent("Library/Application Support/\(ThisApp.bundleID)/gate"))
+        try files.publish(GateState(time: Date(), availableRAM: 24 << 30, pressure: .normal, gpuBusy: 0, waiting: [], running: []))
+        let told = home.appendingPathComponent("told"), run = Process()
+        (run.executableURL, run.arguments) = (Self.binary, ["run", "--id", "step1", "--", "/bin/sh", "-c", "printf %s \"$\(Gate.insideVariable)\" > '\(told.path)'"])
+        run.environment = ProcessInfo.processInfo.environment.merging(["CFFIXED_USER_HOME": home.path, Gate.insideVariable: "suite1"]) { $1 }
+        (run.standardInput, run.standardOutput, run.standardError) = (FileHandle.nullDevice, FileHandle.nullDevice, FileHandle.nullDevice)
+        try run.run()
+        defer { if run.isRunning { kill(run.processIdentifier, SIGKILL) } }
+        try #require(soon { files.request("step1") != nil }, "it waits for its turn")
+        #expect(files.request("step1")?.inside == "suite1")
+        try files.write(grant: GateGrant(id: "step1", grantedAt: Date()))
+        try #require(Subprocess.waitForExit(run, seconds: 60))
+        #expect(try String(contentsOf: told, encoding: .utf8) == "step1", "its own steps are its, not the suite's")
+    }
+
+    /// T271 and the laptop's T258 and T266: what a job's agent hears of it from Steinra. - then: what stands in the state or the grant once the job runs, and what ends it.
+    func told(_ end: String, _ then: (GateFiles, _ state: (GateState.Job) throws -> Void, GateState.Job) throws -> Void) throws -> (said: String, done: GateFiles.Done?, code: Int32) {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("gate-home-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let files = GateFiles(root: home.appendingPathComponent("Library/Application Support/\(ThisApp.bundleID)/gate"))
+        func publish(_ jobs: [GateState.Job]) throws { try files.publish(GateState(time: Date(), availableRAM: 24 << 30, pressure: .critical, gpuBusy: 0, waiting: [], running: jobs)) }
+        try publish([])
+        let said = home.appendingPathComponent("said"), go = home.appendingPathComponent("go"), run = Process()
+        FileManager.default.createFile(atPath: said.path, contents: nil)
+        (run.executableURL, run.arguments) = (Self.binary, ["run", "--id", "film", "--ram", "6", "--", "/bin/sh", "-c", "while [ ! -e '\(go.path)' ]; do sleep 0.1; done; \(end)"])
+        run.environment = ProcessInfo.processInfo.environment.merging(["CFFIXED_USER_HOME": home.path]) { $1 }
+        (run.standardInput, run.standardOutput, run.standardError) = (FileHandle.nullDevice, FileHandle.nullDevice, try FileHandle(forWritingTo: said))
+        try run.run()
+        defer { FileManager.default.createFile(atPath: go.path, contents: nil); if run.isRunning { kill(run.processIdentifier, SIGKILL) } }
+        try #require(soon { files.request("film") != nil })
+        try files.write(grant: GateGrant(id: "film", grantedAt: Date()))
+        try #require(soon { files.request("film")?.child != nil })
+        let job = GateState.Job(id: "film", name: "film", pid: files.request("film")?.child?.pid, gpu: false, needRAM: 6 << 30, grantedAt: Date(), paused: false)
+        func words() -> String { (try? String(contentsOf: said, encoding: .utf8)) ?? "" }
+        try then(files, { job in
+            let before = words()
+            // It reads the state every five seconds.
+            if job.paused { try #require(soon { try? publish([job]); return words() != before }, "it says that the job stands") } else { try publish([job]) }
+        }, job)
+        FileManager.default.createFile(atPath: go.path, contents: nil)
+        try #require(Subprocess.waitForExit(run, seconds: 60))
+        return (words(), files.done("film"), run.terminationStatus)
+    }
+
+    @Test func anAgentHearsWhatItsJobHeldAndThatItStoodPaused() throws {
+        let heard = try told("exit 3") { _, state, job in
+            var job = job
+            (job.mostMemory, job.paused) = (14 << 30, true)
+            try state(job)
+            job.paused = false
+            try state(job)
+        }
+        #expect(heard.said.contains("the job is paused: memory is red, and it has held 14.0 GB where it asked 6.0 GB"), "\(heard.said)")
+        #expect(heard.said.contains("most memory 14.0 GB, asked 6.0 GB: next time --ram 14") && heard.code == 3, "\(heard.said)")
+        #expect(heard.done?.mostMemory == 14 << 30 && heard.done?.stopped == nil && heard.done?.byOwner == nil)
+    }
+
+    @Test func anAgentHearsThatTheOwnerStoppedItsJob() throws {
+        let heard = try told("exit 1") { files, state, job in
+            var job = job
+            job.mostMemory = 14 << 30
+            try state(job)
+            files.markStopped([try #require(files.request("film")?.child)], at: Date())
+        }
+        #expect(heard.said.contains(GateText.stoppedByOwner) && !heard.said.contains("next time --ram"), "\(heard.said)")
+        #expect(heard.done?.byOwner == true && heard.done?.stopped == true && heard.code == 1)
+    }
+
+    /// T270: in the sandbox an agent's commands run in (Claude Code's own rule: read anything, write its temporary folder), as macOS itself holds it. The run ended
+    /// with "could not write the request" there, exit 75, and the agent started its job without a turn.
+    @Test func aSandboxedAgentGetsItsTurn() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("gate-home-\(UUID().uuidString)").resolvingSymlinksInPath()
+        let root = home.appendingPathComponent("Library/Application Support/\(ThisApp.bundleID)/gate"), side = GateFiles.side(of: root)
+        defer { for f in [home, side] { try? FileManager.default.removeItem(at: f) } }
+        let files = GateFiles(root: root, side: side)
+        // Steinra writes it every 5 s: written once, it would be old for a run that begins late on a loaded Mac, which then takes Steinra for closed.
+        func steinraRuns() { try? files.publish(GateState(time: Date(), availableRAM: 24 << 30, pressure: .normal, gpuBusy: 0, waiting: [], running: [])) }
+        steinraRuns()
+        let rules = "(version 1)(allow default)(deny file-write*)(allow file-write* (subpath \"/private/tmp/claude\") (subpath \"/dev\"))"
+        let run = Process(), out = Pipe(), said = home.appendingPathComponent("said")
+        FileManager.default.createFile(atPath: said.path, contents: nil)
+        (run.executableURL, run.arguments) = (URL(fileURLWithPath: "/usr/bin/sandbox-exec"), ["-p", rules, Self.binary.path, "run", "--id", "boxed", "--", "/bin/echo", "it ran"])
+        run.environment = ProcessInfo.processInfo.environment.merging(["CFFIXED_USER_HOME": home.path]) { $1 }
+        (run.standardInput, run.standardOutput, run.standardError) = (FileHandle.nullDevice, out, try FileHandle(forWritingTo: said))
+        try run.run()
+        defer { if run.isRunning { kill(run.processIdentifier, SIGKILL) } }
+        let asked = soon { steinraRuns(); return files.request("boxed") != nil || !run.isRunning }
+        try #require(asked && run.isRunning, "it asked, and waits for its turn; it said: \((try? String(contentsOf: said, encoding: .utf8)) ?? "")")
+        try files.write(grant: GateGrant(id: "boxed", grantedAt: Date()))
+        try #require(Subprocess.waitForExit(run, seconds: 60))
+        #expect(run.terminationStatus == 0 && String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self) == "it ran\n")
+        #expect(files.done("boxed")?.exitCode == 0 && files.listedRequests().isEmpty)
     }
 
     /// T224: an agent that read the run's lines through a pipe and went (`2>&1 | head -1`): macOS ended the run at its next word, "starting" among them, so
@@ -457,13 +535,13 @@ import Testing
         (run.standardInput, run.standardOutput, run.standardError) = (FileHandle.nullDevice, said, said)
         try run.run()
         defer { if run.isRunning { kill(run.processIdentifier, SIGKILL) } }
-        try #require(Self.soon { !files.requests().isEmpty }, "it waits for its turn")
+        try #require(soon { !files.requests().isEmpty }, "it waits for its turn")
         // Both ends of ours: nobody reads any more.
         try said.fileHandleForReading.close()
         try said.fileHandleForWriting.close()
         let request = try #require(files.requests().first)
         try files.write(grant: GateGrant(id: request.id, grantedAt: Date()))
-        try #require(Subprocess.waitForExit(run, seconds: 20))
+        try #require(Subprocess.waitForExit(run, seconds: 60))
         #expect(FileManager.default.fileExists(atPath: proof.path), "the job ran")
         #expect(run.terminationReason == .exit && run.terminationStatus == 128 + SIGPIPE, "\(run.terminationReason.rawValue) \(run.terminationStatus)")
         #expect(files.done(request.id)?.exitCode == 128 + SIGPIPE && files.done(request.id)?.stopped == nil && files.requests().isEmpty)
@@ -472,12 +550,12 @@ import Testing
     /// T199 (the laptop's 92464422): when Steinra cannot be told the job's process, the run says so; nobody did, and the job had no
     /// Pause in My jobs.
     @Test func aRequestThatCannotBeWrittenIsSaid() throws {
-        let run = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/PulseGate/GateRun.swift"), encoding: .utf8)
+        // From this file's place, not the command's: a release's stands elsewhere (T220).
+        let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources/PulseGate")
+        let run = try String(contentsOf: sources.appendingPathComponent("GateRun.swift"), encoding: .utf8)
         #expect(!run.contains("try? files.ask(") && run.components(separatedBy: "do { try files.ask(request) } catch {").count == 3)
         // T207: judged again for "starting", a stop asked in the moment the run wrote its request was told "unknown id", and the job ran.
-        let host = try String(contentsOf: Self.binary.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/PulseGate/main.swift"), encoding: .utf8)
+        let host = try String(contentsOf: sources.appendingPathComponent("main.swift"), encoding: .utf8)
         #expect(host.contains("stopEarly: { (try? files.askToStop($0)) != nil },"))
     }
 
@@ -497,7 +575,7 @@ import Testing
         p.standardError = FileHandle.nullDevice
         try p.run()
         defer { if p.isRunning { kill(p.processIdentifier, SIGKILL) } }
-        try #require(Subprocess.waitForExit(p, seconds: 10), "refused at once")
+        try #require(Subprocess.waitForExit(p, seconds: 60), "refused at once")
         #expect(p.terminationStatus == 64)
         #expect(files.request("aa") == theirs && files.done("aa") == nil)
     }

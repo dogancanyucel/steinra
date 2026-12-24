@@ -16,7 +16,9 @@ public enum GateWords {
         case .memory(let need, let available, let startsAt, let promised):
             tf(promised == true ? .gateWaitCommitWindows : .gateWaitMemory, ["need": Format.bytes(startsAt ?? need), "free": Format.bytes(available)])
         case .gpuBusy(let percent, _): tf(.gateWaitGPU, ["percent": Format.percent(percent)])
+        case .cpuBusy(let percent, _): tf(.gateWaitCPU, ["percent": Format.percent(percent)])
         case .gpuJobStarting: t(.gateWaitStarting)
+        case .behind(let job): tf(.orderAfter, ["job": job])
         case .unread: t(.pressureUnknown)
         // The place shows on the row; the English reason is in `steinra status` (no new sentence for 97 languages).
         case .timed(let at): tf(.gateWaitTimed, ["time": Format.moment(at)])
