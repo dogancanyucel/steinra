@@ -77,4 +77,24 @@ import Testing
         _ = Self.look(&e, [Self.job(3, pids: [3, 8])], at: 40)
         #expect(Self.look(&e, [Self.job(8, left: true)], at: 45) == [3])
     }
+
+    /// T300: the process ends first, its `steinra run` writes a moment later how. Asked in between, a job its agent had cancelled was heard as one that is done.
+    @Test func oneWhoseRecordIsNotWrittenYetIsJudgedAtTheNextLook() {
+        var e = JobEnds()
+        let asked = Self.job(4)
+        func look(_ jobs: [JobEnds.Job], at s: TimeInterval, told: Bool, stopped: Bool = false) -> [Int32] {
+            e.look(jobs, living: Set(jobs.map(\.key)), shortest: 60, now: Self.t0 + s, isTold: { $0 != asked || told }, isStopped: { stopped && $0 == asked.key }).map(\.key.pid)
+        }
+        _ = look([asked, Self.job(5)], at: 0, told: false)
+        #expect(look([Self.job(5)], at: 2, told: false).isEmpty && e.knows(asked.key) && e.knows(Self.job(5).key))
+        #expect(look([Self.job(5)], at: 4, told: false).isEmpty && e.knows(asked.key), "for as long as it takes")
+        #expect(look([Self.job(5)], at: 6, told: true) == [4] && !e.knows(asked.key))
+        var other = JobEnds()
+        _ = other.look([asked], living: [asked.key], shortest: 60, now: Self.t0, isStopped: { _ in false })
+        _ = other.look([], living: [], shortest: 60, now: Self.t0 + 2, isTold: { _ in false }, isStopped: { _ in false })
+        #expect(other.look([], living: [], shortest: 60, now: Self.t0 + 4, isStopped: { $0 == asked.key }).isEmpty, "the record says that it was stopped")
+        // One that ended beside it is heard at once.
+        _ = look([asked, Self.job(6)], at: 40, told: true)
+        #expect(look([], at: 60, told: false) == [6] && e.knows(asked.key))
+    }
 }

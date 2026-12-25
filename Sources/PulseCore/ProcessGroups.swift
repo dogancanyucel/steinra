@@ -12,6 +12,8 @@ public struct ProcessRow: Sendable, Equatable {
     public var cpuNanos: UInt64
     /// The same of all the programs it started and has waited for, and of theirs; 0 when unread (`EndedUse`).
     public var reapedNanos: UInt64 = 0
+    /// What it has written to disks since it started; 0 when unread, as every process of root's is (`DiskWriters`).
+    public var written: UInt64 = 0
     /// nil when unread.
     public var started: Date?
     /// Paused by a SIGSTOP — Pulse's Pause or run order, or anyone's (Ctrl-Z in a shell). A paused render uses no CPU,

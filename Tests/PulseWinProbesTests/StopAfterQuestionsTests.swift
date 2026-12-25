@@ -49,9 +49,9 @@ import Testing
         let free = try String(contentsOf: folder.appendingPathComponent("FreeUpMemoryPage.swift"), encoding: .utf8)
         let quit = try Self.window(free, from: "func quit(_ row", to: "\n}"), force = try Self.window(free, from: "func forceQuitOffered(", to: "\n}")
         let said = try #require(Self.first("tellGateHeStops(row.program)\n", in: quit)), asks = try #require(Self.first("askToClose(row.program) == 0 { tellGateHeStops(row.program, takeBack: true) }", in: quit))
-        let question = try #require(Self.last("confirm(", in: quit))
+        let question = try #require(Self.last("mayGo(", in: quit))
         #expect(question < said && said < asks)
-        let offer = try #require(Self.first("tellGateHeStops(offer)", in: force)), forced = try #require(Self.first("forceEnd(offer)", in: force)), sure = try #require(Self.last("confirm(", in: force))
+        let offer = try #require(Self.first("tellGateHeStops(offer)", in: force)), forced = try #require(Self.first("forceEnd(offer)", in: force)), sure = try #require(Self.last("mayGo(", in: force))
         #expect(sure < offer && offer < forced)
     }
 

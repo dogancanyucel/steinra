@@ -119,7 +119,7 @@ import Testing
     /// T271, and the laptop's T258 and T266: what a job held is counted while one runs and handed to the gate; his Stop is written down before the job hears of it.
     @Test func theGateIsToldWhatItsJobsHoldAndWhomHeStopped() throws {
         let judge = try JobsRedrawTests.window(JobsRedrawTests.source("Sources/Pulse/GateKeeper.swift"), from: "private func judge(", to: "private func apply(")
-        #expect(judge.contains("held: { past.memory($0.name, in: $0.folder) }, mostOf: { counted[$0] },") && judge.contains("mostMemory = most"))
+        #expect(judge.contains("held: { past.counts($0) }, mostOf: { counted[$0] },") && judge.contains("mostMemory = most"))
         for (button, end, send) in [("func stop(_ t: Target) {", "func forceQuit(", "ProcessControl.send(.stop, to: members)"), ("func forceQuit(_ t: Target) {", "func addToOrder(", "ProcessControl.send(.forceQuit, to: members)")] {
             let body = try Self.body(button, to: end)
             let told = try #require(body.range(of: "GateKeeper.shared.markStopped(members, at: Date())")), sent = try #require(body.range(of: send)), taken = try #require(body.range(of: "GateKeeper.shared.markStopped(members, at: nil)"))

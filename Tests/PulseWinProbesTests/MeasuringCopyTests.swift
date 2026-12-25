@@ -61,7 +61,8 @@ import Testing
         // T223 (the Mac's T221): a job asked from a temporary folder is its chat's at the gate, and a waiting row says who asked for it.
         #expect(look.contains("place: { jobControl.place(of: $0) }"))
         let jobs = try Self.source("JobsControl.swift")
-        #expect(jobs.contains("askers: jobAskerRows,\n") && jobs.contains("jobOwners.found(k.pid)?.owner.map { (k, $0) } }), nameless: Set(askers.map(\\.client)), owner: { owners.append($0); rows[$0.key] = $1 })\n    jobOwners.take(owners)\n    jobAskerRows = rows\n"))
+        #expect(jobs.contains("askers: jobAskerRows,\n") && jobs.contains("jobOwners.found(k.pid)?.owner.map { (k, $0) } }), nameless: nameless, owner: owner)\n"))
+        #expect(jobs.contains("nameless: Set(askers.map(\\.client))) { owners.append($0); rows[$0.key] = $1 }\n    jobOwners.take(owners)\n    jobAskerRows = rows\n"))
         #expect(jobs.contains("askers = gateAsked") && Self.before("jobControl.gateAsked = askers", "jobControl.observe(processes: processes,", in: Substring(jobs)))
         #expect(gate.contains("(gateState?.running ?? []).compactMap { j in j.client.map { ($0, j.pid) } }"), "between its grant and its first read a job lost its name")
         #expect(jobs.contains("last: jobItems ?? [],"))

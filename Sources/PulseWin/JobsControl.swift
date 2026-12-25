@@ -22,13 +22,14 @@ nonisolated(unsafe) var jobReadAt: Date?
 /// The answer to the last button, or the order's own news (`sayJobs`). It leaves by itself (T229, the Mac's T225): "Asked x to stop" stood there for hours.
 nonisolated(unsafe) var jobNews: PageNews?
 
-/// - stops: the job the sentence says was asked to stop: it goes with that job. nil text: nothing to say, and the sentence before goes.
-func sayJobs(_ text: String?, stops: JobKey? = nil) { jobNews = text.map { PageNews($0, stops: stops) } }
+/// - stops: the job the sentence says was asked to stop: it goes with that job. - turn: the job whose turn it speaks of: it goes as soon as that has changed (T299). nil text:
+///   nothing to say, and the sentence before goes.
+func sayJobs(_ text: String?, stops: JobKey? = nil, turn: PageNews.Turn? = nil) { jobNews = text.map { PageNews($0, stops: stops, turn: turn) } }
 
 /// The sentence the page shows now: asked as it is drawn too, for the laptop may have slept over the timer's last tick.
 var shownJobNews: String? { jobNews.flatMap { isOldNews($0) ? nil : $0.text } }
 
-private func isOldNews(_ news: PageNews) -> Bool { news.isOver(isStopping: { jobsAsked[$0] != nil }) }
+private func isOldNews(_ news: PageNews) -> Bool { news.isOver(isStopping: { jobsAsked[$0] != nil }, isWaiting: { jobControl.isQueued($0) }) }
 
 /// On the strip's timer and after each read; the page is drawn again as its sentence leaves, whoever read.
 func dropOldNews() {
@@ -96,18 +97,74 @@ nonisolated(unsafe) var jobStates: [Int32: SessionActivity.State] = [:]
 /// His Desktop, Documents and Downloads, asked of Windows once.
 let personalFolders = WorkProbe.personalFolders()
 
+/// render-run's jobs and which of the page's each is, as of the last read (T306).
+nonisolated(unsafe) var jobRenders: [RenderRun] = []
+nonisolated(unsafe) var jobRenderRuns = RenderRuns()
+
+/// The rows with the render-run each stands in.
+private func withRenders(_ items: [WorkItem], _ processes: [WinProcess]) -> [WorkItem] {
+    let found = RenderFiles.runs(countsFrames: currentPage == .jobs && mainSeen)
+    guard !found.runs.isEmpty else {
+        (jobRenders, jobRenderRuns) = ([], RenderRuns())
+        return items
+    }
+    let began = Dictionary(processes.map { ($0.pid, $0.started) }, uniquingKeysWith: { a, _ in a })
+    let waiting = (gateState?.waiting ?? []).compactMap { w in w.client.map { WinRenders.Job(pid: $0, name: w.name, started: began[$0] ?? nil) } }
+    let clients = Dictionary((gateState?.running ?? []).compactMap { j in j.pid.flatMap { pid in j.client.map { (pid, $0) } } }, uniquingKeysWith: { a, _ in a })
+    let links = WinRenders.link(found.runs, commands: found.commands, jobs: items.filter(\.kind.joinsOrder).map { WinRenders.Job(pid: $0.pid, name: $0.name, started: $0.started) } + waiting,
+                                asked: { WorkProbe.guardLine(clients[$0] ?? $0) })
+    let shown = WinRenders.shown(found.runs, links: links, work: items, clients: Set(waiting.map(\.pid)))
+    (jobRenders, jobRenderRuns) = (shown.renders, shown.runs)
+    return shown.work
+}
+
+/// The folders the gate's jobs were asked from.
+private var askedFolders: [String] { (gateState?.running.compactMap(\.folder) ?? []) + (gateState?.waiting.compactMap(\.folder) ?? []) }
+
+/// The rows of My jobs in this list and whose the `nameless` are: one way of asking, whoever reads.
+private func findJobs(_ processes: [WinProcess], previous: [Int32: UInt64] = [:], interval: TimeInterval = 0, now: Date, members: [Int32: Set<Int32>], gateUse: [Int32: Double] = [:],
+                      asked: [String], nameless: Set<Int32>, owner: (JobOwners.Found, String) -> Void) -> [WorkItem] {
+    var windows: Set<Int32>?
+    return WinWork.find(processes, previous: previous, interval: interval,
+                        now: now, ownPID: Int32(bitPattern: GetCurrentProcessId()), cwd: WorkProbe.folder,
+                        arguments: WorkProbe.arguments, readsPipe: WorkProbe.readsPipe, isCygwin: WorkProbe.isCygwin,
+                        hasWindow: { pid in
+                            let owners = windows ?? WorkProbe.windowOwners()
+                            windows = owners
+                            return owners.contains(pid)
+                        },
+                        gateNames: gateNames,
+                        gateMembers: members, gateUse: gateUse, chatName: { WinChatNames.shared.name($0) }, chatIDs: { WinChatNames.shared.ids($0) },
+                        startedBy: WorkProbe.startedBy, personal: personalFolders, asked: asked, last: jobItems ?? [], askers: jobAskerRows,
+                        askerOwners: Dictionary(uniqueKeysWithValues: jobAskerRows.keys.compactMap { k in jobOwners.found(k.pid)?.owner.map { (k, $0) } }), nameless: nameless, owner: owner)
+}
+
+/// The chat or the project each of these works for, by the rows' own rule (T308); what a terminal or an app of his started has none.
+func chats(of pids: [Int32], in processes: [WinProcess]) -> [Int32: String] {
+    guard !pids.isEmpty else { return [:] }
+    var out: [Int32: String] = [:]
+    let items = findJobs(processes, now: Date(), members: BuildDaemons.withDaemons(gateMembers, in: processes), asked: askedFolders, nameless: Set(pids)) { found, _ in
+        if found.owner != nil { out[found.key.pid] = found.name }
+    }
+    // One of them may be a chat itself.
+    for chat in items where chat.kind == .claudeSession && pids.contains(chat.pid) { out[chat.pid] = chat.detail }
+    return out
+}
+
 func readJobs() {
     let now = Date()
     // No process list from Windows (T108): the rows and the order stay as last read; an empty list would end every job.
     guard let processes = WorkProbe.read() else { return }
-    let members = gateMembers, askers = gateAsked
-    let asked = (gateState?.running.compactMap(\.folder) ?? []) + (gateState?.waiting.compactMap(\.folder) ?? [])
+    // With the daemon that builds for one of them now (T303): Windows has it in no job object.
+    let inObjects = gateMembers, members = BuildDaemons.withDaemons(inObjects, in: processes), askers = gateAsked
+    let asked = askedFolders
     let base = jobCPUBase.base(for: processes, now: now)
     let accounts = processes.filter { members[$0.pid] != nil }.compactMap { p in
         WorkProbe.gateJobCPU(p.pid).map { WinProcess(pid: p.pid, ppid: 0, path: p.path, cpuNanos: $0, started: p.started) }
     }
     let gateBase = gateCPUBase.base(for: accounts, now: now)
-    jobGateUse = GateJobObject.use(accounts, previous: gateBase?.previous ?? [:], interval: gateBase?.interval ?? 0, now: now, members: members)
+    jobGateUse = BuildDaemons.added(to: GateJobObject.use(accounts, previous: gateBase?.previous ?? [:], interval: gateBase?.interval ?? 0, now: now, members: inObjects),
+                                    members: members, inObjects: inObjects, in: processes, previous: base?.previous ?? [:], interval: base?.interval ?? 0)
     gateCPUBase.add(accounts, at: now)
     let gateUse = (gateState?.running ?? []).compactMap { j in
         j.pid.flatMap { pid in jobGateUse.own[pid].map { WinWork.GateUse(name: j.name, percent: $0, members: members[pid] ?? [], folder: j.folder) } }
@@ -115,19 +172,9 @@ func readJobs() {
     jobMayRender = WinWork.mayRender(processes, previous: base?.previous ?? [:], interval: base?.interval ?? 0)
     jobHeatMakers = Heat.isHot(readings.celsius)
         ? WinWork.heatMakers(processes, previous: base?.previous ?? [:], interval: base?.interval ?? 0, now: now, gate: gateUse, folder: WorkProbe.folder) : []
-    var windows: Set<Int32>?, owners: [JobOwners.Found] = [], rows: [JobKey: String] = [:]
-    let items = WinWork.find(processes, previous: base?.previous ?? [:], interval: base?.interval ?? 0,
-                             now: now, ownPID: Int32(bitPattern: GetCurrentProcessId()), cwd: WorkProbe.folder,
-                             arguments: WorkProbe.arguments, readsPipe: WorkProbe.readsPipe, isCygwin: WorkProbe.isCygwin,
-                             hasWindow: { pid in
-                                 let owners = windows ?? WorkProbe.windowOwners()
-                                 windows = owners
-                                 return owners.contains(pid)
-                             },
-                             gateNames: gateNames,
-                             gateMembers: members, gateUse: jobGateUse.own, chatName: { WinChatNames.shared.name($0) }, chatIDs: { WinChatNames.shared.ids($0) },
-                             startedBy: WorkProbe.startedBy, personal: personalFolders, asked: asked, last: jobItems ?? [], askers: jobAskerRows,
-                             askerOwners: Dictionary(uniqueKeysWithValues: jobAskerRows.keys.compactMap { k in jobOwners.found(k.pid)?.owner.map { (k, $0) } }), nameless: Set(askers.map(\.client)), owner: { owners.append($0); rows[$0.key] = $1 })
+    var owners: [JobOwners.Found] = [], rows: [JobKey: String] = [:]
+    let items = findJobs(processes, previous: base?.previous ?? [:], interval: base?.interval ?? 0, now: now, members: members, gateUse: jobGateUse.own, asked: asked,
+                         nameless: Set(askers.map(\.client))) { owners.append($0); rows[$0.key] = $1 }
     jobOwners.take(owners)
     jobAskerRows = rows
     jobControl.gateMembers = members
@@ -136,7 +183,7 @@ func readJobs() {
     jobControl.gamerMode = gameModeOn
     jobCPUBase.add(processes, at: now)
     jobProcesses = processes
-    jobItems = items
+    jobItems = withRenders(items, processes)
     jobReadAt = now
     let sessions = items.filter { $0.kind == .claudeSession }.compactMap { item in item.folder.map { AgentNames.Session(folder: $0, name: item.detail, pid: item.pid) } }
     jobStates = WinWork.states(items) { WinChatNames.shared.state($0) }
@@ -145,6 +192,8 @@ func readJobs() {
     let joined = jobControl.observe(processes: processes, work: items, readAt: now, reading: orderRoom(items))
     jobControl.conduct(pressure: jobsPressure(), heat: readings.celsius, on: conductorOn, gameMode: gameModeOn, isFull: WinWarnings.isFull(readings), now: now)
     if joined > 0 { sayJobs(tf(.orderJoined, ["count": numberText(joined)])) }
+    // Before what he asked to stop is forgotten below: its end is his doing, not heard.
+    hearJobs(now: now)
     // A stop that was asked and came true: its row is gone, and so are the offer and the sentence.
     jobsAsked = jobsAsked.filter { _, asked in asked.at.isWithin(jobAskedFor, of: now) && asked.tree.contains(where: WorkProbe.isRunning) }
     dropOldNews()
@@ -175,12 +224,12 @@ func laptopRoom(_ items: [WorkItem]) -> GateReading? {
 
 /// The strip's 2 s timer: while the jobs need a reading (an order, the conductor, a pause: `WinJobs.needsReading`),
 /// memory is short or the laptop is at `Heat.hotAt` (T116), or a stop waits for Force Quit…,
-/// the processes are read with the window closed too (one read takes ~5 ms, PLAN.md "T51 My jobs on Windows");
-/// otherwise nothing is read.
+/// the processes are read with the window closed too (one read takes ~5 ms, PLAN.md "T51 My jobs on Windows"); at a job's end
+/// and every 42.5 s while he wants to hear one (`JobSound.pace`, T300); otherwise nothing is read.
 func tickJobs() {
     dropOldNews()
-    let pressing = conductorOn && (jobsPressure() == .critical || Heat.isHot(readings.celsius))
-    guard jobControl.needsReading(at: Date()) || !jobsAsked.isEmpty || pressing
+    let pressing = conductorOn && (jobsPressure() == .critical || Heat.isHot(readings.celsius)), bell = bellWantsList(now: Date())
+    guard jobControl.needsReading(at: Date()) || !jobsAsked.isEmpty || pressing || bell
     else { return }
     readJobs()
     if currentPage == .jobs, let mainWindow, IsWindowVisible(mainWindow) { InvalidateRect(mainWindow, nil, false) }
@@ -302,7 +351,7 @@ func endJob(_ item: WorkItem, tree: [WinProcess]) {
 /// A button that reached none (or not all) of its job's processes.
 func notReached(_ job: String) -> String { tf(.jobNotReached, ["app": ThisApp.name, "job": job]) }
 
-/// Start an order / Add to order / Add now.
+/// Add now, on a job that has begun while the order is on.
 func addDrawnJob(_ index: Int) {
     guard let item = drawnJobs[index] else { return }
     // The order pauses the ones that wait, so it takes their trees as they are now, as Pause does (`pauseJob`): a render
@@ -312,9 +361,48 @@ func addDrawnJob(_ index: Int) {
     let name = jobControl.order.entries[place - 1].name
     // "Waits as #2" only when it waits: a job the laptop had room for runs at once and its card row says "running"
     // (the Mac's note says "waits" for a job that runs, seen 2026-11-28).
-    sayJobs(jobControl.order.isRunning(item.key) ? (place == 1 ? tf(.orderFirstNoteWindows, ["job": name]) : nil)
-        : tf(.orderWaitsAs, ["job": name, "place": numberText(place)]))
+    if jobControl.order.isRunning(item.key) { sayJobs(place == 1 ? tf(.orderFirstNoteWindows, ["job": name]) : nil) }
+    else { sayJobs(tf(.orderWaitsAs, ["job": name, "place": numberText(place)]), turn: .init(item.key, waits: true)) }
     repaintJobs()
+}
+
+/// Order, on a running job and on one that waits at the gate: opens the list of places under its row, or closes it.
+func showPlaces(ofDrawnJob index: Int) {
+    guard let item = drawnJobs[index] else { return }
+    showPlaces(of: item.id)
+}
+
+func showPlaces(ofDrawnWaiting index: Int) {
+    guard let job = drawnGateWaiting[index] else { return }
+    showPlaces(of: job.id)
+}
+
+private func showPlaces(of row: String) {
+    placesOpen = placesOpen == row ? nil : row
+    if let mainWindow { InvalidateRect(mainWindow, nil, false) }
+}
+
+/// A line of that list (T299, the Mac's T290): the job gets the place it names, or goes out of the order.
+func placeDrawnJob(_ index: Int) {
+    guard let line = drawnPlaces[index] else { return }
+    placesOpen = nil
+    readJobs()  // whom the press puts behind another is paused as it is now, as in `addDrawnJob`
+    let job = line.job
+    defer {
+        // The gate's line is judged by it at once, as after "Put first".
+        gateLookedAt = .distantPast
+        repaintJobs()
+    }
+    guard let choice = line.choice else { return jobControl.remove(job.key) }
+    guard let place = jobControl.place(job, at: choice.place - 1, before: choice.before, now: Date(), reading: orderRoom(jobItems ?? [])) else { return }
+    // One that waits at the gate says there what for.
+    if jobControl.order.waitsFor[job.key] != nil {
+        sayJobs(tf(.orderWaitsAs, ["job": job.name, "place": numberText(place + 1)]), turn: .init(job.key, waits: true))
+    } else if job.request == nil, let ahead = jobControl.order.entries.prefix(place).last?.name {
+        sayJobs(tf(.orderRunsOn, ["job": job.name, "first": ahead]), turn: .init(job.key, waits: false))
+    } else {
+        sayJobs(nil)
+    }
 }
 
 func leaveDrawnJob(_ index: Int) {
@@ -328,6 +416,7 @@ func moveOrderEntry(_ index: Int, by offset: Int) {
     guard let key = drawnOrderKeys[index] else { return }
     readJobs()  // the one that waits now is paused as it is now, as in `addDrawnJob`
     jobControl.move(key, by: offset, now: Date(), reading: orderRoom(jobItems ?? []))
+    gateLookedAt = .distantPast
     repaintJobs()
 }
 
@@ -335,6 +424,7 @@ func moveOrderEntry(_ index: Int, by offset: Int) {
 func takeOutOrderEntry(_ index: Int) {
     guard let key = drawnOrderKeys[index] else { return }
     jobControl.remove(key)
+    gateLookedAt = .distantPast
     repaintJobs()
 }
 
@@ -354,7 +444,7 @@ let windowsHands = measuringCopy ? JobHands.none : JobHands(pause: WorkProbe.pau
                                 let a = JobsFile.held.save(held, late: { old in WorkProbe.wakeLeft(old.filter { !held.contains($0) }) })
                                 let b = JobsFile.slowed.save(slowed, late: { giveBackSlowed($0, but: slowed) })
                                 return a == nil && b == nil
-                            }, free: WorkProbe.free, look: WorkProbe.read, idle: WorkProbe.idle, folder: WorkProbe.folder)
+                            }, free: WorkProbe.free, look: { WorkProbe.read() }, idle: WorkProbe.idle, folder: WorkProbe.folder)
 
 /// `%LOCALAPPDATA%\Steinra\held.json` and `slowed.json`, the Mac's Application Support files of the same names.
 /// Game mode's `game.json` (T114) is there only while game mode is on (`saveGameMode`).

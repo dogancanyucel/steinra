@@ -3,8 +3,9 @@
 # side by side, as the Mac's suite.sh: one after another they took 50 s, the longest alone 22 (2026-12-22). A bundle
 # without results fails the run. Old result files are deleted first, so a count never reads a previous run. Then count:
 #   python -I %USERPROFILE%\.claude\skills\count-tests\scripts\count_junit.py build <classes>
-# Usage: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\windows\test.ps1 [-Filter <suite>]
-param([string]$Filter = '')
+# Usage: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\windows\test.ps1 [-Filter <suite>] [-Jobs <compilers at once>]
+# -Jobs: beside other sessions' work the build's memory decides how long it waits in Steinra's line: 5.0 GB with a compiler for each core.
+param([string]$Filter = '', [int]$Jobs = 0)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'common.ps1')
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -35,7 +36,8 @@ try {
             Get-Content -Encoding utf8 build\test-output.log | Where-Object { $_ -match 'error:' } | Select-Object -Last 6 | ForEach-Object { "  " + $_.Trim() }
         }
     } else {
-        & swift build --build-tests 2>&1 | ForEach-Object { "$_" } | Out-File -Encoding utf8 build\test-output.log
+        $atOnce = @(if ($Jobs -gt 0) { '-j', "$Jobs" })
+        & swift build --build-tests @atOnce 2>&1 | ForEach-Object { "$_" } | Out-File -Encoding utf8 build\test-output.log
         $code = $LASTEXITCODE
         "build exit=$code seconds=$([math]::Round($watch.Elapsed.TotalSeconds, 1))"
         if ($code -eq 0) {

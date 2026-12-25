@@ -20,6 +20,9 @@ public struct MinuteRecord: Codable, Sendable, Equatable {
     /// Startup disk free and total (decimal GB), the last reading of the minute.
     public var diskFree: Double?
     public var diskTotal: Double?
+    /// `diskFree` is what a program could write then (T299). Absent: with what macOS could purge besides, as on every line before 2026-12-25; and on Windows, which
+    /// has no such number.
+    public var diskNow: Bool?
     /// RAM per app group (GB, AppGroup raw value), when the processes were read this minute.
     public var groups: [String: Double]?
     /// Battery health (System Settings' Maximum Capacity, %) and cycle count, the last reading of the minute; absent on
@@ -38,7 +41,7 @@ public struct MinuteAggregator: Sendable {
     private var minute: Double?
     private var mem: [Double] = [], swap: [Double] = [], cpu: [Double] = [], gpu: [Double] = []
     private var press: Int?
-    private var diskFree: Double?, diskTotal: Double?
+    private var diskFree: Double?, diskTotal: Double?, diskNow: Bool?
     private var groups: [String: Double]?
     private var batHealth: Double?, cycles: Int?
     private var tMax: Double?
@@ -48,17 +51,17 @@ public struct MinuteAggregator: Sendable {
     public struct Reading: Sendable {
         public var time: Date
         public var memGB: Double?, swapGB: Double?, pressure: PressureLevel, cpu: Double?, gpu: Double?
-        public var diskFreeGB: Double?, diskTotalGB: Double?
+        public var diskFreeGB: Double?, diskTotalGB: Double?, diskNow: Bool?
         public var groups: [String: Double]?
         public var batteryHealth: Double?, cycles: Int?
         /// The hottest SoC die (°C); nil when unread.
         public var socC: Double?
         public init(time: Date, memGB: Double?, swapGB: Double?, pressure: PressureLevel, cpu: Double?, gpu: Double?,
                     diskFreeGB: Double?, diskTotalGB: Double?, groups: [String: Double]?,
-                    batteryHealth: Double? = nil, cycles: Int? = nil, socC: Double? = nil) {
+                    batteryHealth: Double? = nil, cycles: Int? = nil, socC: Double? = nil, diskNow: Bool? = nil) {
             self.time = time; self.memGB = memGB; self.swapGB = swapGB; self.pressure = pressure; self.cpu = cpu
             self.gpu = gpu; self.diskFreeGB = diskFreeGB; self.diskTotalGB = diskTotalGB; self.groups = groups
-            self.batteryHealth = batteryHealth; self.cycles = cycles; self.socC = socC
+            self.batteryHealth = batteryHealth; self.cycles = cycles; self.socC = socC; self.diskNow = diskNow
         }
     }
 
@@ -73,7 +76,7 @@ public struct MinuteAggregator: Sendable {
         if let v = r.cpu { cpu.append(v) }
         if let v = r.gpu { gpu.append(v) }
         if r.pressure != .unknown { press = max(press ?? 0, r.pressure.rawValue) }
-        if let v = r.diskFreeGB { diskFree = v }
+        if let v = r.diskFreeGB { diskFree = v; diskNow = r.diskNow }
         if let v = r.diskTotalGB { diskTotal = v }
         if let g = r.groups { groups = g }  // the last read of the minute
         if let v = r.batteryHealth { batHealth = v }
@@ -98,6 +101,7 @@ public struct MinuteAggregator: Sendable {
         rec.gpu = mean(gpu)
         rec.diskFree = diskFree.map(Self.round)
         rec.diskTotal = diskTotal.map(Self.round)
+        rec.diskNow = diskNow
         rec.groups = groups?.mapValues(Self.round)
         rec.batHealth = batHealth.map(Self.round)
         rec.cycles = cycles

@@ -18,6 +18,7 @@ struct JobsBoard: View {
         VStack(alignment: .leading, spacing: 18) {
             JobTiles(cards: isRead ? cards : nil, free: isRead ? times.allDone(cards) : nil, asleep: demo ? 0 : store.snapshot?.paused.count ?? 0)
             if !demo {
+                FillingNow()
                 FirstBand(control: control)
                 JobNews(control: control)
                 if control.order.isOn { OrderCard(control: control) }
@@ -141,6 +142,34 @@ private struct FirstBand: View {
     }
 
     static var note: String { tf(.firstNote, ["time": Format.duration(FirstProject.lasts)]) }
+}
+
+/// The disk fills up now (T299); in a view of its own, for its words change at each look.
+private struct FillingNow: View {
+    @Environment(Monitor.self) private var monitor
+    var body: some View { if let words = monitor.filling { FillingBand(words: words) } }
+}
+
+/// How soon the disk is full, and who writes.
+struct FillingBand: View {
+    @Environment(\.pulseTheme) private var theme
+    let words: FillingWords
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: "externaldrive.badge.exclamationmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Neon.red).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(words.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(theme.text)
+                Text(words.body).font(.system(size: 12)).foregroundStyle(theme.dim)
+            }
+            .monospacedDigit().fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .background(Neon.red.opacity(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Neon.red.opacity(0.35), lineWidth: 1))
+        .accessibilityElement(children: .combine)
+    }
 }
 
 /// What the last press did; nothing once it has left (`PageNews`), also on a page opened again hours later.

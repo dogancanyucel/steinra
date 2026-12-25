@@ -547,18 +547,41 @@ def offered():
     return ["en"] + [c for c in codes if c != "en"]
 
 
+def words_of(targets):
+    """Every word of the Swift files in the targets (folders of Sources) that `targets` says yes to, but StringKey's own list."""
+    words = set()
+    for folder, _, files in os.walk(os.path.join(ROOT, "Sources")):
+        if targets(os.path.relpath(folder, os.path.join(ROOT, "Sources")).split(os.sep)[0]):
+            for name in files:
+                if name.endswith(".swift") and name != "StringKey.swift":
+                    with open(os.path.join(folder, name), encoding="utf-8") as f:
+                        words.update(re.findall(r"\w+", f.read()))
+    return words
+
+
+# The targets Package.swift builds on the Mac alone.
+MACS_OWN = {"Pulse", "PulseGate", "PulseProbes", "PulseWidget"}
+
+
+def windows(out):
+    """The catalogs Windows' Setup carries, without the sentences its app cannot ask for: named in no source that is built on Windows, a comment's word counts as a name. The Mac's own pages,
+    widgets and Siri phrases in 106 languages took the Setup past its 22 MB (T275, 2026-12-25)."""
+    asked = words_of(lambda target: target not in MACS_OWN)
+    keys = [k for k in load("en") if k in asked]
+    os.makedirs(out, exist_ok=True)
+    for code in offered():
+        own = load(code)
+        with open(os.path.join(out, code + ".json"), "w", encoding="utf-8", newline="\n") as f:
+            json.dump({k: own[k] for k in keys if k in own}, f, ensure_ascii=False, separators=(",", ":"))
+    print(f"windows: {len(offered())} languages, {len(keys)} of {len(load('en'))} sentences")
+
+
 def windows_only():
     """The keys named in Windows' own sources (folders *Win, *WinProbes) and nowhere else in Sources: the Mac app never
     asks for them, and they were 0.5 MB of its 15 MB (T149, 2026-12-19). A word anywhere else, a comment too, keeps its key; so
     does a key no source names, since the widget's and Siri's sentences are written into the app by this script."""
-    windows, rest = set(), set()
-    for folder, _, files in os.walk(os.path.join(ROOT, "Sources")):
-        target = os.path.relpath(folder, os.path.join(ROOT, "Sources")).split(os.sep)[0]
-        for name in files:
-            if name.endswith(".swift") and name != "StringKey.swift":
-                with open(os.path.join(folder, name), encoding="utf-8") as f:
-                    (windows if "Win" in target else rest).update(re.findall(r"\w+", f.read()))
-    return {k for k in load("en") if k in windows and k not in rest}
+    ours, rest = words_of(lambda target: "Win" in target), words_of(lambda target: "Win" not in target)
+    return {k for k in load("en") if k in ours and k not in rest}
 
 
 def bundle(app):
@@ -687,5 +710,7 @@ if __name__ == "__main__":
         check(sys.argv[2], sys.argv[3] if len(sys.argv) == 4 else None)
     elif len(sys.argv) == 3 and sys.argv[1] == "bundle":
         bundle(sys.argv[2])
+    elif len(sys.argv) == 3 and sys.argv[1] == "windows":
+        windows(sys.argv[2])
     else:
         sys.exit(__doc__)

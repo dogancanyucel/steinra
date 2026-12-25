@@ -17,7 +17,7 @@ import Testing
         #expect(await JobLedger(base: base).runs() == (1...3).map(Self.run))
         // A line cut short by a crash costs itself only, the next one begins on its own.
         let url = base.appendingPathComponent("job-runs.jsonl")
-        try (String(contentsOf: url, encoding: .utf8) + "{\"name\":\"torn").write(to: url, atomically: true, encoding: .utf8)
+        try (String(contentsOf: url, encoding: .utf8) + "{\"name\":\"torn").write(to: url, atomically: false, encoding: .utf8)
         await JobLedger(base: base).append(Self.run(4))
         #expect(await JobLedger(base: base).runs() == (1...4).map(Self.run))
     }
@@ -40,7 +40,7 @@ import Testing
         await JobLedger(base: base).append(most)
         let line = try String(contentsOf: url, encoding: .utf8), old = "{\"ended\":1798000001,\"exit\":0,\"folder\":\"/p\",\"name\":\"job 1\",\"seconds\":1}\n"
         #expect(line.contains("\"memory\":4294967296"), "\(line)")
-        try (old + line).write(to: url, atomically: true, encoding: .utf8)
+        try (old + line).write(to: url, atomically: false, encoding: .utf8)
         #expect(await JobLedger(base: base).runs() == [Self.run(1), most])
     }
 
@@ -48,7 +48,7 @@ import Testing
         let base = Self.folder(), url = base.appendingPathComponent("job-runs.jsonl"), most = JobLedger.keep + JobLedger.slack
         defer { try? FileManager.default.removeItem(at: base) }
         try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
-        try (1...most).map { ActivityStore.encode(Self.run($0)) }.joined().write(to: url, atomically: true, encoding: .utf8)
+        try (1...most).map { ActivityStore.encode(Self.run($0)) }.joined().write(to: url, atomically: false, encoding: .utf8)
         let ledger = JobLedger(base: base)
         #expect(await ledger.runs().count == most)
         await ledger.append(Self.run(most + 1))

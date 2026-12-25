@@ -74,7 +74,7 @@ public enum WinLargeFiles {
             if folder.split(separator: "\\").last?.lowercased().hasPrefix("windows") == true { return true }  // not words: a name's start
         }
         if WinUninstallRules.isInside(folder, p.folders.desktop + "\\Projects") { return true }  // not words: a folder name
-        for root in WinDiskRules.roots(local: p.local, home: p.home) where WinUninstallRules.isInside(folder, root.path) { return true }
+        for place in WinDiskRules.offered(local: p.local, home: p.home) where WinUninstallRules.isInside(folder, place) { return true }
         let parts = folder.split(separator: "\\")
         if parts.count == 2, let name = parts.last?.lowercased() { return name.hasPrefix("$") || driveSkipped.contains(name) }
         return false

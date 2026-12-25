@@ -50,6 +50,27 @@ import Testing
         #expect(m.files == 10)
     }
 
+    /// T301: a copy the Finder or `cp -c` makes takes no room until it is changed. Counted whole each time, they hid 78 GB of what only macOS opens.
+    @Test func whatClonesShareCountsOnce() throws {
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        let plain = SSDProbe.measure(home: home, fullDiskAccess: true, width: 1, root: root).bytes
+        let first = root + "/Users/me/Desktop/big", second = root + "/Applications/big", third = root + "/Users/me/.hidden-copy"
+        #expect(FileManager.default.createFile(atPath: first, contents: Data((0..<(8 << 20)).map { UInt8(truncatingIfNeeded: $0 &* 7 >> 3) })))
+        try #require(clonefile(first, second, 0) == 0 && clonefile(first, third, 0) == 0, "APFS")
+        // The third copy has 1 MB of its own now.
+        let handle = try FileHandle(forWritingTo: URL(fileURLWithPath: third))
+        try handle.write(contentsOf: Data(repeating: 9, count: 1 << 20))
+        #expect(fsync(handle.fileDescriptor) == 0)
+        try handle.close()
+        func added(_ width: Int) -> Int64 {
+            Int64(SSDProbe.measure(home: home, fullDiskAccess: true, width: width, root: root).bytes.values.reduce(0, +)) - Int64(plain.values.reduce(0, +))
+        }
+        // The changed one is a family of its own to APFS: its 8 MB count, though it shares 7 of them. Never less than what is there.
+        for width in [1, 4] { #expect((Int64(16 << 20)...Int64(16 << 20 + 256 << 10)).contains(added(width)), "\(added(width)), and not three times 8 MB") }
+        #expect(SSDProbe.cloneShare(AT_FDCWD, third)?.alone == 1 << 20 && SSDProbe.cloneShare(AT_FDCWD, first)?.alone == 0)
+        #expect(SSDProbe.cloneShare(AT_FDCWD, first)?.family == SSDProbe.cloneShare(AT_FDCWD, second)?.family && SSDProbe.cloneShare(AT_FDCWD, root + "/none") == nil)
+    }
+
     @Test func withoutFullDiskAccessTheAskingFoldersStayClosedAndNamed() {
         let m = SSDProbe.measure(home: home, fullDiskAccess: false, width: 2, root: root)
         defer { try? FileManager.default.removeItem(atPath: root) }

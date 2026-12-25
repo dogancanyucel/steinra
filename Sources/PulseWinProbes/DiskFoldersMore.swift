@@ -28,6 +28,28 @@ extension DiskFolders {
         return roots
     }
 
+    /// Whether a daemon of Gradle's runs now; nil when Windows gave no list, or runs a `java` it does not let be looked into.
+    public static func gradleRuns() -> Bool? {
+        var closed: [WinProcess] = []
+        return WorkProbe.read(closed: { closed.append($0) }).flatMap { list in gradleRuns(javas: (list + closed).filter(BuildDaemons.isJava).map { WorkProbe.arguments($0.pid) }) }
+    }
+
+    /// - javas: the arguments of each `java` that runs; nil where Windows does not give them.
+    static func gradleRuns(javas: [[String]?]) -> Bool? {
+        if javas.contains(where: { $0.flatMap { BuildHelpers.tool(arguments: $0) } == "Gradle" }) { return true }  // not words: a product's name
+        return javas.contains { $0 == nil } ? nil : false
+    }
+
+    /// What Gradle left in its temporary folder, in one row that goes as one folder (`WinDiskRules.gradleTemp`); nil while it is little.
+    static func gradleTemp(_ places: Places, now: Date, runs: () -> Bool?) -> WinDiskItem? {
+        let root = WinDiskRules.gradleTemp(home: places.home)
+        guard isFolderPath(root), case let walk = measure(root, isFolder: true), walk.unread || walk.bytes >= DiskRules.libraryCacheMinimumBytes else { return nil }
+        let works = runs(), last = WinDiskRules.lastChange(walk.newest, unread: walk.unread, now: now)
+        let use = DiskUse(works == true ? .running("Gradle") : last.map(DiskUseFact.used), now: now)  // not words: a product's name
+        return WinDiskItem(category: .devCaches, label: .plain("Gradle · " + shown(root, places)), paths: [root], bytes: walk.unread ? nil : walk.bytes,  // not words: a product's name
+                           ticked: works != nil && WinDiskRules.ticked(.devCaches, use: use) && isItself(root), use: use)
+    }
+
     // MARK: Android emulator system images
 
     /// One row per image folder (`system-images\<api>\<tag>\<abi>`), in use while an emulator's `config.ini` names it

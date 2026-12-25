@@ -108,7 +108,7 @@ enum MainTarget: Equatable {
     /// A screen reader reads it and a press does nothing: `activateMain`'s own last case, word for word (WindowPagesTests).
     var isOnlyRead: Bool {
         switch self {
-        case .card, .group, .message, .text, .row, .searchField, .version, .loginRow, .healthRow, .jobRow, .orderEntry, .gateRow, .updRow, .updAppRow, .updMakerRow, .crashRow: true
+        case .card, .group, .message, .text, .row, .pagedRow, .searchField, .version, .loginRow, .healthRow, .jobRow, .orderEntry, .gateRow, .updRow, .updAppRow, .updMakerRow, .crashRow: true
         default: false
         }
     }
@@ -118,15 +118,15 @@ enum MainTarget: Equatable {
     var isLook: Bool {
         switch self {
         case .page, .link, .version, .optimize, .batterySettings, .windowsSettings, .card, .group, .message, .toggleSmall, .diskScan, .diskRow, .diskDeepScan, .diskShowInUse, .diskShowFiles,
-             .diskUninstallApp, .diskPane, .driveMeasure, .loginRefresh, .loginRow, .healthRefresh, .healthRow, .healthAction, .jobRow, .orderEntry, .updatePage, .gateRow,
+             .diskUninstallApp, .diskPane, .driveMeasure, .loginRefresh, .loginRow, .healthRefresh, .healthRow, .healthAction, .jobRow, .jobOrder, .orderEntry, .updatePage, .gateRow, .gateOrder,
              .unProgram, .unPiece, .unBack, .unLookNow, .goneOpen, .goneBack, .goneScan, .goneRow, .goneShow, .searchField, .bgRefresh, .bgFilter, .bgRow, .bgTickAll, .updCheck,
              .updRow, .updAppRow, .updMakerRow, .histRange, .histSpan, .crashesRefresh, .crashRow, .crashShow, .crashReport, .reportRefresh, .reportShowFile,
-             .reportNotifySettings, .reportShowEarlier, .reportAllAlerts, .languageMenu, .languageChoice, .labelChip, .text, .row: true
-        case .whySlowAction, .force, .compressionOn, .compressionKeep, .diskClean, .diskAddFolder, .diskRemoveFromList, .loginOff, .loginOn, .loginQuit, .jobPause, .jobStop, .jobForce, .jobAdd, .jobLeave,
-             .orderUp, .orderDown, .orderOut, .orderResumeAll, .conductorSwitch, .newVersionSwitch, .updateLook, .updateInstall, .gateCancel, .firstChoice, .firstOff,
+             .reportNotifySettings, .reportShowEarlier, .reportAllAlerts, .languageMenu, .languageChoice, .labelChip, .text, .row, .pagedRow: true
+        case .whySlowAction, .force, .compressionOn, .compressionKeep, .diskClean, .diskAddFolder, .diskRemoveFromList, .loginOff, .loginOn, .loginQuit, .jobPause, .jobStop, .jobForce, .jobAdd, .jobLeave, .jobPlace,
+             .orderUp, .orderDown, .orderOut, .orderResumeAll, .conductorSwitch, .jobSound, .newVersionSwitch, .updateLook, .updateInstall, .gateCancel, .firstChoice, .firstOff,
              .unUninstall, .unMove, .unRowUninstall, .goneMove, .bgAction, .bgQuit, .bgDisableTicked, .updInstall, .updAppInstall, .updAppQuit, .updMakerAct, .reportSave,
              .reportIdea, .laptopMode, .laptopGPU, .laptopScreen, .laptopKeyboard, .chargeDown, .chargeUp, .dimmingDown, .dimmingUp, .lightingEffect, .lightingColour,
-             .lightingSpeed, .lightingColour2, .lightState, .visualMode, .visualTemperature, .visualGamut, .quit, .suggestedQuit, .gameMode, .gameModeOff, .gameGPUFix: false
+             .lightingSpeed, .lightingColour2, .lightState, .visualMode, .visualTemperature, .visualGamut, .quit, .suggestedQuit, .pagedQuit, .gameMode, .gameModeOff, .gameGPUFix: false
         }
     }
 
@@ -153,13 +153,13 @@ enum MainTarget: Equatable {
     case loginRefresh, loginRow(Int), loginOff(Int), loginOn(Int), loginQuit(Int)
     /// Health check's Refresh, and its rows and their buttons by their place among the rows shown.
     case healthRefresh, healthRow(Int), healthAction(Int)
-    /// My jobs' rows and their Pause / Resume, Stop…, Force Quit…, Start an order / Add to order / Add now and Leave
-    /// running, and the run order's entries and their ↑ ↓ ✕, by the place each row keeps for itself (`RowSlots`);
-    /// Resume all and clear; the conductor's switch.
-    case jobRow(Int), jobPause(Int), jobStop(Int), jobForce(Int), jobAdd(Int), jobLeave(Int)
+    /// My jobs' rows and their Pause / Resume, Stop…, Force Quit…, Order, and a new job's Add now and Leave running, the
+    /// lines of the list an Order button opened (T299), and the run order's entries and their ↑ ↓ ✕, by the place each row
+    /// keeps for itself (`RowSlots`); Resume all and clear; the conductor's switch.
+    case jobRow(Int), jobPause(Int), jobStop(Int), jobForce(Int), jobAdd(Int), jobLeave(Int), jobOrder(Int), jobPlace(Int)
     case orderEntry(Int), orderUp(Int), orderDown(Int), orderOut(Int), orderResumeAll, conductorSwitch, newVersionSwitch, updateLook, updateInstall, updatePage
-    /// The gate's waiting agents' jobs and their Cancel, by the place each keeps for itself (T51 part 4).
-    case gateRow(Int), gateCancel(Int)
+    /// The gate's waiting agents' jobs, their Cancel and their Order, by the place each keeps for itself (T51 part 4).
+    case gateRow(Int), gateCancel(Int), gateOrder(Int)
     /// My jobs' "Put first" buttons by the place each keeps (`drawnOffers`), and the band's Turn off (T218, T229).
     case firstChoice(Int), firstOff
     case unProgram(Int), unPiece(Int), unBack, unUninstall, unLookNow, unMove
@@ -188,6 +188,8 @@ enum MainTarget: Equatable {
     /// Settings' language button, its choices by their place in `LanguageMenu.choices`, and the label's switches by
     /// their place in `LabelItem.allCases`.
     case languageMenu, languageChoice(Int), labelChip(Int)
+    /// Settings' choice of the sound at a job's end, by its place in `JobSound.allCases`.
+    case jobSound(Int)
     /// Laptop's mode, GPU, refresh rate and keyboard light cards by their place in `LaptopMode.allCases` /
     /// `LaptopGPU.allCases` / `LaptopScreen.allCases` / `LaptopKeyboard.allCases`, the charge limit's lower and raise, and
     /// the OLED dimming's dim and brighten.
@@ -202,6 +204,8 @@ enum MainTarget: Equatable {
     case text(Int)
     /// Free up memory's rows, by their place in the drawn list; a suggestion's Quit by its place among the suggestions.
     case row(Int), quit(Int), suggestedQuit(Int)
+    /// Its programs whose memory is compressed or in the page file, and their Quit, by the place each keeps (T301).
+    case pagedRow(Int), pagedQuit(Int)
     /// Game mode (T114): Overview's on / off button, and its card's way off and GPU fix; its quit lists are the preview's
     /// frame's (T115, `PreviewTarget`).
     case gameMode, gameModeOff, gameGPUFix
@@ -250,6 +254,8 @@ enum MainTarget: Equatable {
         case .jobForce(let index): MainIDBand.jobRow.id(index, 3)
         case .jobAdd(let index): MainIDBand.jobRow.id(index, 4)
         case .jobLeave(let index): MainIDBand.jobRow.id(index, 5)
+        case .jobOrder(let index): MainIDBand.jobRow.id(index, 6)
+        case .jobPlace(let index): MainIDBand.jobPlace.id(index)
         case .orderEntry(let index): MainIDBand.orderEntry.id(index)
         case .orderUp(let index): MainIDBand.orderEntry.id(index, 1)
         case .orderDown(let index): MainIDBand.orderEntry.id(index, 2)
@@ -262,6 +268,7 @@ enum MainTarget: Equatable {
         case .updatePage: 345
         case .gateRow(let index): MainIDBand.gateRow.id(index)
         case .gateCancel(let index): MainIDBand.gateRow.id(index, 1)
+        case .gateOrder(let index): MainIDBand.gateRow.id(index, 2)
         case .firstChoice(let index): MainIDBand.firstChoice.id(index)
         case .firstOff: 524
         case .unBack: 350
@@ -309,6 +316,7 @@ enum MainTarget: Equatable {
         case .reportShowEarlier: 384
         case .reportAllAlerts: 385
         case .reportIdea(let index): MainIDBand.reportIdea.id(index)
+        case .jobSound(let index): 346 + Int32(index)
         case .languageMenu: 390
         case .labelChip(let index): 395 + Int32(index)
         case .languageChoice(let index): MainIDBand.languageChoice.id(index)
@@ -332,6 +340,8 @@ enum MainTarget: Equatable {
         case .row(let index): MainIDBand.row.id(index)
         case .quit(let index): MainIDBand.row.id(index, 1)
         case .suggestedQuit(let index): MainIDBand.suggestedQuit.id(index)
+        case .pagedRow(let index): MainIDBand.pagedRow.id(index)
+        case .pagedQuit(let index): MainIDBand.pagedRow.id(index, 1)
         }
     }
 }
@@ -606,9 +616,10 @@ struct Painter {
     /// its right edge when `fromRight`. With `draw` false only the box is worked out (a pill scrolled out of view). The
     /// prominent pill's words are the warm orange: the accent itself on its own wash read 4.2 : 1, under 4.5.
     /// - atMost: for a title that is a name, of any length: the box is no wider, and the name's end is cut inside it.
+    /// - isOpen: whether the list under it stands open; nil for a pill that opens none (`pillArrow` more room where it does).
     func pill(_ title: String, x: Double, y: Double, fromRight: Bool = false, kind: PillKind, height: Double = 28,
-              atMost: Double = .infinity, draw: Bool = true) -> Box {
-        let whole = width(title, 12, FW_SEMIBOLD) + 28, w = min(whole, atMost)
+              atMost: Double = .infinity, isOpen: Bool? = nil, draw: Bool = true) -> Box {
+        let whole = width(title, 12, FW_SEMIBOLD) + 28 + (isOpen == nil ? 0 : Self.pillArrow), w = min(whole, atMost)
         let b = box(fromRight ? x - w : x, y, w, height)
         guard draw else { return b }
         let cut = Rog.smallCut * k
@@ -625,12 +636,26 @@ struct Painter {
         }
         if kind != .plain { canvas.fillCut(b, cut: cut, edge) { _ in 0.16 } }
         canvas.strokeCut(b, cut: cut, edge, alpha: kind == .plain ? 1 : 0.7, lineWidth: 1 * k)
-        if w < whole {
+        if let isOpen {
+            let left = b.x / k - originX
+            drawText(context, title, f(12, FW_SEMIBOLD), box(left, y, w - Self.pillArrow + 4, height), DT_CENTER | DT_VCENTER, words)
+            drawText(context, isOpen ? "\u{E70E}" : "\u{E70D}", f(9, FW_NORMAL, Face.icons), box(left + w - Self.pillArrow - 8, y, Self.pillArrow, height), DT_CENTER | DT_VCENTER, words)
+        } else if w < whole {
             drawText(context, title, f(12, FW_SEMIBOLD), box(b.x / k - originX + 14, y, w - 28, height), DT_LEFT | DT_VCENTER | DT_END_ELLIPSIS, words, mayCut: true)
         } else {
             drawText(context, title, f(12, FW_SEMIBOLD), b, DT_CENTER | DT_VCENTER, words)
         }
         return b
+    }
+
+    static let pillArrow = 14.0
+
+    /// A line of a list that a button opened in its card, the Mac's menu: the one in force on the accent's wash.
+    /// - mayCut: its words end in a name of any length.
+    func choice(_ words: String, _ b: Box, on: Bool, mayCut: Bool = false) {
+        canvas.fillCut(b, cut: Rog.smallCut * k, on ? Rog.accent : Ink.white) { _ in on ? 0.16 : 0.04 }
+        canvas.strokeCut(b, cut: Rog.smallCut * k, on ? Rog.accent : Ink.white, alpha: on ? 0.45 : 0.12, lineWidth: 1 * k)
+        text(words, Box(x: b.x + 12 * k, y: b.y, w: b.w - 24 * k, h: b.h), 12, on ? FW_SEMIBOLD : FW_NORMAL, on ? Rog.warm : Ink.white, mayCut: mayCut)
     }
 
     /// The Mac's `RingGauge` with its glow, as the preview draws it.
@@ -870,6 +895,7 @@ var mainSeen: Bool { mainWindow.map { IsWindowVisible($0) && !IsIconic($0) } ?? 
 func showPage(_ page: RailPage) {
     currentPage = page
     scrollY = 0
+    placesOpen = nil
     if let mainWindow {
         withWide(page.title) { _ = SetWindowTextW(mainWindow, $0) }
         InvalidateRect(mainWindow, nil, false)
@@ -886,7 +912,7 @@ func showPage(_ page: RailPage) {
 func readOnArrival(_ page: RailPage) {
     if page == .login { startLoginRead() }
     if page == .health { startHealthRead() }
-    if page == .freeUp { lookAtCompression() }
+    if page == .freeUp { lookAtCompression(); pagedAskedAt = nil }
     if page == .uninstall && uninstallChosen == nil { if goneOpen { startGoneScan() } else { startUninstallRead() } }
     if page == .background { startBackgroundRead() }
     if page == .history { startGroupHistoryRead() }
@@ -922,6 +948,7 @@ func activateMain(_ target: MainTarget) {
     case .compressionKeep: keepCompressionOff()
     case .quit(let index): quitDrawnRow(index)
     case .suggestedQuit(let index): quitSuggestion(index)
+    case .pagedQuit(let index): quitPagedRow(index)
     case .diskScan: startDiskScan()
     case .diskClean: cleanUpSelected()
     case .diskRow(let index): toggleDiskRow(index)
@@ -946,6 +973,9 @@ func activateMain(_ target: MainTarget) {
     case .jobForce(let index): forceDrawnJob(index)
     case .jobAdd(let index): addDrawnJob(index)
     case .jobLeave(let index): leaveDrawnJob(index)
+    case .jobOrder(let index): showPlaces(ofDrawnJob: index)
+    case .gateOrder(let index): showPlaces(ofDrawnWaiting: index)
+    case .jobPlace(let index): placeDrawnJob(index)
     case .orderUp(let index): moveOrderEntry(index, by: -1)
     case .orderDown(let index): moveOrderEntry(index, by: 1)
     case .orderOut(let index): takeOutOrderEntry(index)
@@ -998,6 +1028,7 @@ func activateMain(_ target: MainTarget) {
     case .languageMenu: toggleLanguageList()
     case .languageChoice(let index): pickLanguage(index)
     case .labelChip(let index): toggleLabelItem(LabelItem.allCases[index])
+    case .jobSound(let index): pickJobSound(index)
     case .laptopMode(let index): pickLaptopMode(LaptopMode.allCases[index])
     case .laptopGPU(let index): pickLaptopGPU(LaptopGPU.allCases[index])
     case .laptopScreen(let index): pickLaptopScreen(LaptopScreen.allCases[index])
@@ -1014,7 +1045,7 @@ func activateMain(_ target: MainTarget) {
     case .chargeUp: stepChargeLimit(up: true)
     case .dimmingDown: stepDimming(up: false)
     case .dimmingUp: stepDimming(up: true)
-    case .card, .group, .message, .text, .row, .searchField, .version, .loginRow, .healthRow, .jobRow, .orderEntry, .gateRow, .updRow, .updAppRow, .updMakerRow, .crashRow: break  // read by a screen reader, nothing to press
+    case .card, .group, .message, .text, .row, .pagedRow, .searchField, .version, .loginRow, .healthRow, .jobRow, .orderEntry, .gateRow, .updRow, .updAppRow, .updMakerRow, .crashRow: break  // read by a screen reader, nothing to press
     }
 }
 
@@ -1047,6 +1078,7 @@ func refreshMain() {
     rows = WinFreeUp.rows(programs, windowsFolder: windowsFolder, ownName: ownName, hosts: jobHostPIDs())
         .sorted { $0.program.bytes != $1.program.bytes ? $0.program.bytes > $1.program.bytes : $0.program.name < $1.program.name }
     settleQuit(programs)
+    if currentPage == .freeUp { readPaged() }
     if currentPage == .overview { overviewGroups = WinGroups.summarize(programs, windowsFolder: windowsFolder) }
     // Open at login shows no memory numbers: the walk changes only its running tags and a quit's message, so it
     // repaints only when one of those changed.

@@ -22,6 +22,8 @@ let windowsManifest = String(#filePath.dropLast("Package.swift".count)) + "Resou
 let windowsApp: [LinkerSetting] = [
     .linkedLibrary("User32"), .linkedLibrary("Shell32"), .linkedLibrary("Gdi32"), .linkedLibrary("Comctl32"),
     .linkedLibrary("Dwmapi"), .linkedLibrary("UxTheme"), .linkedLibrary("Advapi32"), .linkedLibrary("Ole32"),
+    // The sound at a job's end (T300).
+    .linkedLibrary("Winmm"),
     .unsafeFlags(["-Xlinker", windowsIcon, "-Xlinker", "/SUBSYSTEM:WINDOWS", "-Xlinker", "/ENTRY:mainCRTStartup",
                   "-Xlinker", "/MANIFEST:EMBED", "-Xlinker", "/MANIFESTINPUT:" + windowsManifest,
                   "-Xlinker", "/MANIFESTDEPENDENCY:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'"]),

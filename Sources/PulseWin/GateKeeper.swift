@@ -129,7 +129,7 @@ func lookAtGate(now: Date = Date()) {
         return (jobItems ?? []).contains { $0.pid == pid && jobControl.isPaused($0.key) }
     }.map(\.id))
     gateCancels.lookStarted()
-    let first = jobControl.first, ignoresHeat = gateFirstHeatSince.map { !$0.isWithin(Gate.First.heatWait, of: now) } ?? false
+    let first = jobControl.first, ignoresHeat = gateFirstHeatSince.map { !$0.isWithin(Gate.First.heatWait, of: now) } ?? false, order = jobControl.gatePlaces
     let look = GateDesk.look(files: gateFiles, reading: reading, now: now, paused: paused, cancelled: gateCancels.ids,
                              gpuHolders: { gateGPUWatch.holders(now: now) }, heatMakers: { makers }, gpuSeen: gateGPUSeen, nearLine: gateNearLine,
                              first: first, ignoresHeat: ignoresHeat,
@@ -138,11 +138,13 @@ func lookAtGate(now: Date = Date()) {
                              cpuOf: { gateRecentUse.most($0) }, typical: { r in gateBook.past.flatMap { PastRuns.middle($0.of(r.name, in: r.folder)) } },
                              held: { r in gateBook.held(r, runs: gateState?.running.contains { $0.id == r.id } ?? false) },
                              took: { gateBook.took($0) },
+                             placed: order.placed, behind: order.behind, pressed: order.pressed,
                              alive: WorkProbe.alive)
     gateGPUSeen = look.gpuSeen
     gateNearLine = look.nearLine
     let changed = gateState.map { !sameRows($0, look.state) } ?? true
     gateState = look.state
+    (jobControl.gate, jobControl.gateStuck) = (look.state, look.stuck)
     gateLooked = look.asked
     readPastRuns()
     let ended = gateBook.look(look.state.running, now: now, done: gateFiles.done)
@@ -221,6 +223,8 @@ func readPublishedGate(now: Date = Date()) {
 /// takes that for a failure and starts the job again (T258).
 /// - takeBack: none of them could be asked, and the job runs on.
 func tellGateHeStops(_ processes: [JobKey], takeBack: Bool = false) {
+    // Nor is its end heard, or that of the script around it (T300).
+    if !takeBack { jobBell.ends.hush(at: Date()) }
     gateBook.endedByHim(processes.map(\.pid), takeBack: takeBack)
     gateFiles.markStopped(processes, at: takeBack ? nil : Date())
 }

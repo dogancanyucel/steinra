@@ -98,7 +98,7 @@ import TestSupport
         let script = home + "/Library/Application Support/org.gone.app/helper.sh"
         try make("Containers/org.gone.app")
         try make("Application Support/org.gone.app/helper.sh", file: true)
-        try Data("sleep 20; true\n".utf8).write(to: URL(fileURLWithPath: script))
+        try Data("sleep 300; true\n".utf8).write(to: URL(fileURLWithPath: script))
         for old in [script, (script as NSString).deletingLastPathComponent] { try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-90 * 86_400)], ofItemAtPath: old) }
         func look() throws -> Orphan { try #require(OrphanProbe.scan(home: home, isOwned: { _ in false }, vendorApps: [:], ownedGroups: []).first).orphan }
         let free = try look(), moved = Moved()
@@ -107,9 +107,14 @@ import TestSupport
         let helper = Process()
         (helper.executableURL, helper.arguments) = (URL(fileURLWithPath: "/bin/sh"), [script])
         try helper.run()
-        defer { helper.terminate() }
-        // macOS's sh starts another shell in its place: in that moment nobody can read its words (seen once in twenty runs, on a loaded Mac).
-        soon { ProcessProbe.arguments(helper.processIdentifier)?.contains(script) == true }
+        var asleep: Int32?
+        defer { helper.terminate(); if let asleep { kill(asleep, SIGKILL) } }
+        // macOS's sh starts another shell in its place, and in that moment nobody can read its words. They could be read before it as well: only the script's own `sleep` says
+        // that it is over (T307).
+        try #require(soon {
+            asleep = ProcessProbe.shared.read()?.first { $0.ppid == helper.processIdentifier && $0.path == "/bin/sleep" }?.pid
+            return asleep != nil
+        })
         let told = try look()
         guard case .running(let program) = told.reason else { Issue.record("\(told.reason)"); return }
         #expect(program.hasSuffix("sh"))
@@ -120,7 +125,7 @@ import TestSupport
         // `cd` there and `./x`: only the working folder names it. And a folder that is a link to another one.
         func working(in folder: String) throws -> Orphan.Reason {
             let here = Process()
-            (here.executableURL, here.arguments, here.currentDirectoryURL) = (URL(fileURLWithPath: "/bin/sleep"), ["20"], URL(fileURLWithPath: folder))
+            (here.executableURL, here.arguments, here.currentDirectoryURL) = (URL(fileURLWithPath: "/bin/sleep"), ["300"], URL(fileURLWithPath: folder))
             try here.run()
             defer { here.terminate(); Subprocess.waitForExit(here, seconds: 60) }
             return try look().reason

@@ -27,6 +27,8 @@ struct MinuteReads: Sendable {
     var battery: (health: Double?, cycles: Int?)?
     /// This session's processes for `StuckWatch` (T145), and when they were read; nil when Windows gave no list, and between the minutes.
     var processes: [WinProcess]?
+    /// Those Windows does not open for this user: only what they wrote is asked of them (`rememberWritten`).
+    var closed: [WinProcess] = []
     var readAt: Date
 }
 
@@ -65,7 +67,10 @@ func recordHistory(now: Date = Date()) {
     let store = measuringCopy ? nil : activityStore
     let reads = groupInbox.take()
     if let groups = reads?.groups { biggestGroup = WinHistoryRecorder.biggest(groups, of: readings.total) }
-    if let reads, let processes = reads.processes { observeStuck(processes, at: reads.readAt) }
+    if let reads, let processes = reads.processes {
+        observeStuck(processes, at: reads.readAt)
+        rememberWritten(processes + reads.closed, at: reads.readAt)
+    }
     if let minute = historyRecorder.add(readings, groups: reads?.groups ?? nil, battery: reads?.battery, at: now), let store {
         Task { await store.append(minute) }
     }
@@ -85,8 +90,9 @@ func recordHistory(now: Date = Date()) {
             }
             // The Mac's sampler feeds its stuck watch from the minute's process list; Windows' group walk keeps no CPU
             // time, so the same walk My jobs makes is read here too (cost: PLAN.md "T145").
-            let processes = isMinute ? WorkProbe.read() : nil
-            groupInbox.finish(MinuteReads(groups: groups, battery: battery, processes: processes, readAt: Date()))
+            var closed: [WinProcess] = []
+            let processes = isMinute ? WorkProbe.read(closed: { closed.append($0) }) : nil
+            groupInbox.finish(MinuteReads(groups: groups, battery: battery, processes: processes, closed: closed, readAt: Date()))
         }.start()
     }
     if store != nil { saveSundayReportIfDue(now) }

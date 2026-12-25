@@ -159,6 +159,39 @@ import Testing
         #expect(!String(decoding: after, as: UTF8.self).contains("FabPlugin_5.8"))
     }
 
+    /// T300: 501,089 files of 70 KB in ~/.gradle/.tmp, 36.9 GB, on no row of the page.
+    @Test func whatGradleLeavesIsOneRowAndGoesAsOneThing() throws {
+        defer { try? fm.removeItem(atPath: home) }
+        let root = home + "/.gradle/.tmp", shown = home + "/.gradle/gradle-temporary-files"
+        for i in 0..<3 { try file("/.gradle/.tmp/gradle-worker-classpath\(i)txt", bytes: 2_000_000) }
+        #expect(DiskProbe.gradleTemp(home: home, now: Date(), runs: false) == nil, "6 MB are no row")
+        for i in 3..<6 { try file("/.gradle/.tmp/gradle-worker-classpath\(i)txt", bytes: 2_000_000) }
+        let fresh = try #require(DiskProbe.gradleTemp(home: home, now: Date(), runs: false))
+        #expect(fresh.paths == [root] && fresh.bytes ?? 0 >= 12_000_000 && !fresh.ticked, "written a moment ago")
+        #expect(fresh.label == .plain("Gradle · " + (root as NSString).abbreviatingWithTildeInPath))
+        #expect(DiskProbe.scan(.devCaches, home: home).items.map(\.target).contains(root))
+        let later = Date(timeIntervalSinceNow: 40 * 86_400), old = try #require(DiskProbe.gradleTemp(home: home, now: later, runs: false))
+        #expect(old.ticked && DiskProbe.gradleTemp(home: home, now: later, runs: nil)?.ticked == false, "nobody can say whether it works")
+        let works = try #require(DiskProbe.gradleTemp(home: home, now: later, runs: true))
+        #expect(!works.ticked && works.use.fact == .running("Gradle"))
+
+        struct Refused: Error {}
+        let moved = Mutex<[String]>([])
+        func remove(_ runs: Bool?, refuses: Bool = false) -> DiskProbe.Outcome {
+            var a = DiskProbe.Actions(moveToTrash: { p in if refuses { throw Refused() }; try FileManager.default.removeItem(atPath: p); moved.withLock { $0.append(p) } }, erase: { _ in },
+                                      run: { _, _ in (0, nil) }, admin: { _ in }, hasFinishedFile: { _ in false })
+            a.gradleRuns = { runs }
+            return DiskProbe.remove([old], home: home, actions: a)
+        }
+        #expect(remove(true).failed.first?.problems == [.refused(.appRunning("Gradle"))] && remove(nil).failed.first?.problems == [.refused(.processesUnread)])
+        #expect(remove(false, refuses: true).failed.count == 1 && fm.fileExists(atPath: root) && !fm.fileExists(atPath: shown), "back under its own name")
+        #expect(remove(false).done == [old.id] && moved.withLock { $0 } == [shown] && !fm.fileExists(atPath: root), "by a name the Finder shows")
+        // A link in its place leads somewhere else.
+        try fm.createDirectory(atPath: home + "/mine", withIntermediateDirectories: true)
+        try fm.createSymbolicLink(atPath: root, withDestinationPath: home + "/mine")
+        #expect(!DiskRules.isRemovable(root, home: home, hasFinishedFile: { _ in false }) && DiskProbe.gradleTemp(home: home, now: Date(), runs: false) == nil)
+    }
+
     /// Each tool's cache is one row naming the tool; the Launcher's vault moved here (T135) and is never ticked.
     @Test func developerCachesNameTheirToolAndTheVaultStaysUnticked() throws {
         defer { try? fm.removeItem(atPath: home) }

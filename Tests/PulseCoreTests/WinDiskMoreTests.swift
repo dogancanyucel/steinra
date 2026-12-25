@@ -93,6 +93,16 @@ import Testing
         #expect(WinDiskRules.devCacheTools == ["Gradle", "Cargo", "Go", "Yarn", "pnpm", "node-gyp", "NuGet", "Epic Games Launcher"])
     }
 
+    /// T308 (the Mac's T300): a file for each test process Gradle ever started goes with its folder, as one thing.
+    @Test func gradlesTemporaryFolderMayGoItselfAndNothingBesideIt() {
+        let temp = WinDiskRules.gradleTemp(home: home)
+        #expect(temp == home + "\\.gradle\\.tmp" && removable(temp) && removable(temp.uppercased()))
+        for other in [temp + "\\a", temp + "\\", temp + "2", home + "\\.gradle", home + "\\.gradle\\daemon"] { #expect(!removable(other), "\(other)") }
+        for elsewhere in [home + "\\Documents", home + "\\.gradle\\caches", temp + "\\a"] { #expect(!removable(temp, resolved: elsewhere), "a junction to \(elsewhere)") }
+        let offered = WinDiskRules.offered(local: local, home: home)
+        #expect(offered.last == temp && offered.dropLast() == WinDiskRules.roots(local: local, home: home).map(\.path)[...])
+    }
+
     @Test func anEngineIsAUEEntryAtAPlainFolderAndItsPluginsAreNot() throws {
         let json = """
         {"InstallationList": [

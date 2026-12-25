@@ -1,5 +1,5 @@
 // The Mac's Settings page on Windows (T60's page; DECISIONS "T51 Settings on Windows"): a column of cards no wider than
-// 640 pt - the language, what the strip's label shows and easing off jobs when memory is red (T89's Look or Economy
+// 640 pt - the language, what the strip's label shows, easing off jobs when memory is red and the sound at a job's end (T89's Look or Economy
 // card was cancelled with every animation, T91). The Mac's Appearance card is left out: Windows draws one look
 // (DECISIONS 2026-11-22, T88).
 import PulseCore
@@ -43,6 +43,7 @@ func drawSettings(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     y = drawLanguageCard(p, x: pad, y: y, w: w, parts: &parts) + 14
     y = drawLabelCard(p, x: pad, y: y, w: w, parts: &parts) + 14
     y = drawConductorSwitch(p, x: pad, y: y, w: w, parts: &parts) + 14
+    y = drawJobSoundCard(p, x: pad, y: y, w: w, parts: &parts) + 14
     y = drawSelfUpdate(p, x: pad, y: y, w: w, parts: &parts)
     return (y + pad, parts)
 }
@@ -91,13 +92,7 @@ private func drawLanguageCard(_ p: Painter, x: Double, y: Double, w: Double, par
             b = p.box(x + 16 + Double(column) * (cellW + 8), top + Double(row) * (cellH + gap), cellW, cellH)
         }
         let on = choice == picked, name = LanguageMenu.title(choice)
-        if p.isVisible(b) {
-            p.canvas.fillCut(b, cut: Rog.smallCut * p.k, on ? Rog.accent : Ink.white) { _ in on ? 0.16 : 0.04 }
-            p.canvas.strokeCut(b, cut: Rog.smallCut * p.k, on ? Rog.accent : Ink.white, alpha: on ? 0.45 : 0.12, lineWidth: 1 * p.k)
-            drawText(p.context, name, p.f(12, on ? FW_SEMIBOLD : FW_NORMAL),
-                     Box(x: b.x + 12 * p.k, y: b.y, w: b.w - 24 * p.k, h: b.h), DT_LEFT | DT_VCENTER | DT_END_ELLIPSIS,
-                     on ? Rog.warm : Ink.white)
-        }
+        if p.isVisible(b) { p.choice(name, b, on: on) }
         parts.append(Drawn(box: b, target: .languageChoice(index)) {
             name + ", " + t(on ? .commonSelected : .commonNotSelected)
         })

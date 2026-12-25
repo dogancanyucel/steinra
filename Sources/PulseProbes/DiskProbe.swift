@@ -144,6 +144,7 @@ public enum DiskProbe {
             let roots = entries.map { ($0 + "/Saved/Crashes", CacheApp?.none) }
             let group = wholeCache(category, roots, now: now)
             return group.note == .nothingCached ? DiskGroup(category: category, items: [], note: .noCrashReports) : group
+        case .crashSymbols: return crashSymbols(list: symbolList(), status: symbolStatus())
         case .claudeChats: return claudeChats(home: home, now: now, state: claudeNow(home: home))
         case .simulators: return simulators(home: home, now: now)
         case .oldFiles: return oldFiles(.quick, home: home)
@@ -170,6 +171,30 @@ public enum DiskProbe {
             row.numbers = paths.map { fileNumber($0) ?? 0 }
             return DiskGroup(category: category, items: [row])
         }
+    }
+
+    /// T306: macOS's crash-symbol store as one row, never ticked; nothing says when macOS last needed it, so its use is unknown.
+    /// - list: the first lines of what could be deleted. With none a row would promise gigabytes that stay (T307).
+    static func crashSymbols(list: String?, status: String?) -> DiskGroup {
+        let holds = list.flatMap(SymbolStore.holdsEntries)
+        if holds == false { return DiskGroup(category: .crashSymbols, items: [], note: .nothingCached) }
+        guard holds == true, let store = status.flatMap(SymbolStore.init(status:)) else { return DiskGroup(category: .crashSymbols, items: [], note: .folderUnread) }
+        guard store.bytes >= SymbolStore.minimumBytes else { return DiskGroup(category: .crashSymbols, items: [], note: .nothingCached) }
+        return DiskGroup(category: .crashSymbols, items: [
+            DiskItem(category: .crashSymbols, target: SymbolStore.service, label: .symbolStore(used: store.used, max: store.max), paths: [], bytes: store.bytes,
+                     ticked: DiskUseRules.ticked(.crashSymbols, .unknown))])
+    }
+
+    /// What Apple's tool says of the store (under a second, no root); nil when it is missing, refuses or does not answer in ten seconds.
+    static func symbolStatus() -> String? {
+        let r = Subprocess.run(SymbolStore.tool, ["status"], timeout: 10)
+        return r.succeeded ? r.stdout : nil
+    }
+
+    /// The first lines of the entries that can be deleted: there may be 11,000, and `head` ends the tool after five. nil when it says nothing or does not answer in ten seconds.
+    static func symbolList() -> String? {
+        let r = Subprocess.run("/bin/sh", ["-c", SymbolStore.tool + " list --tag system | /usr/bin/head -n 5"], timeout: 10)  // not words: a command
+        return r.succeeded && !r.stdout.isEmpty ? r.stdout : nil
     }
 
     /// The number that tells one file from another that takes its name later (APFS never gives one twice); nil when nothing is there.
@@ -483,6 +508,12 @@ public enum DiskProbe {
         public var openFile: @Sendable ([String]) -> Bool?
         /// T256: which chats run and which programs work in Claude's temporary folder, asked right before something there goes; nil when nobody can say.
         public var claudeTemp: @Sendable (String) -> ClaudeTemp.Now?
+        /// T300: whether Gradle works, asked right before its temporary folder goes; nil when nobody can say.
+        public var gradleRuns: @Sendable () -> Bool? = { DiskProbe.gradleRuns() }
+        /// T306: what `symbolscache status` says, asked before and after the store is emptied; nil when it does not answer.
+        public var symbolStatus: @Sendable () -> String?
+        /// T307: what a program can write to the disk now; nil when macOS does not say.
+        public var diskFree: @Sendable () -> UInt64?
 
         public static let mac = Actions(
             moveToTrash: { try FileManager.default.trashItem(at: URL(fileURLWithPath: $0), resultingItemURL: nil) },
@@ -504,7 +535,8 @@ public enum DiskProbe {
             },
             snapshots: { BackgroundProbe.run("/usr/bin/tmutil", ["listlocalsnapshots", "/"]).map(DiskRules.snapshotDates) },
             openFile: { ProcessProbe.hasOpenFile(under: $0) },
-            claudeTemp: { DiskProbe.claudeNow(home: $0) })
+            claudeTemp: { DiskProbe.claudeNow(home: $0) },
+            symbolStatus: { DiskProbe.symbolStatus() }, diskFree: { SystemProbe().disk()?.free })
 
         public init(moveToTrash: @escaping @Sendable (String) throws -> Void, erase: @escaping @Sendable (String) throws -> Void,
                     run: @escaping @Sendable (String, [String]) -> (Int32, Refusal?), admin: @escaping @Sendable (String) throws -> Void,
@@ -517,11 +549,13 @@ public enum DiskProbe {
                     holdsProject: @escaping @Sendable (String) -> Bool = { OwnFolderList.holdsProject($0) },
                     bootedSimulators: @escaping @Sendable () -> Set<String>? = { [] }, snapshots: @escaping @Sendable () -> [String]? = { nil },
                     openFile: @escaping @Sendable ([String]) -> Bool? = { ProcessProbe.hasOpenFile(under: $0) },
-                    claudeTemp: @escaping @Sendable (String) -> ClaudeTemp.Now? = { _ in nil }) {
+                    claudeTemp: @escaping @Sendable (String) -> ClaudeTemp.Now? = { _ in nil },
+                    symbolStatus: @escaping @Sendable () -> String? = { nil }, diskFree: @escaping @Sendable () -> UInt64? = { nil }) {
             self.moveToTrash = moveToTrash; self.erase = erase; self.run = run; self.admin = admin
             self.hasFinishedFile = hasFinishedFile; self.stillUntouched = stillUntouched; self.processes = processes
             self.aiStores = aiStores; self.ownFolders = ownFolders; self.offeredElsewhere = offeredElsewhere; self.holdsProject = holdsProject
             self.bootedSimulators = bootedSimulators; self.snapshots = snapshots; self.openFile = openFile; self.claudeTemp = claudeTemp
+            self.symbolStatus = symbolStatus; self.diskFree = diskFree
         }
     }
 
@@ -583,6 +617,10 @@ public enum DiskProbe {
                     if case .simulator(let name, _, _) = item.label { return .refused(.appRunning(name)) } else { return .refused(.appRunning(item.target)) }
                 }
                 if item.category == .derivedData, isBuiltSince(item, openFile: actions.openFile) { return .touchedSinceTheScan(item.target) }
+                if item.category == .devCaches, item.target == DiskRules.gradleTemp(home: home) {
+                    guard let runs = actions.gradleRuns() else { return .refused(.processesUnread) }
+                    return runs ? .refused(.appRunning("Gradle")) : nil  // not words: a product's name
+                }
                 guard let app = cacheApp(item.category, root: item.target, home: home) else { return nil }
                 if !askedRunning { askedRunning = true; running = actions.processes()?.map(\.path) }
                 guard let running else { return .refused(.processesUnread) }
@@ -614,6 +652,20 @@ public enum DiskProbe {
             case .claudeChats:
                 let r = removeChats(item, home: home, now: now, actions: actions)
                 (problems, went, gone) = (r.problems, r.went, r.gone)
+            case .crashSymbols:
+                // What went is what the tool says before less what it says after: entries macOS has replaced stay, and the row had counted them.
+                func size() -> UInt64? { actions.symbolStatus().flatMap(SymbolStore.init(status:))?.bytes }
+                let before = size() ?? item.bytes
+                let (code, err) = actions.run(SymbolStore.tool, SymbolStore.emptying)
+                if code != 0 { problems.append(.refused(err ?? .exitedSilently(tool: "symbolscache", code: code))) }
+                else if let before, var after = size() {
+                    if SymbolStore.mayCompact(left: after, free: actions.diskFree()) {
+                        // Refused or not, what the delete freed counts.
+                        _ = actions.run(SymbolStore.tool, SymbolStore.compacting)
+                        after = size() ?? after
+                    }
+                    there = before > after ? before - after : 0
+                }
             case .snapshots:
                 if !DiskRules.isSnapshotDate(item.target) { problems.append(.notASnapshot) }
                 else if actions.run("/usr/bin/tmutil", ["deletelocalsnapshots", item.target]).0 != 0 {
@@ -690,7 +742,10 @@ public enum DiskProbe {
                     if item.category == .archives, (p as NSString).deletingLastPathComponent.hasSuffix("/Xcode/Archives"), let now = children(p), !now.isEmpty {
                         problems.append(.touchedSinceTheScan(p)); continue
                     }
-                    do { try actions.moveToTrash(p); went += 1 } catch where isGone(error) { gone += 1; continue } catch {
+                    do {
+                        if item.target == DiskRules.gradleTemp(home: home) { try trashGradleTemp(p, home: home, actions: actions) } else { try actions.moveToTrash(p) }
+                        went += 1
+                    } catch where isGone(error) { gone += 1; continue } catch {
                         problems.append(.refused(Refusal(error))); continue
                     }
                     if item.category == .archives { tidyArchiveDay(after: p, home: home, actions: actions) }

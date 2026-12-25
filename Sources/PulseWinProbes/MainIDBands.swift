@@ -5,7 +5,7 @@
 public enum MainIDBand: CaseIterable, Sendable {
     case card, group, row, suggestedQuit, diskRow, diskUninstallApp, diskRemoveFromList, loginRow, healthRow, jobRow,
          orderEntry, gateRow, unProgram, unRowUninstall, unPiece, bgRow, reportIdea, text, languageChoice, updRow,
-         updAppRow, updMakerRow, goneRow, crashRow, diskPane, firstChoice, diskShowFiles
+         updAppRow, updMakerRow, goneRow, crashRow, diskPane, firstChoice, diskShowFiles, jobPlace, pagedRow
 
     /// First id, ids per row, rows that get one.
     public var layout: (start: Int32, stride: Int32, capacity: Int32) {
@@ -23,7 +23,7 @@ public enum MainIDBand: CaseIterable, Sendable {
         case .healthRow: (6000, 2, 500)
         case .jobRow: (7000, 8, 125)
         case .orderEntry: (8000, 4, 250)
-        case .gateRow: (9000, 2, 1500)
+        case .gateRow: (9000, 3, 1000)
         case .unProgram: (12000, 1, 1000)
         case .unRowUninstall: (13000, 1, 1000)
         case .unPiece: (14000, 1, 2000)
@@ -36,7 +36,9 @@ public enum MainIDBand: CaseIterable, Sendable {
         case .updMakerRow: (38000, 2, 1000)
         case .goneRow: (40000, 2, 1000)
         case .crashRow: (42000, 3, 1333)
-        case .diskPane: (46000, 1, 19_535)
+        case .diskPane: (46000, 1, 19_000)
+        case .jobPlace: (65_000, 1, 500)
+        case .pagedRow: (540, 2, 30)
         }
     }
 

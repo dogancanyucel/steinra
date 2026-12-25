@@ -17,7 +17,7 @@ arguments.removeFirst()
 
 /// The Mac's half of the MCP server.
 let mcpHost = GateMCPHost(
-    ensureRunning: Steinra.ensureRunning, me: Bundle.main.executablePath,
+    ensureRunning: { Steinra.ensureRunning($0) }, me: Bundle.main.executablePath,
     shell: { ["/bin/zsh", "-lc", $0] },
     isFolder: { folder in
         var isDir: ObjCBool = false

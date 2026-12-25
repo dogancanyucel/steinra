@@ -239,6 +239,8 @@ public enum WinDiskRules {
     public static func isRemovable(_ path: String, resolved: String, local: String, home: String,
                                    programData: String? = nil, aiStores: WinAIModels.Stores? = nil) -> Bool {
         guard isPlainPath(path), isPlainPath(resolved) else { return false }
+        // As one thing, and never where a link leads.
+        if path.lowercased() == gradleTemp(home: home).lowercased() { return resolved.lowercased() == path.lowercased() }
         let crashes = engineCrashes(of: path, local: local).map { [(category: WinDiskCategory.crashReports, path: $0)] } ?? []
         for root in roots(local: local, home: home, programData: programData, aiStores: aiStores) + crashes {
             guard let inside = relative(path, to: root.path), let real = relative(resolved, to: root.path) else { continue }

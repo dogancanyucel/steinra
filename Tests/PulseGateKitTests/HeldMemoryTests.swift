@@ -36,6 +36,25 @@ import TestSupport
         #expect(PastRuns([run("film", 14, at: "/p/other"), run("film", 14, exit: 1), run("film", nil)]).memory("film", in: "/p/films") == nil)
     }
 
+    /// T303 (Cairn's report, 2026-12-25): `emu.sh`, no `--ram`, one run of 19.2 GB behind it, waited for 19.2 GB free and held 2.5.
+    @Test func oneBigRunIsNoRule() {
+        func counts(_ held: [UInt64], asked: UInt64?) -> UInt64? {
+            PastRuns(held.map { run("emu", $0) }).counts(GateRequest(id: "a", name: "emu", folder: "/p/films", command: ["true"], needRAM: asked.map { $0 << 30 }, gpu: false,
+                                                                     client: JobKey(pid: 1, started: nil), askedAt: Self.t0, via: "cli")).map { $0 >> 30 }
+        }
+        #expect(counts([19], asked: nil) == 8, "twice the 4 GB of a job that asked for nothing")
+        #expect(counts([19], asked: 6) == 12 && counts([8], asked: 6) == 8)
+        #expect(counts([19, 2], asked: nil) == nil && counts([19, 14], asked: 6) == 14, "of two the smaller: a job that needs it holds it twice")
+        #expect(counts([19, 14, 15], asked: 6) == 15 && counts([19, 2, 3], asked: 6) == nil, "of three the middle")
+        #expect(counts([], asked: nil) == nil)
+        // Nobody asked, and three runs told: a suite of half a gigabyte waited for 8 GB free.
+        #expect(counts([0, 0, 0], asked: nil) == 1 && counts([1, 3, 2], asked: nil) == 3, "the most of them, 1 GB at least")
+        #expect(counts([2, 2], asked: nil) == nil && counts([1, 1, 5], asked: nil) == nil, "two are too few, and one that held more leaves the 4 GB")
+        #expect(counts([1, 1, 1], asked: 4) == nil, "its agent's own word stands")
+        // Its latest five: what it held in its youth is forgotten.
+        #expect(counts([9, 1, 1, 1, 1, 1], asked: nil) == 1)
+    }
+
     /// Asked at 6, held at 14: with 13 GB free beside the margin, the Mac's 4 GB or Windows' 2, there is no room for it any more, and its row says why.
     @Test func aJobIsCountedWithWhatItHeld() throws {
         func ask(_ id: String, _ name: String, child: Int32? = nil) throws {
@@ -54,6 +73,9 @@ import TestSupport
         try ask("aa", "film", child: 7)
         #expect(look(nil).state.running.first?.mostMemory == 5 * Self.gb && look(14).state.running.first?.needRAM == 14 * Self.gb)
         #expect(files.state()?.running.first?.mostMemory == 5 * Self.gb)
+        // One that asked for nothing goes by what it holds.
+        try files.ask(GateRequest(id: "bb", name: "film", folder: "/p", command: ["true"], needRAM: nil, gpu: false, client: JobKey(pid: 101, started: Self.t0), askedAt: Self.t0, via: "cli"))
+        #expect(look(1).state.running.first { $0.id == "bb" }?.needRAM == Self.gb && look(nil).state.running.first { $0.id == "bb" }?.needRAM == Gate.defaultNeed)
         // The ledger takes Steinra's own number where the client wrote none.
         var runs = GateRuns()
         let job = GateState.Job(id: "x", name: "film", pid: 7, gpu: false, needRAM: 1, grantedAt: Self.t0, paused: false, mostMemory: 9 * Self.gb)

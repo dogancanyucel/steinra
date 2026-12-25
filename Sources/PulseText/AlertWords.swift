@@ -1,9 +1,8 @@
 import Foundation
 import PulseCore
 
-/// Windows' memory line as a percentage, "4%": the sentences that name the rule say its own number.
-/// - percent: nil in an alert from before T286, when it was one number for every PC.
-public func windowsFloorText(_ percent: Int?) -> String { percentText(percent ?? WinMemoryRule.percent(WinMemoryRule.availableFloor)) }
+/// Windows' memory line as a percentage, "7%": the sentences that name the rule say its own number.
+public var windowsFloorText: String { percentText(Int((WinMemoryRule.availableFloor * 100).rounded())) }
 
 /// An alert's title and body, written from its facts in the app's language when it is delivered or shown (T20). A
 /// line from before T20 has no facts and keeps the English words it was saved with.
@@ -19,6 +18,7 @@ extension Alert {
         case .pressure: return t(.alertPressureTitle)
         case .disk(let pct, _, _):
             return tf(system == .windows ? .alertDiskTitleWindows : .alertDiskTitle, ["percent": percentText(pct)])
+        case .diskFilling(_, _, let left, _): return Self.fillingTitle(left: Double(left))
         case .jobMemory(let job, _, _): return tf(.alertJobMemoryTitle, ["job": job])
         case .jobTime(let job, _, _): return tf(.alertJobTimeTitle, ["job": job])
         case .leak(let app, _, _, _): return tf(.alertLeakTitle, ["app": appName(app)])
@@ -33,16 +33,18 @@ extension Alert {
         guard let facts else { return body ?? "" }
         let text: String
         switch facts {
-        case .pressure(let secs, let biggest, let floor):
+        case .pressure(let secs, let biggest):
             let time = Format.duration(Double(secs))
             var parts = [system == .windows
-                ? tf(.alertPressureBodyWindows, ["time": time, "floor": windowsFloorText(floor)])
+                ? tf(.alertPressureBodyWindows, ["time": time, "floor": windowsFloorText])
                 : tf(.alertPressureBody, ["time": time])]
             if let b = biggest { parts.append(tf(.alertPressureBiggest, ["group": b.group.title, "size": Format.bytes(b.bytes)])) }
             parts.append(t(.alertPressureHint))
             text = sentencesText(parts)
         case .disk(_, let free, let total):
             text = tf(.alertDiskBody, ["free": Format.diskBytes(free), "total": Format.diskBytes(total)])
+        case .diskFilling(let free, let total, _, let writer):
+            text = Self.fillingBody(free: free, total: total, writer: writer, system)
         case .jobMemory(_, let used, let need):
             text = tf(.alertJobMemoryBody, ["used": Format.gigabytes(used), "need": Format.gigabytes(need)])
         case .jobTime(_, let elapsed, let typical):
@@ -60,5 +62,26 @@ extension Alert {
             text = tf(promised == true ? .alertCommitWaitBodyWindows : .alertMemoryWaitBody, ["need": Format.bytes(startsAt), "free": Format.bytes(free)])
         }
         return kind == .selftest ? tf(.alertTestBody, ["body": text]) : text
+    }
+
+    /// - left: until nothing is left, in seconds; whole minutes are said, and never none.
+    fileprivate static func fillingTitle(left: Double) -> String { tf(.alertDiskFillingTitle, ["time": Format.minutes(Int(max(60, min(left, DiskFall.calm)) / 60))]) }
+
+    fileprivate static func fillingBody(free: UInt64, total: UInt64, writer: DiskWriter?, _ system: HostSystem) -> String {
+        let who: String? = switch writer {
+        case .program(let name, let chat, let bytes): tf(.alertDiskFillingWriter, ["program": chat.map { "\(name) (\($0))" } ?? name, "size": Format.diskBytes(bytes)])
+        case .nobodySeen: tf(.alertDiskFillingNobody, ["system": system == .windows ? "Windows" : "macOS"])  // not words: the systems' names
+        case nil: nil
+        }
+        return sentencesText([tf(.alertDiskBody, ["free": Format.diskBytes(free), "total": Format.diskBytes(total)]), who ?? ""])
+    }
+}
+
+/// The disk fills up (T299): the notice's own words on My jobs and in the menu bar's panel, for as long as it does. Steinra tells him, and holds no job back for it
+/// (owner, 2026-12-25).
+public struct FillingWords: Equatable, Sendable {
+    public let title: String, body: String
+    public init(_ f: DiskFall.Filling, total: UInt64, writer: DiskWriter?, _ system: HostSystem = .current) {
+        (title, body) = (Alert.fillingTitle(left: f.left), Alert.fillingBody(free: f.free, total: total, writer: writer, system))
     }
 }

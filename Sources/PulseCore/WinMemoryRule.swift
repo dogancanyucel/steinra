@@ -1,58 +1,54 @@
-/// Windows' memory warning (T51), here so the rule (PulseWinProbes' `WinWarnings`) and the sentences that name its line (PulseText) read one number. Windows has no
-/// pressure level: memory is "critical" while available memory (free + standby cache) is under a share of RAM, and that share hangs on whether Windows squeezes what
-/// programs hold and do not use (`WinCompression`). Both measured on the 16 GB laptop (PLAN.md "T51 memory rule on Windows", "T286 the line with compression on"):
-/// - It does not: Windows empties its cache first and writes nothing to the page file down to ~8 %; below 7 % it pages out, then thrashes (60-100k pages read back a second).
-/// - It does: a full laptop rests at 5 to 6.5 % available and nothing suffers. 10.9 GB of programs' memory were used at full speed, a job of 1.5 GB beside a program of 8
-///   took as long as alone, and by the 7 % line that was red: no agent's job started, and a running one could be paused for it. Programs that use more than RAM holds do
-///   thrash (a round through their memory takes 15 times as long and more), and then under 3 % was available in every second of four runs.
-/// Hard faults alone are no sign: a file read held 7,000 a second for 100 s with 6 GB available.
+/// Windows' memory warning (T51, T286), here so the rule (PulseWinProbes' `WinWarnings`) and the sentences that name its line (PulseText) read one number. Windows has no
+/// pressure level. Memory is "critical" while it is full, less than 7 % of RAM available (free + standby cache), and strains: within the last ten seconds Windows read back
+/// 5,000 pages a second or more from the disk, or came down to less than 150 MB. Measured on the 16 GB laptop (PLAN.md "T51 memory rule on Windows", "T286 the line with
+/// compression on"):
+/// - Down to ~8 % available Windows empties its cache first and writes nothing to the page file. Under it, how much is available says nothing of how memory fares: a program of
+///   12.7 GB that used 1.5 of them ran as fast as ever at 225 to 483 MB available, and needed 160 times as long, at 72 to 205 MB, once it used them all.
+/// - Neither sign alone. A file read held 7,000 pages a second for 100 s with 6 GB available; and memory that packs well strains in Windows' compressed store and hardly reads
+///   the disk. Of the ten runs recorded on 2026-12-24 the five that were only full never showed either, and the five that strained did within five seconds.
 public enum WinMemoryRule {
-    /// Where Windows does not squeeze, or nobody can say.
     public static let availableFloor = 0.07
-    /// Where it does.
-    public static let squeezedFloor = 0.04
-    /// The thrash left up to 470 MB available, an amount and not a share: on a PC with 8 GB, 4 % would lie inside it, and memory that thrashes would be red now and then only.
-    public static let squeezedLeast: UInt64 = 640 << 20
-
-    /// The share of RAM under which available memory is critical.
-    public static func floor(compression: WinCompression?, total: UInt64) -> Double {
-        guard compression == .on else { return availableFloor }
-        return min(availableFloor, max(squeezedFloor, Double(squeezedLeast) / Double(total)))
-    }
-
-    /// How long available memory must be under the line without a break, in seconds, before memory is red. A program that takes much at once leaves less for some five seconds,
-    /// until Windows has made room; and a laptop whose 9 GB were all in use rested at 642 to 655 MB, its line at 645: red for one look and calm for the next.
-    public static let lasts: Double = 10
+    /// The seconds a strain is judged over.
+    public static let span: Double = 10
+    /// Pages of 4 KB read back a second, on the average of `span`. The most a memory that was only full read: 2,565.
+    public static let strainPages: Double = 5_000
+    /// Available at one reading within `span`. The least a memory that was only full had: 225 MB.
+    public static let strainLeast: UInt64 = 150 << 20
 
     /// How long memory must not have been red before a small job starts in a full one (`Gate.startsInFull`), in seconds: one whose start strained it would be followed by the next.
     public static let calm: Double = 60
 
-    /// As the sentences say it.
-    public static func percent(_ floor: Double) -> Int { Int((floor * 100).rounded()) }
-
-    /// Whether a reading asks anew if Windows squeezes: the first does, and later ones only where the two lines say different things, a minute after the last look, which
-    /// walks the list of processes (a few milliseconds).
+    /// Whether a reading asks anew if Windows squeezes: the first does, and later ones only while memory is full, a minute after the last look, which walks the list of processes
+    /// (a few milliseconds).
     /// - after: the seconds since that look; nil before the first.
     public static func looksAgain(after seconds: Double?, free: UInt64, total: UInt64) -> Bool {
         guard let seconds else { return true }
         return seconds >= 60 && Double(free) < availableFloor * Double(total)
     }
 
-    /// How long available memory has been under the line, reading by reading.
-    public struct Spell: Sendable, Equatable {
-        /// Two readings further apart than this had a sleep of the PC between them (they come every 2 s, and strained memory holds Steinra up too).
-        static let gap: Double = 60
-        private var since: Double?, last: Double?
+    /// The readings of the last `span` seconds, by which a memory that strains is told from one that is only full.
+    public struct Strain: Sendable, Equatable {
+        private struct Look: Sendable, Equatable {
+            /// The time its pages were counted over: since the reading before it.
+            var from: Double, at: Double
+            var available: UInt64, pages: Double?
+        }
+        private var looks: [Look] = [], last: Double?
         public init() {}
 
-        /// The seconds so far: 0 at the first reading under it, nil over it.
-        /// - at: seconds on a clock that only goes forward.
-        public mutating func take(_ short: Bool, at now: Double) -> Double? {
-            guard short else { (since, last) = (nil, nil); return nil }
-            if let last, now - last > Self.gap { since = nil }
-            let began = since ?? now
-            (since, last) = (began, now)
-            return now - began
+        /// One reading, and whether memory strains as of it; nil where Windows did not say what it reads back and nothing else shows it.
+        /// - readBack: pages a second since the reading before. - at: seconds on a clock that only goes forward. Strained memory holds Steinra up too: a reading that comes late
+        ///   counts for all the time since the one before it.
+        public mutating func take(available: UInt64, readBack: Double?, at now: Double) -> Bool? {
+            let from = last ?? now
+            last = now
+            looks = looks.filter { now - $0.at <= WinMemoryRule.span } + [Look(from: from, at: now, available: available, pages: readBack.map { $0 * (now - from) })]
+            if looks.contains(where: { $0.available < WinMemoryRule.strainLeast }) { return true }
+            let known = looks.filter { $0.pages != nil }
+            guard !known.isEmpty else { return nil }
+            let seconds = known.reduce(0) { $0 + $1.at - $1.from }
+            // Two seconds of a program's start are no strain.
+            return seconds >= 0.8 * WinMemoryRule.span && known.reduce(0) { $0 + ($1.pages ?? 0) } >= WinMemoryRule.strainPages * seconds
         }
     }
 }

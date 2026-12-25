@@ -36,6 +36,8 @@ final class Monitor {
     /// call `toggleLabelItem`), so the label, the stored choice and both switch rows never disagree.
     private(set) var labelItems: LabelItems
     private(set) var groups: [GroupSummary] = []
+    /// The disk while it fills up, as My jobs and the preview say it; assigned only when the words are others.
+    private(set) var filling: FillingWords?
     /// Samples taken since launch; History tells "not read yet" from "not read on this Mac" with it.
     private(set) var samples = 0
     private(set) var history: [Metric: RingBuffer] = Dictionary(uniqueKeysWithValues: Metric.allCases.map {
@@ -155,6 +157,8 @@ final class Monitor {
         samples += 1
         if let g = s.groups { groups = g; lastGroupRead = s.time }
         if let found = s.stuck { stuck = found }
+        let words = s.filling.map { FillingWords($0, total: s.disk?.total ?? 0, writer: s.writer) }
+        if filling != words { filling = words }
         // Before the label: it shows the conditions this very sample made true (T24).
         evaluateAlerts(s)
         updateLabel(s)
@@ -190,7 +194,7 @@ final class Monitor {
             pressure: s.memory?.pressure ?? .unknown, cpu: s.cpu, gpu: s.gpu,
             diskFreeGB: s.disk.map { Double($0.free) / 1e9 }, diskTotalGB: s.disk.map { Double($0.total) / 1e9 },
             groups: s.groups.map { Dictionary(uniqueKeysWithValues: $0.map { ($0.group.rawValue, Double($0.bytes) / 1_073_741_824) }) },
-            batteryHealth: s.battery?.healthPercent, cycles: s.battery?.cycleCount, socC: s.temperatures.socMax)
+            batteryHealth: s.battery?.healthPercent, cycles: s.battery?.cycleCount, socC: s.temperatures.socMax, diskNow: s.disk == nil ? nil : true)
         guard let minute = aggregator.add(reading) else { return }
         let store = store
         Task { await store.append(minute) }
@@ -204,7 +208,7 @@ final class Monitor {
     private func evaluateAlerts(_ s: Sample) {
         guard alertsReady else { return }
         let input = AlertInput(pressure: s.memory?.pressure ?? .unknown, diskFree: s.disk?.free, diskTotal: s.disk?.total,
-                               job: s.job, biggestGroup: biggestGroup)
+                               job: s.job, biggestGroup: biggestGroup, filling: s.filling, writer: s.writer)
         for a in engine.evaluate(input, now: s.time) { deliver(a) }
         for a in LeakWatch.toRing(s.leaks ?? [], rung: rungLeaks, now: s.time) {
             rungLeaks.insert(a.key)
@@ -236,7 +240,8 @@ final class Monitor {
         let section: PulseSection = switch a.kind {
         // A leak opens Free up memory: the app is listed there with its size, and quitting it asks first.
         case .pressure, .jobMemory, .leak: .optimize
-        case .disk: .disk
+        // While it fills up he looks for who writes; full, for what can go.
+        case .disk: if case .diskFilling = a.facts { .jobs } else { .disk }
         case .jobTime, .timedJob, .memoryWait: .jobs
         case .selftest: .report
         // "Why is it slow?" names it with its Quit, behind a confirmation.

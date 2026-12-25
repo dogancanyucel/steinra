@@ -199,6 +199,26 @@ import TestSupport
         #expect(fake.now.timeIntervalSince(Self.t0) >= GateState.staleAfter, "opened once the crashed state went stale")
     }
 
+    /// T302: a stop that came while the client waited for Steinra to open was heard after the 30 s, by a job inside another after a minute and more.
+    @Test func aStopEndsTheWaitForSteinraToOpen() throws {
+        let fake = FakeHost()
+        try ask("aa", at: Self.t0)
+        try files.write(GateState(time: Self.t0 - 100, availableRAM: nil, pressure: .normal, gpuBusy: nil, waiting: [], running: []))
+        let host = GateClientHost(ensureRunning: { _ in fake.opened += 1; fake.stop = SIGTERM; return false }, stopped: { fake.stop },
+                                  sleep: { fake.now += $0 }, say: { fake.said.append($0) }, now: { fake.now })
+        #expect(GateClient.waitForGrant("aa", startAfter: nil, files: files, host: host) != nil)
+        #expect(fake.opened == 1 && fake.now.timeIntervalSince(Self.t0) <= GateClient.nextLook, "at once: \(fake.now.timeIntervalSince(Self.t0)) s")
+        #expect(!fake.said.contains { $0.contains("could not be opened") }, "it was stopped, not refused: \(fake.said)")
+    }
+
+    /// The Mac's own wait asks between its looks whether a stop came; the client hands it the question.
+    @Test func theMacsWaitForSteinraAsksForAStop() throws {
+        let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let run = try String(contentsOf: repo.appendingPathComponent("Sources/PulseGate/GateRun.swift"), encoding: .utf8)
+        #expect(run.contains("            if fresh(files) != nil { return true }\n            if stopped() { return false }\n            usleep(500_000)\n"))
+        #expect(run.contains("GateClientHost(ensureRunning: { Steinra.ensureRunning($0, stopped: { stopped() != nil }) }, stopped: stopped,"))
+    }
+
     /// The owner's Quit, after Steinra asked, ends the wait at once with its own note; nothing is opened.
     @Test func theOwnersQuitEndsTheWaitAtOnceWithoutOpeningSteinra() throws {
         let fake = FakeHost()
@@ -610,13 +630,19 @@ import TestSupport
         #expect(line([#".\gradlew.bat"#]) == [#".\gradlew.bat"#])
     }
 
+    /// T307: an agent took a GB for 1,000 MB and asked 5.6 for a job that had held 5.2; what is asked is counted as what is said.
+    @Test func theUsageSaysWhatAGigabyteIs() {
+        #expect(GateText.usage.contains("1 GB = 1,024 MB\n") && GateText.gb(5_583_457_484) == "5.2 GB")
+    }
+
     /// Seen live on the laptop: Git Bash turned `cmd /c` into `cmd C:/` and the job was a bare cmd. The usage says so.
     @Test func theUsageWarnsWindowsAgentsAboutGitBashRewritingSlashC() {
         #if os(Windows)
         #expect(GateText.usage.contains("write cmd's /c as //c"))
         #expect(GateText.usage.contains("the most memory it held is said on stderr when --ram was too small or more than twice too large"))
         #expect(GateText.usage.contains("a job the owner cancels or stops in Steinra ends with that on stderr and in job_status: do not run it again unless the owner asks"))
-        #expect(GateText.usage.contains("a job of 2 GB at the most, by --ram and by what its earlier runs held, starts beside a big one even while memory is full"), "T286")
+        #expect(GateText.usage.contains("only while Settings lets Steinra ease jobs off: a job of 2 GB at the most, by --ram and by what its earlier runs held, starts beside a big one even while memory is full"),
+                "T286; with that switch off no job is small, and the sentence promised it all the same (T297)")
         // T113: run_job's description promised cmd /c without Git; the line always goes to bash.
         #expect(GateText.shellNote.contains("bash -lc") && !GateText.shellNote.contains("cmd"))
         #else

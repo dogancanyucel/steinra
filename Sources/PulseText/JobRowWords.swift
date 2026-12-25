@@ -4,7 +4,8 @@ import PulseCore
 /// What a row of My jobs says beside its name (T226), as texts the page makes at each read: a row is drawn again only when one of them reads
 /// differently, once a minute for most (T144, T145b).
 public struct JobRowWords: Equatable, Sendable {
-    /// "CPU 108% · 5.0 GB · 2m so far"; a test's with the simulator it runs in: "iPhone 18 Pro · iOS 27.2 · CPU 180% · 3.4 GB".
+    /// "CPU 108% · 5.0 GB · 2m so far"; a test's with the simulator it runs in: "iPhone 18 Pro · iOS 27.2 · CPU 180% · 3.4 GB". Paused: what its memory does
+    /// instead of its size alone, which read as a pause that had failed (T299).
     public var facts: String
     /// "about 6m left", "end not known yet", "#1 waiting · then about 4m"; nil for a job that stands paused and for the Claude app.
     public var end: String?
@@ -13,20 +14,25 @@ public struct JobRowWords: Equatable, Sendable {
     /// How much of a render's frames is written; nil when nobody counts them.
     public var done: Double?
 
-    public init(_ row: JobCards.Row, times: JobTimes) {
+    /// - system: Windows takes a paused job's memory from it, so there its row says the size as before.
+    public init(_ row: JobCards.Row, times: JobTimes, system: HostSystem = .current) {
         let worked = times.worked(row).map { tf(.jobsElapsed, ["time": Format.shortDuration($0)]) }
-        let paused = row.standing == .paused ? t(.workPaused) : nil
+        let held = if case .work(let w) = row.job { w.bytes } else { row.holds }
+        let paused = row.standing == .paused ? Self.paused(holding: system == .windows ? 0 : held) : nil
         // T290: whom it stands still for, and that its agent may not wait as long as he does.
         let stands = [row.after.map { tf(.orderAfter, ["job": $0]) }, row.isLong ? t(.orderStandsLong) : nil]
         switch row.job {
         case .work(let w):
             let cpu = paused ?? w.cpuPercent.map { tf(.workCPU, ["percent": Format.percent($0)]) } ?? t(.workCPUWaiting)
-            facts = factLine([w.kind == .claudeApp ? t(.workClaudeAppDetail) : row.from, w.isLeftBehind ? t(.workBackground) : nil] + stands + w.simulators + [cpu, Format.bytes(w.bytes), worked])
-        case .render(let r, _):
+            facts = factLine([w.kind == .claudeApp ? t(.workClaudeAppDetail) : row.from, w.isLeftBehind ? t(.workBackground) : nil] + stands + w.simulators + [cpu, paused == nil || system == .windows ? Format.bytes(w.bytes) : nil, worked])
+        case .render(let r, let step):
             done = r.framesDone.flatMap { done in r.state.frames.map { min(max(Double(done) / Double(max($0, 1)), 0), 1) } }
             // Still at the gate: its elapsed time and frames would read as a render that writes nothing.
             let progress = row.standing == .waiting ? [] : [r.framesDone.map { LongJob.framesText((done: $0, total: r.state.frames)) }, worked]
-            facts = factLine([row.from, paused] + stands + [r.state.engine, r.state.preset] + progress)
+            // render-run calls the engine of a build or a suite "other", which says nothing to him; what the job uses its row says as every other's (T306).
+            let made = r.state.hasEngine ? [r.state.engine, r.state.preset] : []
+            let uses = step.map { [paused == nil ? $0.cpuPercent.map { tf(.workCPU, ["percent": Format.percent($0)]) } : nil, paused == nil || system == .windows ? Format.bytes($0.bytes) : nil] } ?? []
+            facts = factLine([row.from, paused] + stands + made + uses + progress)
         case .waiting(let w, let place):
             // One that stands still waits for nothing but its time, when it has one (T235).
             let stands = w.isStopped == true
@@ -51,6 +57,9 @@ public struct JobRowWords: Equatable, Sendable {
         }
     }
 
+    /// - bytes: what it holds; 0 while nobody can say.
+    static func paused(holding bytes: UInt64) -> String { bytes > 0 ? tf(.workPausedHolds, ["size": Format.bytes(bytes)]) : t(.workPaused) }
+
     private static func then(_ typical: TimeInterval?) -> String? { typical.map { tf(.jobThenAbout, ["time": Format.shortDuration($0)]) } }
 
     /// Why a render's frames tell no end.
@@ -63,14 +72,16 @@ public struct JobRowWords: Equatable, Sendable {
 /// A card's line under its chat's name: "working · CPU 214% · 10.2 GB", "idle since 21:20 · CPU 343% · 8.0 GB".
 public struct JobCardWords: Equatable, Sendable {
     public var facts: String
-    public init(_ card: JobCards.Card, isPaused: Bool) {
+    public init(_ card: JobCards.Card, isPaused: Bool, system: HostSystem = .current) {
+        // The chat's own: its jobs may run on beside it.
+        let own = system == .windows ? 0 : card.chat?.bytes ?? 0
         let state: String? = switch card.state {
-        case _ where isPaused: t(.workPaused)
+        case _ where isPaused: JobRowWords.paused(holding: own)
         case .working: t(.sessionWorking)
         case .idle(let since): tf(.sessionIdleSince, ["time": Format.moment(since)])
         case nil: nil
         }
         guard card.id != .other else { facts = t(.jobsOtherNote); return }
-        facts = factLine([state, card.cpuPercent.map { tf(.workCPU, ["percent": Format.percent($0)]) }, card.bytes > 0 ? Format.bytes(card.bytes) : nil])
+        facts = factLine([state, card.cpuPercent.map { tf(.workCPU, ["percent": Format.percent($0)]) }, card.bytes > (isPaused ? own : 0) ? Format.bytes(card.bytes) : nil])
     }
 }

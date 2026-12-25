@@ -214,7 +214,8 @@ public enum WeeklyReportBuilder {
 
         let diskReads = recs.filter { $0.diskFree != nil && $0.diskTotal != nil }
         var growth: Double?, growthSeconds: Double?
-        if let a = diskReads.first, let b = diskReads.last, a.t < b.t {
+        // Two ways of counting what is free (`MinuteRecord.diskNow`) are some 50 GB apart: growth is told within the newest one.
+        if let b = diskReads.last, let a = diskReads.first(where: { $0.diskNow == b.diskNow }), a.t < b.t {
             growth = (((b.diskTotal! - b.diskFree!) - (a.diskTotal! - a.diskFree!)) * 100).rounded() / 100
             growthSeconds = b.t - a.t
         }

@@ -253,7 +253,11 @@ func refresh() {
     let previewOpen = preview.map { IsWindowVisible($0) } ?? false
     // Free up memory shows the page file too, so an open main window reads it as the preview does.
     let mainOpen = mainWindow.map { IsWindowVisible($0) } ?? false
-    if let meter { readings = meter.read(detailed: previewOpen || mainOpen) }
+    if let meter {
+        let read = meter.read(detailed: previewOpen || mainOpen)
+        lookAtDisk(read)
+        readings = read
+    }
     history.add(readings)
     recordHistory()
     updateStripGlass()
@@ -330,7 +334,8 @@ let stripProcedure: WNDPROC = { window, message, wParam, lParam in
         let before = GetForegroundWindow()
         SetForegroundWindow(window)
         // Without TPM_RETURNCMD the choice arrives as WM_COMMAND (Swift imports the BOOL return, which loses the id).
-        TrackPopupMenu(menu, UINT(TPM_RIGHTBUTTON), cursor.x, cursor.y, 0, window, nil)
+        // TPM_LAYOUTRTL: the strip itself is no right-to-left window, so an Arabic menu read "Steinra" and "open" the other way round (T309).
+        TrackPopupMenu(menu, UINT(TPM_RIGHTBUTTON) | (Language.current.writesRightToLeft ? 0x8000 : 0), cursor.x, cursor.y, 0, window, nil)
         DestroyMenu(menu)
         if let before, before != window, GetForegroundWindow() == window { SetForegroundWindow(before) }
         return 0

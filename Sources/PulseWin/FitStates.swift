@@ -26,14 +26,14 @@ func keepPages() -> () -> Void {
     let gone = (goneOpen, goneGroups, goneUnread, goneScanning, goneMoving, goneTicked, goneMessage)
     let background = (bgRead, bgNews, bgStillOpen, bgFilter, bgTicked, bgBefore)
     let login = (loginItems, loginUnread, loginNews)
-    let free = (rows, showSmall, pageMessage, pageMessagePage, forceOffer), squeezed = (compression, compressionWord, compressionOutcome)
+    let free = (rows, showSmall, pageMessage, pageMessagePage, forceOffer), held = pagedHeld, squeezed = (compression, compressionWord, compressionOutcome)
     let overview = (readings, gameMode, gamePowerSaving, gameNews, forcedWarnings, rail)
     let past = (historyRecorder, historyRange, groupSpan, groupSummary, crashLog, crashReadable, crashesWithReport, weeklyReport, reportAlerts)
     let settings = (languageListOpen, forcedLanguageTitle, updateRecord, updateDoing)
     let disk = (diskGroups, diskScanned, diskScanning, diskTicked, diskLargeDepth, diskInUseShown, diskPane, driveMeasured, driveMeasuring)
     let laptop = (laptopModel, laptopScreen, laptopChoices, laptopPluggedIn, laptopGauges, laptopRefusals, splendidFacts, visualSkipped)
     let laptopNow = (gHelperRunning, gpuEcoNow, gpuSwitching, gpuWaitingSince, keyboardNow)
-    let gamer = (forceGamerFrame, gamerJobs, gamerLists, gamerTicked, gamerPauseTicked, gamerNews, gamerScroll, jobItems)
+    let gamer = (forceGamerFrame, gamerJobs, gamerLists, gamerTicked, gamerPauseTicked, gamerNews, gamerScroll, jobItems), filling = fillingWords
     return {
         (updSearch, updSearching, updInstalling, updNews, appsList, appsSearching, appInstalling, appStillOpen, makerUpdaters, makerInstalling) = updates
         (uninstallPrograms, uninstallStore, uninstallPortable, uninstallSearch, uninstallStoreRefusal, uninstallReading) = uninstall
@@ -42,6 +42,7 @@ func keepPages() -> () -> Void {
         (bgRead, bgNews, bgStillOpen, bgFilter, bgTicked, bgBefore) = background
         (loginItems, loginUnread, loginNews) = login
         (rows, showSmall, pageMessage, pageMessagePage, forceOffer) = free
+        pagedHeld = held
         (compression, compressionWord, compressionOutcome) = squeezed
         (readings, gameMode, gamePowerSaving, gameNews, forcedWarnings, rail) = overview
         (historyRecorder, historyRange, groupSpan, groupSummary, crashLog, crashReadable, crashesWithReport, weeklyReport, reportAlerts) = past
@@ -50,6 +51,7 @@ func keepPages() -> () -> Void {
         (laptopModel, laptopScreen, laptopChoices, laptopPluggedIn, laptopGauges, laptopRefusals, splendidFacts, visualSkipped) = laptop
         (gHelperRunning, gpuEcoNow, gpuSwitching, gpuWaitingSince, keyboardNow) = laptopNow
         (forceGamerFrame, gamerJobs, gamerLists, gamerTicked, gamerPauseTicked, gamerNews, gamerScroll, jobItems) = gamer
+        fillingWords = filling
     }
 }
 
@@ -67,9 +69,31 @@ private func compressionStates() -> [FitState] {
     }
 }
 
+/// Free up memory while some of it is compressed or in the page file (T301): a program with a Quit, one with a note beside it, and one of Windows' own. Their sizes are the widest there
+/// are: Georgian's "1000 მეგაბაიტი" was cut, and the check saw it only on the day a program of this PC held that much (2026-12-25).
+private func pagedStates() -> [FitState] {
+    let shell = WinProgram(name: "Windows Explorer", path: windowsFolder + "\\explorer.exe", pids: [8], bytes: 1000 << 20, hasWindow: true, isForeground: false)  // not words: a sample's names
+    let terminal = WinProgram(name: "WindowsTerminal", path: "C:\\Sample\\WindowsTerminal.exe", pids: [9], bytes: 107_266_808_217, hasWindow: true, isForeground: false)  // not words: a sample's names
+    return [FitState(.freeUp, "page file") {  // not words: a state's name
+        rows = WinFreeUp.rows([code, shell, terminal], windowsFolder: windowsFolder, ownName: ownName, hosts: [9])
+        pagedHeld = [7: .init(bytes: 5 * gb), 8: .init(bytes: 2 * gb), 9: .init(bytes: gb)]
+    }]
+}
+
+/// The disk while it fills up (T308): as long as it is ever said to take, with who writes and with nobody who can be seen, and beside the disk's own warning.
+private func fillingStates() -> [FitState] {
+    let fall = DiskFall.Filling(free: 120 * gb, lost: 6 * gb, seconds: 60)
+    let writers: [(String, DiskWriter)] = [("writer", .program(name: "UnrealEditor-Cmd", of: "dogancanyucelhistory video agent", bytes: 6 * gb)), ("nobody", .nobodySeen)]  // not words: samples' names
+    return writers.flatMap { name, writer in
+        [RailPage.jobs, nil].map { page in
+            FitState(page, "filling, " + name, isFirstScreen: true) { (fillingWords, forcedWarnings) = (FillingWords(fall, total: 511 * gb, writer: writer), [.disk]) }  // not words: a state's name
+        }
+    }
+}
+
 func fitStates(now: Date) -> [FitState] {
     let open = WinFreeUp.rows([code], windowsFolder: windowsFolder, ownName: ownName).first
-    return updateStates(now: now, open: open) + uninstallStates() + goneStates(now: now) + backgroundStates(open: open) + loginStates(open: open) + overviewStates(now: now) + compressionStates()
+    return updateStates(now: now, open: open) + uninstallStates() + goneStates(now: now) + backgroundStates(open: open) + loginStates(open: open) + overviewStates(now: now) + compressionStates() + pagedStates() + fillingStates()
         + pastStates(now: now) + diskStates(now: now) + laptopStates() + previewStates(now: now) + railStates()
 }
 

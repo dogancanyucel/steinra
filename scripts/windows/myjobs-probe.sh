@@ -4,8 +4,8 @@
 # younger than 10 s are no rows). Run it from a Claude Code Bash tool (through bg-guard), so every row is that session's.
 # Expected rows, all on the card of the chat that ran it (T229): feeder (render, python + ffmpeg's memory), wtping, PING (twice: under
 # timeout and in a pipeline), napper, outer (T182: its `bash -c` worker and its own python child are inside it, no
-# "worker" row); a third PING and a second napper, but no findstr row (T183: it reads a pipe); two tail and no sleep
-# (T189); one render, feeder (the 0.5 s ffmpeg calls are none). Light: sleeps, pings, a small
+# "worker" row); a third PING and a second napper, but no findstr row (T183: it reads a pipe); two perl
+# (T189), no sleep and no tail (T306); one render, feeder (the 0.5 s ffmpeg calls are none). Light: sleeps, pings, a small
 # ffmpeg null encode. Files go to a temporary folder, removed at the end.
 # Usage: bash scripts/windows/myjobs-probe.sh
 set -u
@@ -40,13 +40,14 @@ ping -n 45 127.0.0.3 | cat > /dev/null &
 python "$S/napper.py" | findstr zz > /dev/null &
 cmd //c "ping -n 45 127.0.0.4 | findstr zz" > /dev/null &
 python "$S/napper.py" &
-# T189: Git Bash's own programs, whose forked parent exits at once: `tail -f` alone and under timeout are two tail rows,
-# the sleep they follow is none.
+# T189: Git Bash's own programs, whose forked parent exits at once: its perl alone and under timeout are two perl rows.
+# T306: what only waits is none, a sleep and a tail that follows a file.
+/usr/bin/perl -e 'sleep 45' &
+timeout 50 /usr/bin/perl -e 'sleep 45' &
 : > "$S/log"
 sleep 45 &
 SP=$!
 tail -f --pid=$SP "$S/log" > /dev/null &
-timeout 50 tail -f --pid=$SP "$S/log" > /dev/null &
 python "$S/feeder.py" &
 ( for i in $(seq 1 40); do ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc=size=64x64:rate=1 -t 0.5 -f null - ; sleep 1; done ) &
 wait

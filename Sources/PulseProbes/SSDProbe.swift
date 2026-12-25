@@ -65,7 +65,7 @@ public enum SSDProbe {
     public static let fullDiskAccessSettings = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!
 
     /// Walks the data volume with `width` threads and counts each file's allocated size toward its row (`SSDRules.row`);
-    /// a hard-linked file counts once. Stays on the data volume (simulator runtimes and other mounted images are their
+    /// a hard-linked file counts once, and what clones share counts once (T301). Stays on the data volume (simulator runtimes and other mounted images are their
     /// own volumes). `progress` gets the files counted so far, from any thread, about once a second.
     /// - granted: `grantedFolders`.
     /// `root`: the volume's folder; tests pass a made-up tree, whose paths then read as the data volume's.
@@ -94,6 +94,25 @@ public enum SSDProbe {
         return m
     }
 
+    /// A smaller file is not asked what it shares: 3 of 4 million files, and little of the space.
+    static let cloneFloor: UInt64 = 64 << 10
+
+    /// What a file holds alone, and the number of its clone family; nil where the volume does not say (T301): the frozen copies of a game looked like 59 GB and held 13,
+    /// so 84 GB that only macOS opens read "Not attributed: 6.1 GB" (2026-12-25). A clone that was changed
+    /// since has a number of its own (measured): what it still shares counts again, and what no folder shows is at least what is said.
+    /// - folder: an open one. The file itself is not opened.
+    static func cloneShare(_ folder: Int32, _ name: String) -> (alone: UInt64, family: UInt64)? {
+        var al = attrlist()
+        al.bitmapcount = u_short(ATTR_BIT_MAP_COUNT)
+        al.forkattr = attrgroup_t(ATTR_CMNEXT_PRIVATESIZE) | attrgroup_t(ATTR_CMNEXT_CLONEID)
+        return withUnsafeTemporaryAllocation(byteCount: 32, alignment: 8) { buf in
+            guard getattrlistat(folder, name, &al, buf.baseAddress!, buf.count, UInt(FSOPT_NOFOLLOW | FSOPT_ATTR_CMN_EXTENDED)) == 0,
+                  buf.loadUnaligned(as: UInt32.self) >= 20 else { return nil }
+            // The reply: its own length (UInt32), then the two in the order of their bits.
+            return (UInt64(max(0, buf.loadUnaligned(fromByteOffset: 4, as: Int64.self))), buf.loadUnaligned(fromByteOffset: 12, as: UInt64.self))
+        }
+    }
+
     /// One walk's shared state: a queue of folders (data-volume paths) with their rows, and the totals.
     private final class Walk: @unchecked Sendable {
         let root: String, dev: dev_t, home: String, closed: Set<String>, cloud: Set<String>, decisions: Set<String>
@@ -106,6 +125,8 @@ public enum SSDProbe {
         var partly: Set<SSDRow> = []
         var files = 0
         var linked: Set<ino_t> = []
+        /// What of each clone family has been counted, by the number APFS gives the family.
+        var cloned: [UInt64: UInt64] = [:]
         var reported = Date()
 
         init(root: String, dev: dev_t, home: String, closed: Set<String>, cloud: Set<String>, decisions: Set<String>,
@@ -130,6 +151,10 @@ public enum SSDProbe {
                 if found.unread { partly.insert(row) }
                 files += found.files
                 for (r, ino, b) in found.links where linked.insert(ino).inserted { bytes[r, default: 0] += b }
+                for (r, family, b) in found.clones where b > cloned[family, default: 0] {
+                    bytes[r, default: 0] += b - cloned[family, default: 0]
+                    cloned[family] = b
+                }
                 let now = Date()
                 let report = now.timeIntervalSince(reported) >= 1
                 if report { reported = now }
@@ -144,6 +169,8 @@ public enum SSDProbe {
             var folders: [(String, SSDRow)] = []
             var bytes: [SSDRow: UInt64] = [:]
             var links: [(SSDRow, ino_t, UInt64)] = []
+            /// What a file shares with its clones, by family.
+            var clones: [(SSDRow, UInt64, UInt64)] = []
             var closed: Set<SSDRow> = []
             var files = 0
             var unread = false
@@ -175,8 +202,14 @@ public enum SSDProbe {
                 } else {
                     f.files += 1
                     let size = UInt64(st.st_blocks) * 512
-                    if st.st_nlink > 1 && (st.st_mode & S_IFMT) == S_IFREG { f.links.append((r, st.st_ino, size)) }
-                    else { f.bytes[r, default: 0] += size }
+                    let isFile = (st.st_mode & S_IFMT) == S_IFREG
+                    if isFile, st.st_nlink > 1 { f.links.append((r, st.st_ino, size)); continue }
+                    var own = size
+                    if isFile, size >= SSDProbe.cloneFloor, let (alone, family) = SSDProbe.cloneShare(fd, name), alone < size {
+                        own = alone
+                        f.clones.append((r, family, size - alone))
+                    }
+                    f.bytes[r, default: 0] += own
                 }
             }
             return f

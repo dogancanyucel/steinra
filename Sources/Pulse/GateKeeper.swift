@@ -190,7 +190,7 @@ final class GateKeeper {
                                  place: ChatNames.shared.place,
                                  gpuUse: { GPUUse.seen(jobs: $0, reading: GPUHolderWatch.readNow(now), parent: ProcessProbe.parent) },
                                  cpuOf: { use.most($0) }, typical: { PastRuns.middle(past.of($0.name, in: $0.folder)) },
-                                 held: { past.memory($0.name, in: $0.folder) }, mostOf: { counted[$0] },
+                                 held: { past.counts($0) }, mostOf: { counted[$0] },
                                  placed: order.placed, behind: order.behind, pressed: order.pressed,
                                  stopped: { ProcessProbe.isStopped($0.pid) }, alive: ProcessProbe.alive)
             var clocks = timed

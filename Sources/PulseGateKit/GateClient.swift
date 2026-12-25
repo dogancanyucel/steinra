@@ -179,6 +179,8 @@ public enum GateClient {
                         (reopens, cannotOpenSince) = (reopens + 1, nil)
                         continue
                     }
+                    // It waited no longer because the job was stopped (T302).
+                    if host.stopped() != nil { continue }
                     // Not there or not to be started now (an update being installed, a virus scanner on the new file): that is no opening
                     // used up. Three of them went by in a millisecond and the job gave up a minute later (T205).
                     if cannotOpenSince == nil { host.say("Steinra could not be opened; trying on") }

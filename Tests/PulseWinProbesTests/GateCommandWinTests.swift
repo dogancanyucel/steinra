@@ -126,6 +126,16 @@ import TestSupport
         try? FileManager.default.removeItem(at: home)
     }
 
+    /// T308 (the Mac's T302): between two looks for Steinra to open the wait asks whether a stop came. Ctrl+C and cancel_job were heard after up to 46 s.
+    @Test func theWaitForSteinraToOpenHearsAStop() throws {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources/PulseGateWin/GateWin.swift")
+        let gate = try String(contentsOf: file, encoding: .utf8)
+        #expect(gate.contains("            if fresh(files) { return true }\n            if stopped() { return false }\n            Sleep(500)\n"))
+        #expect(gate.contains("GateClientHost(ensureRunning: { WinSteinra.ensureRunning($0, stopped: { stopped() != nil }) }, stopped: stopped,\n"))
+        #expect(gate.contains("sleep: { WinSteinra.sleep($0, stopped: { stopped() != nil }) }, say: WinSteinra.say)"))
+        #expect(gate.contains("        guard seconds > 5 else { return Sleep(DWORD(seconds * 1000)) }\n        for _ in 0..<Int(seconds * 2) {\n            if stopped() { return }\n"), "a timed job's pace stays 5 s")
+    }
+
     @Test func theBuiltCommandIsThere() {
         #expect(FileManager.default.fileExists(atPath: Self.binary.path), "swift build makes steinra-gate.exe")
     }

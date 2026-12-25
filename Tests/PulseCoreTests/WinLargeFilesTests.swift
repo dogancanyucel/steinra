@@ -26,7 +26,7 @@ import Testing
                         "D:\\$RECYCLE.BIN", "C:\\Recovery", "C:\\Windows.old", "C:\\Program Files\\Windows Defender",
                         "C:\\Program Files\\WindowsApps", "C:\\Program Files (x86)\\Windows NT", "C:\\ProgramData\\Microsoft\\Windows",
                         "C:\\ProgramData\\Microsoft\\Windows Defender", "C:\\Users\\me\\AppData\\Local\\Temp",
-                        "C:\\Users\\me\\AppData\\Local\\pip\\Cache", "C:\\Users\\me\\Desktop\\Projects\\Sinew",
+                        "C:\\Users\\me\\AppData\\Local\\pip\\Cache", "C:\\Users\\me\\.gradle\\.tmp", "C:\\Users\\me\\Desktop\\Projects\\Sinew",
                         "C:\\Users\\me\\AppData\\Local\\Programs\\Steinra"] {
             #expect(WinLargeFiles.isSkipped(skipped, places: places), "\(skipped)")
         }

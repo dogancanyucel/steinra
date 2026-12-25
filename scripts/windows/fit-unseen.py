@@ -51,6 +51,7 @@ MAC_KEYS = {
     "alertTestTitle": "--alert-selftest", "crashesPartWidget": "the widget", "warningHeat": "Windows tells no app of heat", "gateWaitHeat": "gateWaitHot here", "groupElectron": "WinGroups",
     "groupXcode": "Xcode", "ideaCloseCounter": "swap", "ideaCloseSwap": "swap", "ideaCachesWhat": "ideaCachesWhatWindows here", "ideaScanWhat": "ideaScanWhatWindows here",
     "cardSoC": "cardTemperature here", "groupKernelAndRoot": "RunningList's", "appWebContent": "Safari's", "languageMac": "languageWindows here", "loginDisabled": "launchd",
+    "workPausedHolds": "Windows takes a paused job's memory from it: workPaused here",
     **dict.fromkeys(["diskLabelBrokenSimRuntime", "diskLabelEmptyArchiveDay", "diskLabelSimRuntime", "diskLabelSimulatorNoRuntime", "diskFactArchived", "diskFactBuilt", "diskFactDeviceRunsIt",
                      "diskFactNewestArchive", "diskFactNoDeviceRunsIt", "diskFactRuntimeGone"], "Xcode"),
     **dict.fromkeys(["diskLabelSnapshot", "diskLabelTrashEntries", "diskLabelHuggingFaceUnused", "diskFactEmptyFolder", "diskFactFinished", "diskFactInTheTrash", "diskFactNoModelUsesThem",

@@ -5,7 +5,7 @@ import PulseProbes
 import PulseText
 
 /// M4 disk cleanup: scan on demand, see what each category is and what deleting it costs, tick, confirm. Everything
-/// that can go to the Trash goes there; what cannot (simulators, snapshots, emptying the Trash) asks a second time.
+/// that can go to the Trash goes there; what cannot (simulators, macOS's crash symbols, snapshots, emptying the Trash) asks a second time.
 struct DiskView: View {
     @Environment(\.pulseTheme) private var theme
     @Environment(Monitor.self) private var monitor
@@ -446,6 +446,7 @@ extension DiskCategory {
         case .devCaches: "wrench.and.screwdriver"
         case .libraryCaches: "tray.full"
         case .crashReports: "exclamationmark.triangle"
+        case .crashSymbols: "text.magnifyingglass"
         case .claudeChats: "bubble.left.and.bubble.right"
         case .renders: "photo.on.rectangle"
         case .snapshots: "clock.arrow.circlepath"

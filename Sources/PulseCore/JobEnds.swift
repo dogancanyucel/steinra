@@ -54,11 +54,15 @@ public struct JobEnds: Sendable, Equatable {
 
     /// The jobs to be heard now: each has ended since the last look, by itself, after running as long as he wants. Empty within `together` of the last sound, and beside one he stopped.
     /// - jobs: the ones on the page. - living: every process of the list. - gone: those the system said have ended, though the list may still hold them.
-    /// - isStopped: whether he stopped it himself; what ends with it is his doing too.
-    public mutating func look(_ jobs: [Job], living: Set<JobKey>, gone: Set<JobKey> = [], shortest: TimeInterval, now: Date, isStopped: (JobKey) -> Bool) -> [Job] {
+    /// - isTold: whether anybody can say by now how it ended: a job of the gate's whose `steinra run` has not written its record yet is judged at the next look, or one that its agent
+    ///   had cancelled was heard as done (T300). - isStopped: whether he stopped it himself; what ends with it is his doing too.
+    public mutating func look(_ jobs: [Job], living: Set<JobKey>, gone: Set<JobKey> = [], shortest: TimeInterval, now: Date, isTold: (Job) -> Bool = { _ in true },
+                              isStopped: (JobKey) -> Bool) -> [Job] {
         let before = last.values
         last = Dictionary(jobs.filter { !gone.contains($0.key) }.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
-        let ended = before.filter { gone.contains($0.key) || !living.contains($0.key) }
+        let over = before.filter { gone.contains($0.key) || !living.contains($0.key) }, untold = over.filter { !isTold($0) }
+        let ended = over.filter { !untold.contains($0) }
+        defer { for job in untold { last[job.key] = job } }
         if ended.contains(where: { isStopped($0.key) }) {
             quietSince = now
             return []
@@ -70,6 +74,9 @@ public struct JobEnds: Sendable, Equatable {
         quietSince = now
         return heard.sorted { $0.key.started < $1.key.started }
     }
+
+    /// Whether it still has an end to tell of.
+    public func knows(_ key: JobKey) -> Bool { last[key] != nil }
 
     /// An agent ended its own job: what stands around that job ends now too, and none of it is heard.
     public mutating func hush(at now: Date) { quietSince = now }

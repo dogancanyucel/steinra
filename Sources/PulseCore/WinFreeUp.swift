@@ -134,6 +134,35 @@ public enum WinFreeUp {
         rows.filter { $0.note == .suggested }.reduce(0) { $0 + $1.program.bytes }
     }
 
+    /// A program and how much of its memory Windows has compressed or moved into the page file.
+    public struct Paged: Sendable, Equatable {
+        public var row: Row, bytes: UInt64
+    }
+
+    /// What one process holds there. It is asked every two minutes, and Windows gives the number of one that has ended to another program meanwhile, which stood there with the other
+    /// one's gigabytes and a Quit beside them: with its start (`WinProgram.starts`) it is that process alone.
+    public struct Held: Sendable, Equatable {
+        public var bytes: UInt64, started: Double?
+        public init(bytes: UInt64, started: Double? = nil) { self.bytes = bytes; self.started = started }
+    }
+
+    /// Whose memory that is, the most first (T301, the Mac's `RunningList.swapped`, T293): Windows brings none of it back by itself; its program does, by using it or by its end.
+    /// - held: by process, as `PagedMemory` read it.
+    public static func paged(_ rows: [Row], held: [UInt32: Held]) -> [Paged] {
+        let all = rows.map { row in
+            Paged(row: row, bytes: row.program.pids.reduce(0) { n, pid in n + (held[pid].flatMap { $0.started == row.program.starts[pid] ? $0.bytes : nil } ?? 0) })
+        }
+        return Array(all.filter { $0.bytes >= RunningList.swapFloor }.sorted { $0.bytes != $1.bytes ? $0.bytes > $1.bytes : $0.row.program.name < $1.row.program.name }.prefix(RunningList.swapRows))
+    }
+
+    /// What of his runs in a program now, for the question before it goes and once more after his yes (T302): a chat before a job, for with the chat its jobs go too.
+    /// - sessions, jobs: `WinWork.hosts` of each; nil while they could not be read: not known, which is not "none".
+    public static func work(in p: WinProgram, sessions: Set<UInt32>?, jobs: Set<UInt32>?) -> Note? {
+        guard let sessions, let jobs else { return .mayRunAJob }
+        if !sessions.isDisjoint(with: p.pids) { return .endsClaudeSessions }
+        return jobs.isDisjoint(with: p.pids) ? nil : .mayRunAJob
+    }
+
     static func quitNote(_ p: WinProgram, windowsFolder: String, ownName: String) -> (canQuit: Bool, note: Note?) {
         if p.name.lowercased() == ownName.lowercased() { return (false, .keptRunning) }
         if p.plainName == "claude" { return (false, .endsClaudeSessions) }

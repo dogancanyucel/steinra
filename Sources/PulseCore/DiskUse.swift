@@ -150,7 +150,8 @@ public enum DiskUseRules {
         // T137: what lies in a folder the owner added is his; nothing tells whether it is still wanted.
         // T140: an emulator holds its installed apps and sign-ins, which do not come back (owner 2026-12-15: never ticked).
         // T256: a closed chat may have left the only copy of something there. Asked on 2026-12-23, two chats of four found one: a finished film, a saved game.
-        case .archives, .oldFiles, .renders, .snapshots, .trash, .aiModels, .ownFolders, .androidEmulators, .claudeChats: return false
+        // T306: macOS's crash symbols are macOS's own, and deleting them is for good.
+        case .archives, .oldFiles, .renders, .snapshots, .trash, .aiModels, .ownFolders, .androidEmulators, .claudeChats, .crashSymbols: return false
         case .simulators: return use.state == .leftover
         // T135 (owner 2026-12-15: unticked unless the use rules say unused): an engine version is ticked only when no
         // project names it and its own data folder was not written for weeks; it goes to the Trash, not for good.

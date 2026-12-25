@@ -52,7 +52,7 @@ func raise(_ alert: Alert) {
     // A measuring copy's alerts are his Steinra's too: told once, by his, into one log.
     guard !measuringCopy else { return }
     logAlert(alert)
-    showToast(title: alert.titleText, body: alert.bodyText, page: WinToast.page(for: alert.kind))
+    showToast(title: alert.titleText, body: alert.bodyText, page: WinToast.page(for: alert))
 }
 
 private enum Toasts {

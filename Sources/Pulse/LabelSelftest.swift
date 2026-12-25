@@ -53,6 +53,13 @@ enum LabelSelftest {
             .padding(12).frame(width: MenuPanel.width).background(Color(white: 0.13))
             .environment(\.pulseTheme, .glass).environment(\.colorScheme, .dark)
         ok = draw(row, "warning-row", dir) && ok
+        // T299: the night of 2026-12-25, a minute into the fall, and the same made by a chat's build.
+        let fall = DiskFall.Filling(free: 30_400_000_000, lost: 12_600_000_000, seconds: 60)
+        let filling = [DiskWriter.nobodySeen, .program(name: "java", of: "Turquoise Android", bytes: 6_200_000_000)].map { FillingWords(fall, total: 994_600_000_000, writer: $0) }
+        let fillingRow = FillingRow(title: filling[0].title, open: {})
+            .padding(12).frame(width: MenuPanel.width).background(Color(white: 0.13))
+            .environment(\.pulseTheme, .glass).environment(\.colorScheme, .dark)
+        ok = draw(fillingRow, "filling-row", dir) && ok
         // T25: a render 140 of 300 frames in after 10 min, and a heavy job with no past run.
         let now = Date()
         let render = RenderState(text: "name=s12_shore\npreset=final\nengine=unreal\nframes=300\npid=1\nstart=\(now.timeIntervalSince1970 - 600)")!
@@ -68,6 +75,7 @@ enum LabelSelftest {
         for (name, width, theme) in [("jobs-820", 820.0, PulseTheme.graphite), ("jobs-1040", 1040.0, .graphite)] {
             let page = VStack(alignment: .leading, spacing: 18) {
                 JobTiles(cards: cards, free: times.allDone(cards))
+                ForEach(filling, id: \.body) { FillingBand(words: $0) }
                 ChatCards(cards: cards, times: times, control: .shared, asking: JobAsking())
             }
             .padding(24).frame(width: width - 64).background(Neon.background).environment(\.pulseTheme, theme).environment(\.colorScheme, .dark)

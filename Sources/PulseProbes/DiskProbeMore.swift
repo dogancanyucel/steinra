@@ -234,7 +234,38 @@ extension DiskProbe {
         for i in group.items.indices {
             group.items[i].label = .plain((names[group.items[i].target] ?? "") + " · " + (group.items[i].target as NSString).abbreviatingWithTildeInPath)
         }
+        if let left = gradleTemp(home: home, now: now, runs: gradleRuns()) {
+            group.items.insert(left, at: group.items.firstIndex { names[$0.target] != "Gradle" } ?? group.items.endIndex)  // not words: a product's name
+            if group.note == .nothingCached { group.note = nil }
+        }
         return DiskRules.untickAskedFirst(group, home: home)
+    }
+
+    /// Whether a daemon of Gradle's runs now; nil when macOS gave no list.
+    static func gradleRuns() -> Bool? { ProcessProbe.shared.read().map { JobsProbe.buildHelpers($0).values.contains("Gradle") } }  // not words: a product's name
+
+    /// What Gradle left in its temporary folder (T300), in one row; nil while it is little.
+    static func gradleTemp(home: String, now: Date, runs: Bool?) -> DiskItem? {
+        let root = DiskRules.gradleTemp(home: home)
+        // Its second name: what a refused move to the Trash could not give its own name back, for Gradle had made a new one.
+        let there = [root, DiskRules.gradleTempInTrash(home: home)].filter { isFolder($0) && realPath($0) == realPath(home) + $0.dropFirst(home.count) }
+        let bytes = there.reduce(UInt64(0)) { $0 + Uninstaller.size(of: $1) }
+        guard bytes >= DiskRules.libraryCacheMinimumBytes else { return nil }
+        // The folder itself is changed by each file that comes: half a million need not be asked.
+        let use = DiskUse(runs == true ? .running("Gradle") : newestChange(root, depth: 0, now: now).map(DiskUseFact.used), now: now)  // not words: a product's name
+        return DiskItem(category: .devCaches, target: root, label: .plain("Gradle · " + (root as NSString).abbreviatingWithTildeInPath), paths: there, bytes: bytes,  // not words: a product's name
+                        ticked: runs != nil && DiskUseRules.ticked(.devCaches, use), use: use)
+    }
+
+    /// Under a name the Finder shows; back under its own where the Trash does not take it.
+    static func trashGradleTemp(_ path: String, home: String, actions: Actions) throws {
+        let shown = DiskRules.gradleTempInTrash(home: home)
+        guard path == DiskRules.gradleTemp(home: home), fileNumber(shown) == nil else { return try actions.moveToTrash(path) }
+        try FileManager.default.moveItem(atPath: path, toPath: shown)
+        do { try actions.moveToTrash(shown) } catch {
+            try? FileManager.default.moveItem(atPath: shown, toPath: path)
+            throw error
+        }
     }
 
     /// Every other app's folder in ~/Library/Caches of `DiskRules.libraryCacheMinimumBytes` or more, one row per app,

@@ -32,6 +32,8 @@ public struct JobCards: Sendable, Equatable {
         public var after: String?
         /// It has stood still in the order for so long that its agent may give up on it (`WorkControl.standsLong`).
         public var isLong = false
+        /// The memory a paused one holds, a render's script with it (T299); 0 while nobody can say, and while it is not paused.
+        public var holds: UInt64 = 0
 
         public var id: String {
             switch job {
@@ -114,7 +116,7 @@ public struct JobCards: Sendable, Equatable {
         let atGate = Set(line.compactMap { $0.client.flatMap { runs.clients[$0] } })
         var shown = Set<Int32>(), inLine: [Int32: RenderRun] = [:]
         for r in renders {
-            let steps = work.filter { $0.viaGate && $0.wrapper == r.id }, waits = r.state.atGate || runs.waiting.contains(r.id)
+            let steps = work.filter { $0.wrapper == r.id }, waits = r.state.atGate || runs.waiting.contains(r.id)
             let step = steps.count == 1 && !runs.isOwn(r.id) ? steps[0] : nil
             shown.insert(r.id)
             if let step { shown.insert(step.pid) }
@@ -122,7 +124,7 @@ public struct JobCards: Sendable, Equatable {
             if step == nil, waits, atGate.contains(r.id) { inLine[r.id] = r; continue }
             let found = owners.found(r.id)
             add(.render(r, step: step), step.map { standing($0.key) } ?? (waits ? .waiting : found.map { standing($0.key) } ?? .running),
-                owner: found?.owner, from: found?.name, key: step?.key ?? found?.key)
+                owner: found?.owner ?? step?.owner, from: found?.name ?? step.flatMap { $0.detail.isEmpty ? nil : $0.detail }, key: step?.key ?? found?.key)
         }
         for w in work where w.kind != .claudeSession && !shown.contains(w.pid) {
             add(.work(w), standing(w.key), owner: w.owner, from: w.detail.isEmpty ? nil : w.detail, key: w.key)
@@ -153,16 +155,18 @@ public struct JobCards: Sendable, Equatable {
             add(.heavy(lock), lock.running ? .running : .waiting, owner: found?.owner, from: found?.name)
         }
 
+        func use(_ row: Row) -> [(cpu: Double?, bytes: UInt64)] {
+            switch row.job {
+            case .work(let w): [(w.cpuPercent, w.bytes)]
+            case .render(let r, let step): (uses[r.id].map { [($0.cpuPercent, $0.bytes)] } ?? []) + (step.map { [($0.cpuPercent, $0.bytes)] } ?? [])
+            case .reserved(let r): [(nil, UInt64(max(0, r.usedGB) * Double(1 << 30)))]
+            case .waiting, .starting, .heavy: []
+            }
+        }
         func card(_ id: Card.ID, _ name: String, chat: WorkItem? = nil, project: String?, isFirst: Bool) -> Card {
-            let mine = (rows[id] ?? []).sorted { $0.order < $1.order }
-            let used = mine.flatMap { row -> [(cpu: Double?, bytes: UInt64)] in
-                switch row.job {
-                case .work(let w): [(w.cpuPercent, w.bytes)]
-                case .render(let r, let step): (uses[r.id].map { [($0.cpuPercent, $0.bytes)] } ?? []) + (step.map { [($0.cpuPercent, $0.bytes)] } ?? [])
-                case .reserved(let r): [(nil, UInt64(max(0, r.usedGB) * Double(1 << 30)))]
-                case .waiting, .starting, .heavy: []
-                }
-            } + (chat.map { [($0.cpuPercent, $0.bytes)] } ?? [])
+            var mine = (rows[id] ?? []).sorted { $0.order < $1.order }
+            for i in mine.indices where mine[i].standing == .paused { mine[i].holds = use(mine[i]).reduce(0) { $0 + $1.bytes } }
+            let used = mine.flatMap(use) + (chat.map { [($0.cpuPercent, $0.bytes)] } ?? [])
             let cpu = used.compactMap(\.cpu)
             return Card(id: id, name: name, chat: chat, state: chat.flatMap { states[$0.pid] }, rows: mine, project: project, isFirst: isFirst,
                         cpuPercent: cpu.isEmpty ? nil : cpu.reduce(0, +), bytes: used.reduce(0) { $0 + $1.bytes })

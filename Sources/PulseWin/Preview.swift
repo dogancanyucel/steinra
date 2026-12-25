@@ -10,7 +10,7 @@ import PulseWinProbes
 import WinSDK
 
 enum PreviewTarget: Equatable {
-    case mainWindow, settings, quit, warningAction, optimize, gameMode
+    case mainWindow, settings, quit, warningAction, optimize, gameMode, fillingJobs
     case chip(LabelItem)
     /// The Laptop rows' mode, GPU, refresh rate and keyboard light pills (T82), on an ASUS laptop only.
     case laptopMode(LaptopMode), laptopGPU(LaptopGPU), laptopScreen(LaptopScreen), laptopKeyboard(LaptopKeyboard)
@@ -30,6 +30,7 @@ enum PreviewTarget: Equatable {
         case .warningAction: 103
         case .optimize: 104
         case .gameMode: 105
+        case .fillingJobs: 106
         case .chip(let item): 110 + Int32(LabelItem.allCases.firstIndex(of: item) ?? 0)
         case .laptopMode(let mode): 120 + Int32(LaptopMode.allCases.firstIndex(of: mode) ?? 0)
         case .laptopGPU(let gpu): 125 + Int32(LaptopGPU.allCases.firstIndex(of: gpu) ?? 0)
@@ -50,7 +51,7 @@ enum PreviewTarget: Equatable {
     /// As `MainTarget.isLook`; its Quit ends the copy alone.
     var isLook: Bool {
         switch self {
-        case .mainWindow, .settings, .quit, .warningAction, .optimize, .chip, .gamerTick, .gamerPauseAll, .gamerTickAll, .gamerScrollUp, .gamerScrollDown: true
+        case .mainWindow, .settings, .quit, .warningAction, .fillingJobs, .optimize, .chip, .gamerTick, .gamerPauseAll, .gamerTickAll, .gamerScrollUp, .gamerScrollDown: true
         case .gameMode, .laptopMode, .laptopGPU, .laptopScreen, .laptopKeyboard, .gamerJobPause, .gamerJobStop, .gamerSave, .gamerQuit: false
         }
     }
@@ -62,6 +63,7 @@ enum PreviewTarget: Equatable {
         case .settings: t(.sidebarSettings)
         case .quit: tf(.panelQuitApp, ["app": ThisApp.name])
         case .warningAction: warnings.first == .disk ? t(.warnButtonCleanUp) : t(.warnButtonOptimize)
+        case .fillingJobs: RailPage.jobs.title
         case .optimize: t(.panelOptimize)
         case .gameMode: t(.gamerTitle) + ", " + t(gameModeOn ? .commonSelected : .commonNotSelected)
         case .chip(let item):
@@ -119,9 +121,9 @@ func previewScale(_ window: HWND?) -> Double {
                                points: previewHeight(scale:))
 }
 
-/// The panel's height in points for the current readings (the warning row comes and goes).
+/// The panel's height in points for the current readings (the notice rows come and go).
 func previewHeight(scale: Double) -> Double {
-    let warning = warnings.isEmpty ? 0.0 : 50
+    let warning = (warnings.isEmpty ? 0.0 : 50) + (fillingWords == nil ? 0 : 50)
     let row = 12 + 5 + 26 + 10.0
     let rows = laptopModel == nil ? 0 : 1 + (laptopModel?.hasGPUEco == true ? 1 : 0) + (laptopHighRate == nil ? 0 : 1)
         + (laptopModel?.canSetKeyboardLight == true ? 1 : 0)
@@ -206,36 +208,37 @@ func paintPreview(_ window: HWND) {
         drawTracked(context, chipText, chipFont, x: chip.x + 19 * k, y: chip.y, h: chip.h, tracking: 1 * k, memoryInk)
         y += 26 + 10
 
-        // The warning row, as the Mac's WarningRow: what is wrong and the one action that helps.
-        if let first = reasons.first {
+        /// A row as the Mac's WarningRow: what is wrong and the one action that helps.
+        func notice(_ reason: String, _ actionText: String, _ target: PreviewTarget) {
             let row = box(pad, y, inner, 40)
             canvas.fillRounded(row, radius: 10 * k, Ink.red, alpha: 0.14)
             canvas.strokeRounded(row, radius: 10 * k, Ink.red, alpha: 0.45, lineWidth: 1 * k)
             drawText(context, "\u{E7BA}", f(16, FW_NORMAL, Face.icons), box(pad + 12, y, 20, 40), DT_LEFT | DT_VCENTER, Ink.red)
-            let disk = first == .disk
-            let actionText = disk ? t(.warnButtonCleanUp) : t(.warnButtonOptimize)
             // The button gives way where the reason has no room at any size: Armenian's took four lines where three stand (T264).
             func actionBox(_ size: Int32) -> Box { let w = textWidth(context, actionText, f(size, FW_BOLD)) / k + 24; return box(pad + inner - 8 - w, y + 7, w, 26) }
             let actionSize = FontFit.size(13, smallest: 10) { size in
-                let room = actionBox(size).x / k - pad - 40 - 8, s = wrappedSize(context, first.text, f(FontFit.smallest(of: 12), FW_SEMIBOLD), width: room * k)
+                let room = actionBox(size).x / k - pad - 40 - 8, s = wrappedSize(context, reason, f(FontFit.smallest(of: 12), FW_SEMIBOLD), width: room * k)
                 return s.w <= room * k && s.h <= 36 * k
             }
             let action = actionBox(actionSize)
             // The reason takes what the button leaves; one line at 13 pt when it fits, else wrapped at 12, as the Mac's
             // row wraps (Turkish "Disk bos alani %15 altinda" was cut at "al" on one line, seen 2026-11-22).
             let words = box(pad + 40, y + 2, action.x / k - pad - 40 - 8, 36)
-            if textWidth(context, first.text, f(13, FW_SEMIBOLD)) <= words.w {
-                drawText(context, first.text, f(13, FW_SEMIBOLD), words, DT_LEFT | DT_VCENTER, Ink.white)
+            if textWidth(context, reason, f(13, FW_SEMIBOLD)) <= words.w {
+                drawText(context, reason, f(13, FW_SEMIBOLD), words, DT_LEFT | DT_VCENTER, Ink.white)
             } else {
                 // Smaller where a word or the lines have no room: Kannada's is 94 pt in 83 (T261).
-                let size = FontFit.size(12, smallest: FontFit.smallest(of: 12)) { let s = wrappedSize(context, first.text, f($0, FW_SEMIBOLD), width: words.w); return s.w <= words.w && s.h <= words.h }
-                drawWrapped(context, first.text, f(size, FW_SEMIBOLD), words, Ink.white)
+                let size = FontFit.size(12, smallest: FontFit.smallest(of: 12)) { let s = wrappedSize(context, reason, f($0, FW_SEMIBOLD), width: words.w); return s.w <= words.w && s.h <= words.h }
+                drawWrapped(context, reason, f(size, FW_SEMIBOLD), words, Ink.white)
             }
             canvas.fillRounded(action, radius: 13 * k, Ink.red, alpha: 0.30)
             drawText(context, actionText, f(actionSize, FW_BOLD), action, DT_CENTER | DT_VCENTER, Ink.red)
-            targets.append((action, .warningAction))
+            targets.append((action, target))
             y += 40 + 10
         }
+        // The one that is over in minutes first.
+        if let fillingWords { notice(fillingWords.title, RailPage.jobs.title, .fillingJobs) }
+        if let first = reasons.first { notice(first.text, t(first == .disk ? .warnButtonCleanUp : .warnButtonOptimize), .warningAction) }
 
         // Four gauges, as the Mac's: RAM, CPU, GPU, temperature; the last 10 minutes under each.
         let cellW = (inner - 8) / 2
@@ -504,6 +507,9 @@ func activate(_ target: PreviewTarget) {
         ownerQuits()
     case .warningAction:
         showPage(warnings.first?.page ?? .freeUp)
+        showMain()
+    case .fillingJobs:
+        showPage(.jobs)
         showMain()
     case .optimize:
         showPage(.freeUp)

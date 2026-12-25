@@ -22,6 +22,10 @@ public struct WinProcess: Sendable, Equatable {
     /// Windows' number of the start, growing with each process since the PC came up, whatever the clock was set to; nil where Windows
     /// did not give it.
     public var order: UInt64?
+    /// A build tool's daemon, and one that builds for a client now: its `ppid` is that client's then, younger than itself (`BuildDaemons.lend`, T303).
+    public var isBuildDaemon = false, isLent = false
+    /// What it has written and read since it started, to files and through pipes alike (`WinDiskWriters`); 0 when unread.
+    public var written: UInt64 = 0, read: UInt64 = 0
 
     public init(pid: Int32, ppid: Int32, path: String, cpuNanos: UInt64 = 0, bytes: UInt64 = 0, started: Date? = nil,
                 isSuspended: Bool = false, isHeld: Bool? = nil, order: UInt64? = nil) {
@@ -33,6 +37,7 @@ public struct WinProcess: Sendable, Equatable {
     /// Started after `child`, so it only took the pid of the child's real parent. By Windows' numbers, by the clock only where one is missing:
     /// set back, it cut a job off from the shell that had started it (T205) and made a stranger the parent of an orphan (T223).
     func isYounger(than child: WinProcess) -> Bool {
+        if child.isLent { return false }
         if let a = order, let b = child.order { return a > b }
         guard let a = started, let b = child.started else { return false }
         return a > b
@@ -66,9 +71,10 @@ public enum WinWork {
     /// Programs that pass their input on (the Mac's `ActiveWork.filters`), as Git Bash and cmd name them: fed by a pipe
     /// they are no job (T183).
     static let filters: Set<String> = Set(ActiveWork.filters.map { $0 + ".exe" }).union(["gawk.exe", "findstr.exe", "more.com"])
-    /// A script's pause between two looks (the Mac's `ActiveWork.waits`): no job, whatever started it. Git Bash's `sleep`
-    /// first reached `command` with T189; before, its dead parent kept it out.
-    static let waits: Set<String> = Set(ActiveWork.waits.map { $0 + ".exe" })
+    /// What only waits is no job, whatever started it: a script's pause between two looks (the Mac's `ActiveWork.waits`), and `tail`, which waits for a file's next
+    /// line and never ends. One whose chat had closed stood on My jobs for hours at 0 % and 0 MB, "end not known yet", and a job put behind it in the order had no end to
+    /// wait for (T306). Git Bash's `sleep` first reached `command` with T189; before, its dead parent kept it out.
+    static let waits: Set<String> = Set(ActiveWork.waits.map { $0 + ".exe" }).union(["tail.exe"])
 
     public static func isRelay(_ path: String) -> Bool { relays.contains(exe(path)) }
 
@@ -347,8 +353,8 @@ public enum WinWork {
             if let known = commandRead[p.pid] { return known }
             let name = exe(p.path)
             var found: Origin?
-            // Git Bash starts its own programs by fork and exec, and the forked bash exits at once: `tail -f log &`, a
-            // pipeline's half, `timeout 60 tail`, msys `make` all have a dead parent (measured 2026-12-19, 11 of 11
+            // Git Bash starts its own programs by fork and exec, and the forked bash exits at once: `rsync a b &`, a
+            // pipeline's half, `timeout 60 rsync`, msys `make` all have a dead parent (measured 2026-12-19, 11 of 11
             // shapes; a Windows program keeps its bash). Such a program is a shell's; `origin` finds its session by
             // its folder, and one outside every session's folder (the owner's own Git Bash window) stays unlisted (T189).
             // A loose job whose own starter is gone (`cmd /c start /b python x.py`, PowerShell's `Start-Process`) is
@@ -360,8 +366,8 @@ public enum WinWork {
                !ActiveWork.isInteractive(displayName(p.path).lowercased()), !interactive.contains(name),
                !isClaude(p), !isClaudeApp(p.path), isOldEnough(p),
                !isSessionMachinery(p, arguments: args, home: home), !isAppHelper(ancestors(p), isClaude: isClaude),
-               // `bash run.sh | tail -1`: the script is a shell, never a row, and its tail is no job - paused by the order,
-               // it would have stalled the script (the Mac's cc0839e7). A `tail -f log` reads no pipe: a command.
+               // `bash run.sh | grep x`: the script is a shell, never a row, and its grep is no job - paused by the order,
+               // it would have stalled the script (the Mac's cc0839e7). A `rg x` over a folder reads no pipe: a command.
                !(filters.contains(name) && readsPipe(p.pid)) {
                 let from = origin(p)
                 // An interpreter with nothing to run, in a terminal of the owner's, is a prompt he types into, like vim (the

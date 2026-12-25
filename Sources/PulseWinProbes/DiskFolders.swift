@@ -67,7 +67,8 @@ public enum DiskFolders {
     /// when Windows gave no list (an engine is then never called unused while it may run, T176).
     public static func scan(_ places: Places, running: Set<String>, programPaths: [String]? = nil, now: Date = Date(),
                             categories: [WinDiskCategory] = WinDiskCategory.allCases, ownFolders: [String] = [],
-                            emulators: () -> [AIModels.RunningCommand]? = emulatorProcesses, claudeTemp: (Places) -> ClaudeTemp.Now? = claudeNow) -> [WinDiskGroup] {
+                            emulators: () -> [AIModels.RunningCommand]? = emulatorProcesses, claudeTemp: (Places) -> ClaudeTemp.Now? = claudeNow,
+                            gradleRuns: () -> Bool? = gradleRuns) -> [WinDiskGroup] {
         var groups: [WinDiskGroup] = []
         for category in categories {
             if category == .ownFolders { groups.append(self.ownFolders(ownFolders, places, now: now)); continue }
@@ -108,6 +109,7 @@ public enum DiskFolders {
                                              && isItself(root.path),
                                          use: use))
             }
+            if category == .devCaches, let left = gradleTemp(places, now: now, runs: gradleRuns) { items.append(left) }
             items = WinDiskRules.ordered(items)
             if note == nil, items.isEmpty {
                 note = category == .temp && sawOne ? .nothingOldEnough : category == .crashReports ? .noCrashReports : .nothingCached
@@ -311,11 +313,16 @@ public enum DiskFolders {
                                         ownFolders: () -> [String] = { [] },
                                         emulators: () -> [AIModels.RunningCommand]? = emulatorProcesses,
                                         programs readPrograms: () -> [WinProgram]? = RunningPrograms.read,
-                                        claudeTemp: (Places) -> ClaudeTemp.Now? = claudeNow) -> [DiskFailure] {
+                                        claudeTemp: (Places) -> ClaudeTemp.Now? = claudeNow, gradleRuns: () -> Bool? = gradleRuns) -> [DiskFailure] {
         var failures: [DiskFailure] = []
         /// The program that opened a cache since the scan called it not in use. Asked anew for each row whose program matters: the rows before it may have taken
         /// minutes, and one opened meanwhile had its cache moved from under it (T251).
         func heldSince(_ item: WinDiskItem) -> DiskProblem? {
+            // Whatever he answered: a build that works needs what lies there now.
+            if item.category == .devCaches, item.paths == [WinDiskRules.gradleTemp(home: places.home)] {
+                guard let runs = gradleRuns() else { return .refused(.processesUnread) }
+                return runs ? .refused(.appRunning("Gradle")) : nil  // not words: a product's name
+            }
             // The scan saw it run and he answered the question that said so. "Last used three days ago" is no yes to a cache whose program
             // runs by now (T213, the Mac's T206).
             guard item.use.fact?.saysItRuns != true, let first = item.paths.first, let cut = first.lastIndex(of: "\\") else { return nil }

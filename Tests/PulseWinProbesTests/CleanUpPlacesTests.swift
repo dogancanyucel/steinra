@@ -52,6 +52,51 @@ import WinSDK
     }
     func program(_ name: String) -> WinProgram { WinProgram(name: name, path: "C:\\x\\" + name, pids: [1], bytes: 0, hasWindow: false, isForeground: false) }
 
+    // MARK: Gradle's temporary folder
+
+    /// T308 (the Mac's T300): 5,625 files in 13 days here, half a million in four months on the Mac, on no row of the page.
+    @Test func whatGradleLeavesIsOneRowAndGoesAsOneFolder() throws {
+        defer { clean() }
+        let root = places.home + "\\.gradle\\.tmp", later = now.addingTimeInterval(40 * 86_400)
+        func row(_ runs: Bool?, at: Date? = nil) -> WinDiskItem? { DiskFolders.gradleTemp(places, now: at ?? now) { runs } }
+        for n in 0..<3 { try file(root + "\\gradle-worker-classpath\(n)txt", bytes: 2_000_000) }
+        #expect(row(false) == nil, "6 MB are no row")
+        for n in 3..<6 { try file(root + "\\gradle-worker-classpath\(n)txt", bytes: 2_000_000) }
+        let fresh = try #require(row(false))
+        #expect(fresh.paths == [root] && fresh.bytes == 12_000_000 && !fresh.ticked && fresh.label == .plain("Gradle · %USERPROFILE%\\.gradle\\.tmp"))
+        #expect(DiskFolders.scan(places, running: [], programPaths: [], now: now, categories: [.devCaches], gradleRuns: { false }).first?.items.map(\.paths) == [[root]])
+        let old = try #require(row(false, at: later)), works = try #require(row(true, at: later))
+        #expect(old.ticked && row(nil, at: later)?.ticked == false, "nobody can say whether it works")
+        #expect(!works.ticked && works.use.fact == .running("Gradle"))
+        func move(_ item: WinDiskItem, _ runs: Bool?) -> [DiskFailure] { DiskFolders.moveToRecycleBin([item], places, now: later, gradleRuns: { runs }) }
+        #expect(move(old, true).first?.problems == [.refused(.appRunning("Gradle"))] && move(old, nil).first?.problems == [.refused(.processesUnread)])
+        #expect(move(works, true).first?.problems == [.refused(.appRunning("Gradle"))], "his yes to a row in use does not take it from a build that works")
+        try #require(fm.fileExists(atPath: root))
+        #expect(move(old, false).isEmpty && !fm.fileExists(atPath: root))
+        #expect(TestRecycleBin.items().map(\.original).filter { $0.lowercased().contains(id.lowercased()) } == [root], "one entry of the Recycle Bin, not six")
+        // A junction in its place leads to something of his.
+        try file(places.home + "\\Mine\\big.bin", bytes: 12_000_000)
+        try junction(root, to: places.home + "\\Mine")
+        #expect(row(false) == nil && move(old, false).first?.problems == [.outsideTheSafeFolders(root)] && fm.fileExists(atPath: places.home + "\\Mine\\big.bin"))
+        #expect(DiskFolders.offeredElsewhere(places).contains(root), "no folder of his, and no large file, lies in it")
+        // Gradle's whole folder kept elsewhere through a junction: told with its size as every cache is, never ticked, and nothing is moved out of there.
+        var moved = places
+        moved.home = base + "\\Moved"
+        try file(base + "\\Elsewhere\\.tmp\\a.bin", bytes: 12_000_000)
+        try junction(moved.home + "\\.gradle", to: base + "\\Elsewhere")
+        let there = try #require(DiskFolders.gradleTemp(moved, now: later) { false })
+        #expect(there.bytes == 12_000_000 && there.use.state == old.use.state && !there.ticked)
+        #expect(DiskFolders.moveToRecycleBin([there], moved, now: later, gradleRuns: { false }).first?.problems == [.outsideTheSafeFolders(there.paths[0])])
+    }
+
+    /// A `java` that Windows does not let be looked into (one run as administrator) may be Gradle's daemon: taken for none, its folder went from under a build.
+    @Test func aJavaNobodyCanLookIntoMayBeGradles() {
+        let daemon = ["java", "org.gradle.launcher.daemon.bootstrap.GradleDaemon", "9.4.1"], other = ["java", "-jar", "minecraft.jar"]
+        #expect(DiskFolders.gradleRuns(javas: []) == false && DiskFolders.gradleRuns(javas: [other]) == false)
+        #expect(DiskFolders.gradleRuns(javas: [other, nil]) == nil && DiskFolders.gradleRuns(javas: [nil, daemon]) == true)
+        #expect(DiskFolders.gradleRuns(javas: [["java", "org.jetbrains.kotlin.daemon.KotlinCompileDaemon"]]) == false)
+    }
+
     // MARK: an emulator's folder
 
     /// His user folder was renamed: `path=` leads nowhere, and the emulator starts from `path.rel=`. Read by the whole path alone it went for good without its `.ini`,

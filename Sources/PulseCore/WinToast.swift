@@ -20,6 +20,11 @@ public enum WinToast {
         }
     }
 
+    /// While the disk fills up he looks for who writes; full, for what can go (the Mac's T299).
+    public static func page(for alert: Alert) -> RailPage {
+        if case .diskFilling = alert.facts { .jobs } else { page(for: alert.kind) }
+    }
+
     /// Windows' generic toast: a bold title and the body under it, in the app's language (`lang` lets Windows pick the
     /// script's font and direction); a click hands Steinra `launch(page)`.
     public static func xml(title: String, body: String, language: String, opens page: RailPage) -> String {

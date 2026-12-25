@@ -7,6 +7,39 @@ import WinSDK
 /// My jobs' readings on this machine (T51): the raw process walk against Windows' own Toolhelp list, and Pause, Resume,
 /// folder and arguments on a throwaway busy PowerShell.
 @Suite(.serialized) struct WorkProbeTests {
+    /// T303: a build's client and its daemon are the two ends of one connection. Both ends of this one are this process's.
+    @Test func windowsNamesBothEndsOfAConnection() async throws {
+        let server = try WinTestServer { _ in Data("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok".utf8) }, me = Int32(bitPattern: GetCurrentProcessId())
+        var place = sockaddr_in()
+        place.sin_family = ADDRESS_FAMILY(AF_INET)
+        place.sin_addr.S_un.S_addr = UInt32(0x7F00_0001).bigEndian
+        place.sin_port = server.port.bigEndian
+        let client = socket(AF_INET, SOCK_STREAM, 0)
+        defer { closesocket(client) }
+        let joined = withUnsafePointer(to: &place) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(client, $0, Int32(MemoryLayout<sockaddr_in>.size)) } }
+        try #require(joined == 0)
+        let mine = WorkProbe.connections()[me] ?? [], out = try #require(mine.first { $0.other == server.port })
+        #expect(mine.contains(.init(own: server.port, other: out.own)), "the server's end of it: \(mine)")
+        #expect(WorkProbe.connections()[4_242_424] == nil)
+    }
+
+    /// Told by its arguments, which are read once: it is that daemon for all its life.
+    @Test func aBuildToolsDaemonIsKnownByWhatItRuns() throws {
+        func start(_ word: String) throws -> Process {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "C:\\Windows\\System32\\findstr.exe")
+            p.arguments = [word]
+            (p.standardInput, p.standardOutput) = (Pipe(), FileHandle.nullDevice)
+            try p.run()
+            return p
+        }
+        let daemon = try start("org.gradle.launcher.daemon.bootstrap.GradleDaemon"), other = try start("GradleDaemon")
+        defer { daemon.terminate(); other.terminate() }
+        let key = WorkProbe.key(Int32(daemon.processIdentifier))
+        #expect(WorkProbe.buildTool(key) == "Gradle" && WorkProbe.buildTool(key) == "Gradle")
+        #expect(WorkProbe.buildTool(WorkProbe.key(Int32(other.processIdentifier))) == nil)
+    }
+
     /// The offsets read from SYSTEM_PROCESS_INFORMATION give this process its own pid, its Toolhelp parent, its path, a
     /// start time in the past and CPU time used: a wrong offset breaks one of them.
     @Test func processesMatchWindowsOwnList() throws {
@@ -31,6 +64,41 @@ import WinSDK
         // A client writes its key into the gate's file as it reads it of itself: to the last digit the one the list has (T223, G3-1).
         let written = try JSONDecoder().decode(JobKey.self, from: JSONEncoder().encode(WorkProbe.key(me)))
         #expect(written == JobKey(pid: me, started: row.started))
+    }
+
+    /// T308: csrss runs in every sign-in and opens for no user: left out of the rows, and handed over by its name with what it wrote.
+    @Test func aProgramWindowsDoesNotOpenIsHandedOverByItsName() throws {
+        var closed: [WinProcess] = []
+        let rows = try #require(WorkProbe.read(closed: { closed.append($0) }))
+        let one = try #require(closed.first { $0.path == "csrss.exe" }, "\(closed.map(\.path))")
+        #expect(one.started != nil && one.read > 0 && !rows.contains { $0.pid == one.pid })
+        #expect(closed.allSatisfy { !$0.path.isEmpty && !$0.path.contains("\\") } && rows.allSatisfy { $0.path.contains("\\") })
+    }
+
+    /// T308: Windows counts with a program's writes what it puts into a file and what it hands on through a pipe, which the other end has read then (`WinDiskWriters`).
+    @Test func aRowSaysWhatWasWrittenAndRead() throws {
+        let me = Int32(GetCurrentProcessId()), size = 24 << 20
+        func row(_ pid: Int32) throws -> WinProcess { try #require(WorkProbe.read()?.first { $0.pid == pid }) }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("written-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let before = try row(me)
+        try Data(count: size).write(to: file)
+        let after = try row(me)
+        #expect(after.written >= before.written + UInt64(size), "a file")
+        // cmd's own `type`, whose output this test reads; then it waits for a line.
+        let p = Process(), input = Pipe(), output = Pipe()
+        p.executableURL = URL(fileURLWithPath: "C:\\Windows\\System32\\cmd.exe")
+        p.arguments = ["/d", "/c", "type", file.path.replacingOccurrences(of: "/", with: "\\"), "&", "set", "/p", "x="]
+        (p.standardInput, p.standardOutput, p.standardError) = (input, output, FileHandle.nullDevice)
+        try p.run()
+        defer { try? input.fileHandleForWriting.close(); if p.isRunning { p.terminate() } }
+        var got = 0
+        while got < size, case let part = output.fileHandleForReading.availableData, !part.isEmpty { got += part.count }
+        try #require(got >= size)
+        let typed = try row(Int32(p.processIdentifier)), read = try row(me)
+        #expect(typed.written >= UInt64(size) && typed.read >= UInt64(size), "through the pipe: \(typed.written), from the file: \(typed.read)")
+        #expect(typed.written < 2 * UInt64(size), "nothing twice")
+        #expect(read.read >= after.read + UInt64(size), "and this end has read it")
     }
 
     /// T276: My jobs says of a program what Free up memory and Task Manager say. Half a gigabyte Windows has promised this very process, and no one has touched, is none of it.

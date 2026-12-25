@@ -225,9 +225,6 @@ import Testing
         let pressure = Alert(kind: .pressure, key: "pressure", facts: .pressure(redSeconds: 30, biggest: nil), time: now)
         #expect(pressure.bodyText(.windows).hasPrefix("Memory pressure has been red for 30 sec — under 7% of memory is available"))
         #expect(pressure.bodyText(.windows).contains("page file") && !pressure.bodyText(.windows).contains("macOS"))
-        // T286: the line hangs on the PC, so an alert keeps the one it was told by; the one above is from before, told by 7 %.
-        let squeezed = Alert(kind: .pressure, key: "pressure", facts: .pressure(redSeconds: 30, biggest: nil, floorPercent: 4), time: now)
-        #expect(squeezed.bodyText(.windows).hasPrefix("Memory pressure has been red for 30 sec — under 4% of memory is available"))
         #expect(pressure.bodyText(.mac).contains("macOS"))
         let disk = Alert(kind: .disk, key: "disk", facts: .disk(percentFree: 9, free: 45_000_000_000, total: 500_000_000_000), time: now)
         #expect(disk.titleText(.windows) == "The system disk is 9% free")
@@ -277,6 +274,17 @@ import Testing
     @Test func diskGrowthIsUsedSpaceEndMinusStart() {
         let r = build(minutes(1001))   // free falls 0.001 GB a minute
         #expect(r.disk.usedGrowthGB == 1)
+    }
+
+    /// T299: until 2026-12-25 the log's free space had in it what macOS could purge, some 50 GB. The week of the change must not tell of 50 GB of new files.
+    @Test func freeSpaceCountedTwoWaysIsNoGrowth() {
+        var recs = minutes(1001)
+        for i in 600..<1001 { recs[i].diskFree! -= 50; recs[i].diskNow = true }
+        let r = build(recs)
+        #expect(r.disk.usedGrowthGB == 0.4 && r.disk.usedGrowthSeconds == 400 * 60, "since the new count began")
+        #expect(r.disk.freeGB == recs[1000].diskFree)
+        recs[1000].diskNow = nil
+        #expect(build(recs).disk.usedGrowthGB == 51, "one way from end to end, as on Windows")
     }
 
     /// Owner, 2026-11-14: "weekly raport olmayan seyler soyluyor" — with 7.4 h recorded it said "+7.8 GB this week".

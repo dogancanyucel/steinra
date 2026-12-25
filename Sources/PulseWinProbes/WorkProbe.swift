@@ -42,14 +42,16 @@ public enum WorkProbe {
     enum Layout {
         static let next = 0x00, threads = 0x04, ownInMemory = 0x08, createTime = 0x20, userTime = 0x28, kernelTime = 0x30
         static let inMemory = 0x90
-        static let pid = 0x50, parent = 0x58, session = 0x64, firstThread = 0x100
+        static let nameLength = 0x38, name = 0x40
+        static let pid = 0x50, parent = 0x58, session = 0x64, readBytes = 0xE8, writtenBytes = 0xF0, firstThread = 0x100
         static let threadSize = 0x50, threadState = 0x44, waitReason = 0x48
     }
 
     /// Every process in this sign-in session whose path Windows gives (other users' and services' are left out, as
     /// the Mac keeps to the owner's uid). nil when Windows does not answer (T108): an empty list would read as every
     /// job ended.
-    public static func read() -> [WinProcess]? {
+    /// - closed: gets those of the session whose path Windows refuses (one run as administrator), by the file name the system's list has.
+    public static func read(closed: (WinProcess) -> Void = { _ in }) -> [WinProcess]? {
         var out: [WinProcess] = []
         var memo = paths.withLock { $0 }
         let answered = walk { pid, suspended, field in
@@ -58,19 +60,79 @@ public enum WorkProbe {
             // A Windows process never execs another program, so its name cannot change: name 0. A refusal ("") is kept
             // too: a process Windows will not open for this user (an elevated one) refuses for its whole life.
             let path = started.map { memo.path(pid: pid, started: $0, name: 0) { imagePath(pid) } ?? "" } ?? imagePath(pid)
-            guard !path.isEmpty else { return true }
-            out.append(WinProcess(pid: pid, ppid: Int32(truncatingIfNeeded: field(Layout.parent)), path: path,
-                                  cpuNanos: UInt64(signed(Layout.userTime) + signed(Layout.kernelTime)) * 100,
-                                  bytes: UInt64(field(Layout.ownInMemory)),
-                                  started: started, isSuspended: suspended.all, isHeld: suspended.held))
+            var row = WinProcess(pid: pid, ppid: Int32(truncatingIfNeeded: field(Layout.parent)), path: path.isEmpty ? imageName(field) : path,
+                                 cpuNanos: UInt64(signed(Layout.userTime) + signed(Layout.kernelTime)) * 100,
+                                 bytes: UInt64(field(Layout.ownInMemory)),
+                                 started: started, isSuspended: suspended.all, isHeld: suspended.held)
+            (row.written, row.read) = (UInt64(field(Layout.writtenBytes)), UInt64(field(Layout.readBytes)))
+            if path.isEmpty { closed(row) } else { out.append(row) }
             return true
         }
         guard answered else { return nil }
         memo.endRead()
         paths.withLock { $0 = memo }
         readOrders(&out)
+        var ends: [Int32: Set<BuildDaemons.Link>]?
+        return BuildDaemons.lend(out, tool: buildTool) { pid in
+            let known = ends ?? connections()
+            ends = known
+            return known[pid] ?? []
+        }
+    }
+
+    /// A UNICODE_STRING whose text lies in the same answer, valid during the walk.
+    private static func imageName(_ field: (Int) -> UInt) -> String {
+        let length = Int(field(Layout.nameLength) & 0xFFFF)
+        guard length > 0, let text = UnsafeRawPointer(bitPattern: field(Layout.name)) else { return "" }
+        return String(decoding: UnsafeRawBufferPointer(start: text, count: length).bindMemory(to: UInt16.self), as: UTF16.self)
+    }
+
+    /// Which build tool's daemon a `java` program is; the same all its life, so it is asked once (T303).
+    static func buildTool(_ key: JobKey) -> String? {
+        if let known = buildTools.withLock({ $0[key] }) { return known.isEmpty ? nil : known }
+        guard let words = arguments(key.pid) else { return nil }
+        let tool = BuildHelpers.tool(arguments: words) ?? ""
+        buildTools.withLock { if $0.count > 256 { $0 = [:] }; $0[key] = tool }
+        return tool.isEmpty ? nil : tool
+    }
+    private static let buildTools = Mutex<[JobKey: String]>([:])
+
+    /// The open connections of every program, by their ports alone: Windows names the process at each end in one call for IPv4 and one for IPv6. Asked only while a build tool's daemon
+    /// runs. Empty when Windows does not say.
+    static func connections() -> [Int32: Set<BuildDaemons.Link>] {
+        guard let ask = tcpTable else { return [:] }
+        var out: [Int32: Set<BuildDaemons.Link>] = [:]
+        // MIB_TCPROW_OWNER_PID and MIB_TCP6ROW_OWNER_PID, by offset: a count, then the rows.
+        for (family, row, state, own, other, owner) in [(ULONG(AF_INET), 24, 0, 8, 16, 20), (ULONG(AF_INET6), 56, 48, 20, 44, 52)] {
+            var size: DWORD = 0
+            _ = ask(nil, &size, false, family, 4, 0)  // TCP_TABLE_OWNER_PID_CONNECTIONS
+            // The table grows between the two calls: asked again with more room, a few times at most.
+            for _ in 0..<4 where size > 0 && size < 1 << 24 {
+                size += DWORD(16 * row)
+                let table = UnsafeMutableRawPointer.allocate(byteCount: Int(size), alignment: 8)
+                defer { table.deallocate() }
+                let answer = ask(table, &size, false, family, 4, 0)
+                if answer == DWORD(ERROR_INSUFFICIENT_BUFFER) { continue }
+                guard answer == DWORD(NO_ERROR) else { break }
+                for i in 0..<Int(table.load(as: DWORD.self)) {
+                    let at = table + 4 + i * row
+                    func word(_ offset: Int) -> UInt32 { (at + offset).loadUnaligned(as: UInt32.self) }
+                    func port(_ offset: Int) -> UInt16 { UInt16(truncatingIfNeeded: word(offset)).byteSwapped }
+                    guard word(state) == 5 else { continue }  // MIB_TCP_STATE_ESTAB
+                    out[Int32(bitPattern: word(owner)), default: []].insert(.init(own: port(own), other: port(other)))
+                }
+                break
+            }
+        }
         return out
     }
+
+    private typealias TCPTable = @convention(c) (UnsafeMutableRawPointer?, UnsafeMutablePointer<DWORD>?, WindowsBool, ULONG, Int32, ULONG) -> DWORD
+    /// iphlpapi's GetExtendedTcpTable, taken by name as ntdll's calls are.
+    private static let tcpTable: TCPTable? = {
+        guard let library = withWide("iphlpapi.dll", { LoadLibraryExW($0, nil, DWORD(LOAD_LIBRARY_SEARCH_SYSTEM32)) }), let call = GetProcAddress(library, "GetExtendedTcpTable") else { return nil }
+        return unsafeBitCast(call, to: TCPTable.self)
+    }()
 
     /// Paths from the read before (`PathMemo`, the Mac's T145b): asking Windows each process's path every read made a
     /// read of 174 processes 9.6-13.2 ms, 4.4-7.2 ms with the memo (debug, 4 alternated pairs of 40 reads, T184,
@@ -210,8 +272,20 @@ public enum WorkProbe {
     }
     private static let said = Mutex<[JobKey: StartedBy]>([:])
 
+    /// The line the watchdog around a process was given to run (`BG_GUARD_CMD`, bg_guard.py), by which its render-run is found (T306): what bash hands on to a Windows program lies in that
+    /// one's own block. Read once: it never changes.
+    public static func guardLine(_ pid: Int32) -> String? {
+        let key = key(pid)
+        if let known = guardLines.withLock({ $0[key] }) { return known.isEmpty ? nil : known }
+        guard let all = environment(pid) else { return nil }
+        let line = all.first { $0.hasPrefix("BG_GUARD_CMD=") }.map { String($0.dropFirst(13)) } ?? ""
+        guardLines.withLock { if $0.count > 512 { $0 = [:] }; $0[key] = line }
+        return line.isEmpty ? nil : line
+    }
+    private static let guardLines = Mutex<[JobKey: String]>([:])
+
     /// A program that Git Bash starts is handed its environment by the Cygwin runtime and not by Windows, whose block then holds PATH, MSYSTEM and three more
-    /// (measured 2026-12-23): that says nothing, and never "no chat". Read as that, a `tail -f` or a `make` of a chat had no row on My jobs.
+    /// (measured 2026-12-23): that says nothing, and never "no chat". Read as that, an `rsync` or a `make` of a chat had no row on My jobs.
     static func said(in environment: [String]) -> StartedBy? {
         let said = StartedBy(environment: environment)
         return said == .noChat && !environment.contains { $0.uppercased().hasPrefix("USERPROFILE=") } ? nil : said  // not words: a variable every whole one has

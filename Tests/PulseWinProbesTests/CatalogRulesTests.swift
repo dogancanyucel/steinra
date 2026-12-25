@@ -41,6 +41,31 @@ import Testing
         #expect(Self.python(path: stub.path) == nil)
     }
 
+    /// T275: Windows' Setup carries no sentence that only the Mac says. What Windows' app may ask for is counted here anew, from the sources Package.swift builds on Windows; one left out would stand
+    /// on the screen as its key.
+    @Test func theSetupsCatalogsHoldEverySentenceWindowsCanAskFor() throws {
+        let path = ProcessInfo.processInfo.environment["Path"] ?? ProcessInfo.processInfo.environment["PATH"] ?? ""
+        let python = try #require(Self.python(path: path)), out = FileManager.default.temporaryDirectory.appendingPathComponent("catalogs-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: out) }
+        let run = InstalledApps.captured(python, "-I \"\(Self.repo.appendingPathComponent("scripts/strings.py").path)\" windows \"\(out.path)\"", tool: "strings.py", seconds: 60, folder: Self.repo.path)
+        guard case .success(let result) = run, result.code == 0 else { Issue.record("strings.py windows did not run: \(run)"); return }
+        func table(_ file: URL) throws -> [String: String] { try JSONDecoder().decode([String: String].self, from: Data(contentsOf: file)) }
+        let whole = Self.repo.appendingPathComponent("Resources/Strings"), english = try table(whole.appendingPathComponent("en.json")), kept = try table(out.appendingPathComponent("en.json"))
+        var asked: Set<String> = []
+        for target in ["PulseWin", "PulseWinProbes", "PulseGateWin", "PulseCore", "PulseText", "PulseStore", "PulseGateKit", "PulseWidgetData"] {
+            let folder = Self.repo.appendingPathComponent("Sources/" + target)
+            for case let file as URL in try #require(FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)) where file.pathExtension == "swift" && file.lastPathComponent != "StringKey.swift" {
+                for word in try String(contentsOf: file, encoding: .utf8).matches(of: /\.([a-z][A-Za-z0-9]+)/) where english[String(word.output.1)] != nil { asked.insert(String(word.output.1)) }
+            }
+        }
+        #expect(asked.count > 900 && asked.subtracting(kept.keys).isEmpty, "left out: \(asked.subtracting(kept.keys).sorted().prefix(5))")
+        #expect(kept.count <= english.count - 100 && kept.allSatisfy { english[$0.key] == $0.value }, "\(kept.count) of \(english.count)")
+        let files = try FileManager.default.contentsOfDirectory(atPath: out.path).sorted()
+        #expect(try files == FileManager.default.contentsOfDirectory(atPath: whole.path).filter { $0.hasSuffix(".json") && $0 != "notes.json" }.sorted())
+        let turkish = try table(whole.appendingPathComponent("tr.json")), keptTurkish = try table(out.appendingPathComponent("tr.json"))
+        #expect(keptTurkish == turkish.filter { kept[$0.key] != nil })
+    }
+
     @Test func everyCatalogPassesItsLanguagesRules() throws {
         let path = ProcessInfo.processInfo.environment["Path"] ?? ProcessInfo.processInfo.environment["PATH"] ?? ""
         let python = try #require(Self.python(path: path), "no Python on PATH: the catalogs' rules cannot be checked")

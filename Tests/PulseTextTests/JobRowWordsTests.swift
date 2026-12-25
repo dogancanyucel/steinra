@@ -5,6 +5,17 @@ import Testing
 
 /// T226: what a row and a card's head of My jobs say, as the owner was shown it on 2026-12-23.
 @Suite struct JobRowWordsTests {
+    /// T306, seen on the laptop: "other · final" stood on every build and suite, words of render-run's that say nothing to him.
+    @Test func aJobThatNoEngineDrawsSaysNothingOfOne() {
+        func facts(_ engine: String, _ frames: String) -> String {
+            let state = RenderState(text: "name=x\nengine=\(engine)\npreset=draft\nframes=\(frames)\npid=5\nstart=1798000000\n")!
+            return JobRowWords(.init(job: .render(RenderRun(state: state, framesDone: frames.isEmpty ? nil : 14), step: nil), standing: .running),
+                               times: JobTimes(past: PastRuns(), granted: [], now: state.start + 60)).facts
+        }
+        for frames in ["40", ""] { #expect(!facts("other", frames).contains("other") && !facts("other", frames).contains("draft"), "\(facts("other", frames))") }
+        #expect(facts("other", "40").contains("14/40") && facts("blender", "40").hasPrefix("blender · draft · "))
+    }
+
     init() { English.use() }
     static let now = Date(timeIntervalSince1970: 1_798_000_000)
     static func ago(_ s: Double) -> Date { now.addingTimeInterval(-s) }
@@ -39,8 +50,20 @@ import Testing
     }
 
     @Test func aPausedJobStandsAndTheClaudeAppHasNoEnd() {
-        let paused = Self.words(.work(Self.work()), .paused, by: Self.times([Self.gate(20)]))
-        #expect(paused.facts == "paused · 5.0 GB · 2m so far" && paused.end == nil)
+        let row = JobCards.Row(job: .work(Self.work()), standing: .paused), paused = JobRowWords(row, times: Self.times([Self.gate(20)]), system: .mac)
+        // T299: "paused · 5.0 GB" read as a pause that had not worked.
+        #expect(paused.facts == "paused; its 5.0 GB of memory stays taken until it ends · 2m so far" && paused.end == nil)
+        #expect(JobRowWords(row, times: Self.times([Self.gate(20)]), system: .windows).facts == "paused · 5.0 GB · 2m so far", "Windows takes it back")
+        var render = JobCards.Row(job: .render(Self.render(done: 3), step: nil), standing: .paused)
+        #expect(JobRowWords(render, times: Self.times()).facts.hasPrefix("paused · blender"), "nobody could say what it holds")
+        render.holds = 9 << 30
+        #expect(JobRowWords(render, times: Self.times(), system: .windows).facts.hasPrefix("paused · blender"))
+        #expect(JobRowWords(render, times: Self.times(), system: .mac).facts.hasPrefix("paused; its 9.0 GB of memory stays taken until it ends · blender"))
+        // The memory of the step it is at is in what it holds: it stood there twice (T308's change scan).
+        var fed = JobCards.Row(job: .render(Self.render(done: 3), step: Self.work()), standing: .paused)
+        fed.holds = 9 << 30
+        let mac = JobRowWords(fed, times: Self.times(), system: .mac).facts, windows = JobRowWords(fed, times: Self.times(), system: .windows).facts
+        #expect(mac.contains("its 9.0 GB of memory") && !mac.contains("5.0 GB") && windows.contains("5.0 GB"), "\(mac) | \(windows)")
         let app = Self.words(.work(Self.work(.claudeApp, cpu: 9)))
         #expect(app.facts == "app and its helpers · CPU 9% · 5.0 GB · 2m so far" && app.end == nil)
         // In his run order it waits its turn and takes as long as ever.
@@ -93,6 +116,13 @@ import Testing
         #expect(JobCardWords(card(.idle(since: since)), isPaused: false).facts == "idle since \(Format.moment(since)) · CPU 214% · 5.0 GB")
         #expect(JobCardWords(card(.working), isPaused: true).facts.hasPrefix("paused · ") && JobCardWords(card(nil, cpu: nil), isPaused: false).facts == "5.0 GB")
         #expect(JobCardWords(card(nil, other: true), isPaused: false).facts == "no chat started these")
+        // T299: a paused chat holds its own memory; its jobs run on, and the card's sum is theirs too.
+        var paused = card(.working, cpu: nil)
+        paused.chat = WorkItem(kind: .claudeSession, name: "Claude Code", detail: "x", cpuPercent: 0, bytes: 1 << 30, started: nil, pid: 1)
+        #expect(JobCardWords(paused, isPaused: true, system: .mac).facts == "paused; its 1.0 GB of memory stays taken until it ends · 5.0 GB")
+        #expect(JobCardWords(paused, isPaused: true, system: .windows).facts == "paused · 5.0 GB")
+        paused.bytes = 1 << 30
+        #expect(JobCardWords(paused, isPaused: true, system: .mac).facts == "paused; its 1.0 GB of memory stays taken until it ends")
     }
 
     /// T144, T145b: read again, an equal row is not drawn; past a minute its texts change once a minute.

@@ -31,6 +31,9 @@ public static class SteinraShot {
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Pt point);
   [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr window, uint flags);
   [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags);
+  [DllImport("user32.dll")] static extern int GetWindowLongW(IntPtr window, int index);
+  // A window laid out from right to left (WS_EX_LAYOUTRTL) hands its own pixels over as in a mirror, letters too.
+  public static bool Mirrored(IntPtr window) { return (GetWindowLongW(window, -20) & 0x400000) != 0; }
   // What lies over the window at 9 by 9 points of it: a window's class, or the screen's edge; null when all of it is in sight.
   public static string Over(IntPtr window, Rect r) {
     for (int i = 1; i < 18; i += 2) for (int k = 1; k < 18; k += 2) {
@@ -78,6 +81,7 @@ if ($over) {
     $dc = $graphics.GetHdc()
     [SteinraShot]::PrintWindow($window, $dc, 2) | Out-Null
     $graphics.ReleaseHdc($dc)
+    if ([SteinraShot]::Mirrored($window)) { $bitmap.RotateFlip([System.Drawing.RotateFlipType]::RotateNoneFlipX) }
 } else { $graphics.CopyFromScreen($rect.Left, $rect.Top, 0, 0, $bitmap.Size) }
 if ($Scale -ne 1.0) {
     $small = New-Object System.Drawing.Bitmap ([int]($width * $Scale)), ([int]($height * $Scale))

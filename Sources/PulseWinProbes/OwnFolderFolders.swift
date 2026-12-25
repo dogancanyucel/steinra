@@ -19,7 +19,7 @@ extension DiskFolders {
         others.ollama.removeAll { store in stores.isMoved(store, home: places.home) && !["blobs", "manifests"].contains { mayHoldSomething(store + "\\" + $0) } }
         // A folder of LM Studio's that cannot be listed may be full of models (T254).
         let models = AIModelFolders.models(places, stores: stores)
-        var offered = WinDiskRules.roots(local: places.local, home: places.home, programData: places.programData, aiStores: others).map(\.path)
+        var offered = WinDiskRules.offered(local: places.local, home: places.home, programData: places.programData, aiStores: others)
             + models.models.flatMap(\.paths) + models.closed + [WinDiskRules.androidAVDs(home: places.home)]
         if let programData = places.programData,
            let data = FileManager.default.contents(atPath: WinDiskRules.launcherInstalled(programData: programData)) {

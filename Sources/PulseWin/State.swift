@@ -23,6 +23,7 @@ nonisolated(unsafe) var readings = WinReadings() {
     didSet {
         var input = WinWarnings.input(readings)
         input.biggestGroup = biggestGroup
+        (input.filling, input.writer) = (diskFilling?.fall, diskFilling?.writer)
         if input.pressure == .critical { memoryShortAt = Date() }
         for alert in alertEngine.evaluate(input, now: Date()) {
             raise(alert)

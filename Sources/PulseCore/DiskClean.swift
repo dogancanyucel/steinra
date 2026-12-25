@@ -27,6 +27,8 @@ public enum DiskCategory: String, Sendable, CaseIterable, Identifiable {
     /// Unreal's crash reports (T129): one folder per crash under each engine version's `Saved/Crashes` — a memory dump
     /// and the log, kept by Unreal until someone deletes them (82 MB in 64 folders on this Mac, 2026-12-13).
     case crashReports
+    /// T306: macOS's own store of function names for crash reports (`SymbolStore`), one row; emptied with Apple's tool, for good.
+    case crashSymbols
     /// T256: what closed Claude Code chats left in Claude's temporary folder (`ClaudeTemp`), one row per project.
     case claudeChats
     case renders, snapshots, trash
@@ -42,7 +44,7 @@ public enum DiskCategory: String, Sendable, CaseIterable, Identifiable {
     public var isRebuiltCache: Bool { [.derivedData, .pip, .npm, .homebrew, .appCaches].contains(self) }
 
     /// Removal that cannot go to the Trash — asks a second time.
-    public var permanent: Bool { [.simulators, .androidEmulators, .snapshots, .trash].contains(self) }
+    public var permanent: Bool { [.simulators, .androidEmulators, .crashSymbols, .snapshots, .trash].contains(self) }
 }
 
 public struct DiskItem: Sendable, Equatable, Identifiable, Hashable {
@@ -51,7 +53,7 @@ public struct DiskItem: Sendable, Equatable, Identifiable, Hashable {
     public var target: String
     public var label: DiskLabel
     /// What removing it touches: the item's own path, or every child of a cache root (the root itself stays).
-    /// Empty for a simulator and a snapshot, which are removed by `simctl` / `tmutil` through `target`.
+    /// Empty for a simulator, a snapshot and macOS's crash symbols, which `simctl`, `tmutil` and `symbolscache` remove.
     public var paths: [String]
     /// nil = not measured (a snapshot's size is not public).
     public var bytes: UInt64?
@@ -90,6 +92,8 @@ public enum DiskLabel: Sendable, Hashable, ExpressibleByStringLiteral {
     /// One of the owner's old large files (T45): its path as the page shows it (~/…). When it was last touched is the
     /// row's use line (`DiskUseFact.opened`, T73), not the label.
     case oldFile(path: String)
+    /// T306: macOS's crash-symbol store: how many of its entries are taken.
+    case symbolStore(used: Int, max: Int)
     public init(stringLiteral value: String) { self = .plain(value) }
 }
 
@@ -338,6 +342,12 @@ public enum DiskRules {
          DevCache(path: home + "/Library/Caches/CocoaPods", tool: "CocoaPods")]
     }
 
+    /// Where Gradle keeps what it needs for a moment. It writes a file of 70 KB there for each test process it starts and takes none away: 501,089 of them in four months,
+    /// 36.9 GB (2026-12-25, T300). The folder goes as one thing, or half a million things would lie in the Trash; Gradle makes it again.
+    public static func gradleTemp(home: String) -> String { home + "/.gradle/.tmp" }
+    /// The name it goes to the Trash by: the Finder shows none that begins with a dot, and takes a Trash with nothing else in it for empty.
+    public static func gradleTempInTrash(home: String) -> String { home + "/.gradle/gradle-temporary-files" }
+
     // MARK: T135 - other apps' caches
 
     public static func libraryCaches(home: String) -> String { home + "/Library/Caches" }
@@ -426,6 +436,8 @@ public enum DiskRules {
         guard path.hasPrefix("/"), !path.contains("//"), !path.hasSuffix("/"),
               !path.split(separator: "/").contains(where: { $0 == ".." || $0 == "." }) else { return false }
         let real = resolve(path)
+        // As one thing, and never where a link leads.
+        if [gradleTemp(home: home), gradleTempInTrash(home: home)].contains(path) { return real == resolve(home) + path.dropFirst(home.count) }
         // T135: ~/Library/Caches is a root for other apps' caches; Apple's folders in it, written as named or reached
         // through a link, never pass.
         let caches = libraryCaches(home: home) + "/"

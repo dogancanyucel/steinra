@@ -105,14 +105,13 @@ public final class SystemProbe {
 
     public struct Disk: Sendable { public var free: UInt64; public var total: UInt64 }
 
-    /// Free space as Finder counts it ("important usage" includes purgeable space the OS frees on demand); where macOS does not say, what is
-    /// free now.
+    /// The startup disk's size, and what a program can write to it now. Finder's number counts what macOS could purge besides: it goes up and down by 40 GB within a
+    /// minute, and stood at 15.4 GB as the last 0.13 went and every write failed (T299). Cheap enough for every look, as that number was not (4.7 ms, and work for
+    /// macOS's own `deleted`).
     public func disk() -> Disk? {
-        let keys: Set<URLResourceKey> = [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey, .volumeTotalCapacityKey]
-        guard let v = try? URL(fileURLWithPath: "/").resourceValues(forKeys: keys),
-              let free = Self.importantFree(v.volumeAvailableCapacityForImportantUsage) ?? v.volumeAvailableCapacity.map({ UInt64(max(0, $0)) }),
-              let total = v.volumeTotalCapacity else { return nil }
-        return Disk(free: free, total: UInt64(total))
+        var s = statfs()
+        guard statfs(SSDRules.dataRoot, &s) == 0, s.f_blocks > 0 else { return nil }
+        return Disk(free: UInt64(s.f_bavail) * UInt64(s.f_bsize), total: UInt64(s.f_blocks) * UInt64(s.f_bsize))
     }
 
     /// Free for important use as macOS answered it; nil where it does not say, which it does with a 0 (a sandboxed shell, 2026-12-15).

@@ -40,9 +40,10 @@ public struct Alert: Codable, Sendable, Equatable, Identifiable {
 /// What an alert says, as numbers and names (T20: the log keeps facts, so a line reads in whatever language the app
 /// speaks when it is shown).
 public enum AlertFacts: Codable, Sendable, Equatable {
-    /// `floorPercent`: the share of memory Windows' line of red lay at (T286); nil on the Mac, and in a line written before, when it was 7 % on every PC.
-    case pressure(redSeconds: Int, biggest: GroupMemory?, floorPercent: Int? = nil)
+    case pressure(redSeconds: Int, biggest: GroupMemory?)
     case disk(percentFree: Int, free: UInt64, total: UInt64)
+    /// T299: the disk fills up now (`DiskFall`). `leftSeconds`: until nothing is left at the last minute's pace. `writer`: nil when nobody could say.
+    case diskFilling(free: UInt64, total: UInt64, leftSeconds: Int, writer: DiskWriter?)
     case jobMemory(job: String, usedGB: Double, needGB: Double)
     case jobTime(job: String, elapsedSeconds: Double, typicalSeconds: Double)
     /// T43: the app's name as RAM per app shows it, and the lowest footprint of the run's first and last hour.
@@ -88,16 +89,17 @@ public struct AlertInput: Sendable {
     public var pressure: PressureLevel
     public var diskFree: UInt64?
     public var diskTotal: UInt64?
+    /// The disk on its way to full (`DiskFall`), and who writes.
+    public var filling: DiskFall.Filling?
+    public var writer: DiskWriter?
     public var job: RunningJob?
     /// The biggest app group right now, named in the pressure alert when known.
     public var biggestGroup: GroupMemory?
-    /// Where Windows' line of red memory lies now (`WinMemoryRule`), for the alert's words; nil on the Mac.
-    public var floorPercent: Int?
 
     public init(pressure: PressureLevel, diskFree: UInt64? = nil, diskTotal: UInt64? = nil, job: RunningJob? = nil,
-                biggestGroup: GroupMemory? = nil, floorPercent: Int? = nil) {
+                biggestGroup: GroupMemory? = nil, filling: DiskFall.Filling? = nil, writer: DiskWriter? = nil) {
         self.pressure = pressure; self.diskFree = diskFree; self.diskTotal = diskTotal; self.job = job
-        self.biggestGroup = biggestGroup; self.floorPercent = floorPercent
+        self.biggestGroup = biggestGroup; self.filling = filling; self.writer = writer
     }
 }
 
@@ -114,6 +116,13 @@ public struct AlertEngine: Sendable {
     public static let diskClear: TimeInterval = 6 * 3600
     /// Under this it is told of once more: the first notice may be days old by then.
     public static let diskLowFraction = 0.05
+    /// And under this: the next build has no room.
+    public static let diskOutFraction = 0.01
+    /// The disk's lines, each under the one before it.
+    static let diskLines: [(key: String, under: Double)] = [("disk", diskFreeFraction), ("diskLow", diskLowFraction), ("diskOut", diskOutFraction)]
+    /// A disk that fills up is told of again this soon: it is over in minutes, and the next time may be the one that ends in a full disk.
+    public static let fillingCooldown: TimeInterval = 600
+    static let fillingKey = "filling"
     public static let jobTimeFactor = 1.5
     public static let cooldown: TimeInterval = 3600
     /// Two looks further apart than this had a sleep between them (they come every 2 to 5 s): that time is neither red nor
@@ -141,7 +150,8 @@ public struct AlertEngine: Sendable {
     private var overLine: [String: Date] = [:]
     private var hadRoom = false
     /// The kinds whose condition holds at the last evaluation, fired or not (a cooldown silences the notification, not
-    /// the condition). The menu bar warning reads this, so it and the alerts share one rule (T24).
+    /// the condition). The menu bar warning reads this, so it and the alerts share one rule (T24). A disk that fills up is not among them: over its lines
+    /// "under 15 % free" would be wrong, and `DiskFall` says how soon.
     public private(set) var holding: Set<AlertKind> = []
 
     /// `recent`: alerts already delivered (the log), so a relaunch inside the hour does not ring again.
@@ -167,14 +177,17 @@ public struct AlertEngine: Sendable {
         }
         if let since = redSince, now.timeIntervalSince(since) >= Self.redSeconds {
             let secs = Int(now.timeIntervalSince(since))
-            conditions.append(("pressure", .pressure, .pressure(redSeconds: secs, biggest: input.biggestGroup, floorPercent: input.floorPercent)))
+            conditions.append(("pressure", .pressure, .pressure(redSeconds: secs, biggest: input.biggestGroup)))
         }
 
         if let free = input.diskFree, let total = input.diskTotal, total > 0 {
             let fraction = Double(free) / Double(total), facts = AlertFacts.disk(percentFree: Int((fraction * 100).rounded(.down)), free: free, total: total)
             if fraction >= 2 * Self.diskFreeFraction { hadRoom = true }
-            if fraction < Self.diskFreeFraction { conditions.append(("disk", .disk, facts)) }
-            if fraction < Self.diskLowFraction { conditions.append(("diskLow", .disk, facts)) }
+            // Before the lines it is about to pass: told of, it says them too.
+            if let f = input.filling {
+                conditions.append((Self.fillingKey, .disk, .diskFilling(free: f.free, total: total, leftSeconds: Int(min(f.left, DiskFall.calm)), writer: input.writer)))
+            }
+            for line in Self.diskLines where fraction < line.under { conditions.append((line.key, .disk, facts)) }
         }
 
         if let job = input.job {
@@ -198,25 +211,27 @@ public struct AlertEngine: Sendable {
         overLine = overLine.filter { !holds.contains($0.key) }.mapValues { min($0, now) }
         for key in told.subtracting(holds) where key.hasPrefix("disk") && overLine[key] == nil { overLine[key] = now }
         told = told.filter { key in holds.contains(key) || !hadRoom && (overLine[key].map { now.timeIntervalSince($0) < Self.diskClear } ?? false) }
-        holding = Set(conditions.map(\.kind))
+        holding = Set(conditions.filter { $0.key != Self.fillingKey }.map(\.kind))
         var fired: [Alert] = []
         for c in conditions {
             // Red memory holds from the moment it turned red, not from the 30 s it takes to be told.
             let since = began[c.key] ?? (c.kind == .pressure ? redSince ?? now : now)
             began[c.key] = since
             guard !told.contains(c.key) else { continue }
-            // Nearly full says it for both lines.
-            if c.key == "disk", holds.contains("diskLow") { told.insert(c.key); continue }
+            // The lowest line says it for those above it, and a disk that fills up for them all.
+            if let line = Self.diskLines.firstIndex(where: { $0.key == c.key }),
+               told.contains(Self.fillingKey) || Self.diskLines[(line + 1)...].contains(where: { holds.contains($0.key) }) { told.insert(c.key); continue }
             // One that lies ahead by more than the hour says nothing: the clock was set back.
+            let isLine = c.kind == .disk && c.key != Self.fillingKey
             if let last = lastFired[c.key], last.timeIntervalSince(now) < Self.cooldown,
-               now.timeIntervalSince(last) < (c.kind == .disk && !hadRoom ? Self.diskClear : Self.cooldown) {
+               now.timeIntervalSince(last) < (isLine && !hadRoom ? Self.diskClear : c.key == Self.fillingKey ? Self.fillingCooldown : Self.cooldown) {
                 // It held at the first look already and the log has its alert: the Steinra before this one told of it.
                 if since <= first { told.insert(c.key) }
                 continue
             }
             lastFired[c.key] = now
             told.insert(c.key)
-            if c.kind == .disk { hadRoom = false }
+            if isLine { hadRoom = false }
             fired.append(Alert(kind: c.kind, key: c.key, facts: c.facts, time: now))
         }
         return fired

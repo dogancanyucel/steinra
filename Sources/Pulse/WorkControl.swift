@@ -355,7 +355,8 @@ final class WorkControl {
         spare(t.key)
         order.remove(t.key)
         guard held[t.key] != nil || hold(t.key, pressed: true) else { return false }
-        say(tf(.jobPausedNote, ["job": t.name]))
+        // The row says that it is paused, and what of its memory stays taken, for as long as that is so (T299).
+        news = nil
         return true
     }
 

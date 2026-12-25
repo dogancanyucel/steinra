@@ -223,7 +223,7 @@ import Testing
 
     @Test func theRebuiltCachesAreTheWeeklyIdeasAndOnlyNonTrashOnesArePermanent() {
         #expect(Set(DiskCategory.allCases.filter(\.isRebuiltCache)) == [.derivedData, .pip, .npm, .homebrew, .appCaches])
-        #expect(Set(DiskCategory.allCases.filter(\.permanent)) == [.simulators, .androidEmulators, .snapshots, .trash])
+        #expect(Set(DiskCategory.allCases.filter(\.permanent)) == [.simulators, .androidEmulators, .crashSymbols, .snapshots, .trash])
     }
 
     @Test func noCategoryRootSitsInsideProjectsOrTheTrash() {

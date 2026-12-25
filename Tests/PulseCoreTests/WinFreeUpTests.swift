@@ -4,6 +4,43 @@ import Testing
 /// Free up memory on Windows (T51): Quit only where a normal quit is safe and can reach the program, suggestions
 /// only among those, and a Quit's outcome told from process ids.
 @Suite struct WinFreeUpTests {
+    /// T301: the biggest five that hold a hundred megabytes there, each with all of its processes; Windows' own with the reason it has no Quit.
+    @Test func whoseMemoryIsInThePageFile() {
+        func row(_ name: String, _ pids: [UInt32], quits: Bool = true) -> WinFreeUp.Row {
+            WinFreeUp.Row(program: WinProgram(name: name, path: "C:\\\(name).exe", pids: pids, bytes: 1 << 20, hasWindow: true, isForeground: false), canQuit: quits, note: quits ? nil : .partOfWindows)
+        }
+        let mb: UInt64 = 1 << 20, all = [row("a", [1]), row("b", [2, 3, 4]), row("c", [5], quits: false), row("d", [6]), row("e", [7]), row("f", [8]), row("g", [9])]
+        func paged(_ held: [UInt32: UInt64]) -> [WinFreeUp.Paged] { WinFreeUp.paged(all, held: held.mapValues { .init(bytes: $0 * mb) }) }
+        let found = paged([1: 99, 2: 60, 3: 40, 5: 900, 6: 200, 7: 200, 8: 101, 9: 300, 77: 5_000])
+        #expect(found.map(\.row.program.name) == ["c", "g", "d", "e", "f"] && found.map(\.bytes) == [900, 300, 200, 200, 101].map { $0 * mb })
+        #expect(found[0].row.note == .partOfWindows && !found[0].row.canQuit)
+        #expect(paged([2: 60, 3: 40]).map(\.bytes) == [100 * mb] && paged([:]).isEmpty)
+    }
+
+    /// F5336: two minutes lie between two looks. A program that began meanwhile under the number of one that had ended was shown with that one's gigabytes, and a Quit beside them.
+    @Test func whatAnEndedProcessHeldIsNotTheNextOnesOfItsNumber() {
+        let gb: UInt64 = 1 << 30
+        func row(_ starts: [UInt32: Double]) -> WinFreeUp.Row {
+            var p = WinProgram(name: "node", path: "C:\\node.exe", pids: [7, 8], bytes: 1, hasWindow: true, isForeground: false)
+            p.starts = starts
+            return WinFreeUp.Row(program: p, canQuit: true, note: nil)
+        }
+        let held: [UInt32: WinFreeUp.Held] = [7: .init(bytes: 2 * gb, started: 100), 8: .init(bytes: gb, started: 200)]
+        #expect(WinFreeUp.paged([row([7: 100, 8: 200])], held: held).map(\.bytes) == [3 * gb])
+        #expect(WinFreeUp.paged([row([7: 460, 8: 200])], held: held).map(\.bytes) == [gb], "7 is another process by now")
+        #expect(WinFreeUp.paged([row([7: 460, 8: 470])], held: held).isEmpty)
+        #expect(WinFreeUp.paged([row([8: 200])], held: held).map(\.bytes) == [gb], "a start that is not known is no proof")
+    }
+
+    /// T302: a terminal with a chat in it says that the chat ends; what nobody could read is not "nothing runs in it".
+    @Test func aQuitsQuestionKnowsWhatRunsInTheProgram() {
+        let p = WinProgram(name: "Terminal", path: "C:\\Terminal.exe", pids: [7, 8], bytes: 1, hasWindow: true, isForeground: false)
+        #expect(WinFreeUp.work(in: p, sessions: [], jobs: [9]) == nil)
+        #expect(WinFreeUp.work(in: p, sessions: [9], jobs: [8, 9]) == .mayRunAJob)
+        #expect(WinFreeUp.work(in: p, sessions: [7], jobs: [7, 8]) == .endsClaudeSessions)
+        #expect(WinFreeUp.work(in: p, sessions: nil, jobs: []) == .mayRunAJob && WinFreeUp.work(in: p, sessions: [], jobs: nil) == .mayRunAJob)
+    }
+
     let windows = "C:\\WINDOWS"
     let gb: UInt64 = 1 << 30
 

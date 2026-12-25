@@ -124,17 +124,19 @@ private func fitGateSample(now: Date, asker: (Int) -> Int32) -> [GateState.Waiti
     }
 }
 
-/// A run order of two made-up jobs, the second waiting for memory, and a third that has just begun and joins in ten seconds: the order's card and those
-/// buttons show only while he has one.
+/// A run order of three made-up jobs - the second stands behind the first, the third joined by itself and waits for memory - and a fourth that has just begun
+/// and joins in ten seconds: the order's card and those buttons show only while he has one.
 private func fitOrderSample(_ work: [WorkItem], now: Date) -> WinJobs {
     var jobs = WinJobs(ownPID: 0, hands: .none)
-    let tight = GateReading(availableRAM: 1 << 30, pressure: .normal, gpuBusy: 5, totalRAM: 16 << 30)
-    func look(_ work: [WorkItem]) {
-        jobs.observe(processes: work.map { WinProcess(pid: $0.pid, ppid: 0, path: "python.exe", started: $0.started) }, work: work, readAt: now, reading: tight)  // not words: a sample's program
+    let tight = GateReading(availableRAM: 1 << 30, pressure: .normal, gpuBusy: 5, totalRAM: 16 << 30), entries = work.map { RunOrder.Entry(key: $0.key, name: $0.called, gpu: false) }
+    func look(_ count: Int, at: Date) {
+        let work = Array(work.prefix(count))
+        jobs.observe(processes: work.map { WinProcess(pid: $0.pid, ppid: 0, path: "python.exe", started: $0.started) }, work: work, readAt: at, reading: tight)  // not words: a sample's program
     }
-    look(Array(work.prefix(2)))
-    for item in work.prefix(2) { jobs.add(item.key, now: now, reading: tight) }
-    look(work)
+    look(2, at: now - 60)
+    jobs.place(entries[1], at: 1, before: [entries[0]], now: now - 60, reading: tight)
+    for ago in [30.0, 30 - RunOrder.joinDelay] { look(3, at: now - ago) }
+    look(4, at: now)
     return jobs
 }
 
@@ -162,7 +164,7 @@ func fitJobsSample(now: Date, first isFirst: Bool) -> (page: JobsSample, order: 
         return one
     }
     let a = JobOwner(name: long, chat: DemoJobs.pid(1)), b = JobOwner(name: "gnomando-windows", chat: DemoJobs.pid(2)), closed = JobOwner(name: "gatherfall-website")  // not words: chats' names
-    let ordered = [job(20, "generate-crowd-animations.py", a), job(21, "test-all", a), job(22, "rsync", a, ran: 0)]  // not words: samples' names
+    let ordered = [job(20, "generate-crowd-animations.py", a), job(21, "test-all", a), job(32, "npm", a, ran: 50), job(22, "rsync", a, ran: 0)]  // not words: samples' names
     var behind = job(30, "node", nil, from: "Terminal")  // not words: a sample's names
     behind.isLeftBehind = true
     let slowed = job(26, "bake", b), paused = job(27, "encode", b), asked = job(28, "Unreal Editor", b)  // not words: samples' names
@@ -184,8 +186,10 @@ func fitJobsSample(now: Date, first isFirst: Bool) -> (page: JobsSample, order: 
                                                   DemoJobs.pid(4): .idle(since: ago(60)), DemoJobs.pid(5): .idle(since: ago(60)), DemoJobs.pid(6): .idle(since: ago(60))]
     let still: Set<JobKey> = [work[2].key, paused.key], first = isFirst ? FirstProject(folder: fitProjects[0], now: now) : nil, order = fitOrderSample(ordered, now: now)
     let cards = JobCards(work: work, states: states, waiting: fitGateSample(now: now) { DemoJobs.pid(Int32(40 + $0 % askers.count)) }, granted: gate, owners: owners,
-                         projects: fitProjects, first: first, now: now, isPaused: { still.contains($0) }, isQueued: { order.order.position(of: $0) == 1 })
-    return (JobsSample(cards: cards, times: JobTimes(past: past, granted: gate, now: now), first: first, paused: still, slowed: [slowed.key], asked: asked.key), order)
+                         projects: fitProjects, first: first, now: now, isPaused: { still.contains($0) }, isQueued: { order.isQueued($0) }, waitsFor: { order.waitsFor($0) },
+                         stoodLong: { order.isQueued($0) }, inOrder: order.order.entries.count)
+    return (JobsSample(cards: cards, times: JobTimes(past: past, granted: gate, now: now), first: first, paused: still, slowed: [slowed.key], asked: asked.key,
+                       open: isFirst ? nil : ordered[1].id), order)
 }
 
 func fitCheck(_ file: String) -> Int32 {
@@ -269,6 +273,7 @@ func fitCheck(_ file: String) -> Int32 {
     /// is seen whole once.
     /// `regions`: the self-scrolling parts to scroll through, nil for all; a pane switch changes only the right column.
     func measureShownPage(_ language: Language, _ place: String, regions: Set<Int>? = nil) {
+        hold(place, window)
         var top = 0.0
         while true {
             scrollY = top
@@ -418,12 +423,12 @@ func fitCheck(_ file: String) -> Int32 {
         turnTo(.jobs)
         for isFirst in [true, false] {
             let sample = fitJobsSample(now: now, first: isFirst)
-            (jobsSample, jobControl) = (sample.page, sample.order)
+            (jobsSample, jobControl, placesOpen) = (sample.page, sample.order, sample.page.open)
             measureShownPage(language, isFirst ? "jobs+first" : "jobs+choices")  // not words: a check's places
-            if jobControl.order.entries.count != 2 || jobControl.order.arriving.count != 1 || drawnJobs.isEmpty { lines.append("\(language) jobs: the made-up jobs were gone before they were measured") }  // not words: a check's line
+            if jobControl.order.entries.count != 3 || jobControl.order.arriving.count != 1 || drawnJobs.isEmpty || drawnPlaces.isEmpty != isFirst { lines.append("\(language) jobs: the made-up jobs were gone before they were measured") }  // not words: a check's line
         }
-        // With no run order a row offers "Start an order": measured before only while this PC had a job of its own to show (T274).
-        (jobsSample, jobControl) = (fitJobsSample(now: now, first: false).page, WinJobs(ownPID: Int32(bitPattern: GetCurrentProcessId()), hands: .none))
+        // With no run order a row's button says "Order": measured before only while this PC had a job of its own to show (T274).
+        (jobsSample, jobControl, placesOpen) = (fitJobsSample(now: now, first: false).page, WinJobs(ownPID: Int32(bitPattern: GetCurrentProcessId()), hands: .none), nil)
         measureShownPage(language, "jobs+no order")  // not words: a check's place
         (jobsSample, jobControl) = (nil, controlBefore)
         turnTo(.report)

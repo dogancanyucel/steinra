@@ -16,17 +16,6 @@ import Testing
         #expect(fired[0].facts == .pressure(redSeconds: 30, biggest: browsers))
     }
 
-    /// T286: the alert keeps the line it was told by. A line of the laptop's log from before (2026-12-24 21:58) has none, and still reads.
-    @Test func theRedAlertKeepsWindowsLine() throws {
-        var e = AlertEngine()
-        _ = e.evaluate(.init(pressure: .critical, floorPercent: 4), now: at(0))
-        let fired = e.evaluate(.init(pressure: .critical, floorPercent: 4), now: at(30))
-        #expect(fired.map(\.facts) == [.pressure(redSeconds: 30, biggest: nil, floorPercent: 4)])
-        #expect(try JSONDecoder().decode(Alert.self, from: JSONEncoder().encode(fired[0])) == fired[0])
-        let old = #"{"facts":{"pressure":{"biggest":{"bytes":282341376,"group":"claude"},"redSeconds":30}},"key":"pressure","kind":"pressure","time":1798145892.5634155}"#
-        #expect(try JSONDecoder().decode(Alert.self, from: Data(old.utf8)).facts == .pressure(redSeconds: 30, biggest: GroupMemory(group: .claude, bytes: 282_341_376)))
-    }
-
     /// T266, the owner's laptop on 2026-12-24: Unreal came at 06:36:25 and held 14 GB a minute later. The notice of 06:37:23 named Claude, by a list 59 s old.
     @Test func theRedNoticeNamesWhatHoldsTheMemoryNow() {
         let claude = GroupMemory(group: .claude, bytes: 1_936_195_584), unreal = GroupMemory(group: .blenderUnreal, bytes: 7_300_000_000)
@@ -110,6 +99,49 @@ import Testing
             }
         }
         #expect(rung == [0, 729, 1984], "once each time it had been over the line for six hours")
+    }
+
+    /// T299: 43 GB went in six minutes at 03:02, and the notice of 03:04 ("3 %") was the last one.
+    @Test func aDiskThatFillsUpIsToldOfAtOnce() throws {
+        let f = DiskFall.Filling(free: 30_000_000_000, lost: 12_600_000_000, seconds: 60), writer = DiskWriter.program(name: "java", of: "Shop", bytes: 6_200_000_000)
+        func disk(_ gb: Double, _ filling: DiskFall.Filling?) -> AlertInput {
+            AlertInput(pressure: .normal, diskFree: UInt64(gb * 1e9), diskTotal: 1_000_000_000_000, filling: filling, writer: filling == nil ? nil : writer)
+        }
+        var e = AlertEngine()
+        #expect(e.evaluate(disk(43, nil), now: at(0)).map(\.key) == ["diskLow"])
+        let fired = e.evaluate(disk(30, f), now: at(60))
+        #expect(fired.map(\.facts) == [.diskFilling(free: 30_000_000_000, total: 1_000_000_000_000, leftSeconds: 142, writer: writer)] && fired.map(\.kind) == [.disk])
+        #expect(try JSONDecoder().decode(Alert.self, from: JSONEncoder().encode(fired[0])) == fired[0])
+        #expect(e.evaluate(disk(5, f), now: at(65)).isEmpty, "it passes the last line on the way: told of already")
+        #expect(e.evaluate(disk(44, nil), now: at(400)).isEmpty)
+        // It is over in minutes: the next one is told of after ten, not after an hour.
+        #expect(e.evaluate(disk(30, f), now: at(500)).isEmpty)
+        #expect(e.evaluate(disk(29, f), now: at(660)).map(\.key) == ["filling"], "and one that still holds then")
+        // A Steinra started in between has the log.
+        var next = AlertEngine(recent: fired)
+        #expect(next.evaluate(disk(30, f), now: at(300)).map(\.key).contains("filling") == false)
+    }
+
+    @Test func aFillingDiskWithRoomIsNotUnderItsLine() {
+        var e = AlertEngine()
+        let f = DiskFall.Filling(free: 300, lost: 60, seconds: 60)
+        #expect(e.evaluate(AlertInput(pressure: .normal, diskFree: 300, diskTotal: 1000, filling: f), now: at(0)).map(\.key) == ["filling"])
+        #expect(e.holding.isEmpty, "the menu bar's warning says \"under 15 %\"")
+        // Its lines are told of as before once it is no longer filling.
+        #expect(e.evaluate(AlertInput(pressure: .normal, diskFree: 100, diskTotal: 1000), now: at(60)).map(\.key) == ["disk"])
+        #expect(e.holding == [.disk])
+    }
+
+    @Test func theLastPercentIsToldOfOnItsOwn() {
+        func disk(_ free: UInt64) -> AlertInput { AlertInput(pressure: .normal, diskFree: free, diskTotal: 1000) }
+        var e = AlertEngine()
+        #expect(e.evaluate(disk(140), now: at(0)).map(\.key) == ["disk"])
+        #expect(e.evaluate(disk(40), now: at(60)).map(\.key) == ["diskLow"])
+        #expect(e.evaluate(disk(10), now: at(120)).isEmpty)
+        #expect(e.evaluate(disk(9), now: at(180)).map(\.key) == ["diskOut"])
+        #expect(e.evaluate(disk(9), now: at(8000)).isEmpty)
+        var full = AlertEngine()
+        #expect(full.evaluate(disk(5), now: at(0)).map(\.key) == ["diskOut"], "one notice, not three")
     }
 
     @Test func aDiskThatHadRoomInBetweenIsToldOfAgain() {

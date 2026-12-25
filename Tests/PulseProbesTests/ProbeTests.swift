@@ -120,11 +120,31 @@ import Testing
     }
 
     /// T206: macOS answers 0, not nothing, when the service that counts what it could purge is not reached: "Startup disk is 0% free".
-    @Test func aZeroForWhatMacOSCouldFreeIsNoAnswer() throws {
+    @Test func aZeroForWhatMacOSCouldFreeIsNoAnswer() {
         #expect(SystemProbe.importantFree(0) == nil && SystemProbe.importantFree(nil) == nil && SystemProbe.importantFree(-1) == nil && SystemProbe.importantFree(200) == 200)
-        let said = try URL(fileURLWithPath: "/").resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity
-        let plain = try #require(said), read = try #require(SystemProbe().disk())
-        #expect(plain > 0 && read.free > UInt64(plain) / 2)
+    }
+
+    /// T299: on 2026-12-25 at 03:09 the SSD had 0.13 GB left for a program that writes, and Steinra said 15.4: Finder's number, with what macOS could purge.
+    @Test func theFreeSpaceIsWhatAProgramCanWriteTo() throws {
+        func plain() throws -> Double { Double(try #require(try URL(fileURLWithPath: "/System/Volumes/Data").resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity)) }
+        let before = try plain(), read = try #require(SystemProbe().disk()), after = try plain()
+        // Other programs write meanwhile: between the two, half a gigabyte to each side.
+        #expect((min(before, after) - 5e8...max(before, after) + 5e8).contains(Double(read.free)))
+        let total = try #require(try URL(fileURLWithPath: "/").resourceValues(forKeys: [.volumeTotalCapacityKey]).volumeTotalCapacity)
+        #expect(read.total == UInt64(total))
+    }
+
+    @Test func whatAProgramWroteIsRead() throws {
+        func mine() throws -> UInt64 { try #require(ProcessProbe().read()?.first { $0.pid == getpid() }).written }
+        let before = try mine(), file = FileManager.default.temporaryDirectory.appendingPathComponent("written-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: file) }
+        FileManager.default.createFile(atPath: file.path, contents: nil)
+        let handle = try FileHandle(forWritingTo: file)
+        for i in 0..<16 { try handle.write(contentsOf: Data((0..<(1 << 20)).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ i) })) }
+        #expect(fcntl(handle.fileDescriptor, F_FULLFSYNC) == 0)
+        try handle.close()
+        #expect(try mine() >= before + 16 << 20)
+        #expect(ProcessProbe().read(includeUnreadable: true)?.first { $0.pid == 1 }?.written == 0, "launchd is root's: macOS does not say")
     }
 
     @Test func diskAndGPU() throws {

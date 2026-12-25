@@ -46,6 +46,7 @@ struct MenuPanel: View {
         let socC = s?.temperatures.socMax
         VStack(spacing: 10) {
             header(m)
+            if let words = monitor.filling { FillingRow(title: words.title) { MainWindowOpener.show(.jobs) } }
             if !monitor.menuLabel.warnings.isEmpty { WarningRow(reasons: monitor.menuLabel.warnings, act: act) }
             if let s, !s.longJobs.isEmpty { JobRow(jobs: s.longJobs, now: s.time) { MainWindowOpener.show(.jobs) } }
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
@@ -381,6 +382,27 @@ extension MenuPanel {
         }
         .padding(10)
         .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+}
+
+/// The disk fills up now (T299): how soon it is full, and the way to who writes.
+struct FillingRow: View {
+    let title: String
+    let open: () -> Void
+    @Environment(\.pulseTheme) private var theme
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 8) {
+            Image(systemName: "externaldrive.badge.exclamationmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(Neon.red).accessibilityHidden(true)
+            Text(title).font(.system(size: 11, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(theme.text).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            Button(PulseSection.jobs.title, action: open)
+                .buttonStyle(.plain).font(.system(size: 11, weight: .bold, design: .rounded)).foregroundStyle(Neon.red)
+                .padding(.horizontal, 8).padding(.vertical, 4).background(Neon.red.opacity(0.16), in: Capsule())
+        }
+        .padding(8)
+        .background(Neon.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Neon.red.opacity(0.35), lineWidth: 1))
     }
 }
 

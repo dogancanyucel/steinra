@@ -64,10 +64,10 @@ import WinSDK
         let t = now.timeIntervalSince1970
         let young = "{\"key\":\"x\",\"kind\":\"notKnownYet\",\"time\":\(t - 86_400)}\n", old = "{\"key\":\"x\",\"kind\":\"notKnownYet\",\"time\":\(t - 40 * 86_400)}\n"
         let own = try String(contentsOf: url, encoding: .utf8)
-        try (own + young + "{\"time\":18").write(to: url, atomically: true, encoding: .utf8)
+        try (own + young + "{\"time\":18").write(to: url, atomically: false, encoding: .utf8)
         await s.prune(now: now)
         #expect(try String(contentsOf: url, encoding: .utf8) == own + young + "{\"time\":18", "nothing old: nothing is written")
-        try (own + old + young + "{\"time\":18").write(to: url, atomically: true, encoding: .utf8)
+        try (own + old + young + "{\"time\":18").write(to: url, atomically: false, encoding: .utf8)
         await s.prune(now: now)
         #expect(try String(contentsOf: url, encoding: .utf8) == own + young)
     }
@@ -154,7 +154,7 @@ import WinSDK
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try Data("{\"t\":1800000000,\"by".utf8).write(to: dir.appendingPathComponent("disk-scans.jsonl"))
         let alerts = dir.appendingPathComponent("alerts.jsonl")
-        try (String(contentsOf: alerts, encoding: .utf8) + "not json\n").write(to: alerts, atomically: true, encoding: .utf8)
+        try (String(contentsOf: alerts, encoding: .utf8) + "not json\n").write(to: alerts, atomically: false, encoding: .utf8)
         let w = await s.week(ending: now)
         #expect(w.alerts == [alert] && w.scans.isEmpty)
         #expect(w.badScanLines == 1 && w.badLines == 2)

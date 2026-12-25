@@ -51,6 +51,43 @@ import Testing
         #expect(try Self.body("GamerFrame.swift", "func sessionHostPIDs()").contains("$0.kind == .claudeSession"))
     }
 
+    /// T304: the number had half the card whatever MIN AVG MAX took of it. The text check measures each text against its own room, so two that lie over each other passed.
+    @Test func historysNumberHasWhatItsThreeReadingsLeave() throws {
+        let page = try Self.body("HistoryPage.swift", "func drawHistory(")
+        #expect(page.contains("let left = cardWidth - 32 - (numbersBeside ? stats.reduce(0) { $0 + $1.width + 14 } : 0)") && page.contains("headTop + 16 + 18, left, 32)") && !page.contains("cardWidth / 2"))
+        #expect(page.contains("let cardHeight = 16 + lift + 50 + under + 12 + 120 + 16.0") && page.contains("let chartTop = headTop + 16 + 50 + under + 12"))
+        #expect(page.contains("p.width(FontFit.widestDigits(number(metric)), FontFit.smallest(of: 26), FW_BOLD) <= cardWidth - 32 - three"))
+    }
+
+    /// T303: the daemon that builds for a gate job stands in no job object of Windows'; what the row counts, what heat goes by and what Pause reaches all go by the members with it.
+    @Test func aGateJobIsReadWithTheDaemonThatBuildsForIt() throws {
+        let read = try Self.body("JobsControl.swift", "func readJobs() {")
+        #expect(MeasuringCopyTests.before("guard let processes = WorkProbe.read() else { return }", "members = BuildDaemons.withDaemons(inObjects, in: processes)", in: read))
+        #expect(read.contains("now: now, members: inObjects),\n") && read.contains("members: members, inObjects: inObjects, in: processes, previous: base?.previous ?? [:], interval: base?.interval ?? 0)"))
+        #expect(read.contains("members: members, gateUse: jobGateUse.own") && read.contains("jobControl.gateMembers = members"))
+        #expect(try Self.body("JobsControl.swift", "private func findJobs(").contains("gateMembers: members, gateUse: gateUse"))
+    }
+
+    /// T302: Open at login, Background items and Update apps asked "Quit?" and said nothing of the job in the program; one that began while a question stood went with it on every page.
+    @Test func everyQuitSaysWhatRunsInTheProgramAndAsksOnceMoreAfterTheYes() throws {
+        let page = "FreeUpMemoryPage.swift", ask = try Self.body(page, "func mayGo(")
+        #expect(MeasuringCopyTests.before("let told = workNow(in: program)", "guard confirm(", in: ask) && ask.contains("body: [told?.text, body]"))
+        #expect(ask.contains("guard let now = workNow(in: program), now != told else { return true }"), "after the yes")
+        #expect(MeasuringCopyTests.before("readJobs()", "WinFreeUp.work(in: program, sessions: sessionHostPIDs(), jobs: jobHostPIDs())", in: try Self.body(page, "func workNow(")))
+        for (head, act) in [("func quit(_ row", "ProgramControl.askToClose("), ("func forceQuitOffered(", "ProgramControl.forceEnd(")] {
+            let body = try Self.body(page, head)
+            #expect(MeasuringCopyTests.before("guard mayGo(", act, in: body) && !body.contains("confirm("), "\(head)")
+        }
+        // Every page's Quit goes that way.
+        for (file, head) in [("LoginPage.swift", "func quitDrawnLogin("), ("BackgroundPage.swift", "func quitStillOpen("), ("UpdatesApps.swift", "func quitAppStillOpen("), (page, "func quitDrawnRow("),
+                             (page, "func quitSuggestion("), (page, "func quitPagedRow(")] {
+            #expect(try Self.body(file, head).contains("quit(row)"), "\(head)")
+        }
+        let others = try FileManager.default.contentsOfDirectory(atPath: MainIDBandTests.window.deletingLastPathComponent().path).filter { $0.hasSuffix(".swift") && ![page, "GamerFrame.swift"].contains($0) }
+        #expect(others.count > 30)
+        for file in others { #expect(try !MeasuringCopyTests.source(file).contains("ProgramControl.askToClose("), "\(file) asks a program to close past the question") }
+    }
+
     /// T204: the update is his Steinra's, never a measuring copy's nor one built here; off means nothing is asked; nothing is fetched on
     /// the window's thread; a Setup is run only at an idle moment that lasted, written down first, by a copy that starts before the
     /// one-Steinra mutex.
@@ -113,7 +150,7 @@ import Testing
         let read = try Self.body("JobsControl.swift", "func readJobs(")
         let jobs = try MeasuringCopyTests.source("JobsControl.swift")
         #expect(jobs.contains("func orderRoom(_ items: [WorkItem]) -> GateReading? { laptopRoom(items).map { gateState?.beside($0) ?? $0 } }"))
-        #expect(jobs.components(separatedBy: "reading: orderRoom(").count == 4 && !jobs.contains("reading: laptopRoom("), "a press or a read judges the GPU by the bare reading")
+        #expect(jobs.components(separatedBy: "reading: orderRoom(").count == 5 && !jobs.contains("reading: laptopRoom("), "a press or a read judges the GPU by the bare reading")
         #expect(read.contains("asked in asked.at.isWithin(jobAskedFor, of: now) && "))
     }
 
@@ -126,7 +163,7 @@ import Testing
         #expect(try Self.body("GateKeeper.swift", "func gateProcessorUse()").contains("jobControl.gateMembers[pid, default: []].union([pid])"), "a job whose steps work under other rows reads as idle")
         #expect(try Self.body("GateKeeper.swift", "func gateProcessorUse()").contains("if let used = jobGateUse.whole[pid] ?? "), "T277: the job object's own account first")
         let read = try Self.body("JobsControl.swift", "func readJobs()")
-        #expect(MeasuringCopyTests.before("jobGateUse = GateJobObject.use(accounts,", "WinWork.find(processes,", in: read) && read.contains("gateUse: jobGateUse.own,") && read.contains("gate: gateUse,"))
+        #expect(MeasuringCopyTests.before("jobGateUse = BuildDaemons.added(to: GateJobObject.use(accounts,", "findJobs(processes,", in: read) && read.contains("gateUse: jobGateUse.own,") && read.contains("gate: gateUse,"))
     }
 
     /// T266: while memory is red the groups are read between the minutes, and only they: the stuck reporters are judged from one minute's walk to the next, and the
@@ -134,7 +171,15 @@ import Testing
     @Test func redMemoryReadsTheGroupsBetweenTheMinutes() throws {
         let record = try Self.body("HistoryRecording.swift", "func recordHistory(")
         #expect(record.contains("if isMinute || AlertEngine.wantsList(readAt: groupListedAt, pressure: WinWarnings.pressure(readings), now: now), groupInbox.begin() {\n        if isMinute { groupReadAt = now }\n        groupListedAt = now\n"))
-        #expect(record.contains("switch isMinute ? HealthReadings.battery() : nil {") && record.contains("let processes = isMinute ? WorkProbe.read() : nil"))
+        #expect(record.contains("switch isMinute ? HealthReadings.battery() : nil {") && record.contains("let processes = isMinute ? WorkProbe.read(closed: { closed.append($0) }) : nil"))
+    }
+
+    /// T309: an Arabic question stood from left to right. GDI's older marks for its words too: a list of names comes with isolates.
+    @Test func aQuestionAndTheStripsMenuRunAsTheirLanguageDoes() throws {
+        let ask = try Self.body("FreeUpMemoryPage.swift", "func confirm(")
+        #expect(ask.contains("withWide(OlderMarks.forGDI(title)) { instruction in withWide(OlderMarks.forGDI(body)) { content in"))
+        #expect(MeasuringCopyTests.before("if Language.current.writesRightToLeft { config.dwFlags |= 0x2000 }", "TaskDialogIndirect(&config,", in: ask))
+        #expect(try MeasuringCopyTests.source("Strip.swift").contains("TrackPopupMenu(menu, UINT(TPM_RIGHTBUTTON) | (Language.current.writesRightToLeft ? 0x8000 : 0), cursor.x"), "and the strip's menu")
     }
 
     /// T267: the strip is made with the style the test of it uses, and its menu gives the front back.
@@ -239,8 +284,8 @@ import Testing
     @Test func theFitCheckMeasuresItsMadeUpJobs() throws {
         let fit = Substring(try MeasuringCopyTests.source("FitCheck.swift"))
         let jobs = try MeasuringCopyTests.window(String(fit), from: "let controlBefore = jobControl", to: "turnTo(.report)")
-        #expect(MeasuringCopyTests.before("turnTo(.jobs)", "(jobsSample, jobControl) = (sample.page, sample.order)", in: jobs) && jobs.contains("for isFirst in [true, false] {"))
-        #expect(MeasuringCopyTests.before("measureShownPage(", "if jobControl.order.entries.count != 2 || jobControl.order.arriving.count != 1 || drawnJobs.isEmpty { lines.append(", in: jobs))
+        #expect(MeasuringCopyTests.before("turnTo(.jobs)", "(jobsSample, jobControl, placesOpen) = (sample.page, sample.order, sample.page.open)", in: jobs) && jobs.contains("for isFirst in [true, false] {"))
+        #expect(MeasuringCopyTests.before("measureShownPage(", "if jobControl.order.entries.count != 3 || jobControl.order.arriving.count != 1 || drawnJobs.isEmpty || drawnPlaces.isEmpty != isFirst { lines.append(", in: jobs))
     }
 
     /// T260: each language opened every page anew. That began all its reads again, whose answers nobody took in, and Health check forgets the ones it has as it

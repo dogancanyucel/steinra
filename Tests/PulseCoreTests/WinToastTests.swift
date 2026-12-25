@@ -14,6 +14,14 @@ import Testing
         #expect(WinToast.page(for: .selftest) == .report)
     }
 
+    /// T308 (the Mac's T299): while the disk fills up he looks for who writes; low, for what can go.
+    @Test func aDiskThatFillsUpOpensMyJobs() {
+        let now = Date(timeIntervalSince1970: 0)
+        #expect(WinToast.page(for: Alert(kind: .disk, key: "filling", facts: .diskFilling(free: 1, total: 2, leftSeconds: 60, writer: nil), time: now)) == .jobs)
+        #expect(WinToast.page(for: Alert(kind: .disk, key: "disk", facts: .disk(percentFree: 12, free: 1, total: 2), time: now)) == .disk)
+        #expect(WinToast.page(for: Alert(kind: .pressure, key: "pressure", facts: nil, time: now)) == .freeUp)
+    }
+
     @Test func theToastCarriesTitleBodyAndLanguage() {
         #expect(WinToast.xml(title: "Memory is short", body: "Quit what you can lose.", language: "en", opens: .freeUp)
                 == "<toast launch=\"freeUp\"><visual lang=\"en\">"

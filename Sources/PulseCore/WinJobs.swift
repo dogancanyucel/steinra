@@ -152,6 +152,11 @@ public struct WinJobs {
     private var gateRoots: [Int32: Int32] = [:]
     /// The gate's requests by their processes: the `steinra run` that asked and, once it runs, its job. Set on every read, before `observe`.
     public var gateAsked: [(client: Int32, job: Int32?)] = []
+    /// The gate as its last look left it, and its waiting jobs that cannot use the laptop now (`GateDesk.Look.stuck`): some have a place in his order (T299). Set on every look.
+    public var gate: GateState?
+    public var gateStuck: Set<String> = []
+    /// When he last gave a job a place: at the gate what goes first by his word holds the others from then on, ten minutes of their own waiting at most (`Gate.First.since`).
+    public private(set) var orderPressed = Date.distantPast
     /// Whose each job is by the chat that asked for it, kept from the first read that saw it (T223, G3-1).
     private var chats = ChatFolders()
     /// His Desktop, Documents and Downloads wherever they lie (`FirstProject.choices`), none a project. Set once, before the first read.
@@ -200,6 +205,7 @@ public struct WinJobs {
             save()
         }
         followSlowed()
+        followGate()
         let joined = restep(now: readAt, reading: reading)
         forgetGone(readAt: readAt)
         return joined
@@ -211,7 +217,12 @@ public struct WinJobs {
 
     private mutating func countPauses(until now: Date) {
         if let lastRead {
-            for (key, at) in heldAt { pausedFor[key, default: 0] += max(0, now.timeIntervalSince(max(at, lastRead))) }
+            for (key, at) in heldAt {
+                let stood = max(0, now.timeIntervalSince(max(at, lastRead)))
+                pausedFor[key, default: 0] += stood
+                // The gate's jobs inside it that stand still with it.
+                for step in work where step.key != key && held[key]?.contains(step.key) == true { pausedFor[step.key, default: 0] += stood }
+            }
         }
         lastRead = now
         if !pausedFor.isEmpty { pausedFor = pausedFor.filter { living.contains($0.key) } }
@@ -226,12 +237,112 @@ public struct WinJobs {
         // One the conductor paused is its own business: it keeps its ten seconds, and calm wakes it.
         let paused = Set(work.map(\.key).filter { conductor.levels[$0] != .paused && isPaused($0) })
         let step = order.step(living: living, work: work, now: now, reading: reading, others: gateLoading, paused: paused,
-                              gamerMode: gamerMode || reading?.gamerMode == true)
+                              gamerMode: gamerMode || reading?.gamerMode == true, stuck: gateOrder?.stuck(gateStuck) ?? [])
         for key in step.ended { release(key) }
         // A job the conductor paused for red stays paused until calm: the order's room rule is not the one to wake it.
         for key in [step.run].compactMap({ $0 }) + step.alsoRun where conductor.levels[key] != .paused { release(key) }
-        for key in step.wait where held[key] == nil { hold(key, at: now) }
+        for key in step.wait {
+            guard let own = held[key] else { hold(key, at: now, steps: steps(of: key)); continue }
+            // One the gate let run inside it in the very moment it was held.
+            let late = steps(of: key).filter { !own.contains($0) }
+            if !late.isEmpty { hold(key, at: heldAt[key] ?? now, steps: late) }
+        }
         return step.joined.count
+    }
+
+    // MARK: - A place in the order for every job (T299, the Mac's T290)
+
+    /// What the gate's jobs are in the order; nil without an order or before the gate's first look.
+    private var gateOrder: WinGateOrder? { order.isOn ? gate.map { WinGateOrder(order: order, gate: $0, inside: { inside($0) }) } : nil }
+
+    /// Every process under a job, whatever row it belongs to, the gate's clients too, and what its job object holds.
+    private func inside(_ key: JobKey) -> Set<Int32> {
+        living.contains(key) ? Set(WinWork.tree(of: key.pid, in: table.index)).union(gateMembers[key.pid] ?? []) : []
+    }
+
+    /// The outermost job of the page that this process runs in, or that it is.
+    private func around(_ pid: Int32) -> WorkItem? {
+        work.filter(\.canBePlaced).map { (row: $0, inside: inside($0.key)) }.filter { $0.row.pid == pid || $0.inside.contains(pid) }.max { $0.inside.count < $1.inside.count }?.row
+    }
+
+    /// The gate's jobs that run inside this one: each has a row and buttons of its own, but in his order they stand still with it. One he paused himself keeps his pause.
+    private func steps(of key: JobKey) -> [JobKey] {
+        let inside = inside(key)
+        return work.filter { $0.viaGate && $0.key != key && inside.contains($0.pid) && held[$0.key] == nil && order.position(of: $0.key) == nil }.map(\.key)
+    }
+
+    /// The entry of the order a job goes by: itself, or the one it runs inside.
+    private func placed(_ key: JobKey) -> JobKey? {
+        if order.position(of: key) != nil { return key }
+        return order.entries.first { $0.request == nil && inside($0.key).contains(key.pid) }?.key
+    }
+
+    /// It stands still in the order until its turn.
+    public func isQueued(_ key: JobKey) -> Bool { placed(key).map { !order.isRunning($0) } ?? false }
+    /// The job it stands behind in his order and waits for, by name.
+    public func waitsFor(_ key: JobKey) -> String? { placed(key).flatMap { order.waitsFor[$0] } }
+
+    /// An agent gives up on a job that says nothing for half an hour (bg-guard's limit); its row says so ten minutes before, as on the Mac.
+    public static let standsLong: TimeInterval = 1_200
+    public func hasStoodLong(_ key: JobKey, now: Date) -> Bool {
+        guard isQueued(key), let entry = placed(key), entry == key || held[entry]?.contains(key) == true else { return false }
+        return heldAt[entry].map { now.timeIntervalSince($0) >= Self.standsLong } ?? false
+    }
+
+    /// What a row of My jobs is in the order; nil for one that gets no place: a chat, the Claude app, an editor he opened. A job inside another one is that one's: it has the place, and
+    /// with it what it asks for next.
+    public func entry(_ row: JobCards.Row) -> RunOrder.Entry? {
+        func entry(of w: WorkItem) -> RunOrder.Entry { RunOrder.Entry(key: w.key, name: w.called, gpu: w.kind == .render && !w.isBetweenRenders) }
+        switch row.job {
+        case .work(let w): return w.canBePlaced ? entry(of: around(w.pid) ?? w) : nil
+        case .waiting(let w, _):
+            guard let client = w.client, let p = table.index.byPID[client] else { return nil }
+            return around(client).map(entry) ?? RunOrder.Entry(key: JobKey(pid: p.pid, started: p.started), name: w.name, gpu: false, request: w.id)
+        // render-run's: the job it is (T306).
+        case .render(let r, let step):
+            guard let step, step.canBePlaced else { return nil }
+            var e = entry(of: around(step.pid) ?? step)
+            // By the name its row has.
+            if e.key == step.key { e.name = r.state.name }
+            return e
+        case .starting, .reserved, .heavy: return nil
+        }
+    }
+
+    /// His press on a job's Order button.
+    /// - index: 0 is the first. - before: what the button named before it that the order does not hold yet.
+    /// Returns its place, 0 the first; nil when it was not taken (its start is unread, or Steinra closes).
+    @discardableResult
+    public mutating func place(_ job: RunOrder.Entry, at index: Int, before: [RunOrder.Entry] = [], now: Date, reading: GateReading?) -> Int? {
+        guard !closed else { return nil }
+        // First by his word: neither slowed for the project he put first nor eased off by the conductor any more.
+        if index == 0 { spare(job.key) }
+        // As in `add`: one somebody else stopped is on no list the order wakes.
+        if job.request == nil, held[job.key] == nil, isPaused(job.key) { wakeForeign(job.key) }
+        order.place(job, at: index, before: before, present: orderable.map(\.key))
+        guard order.position(of: job.key) != nil else { return nil }
+        orderPressed = now
+        restep(now: now, reading: reading)
+        return order.position(of: job.key)
+    }
+
+    /// The gate's jobs with a place in his order, whom each waits for, and when he last changed it, for the gate's look.
+    public var gatePlaces: (placed: [String], behind: [String: String], pressed: Date) {
+        guard let places = gateOrder?.places else { return ([], [:], .distantPast) }
+        return (places.placed, places.behind, orderPressed)
+    }
+
+    /// The places, from 1, of the gate's waiting jobs that have one.
+    public var linePlaces: [String: Int] { gateOrder?.linePlaces ?? [:] }
+
+    /// A job of the order that waited at the gate and was let run: the order holds its own process from now on.
+    private mutating func followGate() {
+        for e in order.entries where e.request != nil {
+            guard let pid = gate?.running.first(where: { $0.id == e.request })?.pid, let p = table.index.byPID[pid] else { continue }
+            let job = JobKey(pid: p.pid, started: p.started)
+            order.follow(e.key, as: job)
+            if order.position(of: job) == 0 { spare(job) }
+        }
     }
 
     /// An agent he talks to that had joined the order by itself, or that the conductor had eased off, before anybody could tell: awake and at its own speed at once,
@@ -384,6 +495,7 @@ public struct WinJobs {
 
     public mutating func move(_ key: JobKey, by offset: Int, now: Date, reading: GateReading?) {
         order.move(key, by: offset)
+        orderPressed = now
         restep(now: now, reading: reading)
     }
 
@@ -633,6 +745,8 @@ public struct WinJobs {
     /// list, which a build filled with thousands in an evening (T218).
     private mutating func followSlowed() {
         guard !slowed.isEmpty || !unslowed.isEmpty else { return }
+        // Before what the slowed processes started is looked for: it is not born slowed, and stood on the list at full speed.
+        lendDaemons()
         let alive = living, left = ended()
         var found = false
         for (key, known) in slowed {
@@ -661,6 +775,21 @@ public struct WinJobs {
         under = under.mapValues { $0.intersection(alive) }
         judged = slowed.isEmpty ? [] : alive
         if found { save() }
+    }
+
+    /// A build tool's daemon goes slowed with the job it builds for, and back when that build is over, for the next to ask for it may be the project he put first (T303, the Mac's T286).
+    private mutating func lendDaemons() {
+        let turns = BuildDaemons.turns(processes, slowed: slowed.mapValues { $0.map(\.key) }) { members(of: $0) }
+        guard !turns.back.isEmpty || !turns.slow.isEmpty else { return }
+        hands.unslow(slowed.values.flatMap { $0 }.filter { turns.back.contains($0.key) })
+        slowed = slowed.mapValues { $0.filter { !turns.back.contains($0.key) } }
+        for (key, new) in turns.slow {
+            // Written down before it is done, as in `slow`.
+            let before = slowed[key] ?? []
+            slowed[key] = before + new.map { SlowedProcess(key: $0, priority: WinGameMode.normalPriority) }
+            slowed[key] = before + (save() ? hands.slow(new) : [])
+        }
+        save()
     }
 
     private var listed: Set<JobKey> { Set(slowed.values.flatMap { $0.map(\.key) }) }
@@ -835,19 +964,20 @@ public struct WinJobs {
 
     /// false when no process was reached. Written down first: a Steinra that ended between the pause and the file left the job frozen with
     /// nobody who knew (T205); waking one that was never paused does nothing.
-    /// - pressed: the owner's own Pause, done though the list cannot be written.
+    /// - pressed: the owner's own Pause, done though the list cannot be written. - steps: the gate's jobs inside it that stand still with it.
     @discardableResult
-    private mutating func hold(_ key: JobKey, at now: Date, pressed: Bool = false) -> Bool {
+    private mutating func hold(_ key: JobKey, at now: Date, pressed: Bool = false, steps: [JobKey] = []) -> Bool {
         guard !closed else { return false }
         // As in `slow`; his own press tries once, for what the dead one had paused, and goes on.
         if unsaved {
             guard pressed else { return false }
             save()
         }
-        let all = members(of: key), before = held
+        let own = held[key] ?? [], before = held
+        let all = own + (own.isEmpty ? members(of: key) : []) + steps.flatMap { members(of: $0) }.filter { !own.contains($0) }
         guard !all.isEmpty else { return false }  // gone meanwhile: nothing to wake later
-        // Already suspended by Steinra, for another row: Windows counts, and one wake must do.
-        let taken = takeOut(Set(all), except: key), fresh = all.filter { !taken.contains($0) }
+        // Already suspended by Steinra, for this row or another: Windows counts, and one wake must do.
+        let taken = own + takeOut(Set(all), except: key), fresh = all.filter { !taken.contains($0) }
         held[key] = all
         guard save() || pressed else {
             held = before

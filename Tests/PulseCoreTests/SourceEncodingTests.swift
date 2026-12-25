@@ -51,6 +51,14 @@ import Testing
         #expect(misread.isEmpty, "UTF-8 read back as Windows-1252: \(misread)")
     }
 
+    /// A file a test writes for itself is written in place. An atomic write renames a second file over it, which Windows refuses now and then while its virus scanner holds the new one
+    /// (LESSONS 2026-12-05): on 2026-12-25 such a refusal reddened a test in a red round and passed for the fault the round was after.
+    @Test func noTestThatRunsOnWindowsWritesThroughARename() throws {
+        let words = "atomically: " + "true", tests = try Self.texts().filter { $0.path.hasPrefix("Tests/") && !$0.path.contains("PulseProbesTests") }
+        #expect(tests.count > 200, "\(tests.count)")
+        #expect(tests.filter { $0.text.contains(words) }.map(\.path) == [], "write it in place")
+    }
+
     /// Whether `text` holds a carriage return. Swift reads "\r\n" as one Character, so asking for the Character "\r"
     /// misses every Windows line end (measured 2026-12-06; the substring search finds it): the bytes are asked.
     static func holdsCarriageReturn(_ text: String) -> Bool { text.utf8.contains(13) }

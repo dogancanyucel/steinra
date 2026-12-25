@@ -167,7 +167,15 @@ func drawHistory(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         p.width(capitals(metric.title), 10, FW_SEMIBOLD) <= cardWidth - 32 - stats(metric).reduce(0) { $0 + $1.width + 14 }
     }
     let lift = titlesBeside ? 0 : 6 + (WinHistoryMetric.allCases.map { p.eyebrowHeight($0.title, room: cardWidth - 32) }.max() ?? 14)
-    let cardHeight = 16 + lift + 50 + 12 + 120 + 16.0
+    // The number beside them at 0.7 of its size, else they have a line of their own under it: in Georgian, whose units are words, the three took 268 of 320 pt and lay over the number
+    // (T304). By the widest digits, so that no card changes its shape as the numbers move.
+    func number(_ metric: WinHistoryMetric) -> String { metric.value(in: readings).map(metric.text) ?? "\u{2014}" }
+    let numbersBeside = WinHistoryMetric.allCases.allSatisfy { metric in
+        let three = stats(metric).reduce(0) { $0 + max($1.width, p.width(FontFit.widestDigits($1.words), 12, FW_SEMIBOLD) + 2) + 14 }
+        return p.width(FontFit.widestDigits(number(metric)), FontFit.smallest(of: 26), FW_BOLD) <= cardWidth - 32 - three
+    }
+    let under = numbersBeside ? 0 : 38.0
+    let cardHeight = 16 + lift + 50 + under + 12 + 120 + 16.0
     // The chart ends at the last 15 s step (HistoryPlot), as the Mac's; the numbers come from every point up to now.
     let end = HistoryPlot.end(now: now)
     for (index, metric) in WinHistoryMetric.allCases.enumerated() {
@@ -175,25 +183,27 @@ func drawHistory(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         let b = p.box(x, top, cardWidth, cardHeight)
         let ring = historyRecorder.rings[metric], stats = stats(metric)
         // Now, not the last point there is: a sensor unread for 50 minutes stood there with its old number (T213, the Mac's T206).
-        let value = metric.value(in: readings).map(metric.text) ?? "\u{2014}"
+        let value = number(metric)
         parts.append(Drawn(box: b, target: .card(index)) {
             ([labelledText(metric.title, value)] + stats.map { labelledText($0.caps, $0.words) }).joined(separator: ", ")
         })
         guard p.isVisible(b) else { continue }
         p.card(b)
         let headTop = top + lift
-        p.fitted(value, p.box(x + 16, headTop + 16 + 18, cardWidth / 2, 32), 26, FW_BOLD, Ink.white)
+        let left = cardWidth - 32 - (numbersBeside ? stats.reduce(0) { $0 + $1.width + 14 } : 0)
+        p.fitted(value, p.box(x + 16, headTop + 16 + 18, left, 32), 26, FW_BOLD, Ink.white)
         // MIN AVG MAX at the right, each label over its value, 14 apart.
         var statRight = x + cardWidth - 16
         for (caps, words, w) in stats.reversed() {
-            drawTracked(p.context, caps, p.f(9, FW_SEMIBOLD), x: (p.originX + statRight - w) * p.k, y: (p.originY + headTop + 22) * p.k,
+            let line = headTop + 22 + (numbersBeside ? 0 : 50)
+            drawTracked(p.context, caps, p.f(9, FW_SEMIBOLD), x: (p.originX + statRight - w) * p.k, y: (p.originY + line) * p.k,
                         h: 12 * p.k, tracking: 1.2 * p.k, room: w * p.k, Ink.dim)
-            p.text(words, p.box(statRight - w, headTop + 36, w, 18), 12, FW_SEMIBOLD, Ink.white, DT_RIGHT | DT_VCENTER)
+            p.text(words, p.box(statRight - w, line + 14, w, 18), 12, FW_SEMIBOLD, Ink.white, DT_RIGHT | DT_VCENTER)
             statRight -= w + 14
         }
         // After MIN AVG MAX, which share its line: the title has what they leave.
-        p.eyebrow(metric.title, x: x + 16, y: top + 16, room: titlesBeside ? statRight - x - 16 : cardWidth - 32)
-        let chartTop = headTop + 16 + 50 + 12
+        p.eyebrow(metric.title, x: x + 16, y: top + 16, room: titlesBeside && numbersBeside ? statRight - x - 16 : cardWidth - 32)
+        let chartTop = headTop + 16 + 50 + under + 12
         let runs = ring?.runs(since: end - span, until: end, maxPoints: 240) ?? []
         let state = HistoryCard.state(drawn: runs.reduce(0) { $0 + $1.count }, current: metric.value(in: readings),
                                       samples: historyRecorder.samples)

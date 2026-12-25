@@ -32,12 +32,16 @@ public enum OlderMarks {
     private static func startsRightToLeft(_ rest: ArraySlice<Unicode.Scalar>) -> Bool {
         for scalar in rest {
             if scalar == "\u{2069}" { return false }
-            guard scalar.properties.isAlphabetic else { continue }
-            return switch scalar.value {
-            case 0x0590...0x08FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFF, 0x1_0800...0x1_0FFF, 0x1_E800...0x1_EFFF: true
-            default: false
-            }
+            if scalar.properties.isAlphabetic { return isFromTheRight(scalar) }
         }
         return false
+    }
+
+    /// A letter of a script written from right to left.
+    static func isFromTheRight(_ letter: Unicode.Scalar) -> Bool {
+        switch letter.value {
+        case 0x0590...0x08FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFF, 0x1_0800...0x1_0FFF, 0x1_E800...0x1_EFFF: true
+        default: false
+        }
     }
 }

@@ -277,9 +277,9 @@ extension Language {
 
     /// Arabic, Hebrew, Persian, Urdu, Uyghur, Yiddish and Sindhi run from the right; Foundation is asked, so a language
     /// added later is answered the same way. The layout turns from the root by the app's language, not the Mac's.
-    public var writesRightToLeft: Bool {
-        Locale.Language(identifier: rawValue).characterDirection == .rightToLeft
-    }
+    public var writesRightToLeft: Bool { Self.fromTheRight.contains(self) }
+    /// Asked once: every sentence with a value in it wants to know (`Strings.format`).
+    private static let fromTheRight = Set(allCases.filter { Locale.Language(identifier: $0.rawValue).characterDirection == .rightToLeft })
 }
 
 extension Language {

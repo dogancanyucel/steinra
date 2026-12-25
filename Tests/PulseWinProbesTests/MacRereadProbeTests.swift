@@ -211,7 +211,8 @@ import WinSDK
 
     @Test func thePagesSayWhatIsReadNow() throws {
         let card = try MeasuringCopyTests.window(try MeasuringCopyTests.source("HistoryPage.swift"), from: "let ring = historyRecorder.rings[metric]", to: "guard p.isVisible(b)")
-        #expect(card.contains("let value = metric.value(in: readings)") && !card.contains(".last)"), "History's big number is an old point")
+        #expect(card.contains("let value = number(metric)") && !card.contains(".last)"), "History's big number is an old point")
+        #expect(try MeasuringCopyTests.source("HistoryPage.swift").contains("func number(_ metric: WinHistoryMetric) -> String { metric.value(in: readings)"), "the same")
         let update = try MeasuringCopyTests.source("SelfUpdate.swift")
         #expect(update.contains("notInstalled: updateNotInstalled, diskFull: updateNoRoom)"), "an install that came to nothing is not said")
         #expect(try MeasuringCopyTests.window(update, from: "private func later(", to: "\n}\n").contains("updateNotInstalled = true"))

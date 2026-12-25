@@ -118,7 +118,7 @@ import Testing
     /// T229: a job a terminal started is no chat's for good, whatever it carries; a Git Bash program of a closed chat keeps a row; a waiting job whose chat closed keeps
     /// the name without the tag; two chats of one name in one folder are still two.
     @Test func whatAJobSaysHasItsLimits() {
-        let other = Self.p(5905, 11564, Self.code, age: 1900), job = Self.p(71, 6666, Self.python, age: 60), tail = Self.p(72, 6667, Self.gitBin + "tail.exe", age: 60)
+        let other = Self.p(5905, 11564, Self.code, age: 1900), job = Self.p(71, 6666, Self.python, age: 60), make = Self.p(72, 6667, Self.gitBin + "make.exe", age: 60)
         let client = Self.p(80, 6699, Self.steinraExe, age: 60)
         var names: [String] = [], owners = JobOwners(), asked: [JobKey: String] = [:]
         func look(_ ps: [WinProcess], said: StartedBy?, last: [WorkItem] = [], chats: [Int32: String] = [5904: "one", 5905: "two"]) -> [Int32: WorkItem] {
@@ -138,9 +138,9 @@ import Testing
         let kept = look(Self.session + [job], said: .chat(["a"]), last: [his])[71]
         #expect(kept?.detail == "Terminal" && kept?.owner == nil && kept?.session == nil, "\(String(describing: kept))")
 
-        let closed = look(Self.session + [tail], said: .chat(["gone"]))[72]
+        let closed = look(Self.session + [make], said: .chat(["gone"]))[72]
         #expect(closed?.owner == JobOwner(name: "steinra") && closed?.isLeftBehind == true && closed?.session == nil, "\(String(describing: closed))")
-        #expect(look(Self.session + [tail], said: .noChat)[72] == nil, "his own Git Bash window's")
+        #expect(look(Self.session + [make], said: .noChat)[72] == nil, "his own Git Bash window's")
 
         _ = look(Self.session + [other, client], said: .chat(["b"]))
         #expect(names == ["two"])
@@ -333,40 +333,51 @@ import Testing
 
     /// T183 (the Mac's cc0839e7): what only passes a job's output on is no job. Seen live 2026-12-19: Git Bash's
     /// `python x | findstr` (each side under a forked bash that stays while a Windows program runs) and cmd's
-    /// `ping | findstr` stood as `findstr` rows beside their writers. A `rg` or `tail` reading no pipe stays a command.
+    /// `ping | findstr` stood as `findstr` rows beside their writers. A `rg` reading no pipe stays a command.
     @Test func whatOnlyPassesAJobsOutputOnIsNoJob() {
         let win = "C:\\WINDOWS\\system32\\", rg = "C:\\Users\\me\\.cargo\\bin\\rg.exe"
         let items = Self.inSession([Self.p(50, 13584, Self.bash, age: 60), Self.p(51, 50, Self.python, age: 60),
                                     Self.p(52, 13584, Self.bash, age: 60), Self.p(53, 52, win + "findstr.exe", age: 60),
                                     Self.p(54, 13584, Self.bash, age: 60), Self.p(55, 54, rg, age: 60),
                                     Self.p(56, 13584, win + "cmd.exe", age: 60), Self.p(57, 56, win + "PING.EXE", age: 60),
-                                    Self.p(58, 56, win + "findstr.exe", age: 60), Self.p(59, 13584, rg, age: 60),
-                                    Self.p(60, 13584, "C:\\Program Files\\Git\\usr\\bin\\tail.exe", age: 60)],
+                                    Self.p(58, 56, win + "findstr.exe", age: 60), Self.p(59, 13584, rg, age: 60)],
                                    args: [51: ["python", "C:/Users/me/Desktop/steinra/train.py"]], pipes: [53, 55, 58])
         #expect(items.filter { $0.kind == .command }.map { "\($0.pid) \($0.name)" }.sorted()
-                == ["51 train", "57 PING", "59 rg", "60 tail"])
+                == ["51 train", "57 PING", "59 rg"])
+    }
+
+    /// T306: his page had a card with nothing but "tail · CPU 0% · 0 MB · 5h 29m so far · end not known yet", left by a chat closed hours before. It waits for a file's next line as
+    /// `sleep` waits for the clock: from a chat's shell, under `timeout` and left behind by its shell alike.
+    @Test func aTailThatFollowsAFileIsNoJob() {
+        let places: [(pid: Int32, parent: Int32)] = [(40, 13584), (42, 41), (43, 9043)]
+        func listed(_ program: String) -> [Int32] {
+            let ps = [Self.p(41, 13584, Self.gitBin + "timeout.exe", age: 60)] + places.map { Self.p($0.pid, $0.parent, Self.gitBin + program, age: 20_000) }
+            return Self.inSession(ps).filter { $0.kind == .command }.map(\.pid).sorted()
+        }
+        #expect(listed("make.exe") == [40, 42, 43], "set up: a job in each of the places has a row")
+        #expect(listed("tail.exe").isEmpty && listed("sleep.exe").isEmpty)
     }
 
     /// T189, measured 2026-12-19: every Git Bash program (`usr\bin`) has a dead Windows parent - the bash it forked
-    /// exits at once - in all 11 shapes tried (`&`, pipeline, `exec`, subshell, `timeout`, `nohup`), so `tail -f log &`
+    /// exits at once - in all 11 shapes tried (`&`, pipeline, `exec`, subshell, `timeout`, `nohup`), so `rsync a b &`
     /// and msys `make` had no row. Such a program inside a session's folder is that session's command; outside every
     /// session's folder, too young, a filter on a pipe, a `sleep`, or a Windows program whose parent is gone it is none.
     @Test func gitBashsOwnProgramsWithAGoneParentAreTheirSessionsCommands() throws {
         let documents = "C:\\Users\\me\\Documents\\"
-        let ps = Self.session + [Self.p(70, 9070, Self.gitBin + "tail.exe", age: 60),
+        let ps = Self.session + [Self.p(70, 9070, Self.gitBin + "rsync.exe", age: 60),
                                  Self.p(71, 9071, Self.gitBin + "cat.exe", age: 60),
                                  Self.p(72, 9072, Self.gitBin + "sleep.exe", age: 60),
                                  Self.p(73, 9073, Self.gitBin + "make.exe", age: 60),
-                                 Self.p(74, 9074, Self.gitBin + "tail.exe", age: 60),
+                                 Self.p(74, 9074, Self.gitBin + "rsync.exe", age: 60),
                                  Self.p(75, 9075, "C:\\tools\\worker.exe", age: 60),
-                                 Self.p(76, 9076, Self.gitBin + "tail.exe", age: 3),
+                                 Self.p(76, 9076, Self.gitBin + "rsync.exe", age: 3),
                                  Self.p(77, 13584, Self.gitBin + "sleep.exe", age: 60)]
         var cwd = Dictionary(uniqueKeysWithValues: ps.map { ($0.pid, Self.steinra) })
         cwd[74] = documents
         let items = Self.find(ps, cwd: cwd, pipes: [71])
-        #expect(items.filter { $0.kind == .command }.map { "\($0.pid) \($0.name)" }.sorted() == ["70 tail", "73 make"])
-        let tail = try #require(items.first { $0.pid == 70 })
-        #expect(tail.session == 5904 && tail.detail == "Claude Code · steinra" && !tail.byAppOrAgent)
+        #expect(items.filter { $0.kind == .command }.map { "\($0.pid) \($0.name)" }.sorted() == ["70 rsync", "73 make"])
+        let copy = try #require(items.first { $0.pid == 70 })
+        #expect(copy.session == 5904 && copy.detail == "Claude Code · steinra" && !copy.byAppOrAgent)
     }
 
     /// T188, measured 2026-12-20 on build 1254: Python jobs whose starting shell exited at once, in a folder no session
@@ -385,7 +396,7 @@ import Testing
                                  Self.p(86, 9086, Self.gitBin + "nohup.exe", age: 60), Self.p(87, 86, Self.python, age: 60),
                                  Self.p(88, 9088, java, age: 600), Self.p(89, 9089, Self.blender, age: 60),
                                  Self.p(90, 9090, Self.blender, age: 60), Self.p(91, 9091, Self.python, age: 3),
-                                 Self.p(92, 9092, Self.gitBin + "tail.exe", age: 60)]
+                                 Self.p(92, 9092, Self.gitBin + "make.exe", age: 60)]
         var cwd = Dictionary(uniqueKeysWithValues: ps.map { ($0.pid, out) })
         cwd[5904] = Self.steinra
         cwd[87] = Self.steinra

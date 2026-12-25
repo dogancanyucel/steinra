@@ -87,13 +87,32 @@ public struct PastRuns: Sendable, Equatable {
 
     /// The most memory a job of this name holds: the middle of its latest runs that were counted, by its own name, else by one that differs in a number only; nil when
     /// none was. One run is enough, unlike for a time (T271): a render that asked 6 GB and held 14 was let in as one of 6 each time, and the others beside it.
-    public func memory(_ name: String, in folder: String?) -> UInt64? {
+    public func memory(_ name: String, in folder: String?) -> UInt64? { Self.middle(memories(name, in: folder)).map { UInt64($0) } }
+
+    /// What a job counts with at the gate where that is not what its agent asked; nil: the ask stands (T303).
+    /// More than it asked, when its runs held more. One run alone is trusted to twice the ask, and of two the smaller counts: a server suite whose Java had spread over
+    /// 19.2 GB of an empty Mac once waited for as much from then on, which was free in 13 of 100 minutes, and held 2.5.
+    /// Less than the 4 GB of a job that asked for nothing, when three runs told what it holds: then the most of them, `least` at the smallest. 95 of 314
+    /// counted runs held under 2 GB, and each waited for 8 GB free (2026-12-25). Of 26 runs counted so one held over 1 GB more than that, 2.1, which the margin covers.
+    public func counts(_ r: GateRequest) -> UInt64? {
+        let runs = memories(r.name, in: r.folder), asked = Double(r.need)
+        guard let most = runs.max(), let small = runs.min(), let middle = Self.middle(runs) else { return nil }
+        if r.needRAM == nil, runs.count >= Self.fewest, most < asked { return max(Self.least, UInt64(most)) }
+        let held = switch runs.count { case 1: min(most, 2 * asked); case 2: small; default: middle }
+        return held > asked ? UInt64(held) : nil
+    }
+    /// A job is never counted with less: its start reads files and starts programs, whatever it holds later.
+    static let least: UInt64 = 1 << 30
+
+    /// What its latest runs held, by its own name, else by one that differs in a number only.
+    private func memories(_ name: String, in folder: String?) -> [Double] {
         let place = folder.map(Self.place) ?? ""
         func latest(_ key: String?) -> [Double] {
             let runs = key.flatMap { own[$0] } ?? []
             return Array(runs.filter { place.isEmpty || $0.place.isEmpty || $0.place == place }.compactMap { $0.memory.map { Double($0) } }.suffix(Self.latest))  // `Double.init` alone took the bits, and read 0
         }
-        return (Self.middle(latest(name)) ?? Self.middle(latest(Self.numbered(name)))).map { UInt64($0) }
+        let mine = latest(name)
+        return mine.isEmpty ? latest(Self.numbered(name)) : mine
     }
 
     /// The same of heavy-run's own ledger (`Ledger.runs`), which knows no project: only for a job heavy-run runs now.

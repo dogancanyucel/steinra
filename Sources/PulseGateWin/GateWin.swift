@@ -25,14 +25,25 @@ enum WinSteinra {
     }
 
     /// Opens Steinra (the strip only, as at sign-in) when its state is stale, and waits up to 30 s for its first look.
-    static func ensureRunning(_ files: GateFiles) -> Bool {
+    /// - stopped: asked between two looks: a stop ends the wait. Ctrl+C and cancel_job were heard only after the 30 s (the Mac's T302).
+    static func ensureRunning(_ files: GateFiles, stopped: () -> Bool = { false }) -> Bool {
         if fresh(files) { return true }
         guard let app = installedApp, WinSpawn.open(app) else { return false }
         for _ in 0..<60 {
             if fresh(files) { return true }
+            if stopped() { return false }
             Sleep(500)
         }
         return false
+    }
+
+    /// The wait between two tries to open Steinra (6 and 10 s) ends with a stop, as a signal ends the Mac's. Up to 5 s is the client's own pace: it asks by itself then.
+    static func sleep(_ seconds: TimeInterval, stopped: () -> Bool) {
+        guard seconds > 5 else { return Sleep(DWORD(seconds * 1000)) }
+        for _ in 0..<Int(seconds * 2) {
+            if stopped() { return }
+            Sleep(500)
+        }
     }
 
     /// This executable's own full path, which run_job and `--at` start again.
@@ -283,7 +294,7 @@ struct WinGateRun {
         case .failure(let refused): return end(refused.code)
         }
         if let refused = WinSpawn.refusal(options.command) { return end(refused.code) }
-        guard GateClient.reachable(files, now: Date(), ensureRunning: WinSteinra.ensureRunning) else {
+        guard GateClient.reachable(files, now: Date(), ensureRunning: { WinSteinra.ensureRunning($0) }) else {
             WinSteinra.say("Steinra is not running and could not be opened — open it, then run this again")
             return end(75, .steinraGone)
         }
@@ -313,8 +324,8 @@ struct WinGateRun {
             if consoleStop != 0 { return consoleStop }
             return files.stopAsked(id) || files.state()?.wasCancelled(id) == true ? 15 : nil
         }
-        let host = GateClientHost(ensureRunning: WinSteinra.ensureRunning, stopped: stopped,
-                                  sleep: { Sleep(DWORD($0 * 1000)) }, say: WinSteinra.say)
+        let host = GateClientHost(ensureRunning: { WinSteinra.ensureRunning($0, stopped: { stopped() != nil }) }, stopped: stopped,
+                                  sleep: { WinSteinra.sleep($0, stopped: { stopped() != nil }) }, say: WinSteinra.say)
         if let waitEnd = GateClient.waitForGrant(id, startAfter: startAfter, files: files, host: host) {
             return end(stopped().map { 128 + $0 } ?? 75, waitEnd)
         }
@@ -423,7 +434,7 @@ enum WinGateDetach {
 /// Windows' half of the MCP server.
 func windowsMCPHost(_ files: GateFiles) -> GateMCPHost {
     GateMCPHost(
-        ensureRunning: WinSteinra.ensureRunning, me: WinSteinra.me,
+        ensureRunning: { WinSteinra.ensureRunning($0) }, me: WinSteinra.me,
         // Without Git Bash the command line goes to the first bash on PATH (WSL's System32 launcher when WSL is
         // installed), else run_job's start fails in its log with Windows' own "cannot find" - Claude Code itself needs
         // Git Bash on Windows, so this does not happen there; the tool's description says Git is needed.

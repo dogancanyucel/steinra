@@ -54,14 +54,15 @@ import PulseStore
         }
         let born = try #require(child)
         ProcessControl.background(true, [JobKey(pid: born, started: ProcessProbe.started(born))])
-        #expect(ProcessProbe.isStopped(paused.processIdentifier) && Self.isSlowed(slowed.processIdentifier) && Self.isSlowed(born), "the stage stands")
+        // On a loaded Mac a stop and a priority show a moment after the call (seen once, T307).
+        try #require(soon { ProcessProbe.isStopped(paused.processIdentifier) && Self.isSlowed(slowed.processIdentifier) && Self.isSlowed(born) }, "the stage stands")
         try stage.write([stage.key(paused)], to: "held.json")
         try stage.write([stage.key(slowed)], to: "slowed.json")
 
         let watcher = try stage.watch(steinra)
         kill(steinra.processIdentifier, SIGKILL)
         try #require(Subprocess.waitForExit(watcher, seconds: 60))
-        #expect(!ProcessProbe.isStopped(paused.processIdentifier) && !Self.isSlowed(slowed.processIdentifier) && !Self.isSlowed(born))
+        #expect(soon { !ProcessProbe.isStopped(paused.processIdentifier) && !Self.isSlowed(slowed.processIdentifier) && !Self.isSlowed(born) })
         #expect(stage.list("held.json") == [] && stage.list("slowed.json") == [], "the next start wakes nothing he has stopped himself since")
     }
 

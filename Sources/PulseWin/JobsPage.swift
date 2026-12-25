@@ -1,7 +1,7 @@
 // My jobs, the Mac's JobsView on Windows (T51; owner 2026-11-28: all four parts in order - this page shows all four). One card for each chat (T229, owner
 // 2026-12-23; ChatCards.swift): the renders and commands it runs and its jobs that wait at the gate (`steinra run`, MCP's run_job; GateKeeper.swift), each with
-// its buttons; then what no chat started, the Claude app among it. Renders and commands also have Start an order / Add to order, and the order has a card (the
-// Mac's `OrderCard`): #1 runs, the others run while the laptop has room and wait paused when it has none, ↑ ↓ change places, ✕ takes a job out. A job with a
+// its buttons; then what no chat started, the Claude app among it. A render, a command and a waiting job have an Order button (T299) that gives it a place in his run
+// order, which has a card (the Mac's `OrderCard`): one behind another stands still until that one has ended, ↑ ↓ change places, ✕ takes a job out. A job with a
 // window is asked to close first and offered Force Quit… after 10 s, as the Mac's Stop is; a job without one cannot be asked (measured: Ctrl+C does not reach a
 // Git Bash background job), so its Stop… says so and ends it after a second confirmation - the owner's rule that forcing takes two (2026-11-12). What the
 // buttons do lives in JobsControl.swift; read on the window's 5 s walk while the page shows, and on the strip's 2 s timer while the order or the conductor works.
@@ -53,6 +53,7 @@ func drawJobs(_ p: Painter, width: Double) -> (Double, [Drawn]) {
                   tile(numbers.paused, .workPaused, Ink.red, isNone: cards.paused == 0), tile(numbers.free, .jobsPCFreeInWindows, Rog.warm, isNone: false)],
                  x: pad, y: y, w: inner, parts: &parts) + 18
 
+    if !demo, let fillingWords { y = drawFillingBand(p, fillingWords, x: pad, y: y, w: inner, parts: &parts) }
     let first = demo ? nil : sample.map(\.first) ?? shownFirst
     if let first { y = drawFirstBand(p, first, x: pad, y: y, w: inner, parts: &parts) }
     if !demo, let news = shownJobNews {
@@ -64,8 +65,8 @@ func drawJobs(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     }
     if !demo, jobControl.order.isOn { y = drawOrderCard(p, x: pad, y: y, w: inner, parts: &parts) + 18 }
 
-    let places = placeRows(cards, now: now)
-    y = drawChatCards(p, cards, times: times, places: places, x: pad, y: y, w: inner, now: now, parts: &parts)
+    let orders = RowOrders(cards), places = placeRows(cards, orders: orders, now: now)
+    y = drawChatCards(p, cards, times: times, places: places, orders: orders, x: pad, y: y, w: inner, now: now, parts: &parts)
     // Nothing is known before the first read: never "Nothing is running".
     if !isRead {
         y += p.state(t(.runningReading), x: pad, y: y, w: inner) + 18
@@ -77,12 +78,12 @@ func drawJobs(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     return (y + pad, parts)
 }
 
-/// The page's cards from what was last read, all of it on this thread. render-run and heavy-run are the Mac's.
+/// The page's cards from what was last read, all of it on this thread. heavy-run is the Mac's.
 private func readCards(now: Date) -> (JobCards, JobTimes) {
-    let granted = gateState?.running ?? [], order = jobControl.order
-    let cards = JobCards(work: jobItems ?? [], states: jobStates, waiting: shownGateWaiting, granted: granted, owners: jobOwners, agents: jobAgents, projects: jobProjects,
-                         first: shownFirst, now: now, isPaused: { jobControl.isPaused($0) }, isQueued: { order.position(of: $0) != nil && !order.isRunning($0) },
-                         isStopping: { jobsAsked[$0] != nil })
+    let granted = gateState?.running ?? []
+    let cards = JobCards(work: jobItems ?? [], states: jobStates, waiting: shownGateWaiting, granted: granted, renders: jobRenders, runs: jobRenderRuns, owners: jobOwners, agents: jobAgents, projects: jobProjects,
+                         first: shownFirst, now: now, isPaused: { jobControl.isPaused($0) }, isQueued: { jobControl.isQueued($0) }, isStopping: { jobsAsked[$0] != nil },
+                         waitsFor: { jobControl.waitsFor($0) }, stoodLong: { jobControl.hasStoodLong($0, now: now) }, places: jobControl.linePlaces, inOrder: jobControl.order.entries.count)
     // An unread ledger knows no earlier runs, so no job has an end yet: "not known", never a guess.
     let times = JobTimes(past: gateBook.past ?? PastRuns(), granted: granted, gateWorked: { gateBook.worked($0) }, pausedFor: { jobControl.pausedSeconds($0) }, now: now)
     return (cards, times)
@@ -99,28 +100,36 @@ func shortened(_ text: String, fits: (String) -> Bool) -> String {
     return text.prefix(low) + "\u{2026}"
 }
 
-/// The Mac's `OrderCard`: the order's title and Resume all and clear, each entry with its place, running or waiting
-/// (the first waiting one says why), ↑ ↓ ✕, and the join note.
+/// Whom an entry of the order waits for (T299); at the gate, what its row says; else why the first waiting one has no room.
+private func orderReason(_ e: RunOrder.Entry, _ order: RunOrder) -> String? {
+    if let job = order.waitsFor[e.key] { return tf(.orderAfter, ["job": job]) }
+    if let request = e.request { return shownGateWaiting.first { $0.id == request }.flatMap { GateWords.reason($0.wait) } }
+    return e.key == order.entries.first { $0.request == nil && !order.isRunning($0.key) }?.key ? GateWords.reason(order.waitReason) : nil
+}
+
+/// The Mac's `OrderCard`: the order's title and Resume all and clear, each entry with its place, running or waiting and
+/// why, ↑ ↓ ✕, what a place means and the join note.
 func drawOrderCard(_ p: Painter, x: Double, y: Double, w: Double, parts: inout [Drawn]) -> Double {
     let order = jobControl.order, entries = order.entries, rowH = 34.0
     let places = orderSlots.take(entries.map(\.key), now: Date())
     drawnOrderKeys = Dictionary(places.map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
-    let note = tf(.orderJoinNote, ["time": Format.duration(RunOrder.joinDelay), "app": ThisApp.name])
+    let note = sentencesText([t(.orderHelp), tf(.orderJoinNote, ["time": Format.duration(RunOrder.joinDelay), "app": ThisApp.name])])
     let noteH = wrappedHeight(p.context, note, p.f(11, FW_NORMAL), width: (w - 28) * p.k) / p.k
     // The title beside Resume all, 17 pt from the top and 13 above the first entry; wrapped, it pushes them down.
     let titleRoom = w - 28 - (p.width(t(.orderResumeAll), 12, FW_SEMIBOLD) + 28) - 12
-    let head = 17 + p.eyebrowHeight(t(.orderTitleWindows), room: titleRoom) + 13
-    // Why the first waiting one waits: beside its name in a third of the row, else under it (T218, as on the gate's rows).
-    let firstWaiting = entries.first { !order.isRunning($0.key) }?.key
-    let reason = firstWaiting == nil ? nil : GateWords.reason(order.waitReason)
-    let beside = reason.map { p.width($0, 12, FW_NORMAL) + 4 <= (w - 14 - 3 * 32 - p.width(t(.orderWaiting), 11, FW_SEMIBOLD) - 26) / 3 } ?? true
-    let underH = beside ? 0 : wrappedHeight(p.context, reason ?? "", p.f(12, FW_NORMAL), width: (w - 54) * p.k) / p.k + 4
-    let h = head + Double(entries.count) * rowH + underH + 6 + noteH + 14
+    let head = 17 + p.eyebrowHeight(t(.orderTitleShort), room: titleRoom) + 13
+    // Why one waits: beside its name in a third of the row, else under it (T218, as on the gate's rows).
+    let besideRoom = (w - 14 - 3 * 32 - p.width(t(.orderWaiting), 11, FW_SEMIBOLD) - 26) / 3
+    let reasons = entries.map { e in order.isRunning(e.key) ? nil : orderReason(e, order) }
+    let underH = reasons.map { why in
+        why.map { p.width($0, 12, FW_NORMAL) + 4 <= besideRoom ? 0 : wrappedHeight(p.context, $0, p.f(12, FW_NORMAL), width: (w - 54) * p.k) / p.k + 4 } ?? 0
+    }
+    let h = head + Double(entries.count) * rowH + underH.reduce(0, +) + 6 + noteH + 14
     let shows = p.isVisible(p.box(x, y, w, h))
     if shows { p.card(p.box(x, y, w, h)) }
     let resume = p.pill(t(.orderResumeAll), x: x + w - 14, y: y + 10, fromRight: true, kind: .plain, draw: shows)
     parts.append(Drawn(box: resume, target: .orderResumeAll) { t(.orderResumeAll) + ". " + tf(.orderResumeAllHelp, ["app": ThisApp.name]) })
-    if shows { p.eyebrow(t(.orderTitleWindows), x: x + 14, y: y + 17, room: titleRoom) }
+    if shows { p.eyebrow(t(.orderTitleShort), x: x + 14, y: y + 17, room: titleRoom) }
     var rowY = y + head
     for (i, e) in entries.enumerated() {
         // As its row says it now: the entry keeps the words it joined with, and a chat may have a new name since.
@@ -140,8 +149,7 @@ func drawOrderCard(_ p: Painter, x: Double, y: Double, w: Double, parts: inout [
         let up = symbolButton(p, "\u{E70E}", right: right, y: buttonY, enabled: canUp, draw: visible)
         if canUp { parts.append(Drawn(box: up, target: .orderUp(place)) { tf(.orderMoveUp, ["job": shown]) }) }
         right = up.x / p.k - p.originX - 6
-        let state = t(runs ? .orderRunning : .orderWaiting)
-        let why = !runs && e.key == firstWaiting ? reason : nil
+        let state = t(runs ? .orderRunning : .orderWaiting), why = reasons[i], beside = underH[i] == 0
         if let why, beside {
             let whyW = p.width(why, 12, FW_NORMAL) + 4
             if visible { p.text(why, p.box(right - whyW, rowY, whyW, rowH), 12, FW_NORMAL, Ink.dim) }
@@ -157,7 +165,7 @@ func drawOrderCard(_ p: Painter, x: Double, y: Double, w: Double, parts: inout [
         rowY += rowH
         if let why, !beside {
             if shows { p.wrapped(why, x: x + 40, y: rowY - 4, w: w - 54, 12, FW_NORMAL, Ink.dim) }
-            rowY += underH
+            rowY += underH[i]
         }
     }
     if shows { p.wrapped(note, x: x + 14, y: rowY + 6, w: w - 28, 11, FW_NORMAL, Ink.dim) }

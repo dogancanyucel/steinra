@@ -270,15 +270,12 @@ public enum StringKey: String, CaseIterable, Sendable {
     case forceQuitTitle
     case forceQuitButton
     case forceQuitBody
-    case orderFirst
     case orderPlace
     case orderJoinsIn
     case orderAddNow
     case orderLeaveRunning
     case commonResume
     case commonPause
-    case orderAdd
-    case orderStart
     case forceQuitEllipsis
     case stopEllipsis
     case jobPausedNote
@@ -787,7 +784,6 @@ public enum StringKey: String, CaseIterable, Sendable {
     case healthUpdateTitleWindows
     case jobsSubtitleWindows
     case jobStopNoWindowWindows
-    case orderTitleWindows
     case orderFirstNoteWindows
     case settingsConductorNoteWindows
     case unSubtitleWindows
@@ -1303,4 +1299,12 @@ public enum StringKey: String, CaseIterable, Sendable {
     case swapTitle
     case swapNote
     case swapRow
+    case swapNoteWindows
+    case alertDiskFillingTitle
+    case alertDiskFillingWriter
+    case alertDiskFillingNobody
+    case workPausedHolds
+    case diskTitleCrashSymbols
+    case diskWhatCrashSymbols
+    case diskCostCrashSymbols
 }

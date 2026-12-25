@@ -32,7 +32,7 @@ public struct GateBook: Sendable {
     /// What a job the gate let run counts with where that is more than its agent asked: what its earlier runs held (T276, the Mac's T271). For its first minute that much is kept from
     /// the others (`Gate.Loading`), whose free memory does not show yet what it takes. Its own start goes by its agent's ask, unlike on the Mac: in ten minutes the 16 GB laptop came to
     /// 5 GB free in 23 of 100 tries, to 6 in 7 and to 7 in 2 (6,944 minutes, 2026-12-24), so a job that waited for all it once held would wait for good.
-    public func held(_ request: GateRequest, runs: Bool) -> UInt64? { runs ? past.flatMap { $0.memory(request.name, in: request.folder) } : nil }
+    public func held(_ request: GateRequest, runs: Bool) -> UInt64? { runs ? past.flatMap { $0.memory(request.name, in: request.folder) }.map { max($0, request.need) } : nil }
 
     /// What the earlier runs of any job held, for whether it is a small one (`Gate.smallNeed`, T286). Before the ledger was read that is not known, and nobody is small.
     public func took(_ request: GateRequest) -> UInt64? { past.map { $0.memory(request.name, in: request.folder) } ?? .max }

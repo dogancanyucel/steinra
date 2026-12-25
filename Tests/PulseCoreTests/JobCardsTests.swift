@@ -182,6 +182,19 @@ import Testing
     }
 
     /// T229: "Nothing is running" stands beside the Claude app's own row, and beside no other.
+    /// T299: what a paused job keeps taken, the programs of its script with it. A running one says its size as before.
+    @Test func aPausedRowKnowsWhatItHolds() throws {
+        func row(_ paused: Set<Int32>) throws -> JobCards.Row {
+            try #require(Self.cards([Self.chat(11, "history", "youtube-history"), Self.job(61, "ffmpeg", Self.history, kind: .render, gb: 3, gate: true, wrapper: 60)],
+                                    renders: [Self.render(60, "ep10")], runs: RenderRuns(inGateJob: [60]), uses: [60: .init(cpuPercent: 3, bytes: 2 << 30)],
+                                    owners: Self.owners([(60, "history", Self.history)]), paused: paused).cards.flatMap(\.rows).first)
+        }
+        #expect(try row([61]).standing == .paused && row([61]).holds == 5 << 30)
+        #expect(try row([]).standing == .running && row([]).holds == 0)
+        let alone = Self.cards([Self.chat(10, "g", "g"), Self.job(20, "suite", Self.gatherfall, gb: 5)], paused: [20]).cards.flatMap(\.rows)
+        #expect(alone.map(\.holds) == [5 << 30])
+    }
+
     @Test func theClaudeAppAloneIsNoWork() {
         let app = Self.job(9, "Claude", nil, kind: .claudeApp)
         #expect(!Self.cards([]).hasWork && !Self.cards([app]).hasWork)

@@ -14,6 +14,8 @@ nonisolated(unsafe) var rows: [WinFreeUp.Row] = []
 /// or that had the keyboard. They are read and sorted again every 5 s, also between the press and the release (T229).
 nonisolated(unsafe) private var rowSlots = RowSlots<String>(capacity: Int(MainIDBand.row.layout.capacity))
 nonisolated(unsafe) private var suggestionSlots = RowSlots<String>(capacity: Int(MainIDBand.suggestedQuit.layout.capacity))
+nonisolated(unsafe) private var pagedSlots = RowSlots<String>(capacity: Int(MainIDBand.pagedRow.layout.capacity))
+nonisolated(unsafe) var drawnPaged: [Int: WinFreeUp.Row] = [:]
 nonisolated(unsafe) var drawnRows: [Int: WinFreeUp.Row] = [:]
 nonisolated(unsafe) var drawnSuggestions: [Int: WinFreeUp.Row] = [:]
 
@@ -58,6 +60,32 @@ let ownName: String = {
     return path.split(separator: "\\").last.map(String.init) ?? "Steinra.exe"
 }()
 
+/// What each process holds compressed or in the page file, as a worker last found it (T301).
+nonisolated(unsafe) var pagedHeld: [UInt32: WinFreeUp.Held] = [:]
+/// nil: to be asked at the page's next read.
+nonisolated(unsafe) var pagedAskedAt: Date?
+nonisolated(unsafe) private var pagedIsAsked = false
+private let pagedInbox = NewestInbox<[UInt32: WinFreeUp.Held]>()
+/// It moves slowly and takes up to a second of a core to ask (`PagedMemory`): as the page opens, after a Quit, and every two minutes while he looks.
+let pagedPace: TimeInterval = 120
+
+func readPaged(now: Date = Date()) {
+    guard !pagedIsAsked, !rows.isEmpty, !(pagedAskedAt?.isWithin(pagedPace, of: now) ?? false) else { return }
+    (pagedAskedAt, pagedIsAsked) = (now, true)
+    let pids = rows.flatMap(\.program.pids), window = UInt(bitPattern: mainWindow)
+    let starts = rows.reduce(into: [UInt32: Double]()) { all, row in all.merge(row.program.starts) { a, _ in a } }
+    Thread {
+        let found = PagedMemory.read(pids)
+        pagedInbox.put(0, Dictionary(uniqueKeysWithValues: found.map { ($0, WinFreeUp.Held(bytes: $1, started: starts[$0])) }))
+        InvalidateRect(HWND(bitPattern: window), nil, false)
+    }.start()
+}
+
+private func takePaged() {
+    guard let found = pagedInbox.take() else { return }
+    (pagedHeld, pagedIsAsked) = (found.answer, false)
+}
+
 /// Reads how the confirmed quit ended: gone and came back are told at once, still open only after the grace.
 func settleQuit(_ programs: [WinProgram]) {
     if let offer = forceOffer, Set(WinFreeUp.runningNow(offer, in: programs)).isDisjoint(with: offer.pids) {
@@ -73,6 +101,7 @@ func settleQuit(_ programs: [WinProgram]) {
     asked = nil
     KillTimer(mainWindow, quitTimer)
     let name = waiting.program.name
+    pagedAskedAt = nil
     switch outcome {
     case .gone:
         pageMessage = tf(.quitDone, ["app": name])
@@ -96,7 +125,7 @@ func confirm(title: String, body: String, action: String, parent: HWND? = mainWi
     questionsOpen += 1  // the timers run on under the dialog: no update installs itself meanwhile (T204)
     defer { questionsOpen -= 1 }
     let actionID: Int32 = 1001
-    return withWide(ThisApp.name) { caption in withWide(title) { instruction in withWide(body) { content in
+    return withWide(ThisApp.name) { caption in withWide(OlderMarks.forGDI(title)) { instruction in withWide(OlderMarks.forGDI(body)) { content in
         withWide(action) { actionText in withWide(t(.commonCancel)) { cancelText in
             let buttons = [TASKDIALOG_BUTTON(nButtonID: actionID, pszButtonText: actionText),
                            TASKDIALOG_BUTTON(nButtonID: Int32(IDCANCEL), pszButtonText: cancelText)]
@@ -106,6 +135,8 @@ func confirm(title: String, body: String, action: String, parent: HWND? = mainWi
                 config.hwndParent = parent
                 // TDF_ALLOW_DIALOG_CANCELLATION, and TDF_POSITION_RELATIVE_TO_WINDOW when there is a window to sit on.
                 config.dwFlags = parent == nil ? 0x0008 : 0x0008 | 0x1000
+                // TDF_RTL_LAYOUT: an Arabic question stood from left to right, its full stops at the wrong end (T309).
+                if Language.current.writesRightToLeft { config.dwFlags |= 0x2000 }
                 config.pszWindowTitle = caption
                 config.pszMainInstruction = instruction
                 config.pszContent = content
@@ -129,12 +160,36 @@ func quitSuggestion(_ index: Int) {
     quit(row)
 }
 
-/// False when nothing was asked: he said no, or another Quit is still out.
+func quitPagedRow(_ index: Int) {
+    guard let row = drawnPaged[index] else { return }
+    quit(row)
+}
+
+/// What of his runs in a program, read anew: the list he pressed on, or a question he answers, may have stood for minutes.
+private func workNow(in program: WinProgram) -> WinFreeUp.Note? {
+    readJobs()
+    return WinFreeUp.work(in: program, sessions: sessionHostPIDs(), jobs: jobHostPIDs())
+}
+
+/// The question before a program goes, on whichever page he pressed Quit, says what of his runs in it (T302, the Mac's T282 and T285). His yes is to what it said: a program in which a job
+/// has begun meanwhile stays open and is named, and asked again its question says so.
+private func mayGo(_ program: WinProgram, title: String, body: String, action: String) -> Bool {
+    let told = workNow(in: program)
+    guard confirm(title: title, body: [told?.text, body].compactMap { $0 }.joined(separator: "\n\n"), action: action) else { return false }
+    guard let now = workNow(in: program), now != told else { return true }
+    (pageMessage, pageMessagePage) = (factLine([program.name, now.text]), currentPage)
+    // Another program's Force Quit does not stand beside this one's name.
+    if let offer = forceOffer, offer.pids != program.pids { forceOffer = nil }
+    if let mainWindow { InvalidateRect(mainWindow, nil, false) }
+    return false
+}
+
+/// False when nothing was asked: he said no, a job has begun in it, or another Quit is still out.
 @discardableResult
 func quit(_ row: WinFreeUp.Row) -> Bool {
     guard asked == nil, row.canQuit else { return false }
     let name = row.program.name
-    guard confirm(title: tf(.jobsQuitTitle, ["app": name]), body: t(.jobsQuitBody), action: t(.commonQuit)) else { return false }
+    guard mayGo(row.program, title: tf(.jobsQuitTitle, ["app": name]), body: t(.jobsQuitBody), action: t(.commonQuit)) else { return false }
     tellGateHeStops(row.program)
     if ProgramControl.askToClose(row.program) == 0 { tellGateHeStops(row.program, takeBack: true) }
     asked = AskedQuit(program: row.program, askedAt: GetTickCount())
@@ -150,8 +205,7 @@ func quit(_ row: WinFreeUp.Row) -> Bool {
 
 func forceQuitOffered() {
     guard let offer = forceOffer else { return }
-    guard confirm(title: tf(.forceQuitTitle, ["job": offer.name]), body: t(.forceQuitBody),
-                  action: t(.forceQuitButton)) else { return }
+    guard mayGo(offer, title: tf(.forceQuitTitle, ["job": offer.name]), body: t(.forceQuitBody), action: t(.forceQuitButton)) else { return }
     tellGateHeStops(offer)
     let end = ProgramControl.forceEnd(offer)
     switch WinFreeUp.forced(ran: end.ran, ended: end.ended) {
@@ -171,6 +225,7 @@ func forceQuitOffered() {
 
 /// Draws the page from `p`'s origin; returns its height in points and its drawn parts.
 func drawFreeUp(_ p: Painter, width: Double) -> (Double, [Drawn]) {
+    takePaged()
     var parts: [Drawn] = []
     let pad = 24.0, inner = width - 2 * pad
     let r = readings, dash = "\u{2014}"
@@ -198,8 +253,9 @@ func drawFreeUp(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     let suggestions = rows.filter { $0.note == .suggested }
     let big = rows.filter { $0.program.bytes >= foldBelow }, small = rows.filter { $0.program.bytes < foldBelow }
     let shown = big + (showSmall ? small : [])
+    let paged = WinFreeUp.paged(rows, held: pagedHeld)
     let answer = pageMessagePage == .freeUp ? pageMessage : nil
-    let carriers = answer == nil ? [] : WinFreeUp.answerRows(quitName: quitName, shown: (suggestions + shown).map(\.program.name))
+    let carriers = answer == nil ? [] : WinFreeUp.answerRows(quitName: quitName, shown: (suggestions + paged.map(\.row) + shown).map(\.program.name))
     let forceTitle = t(.forceQuitEllipsis)
     // Force Quit… goes on the first row that carries the answer (one button, one id).
     var forceAt = forceOffer == nil ? nil : carriers.first
@@ -266,21 +322,20 @@ func drawFreeUp(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     y += 4
     y += p.wrapped(tf(.optNeverSuggestedWindows, ["app": ThisApp.name]), x: pad, y: y, w: inner, 11, FW_NORMAL, Ink.dim) + 22
 
-    // Everything running, biggest first; the small ones fold away.
-    y += p.eyebrow(rows.isEmpty ? t(.runningReading) : tf(.runningHeading, ["count": numberText(rows.count)]), x: pad, y: y, room: inner) + 10
-    let listed = rowSlots.take(shown, by: rowKey, now: now)
-    drawnRows = listed.rows
-    for (index, row) in shown.enumerated() {
-        let place = suggestions.count + index, slot = listed.places[rowKey(row)] ?? noPlace
+    /// The widest a size gets, four digits of either unit: Georgian's "1000 მეგაბაიტი" is wider than the 80 pt that do for every other language.
+    let sizeRoom = [UInt64(1000) << 20, 107_266_808_217].map { p.width(Format.bytes($0), 12, FW_SEMIBOLD).rounded(.up) }.reduce(80, max)
+    /// One program's row with its Quit, or why it has none.
+    /// - place: among all the rows that can carry a Quit's answer. - detail: said before the note.
+    func programRow(_ row: WinFreeUp.Row, place: Int, detail: String? = nil, size: String, ink: UInt32, processes: String, target: MainTarget, quit: MainTarget) {
         let carriesForce = forceAt == place
         let carries = answer != nil && carriers.contains(place)
-        let note = carries ? answer : row.note?.text
+        let told = [detail, row.note?.text].compactMap { $0 }
+        let note = carries ? answer : told.isEmpty ? nil : told.joined(separator: "\n")
         // Laid out always, drawn only in view (Painter.isVisible); the size of the right end is known before drawing.
         var right = pad + inner - 12
         let buttonTitle: String? = carriesForce ? forceTitle : row.canQuit ? t(.commonQuit) : nil
         if let buttonTitle { right -= p.width(buttonTitle, 12, FW_SEMIBOLD) + 28 + 12 }
-        right -= 80 + 12
-        let processes = row.program.pids.count > 1 ? tf(.runningProcesses, ["count": numberText(row.program.pids.count)]) : ""
+        right -= sizeRoom + 12
         if !processes.isEmpty { right -= 110 + 8 }
         let nameW = right - pad - 14
         let said = carries ? answerHeight(place, width: nameW) : 0
@@ -298,9 +353,8 @@ func drawFreeUp(_ p: Painter, width: Double) -> (Double, [Drawn]) {
             buttonBox = b
             edge = b.x / p.k - p.originX - 12
         }
-        let size = Format.bytes(row.program.bytes)
-        if shows { p.fitted(size, p.box(edge - 80, y, 80, line), 12, FW_SEMIBOLD, Rog.warm, DT_RIGHT | DT_VCENTER) }
-        edge -= 80 + 12
+        if shows { p.fitted(size, p.box(edge - sizeRoom, y, sizeRoom, line), 12, FW_SEMIBOLD, ink, DT_RIGHT | DT_VCENTER) }
+        edge -= sizeRoom + 12
         if !processes.isEmpty, shows {
             p.fitted(processes, p.box(edge - 110, y, 110, line), 11, FW_NORMAL, Ink.dim, DT_RIGHT | DT_VCENTER)
         }
@@ -313,16 +367,40 @@ func drawFreeUp(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         } else if shows {
             p.text(row.program.name, p.box(pad + 14, y, nameW, h), 13, FW_SEMIBOLD, Ink.white, mayCut: true)
         }
-        let spoken = [row.program.name, processes, size, note ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
+        let spoken = ([row.program.name, processes, size] + (carries ? [answer ?? ""] : told)).filter { !$0.isEmpty }.joined(separator: ", ")
         let rowBox = p.box(pad, y, (buttonBox.map { $0.x / p.k - p.originX } ?? pad + inner) - pad, h)
-        parts.append(Drawn(box: rowBox, target: .row(slot)) { spoken })
+        parts.append(Drawn(box: rowBox, target: target) { spoken })
         if let buttonBox, carriesForce {
             parts.append(Drawn(box: buttonBox, target: .force) { forceTitle + ", " + row.program.name })
             forceAt = nil
         } else if let buttonBox {
-            parts.append(Drawn(box: buttonBox, target: .quit(slot)) { tf(.commonQuitApp, ["app": row.program.name]) })
+            parts.append(Drawn(box: buttonBox, target: quit) { tf(.commonQuitApp, ["app": row.program.name]) })
         }
         y += h + 8
+    }
+
+    // Before the whole list, as on the Mac: whose memory Windows has compressed or moved into the page file.
+    let pagedPlaces = pagedSlots.take(paged.map(\.row), by: rowKey, now: now)
+    drawnPaged = pagedPlaces.rows
+    if !paged.isEmpty {
+        y += p.eyebrow(t(.swapTitle), x: pad, y: y, room: inner) + 6
+        y += p.wrapped(t(.swapNoteWindows), x: pad, y: y, w: inner, 11, FW_NORMAL, Ink.dim) + 10
+    }
+    for (index, one) in paged.enumerated() {
+        let slot = pagedPlaces.places[rowKey(one.row)] ?? noPlace, part = Format.bytes(one.bytes)
+        programRow(one.row, place: suggestions.count + index, detail: tf(.swapRow, ["part": part, "whole": Format.bytes(one.row.program.bytes + one.bytes)]), size: part, ink: Ink.amber,
+                   processes: "", target: .pagedRow(slot), quit: .pagedQuit(slot))
+    }
+    if !paged.isEmpty { y += 14 }
+
+    // Everything running, biggest first; the small ones fold away.
+    y += p.eyebrow(rows.isEmpty ? t(.runningReading) : tf(.runningHeading, ["count": numberText(rows.count)]), x: pad, y: y, room: inner) + 10
+    let listed = rowSlots.take(shown, by: rowKey, now: now)
+    drawnRows = listed.rows
+    for (index, row) in shown.enumerated() {
+        let slot = listed.places[rowKey(row)] ?? noPlace
+        programRow(row, place: suggestions.count + paged.count + index, size: Format.bytes(row.program.bytes), ink: Rog.warm,
+                   processes: row.program.pids.count > 1 ? tf(.runningProcesses, ["count": numberText(row.program.pids.count)]) : "", target: .row(slot), quit: .quit(slot))
     }
     if !small.isEmpty {
         let title = showSmall ? t(.runningHideSmall)

@@ -610,7 +610,8 @@ public enum GateDesk {
                             placed: [String] = [], behind: [String: String] = [:], pressed: Date = .distantPast,
                             stopped: (JobKey) -> Bool = { _ in false }, alive: (JobKey) -> Bool) -> Look {
         var requests = files.requests()
-        for i in requests.indices { if let most = held(requests[i]), most > requests[i].need { requests[i].needRAM = most } }
+        // Less only where its agent asked for nothing (T303).
+        for i in requests.indices { if let most = held(requests[i]), most > requests[i].need || requests[i].needRAM == nil { requests[i].needRAM = most } }
         var grants = files.grants()
         var dropped: [String] = []
         // A client that was killed leaves its job running: the job keeps its place until it ends, or the next render started beside it (T205).

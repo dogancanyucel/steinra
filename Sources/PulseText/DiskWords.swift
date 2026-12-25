@@ -23,6 +23,7 @@ extension DiskCategory {
         case .devCaches: t(.diskTitleDevCaches)
         case .libraryCaches: t(.diskTitleLibraryCaches)
         case .crashReports: t(.diskTitleCrashReports)
+        case .crashSymbols: t(.diskTitleCrashSymbols)
         case .claudeChats: t(.diskTitleClaudeChats)
         case .renders: t(.diskTitleRenders)
         case .snapshots: t(.diskTitleSnapshots)
@@ -51,6 +52,7 @@ extension DiskCategory {
         case .devCaches: t(.diskWhatDevCaches)
         case .libraryCaches: t(.diskWhatLibraryCaches)
         case .crashReports: t(.diskWhatCrashReports)
+        case .crashSymbols: t(.diskWhatCrashSymbols)
         case .claudeChats: t(.diskWhatClaudeChats)
         case .renders: t(.diskWhatRenders)
         case .snapshots: t(.diskWhatSnapshots)
@@ -77,6 +79,7 @@ extension DiskCategory {
         case .devCaches: t(.diskCostDevCaches)
         case .libraryCaches: t(.diskCostLibraryCaches)
         case .crashReports: t(.diskCostCrashReports)
+        case .crashSymbols: t(.diskCostCrashSymbols)
         case .claudeChats: t(.diskCostClaudeChats)
         case .renders: t(.diskCostRenders)
         case .snapshots: t(.diskCostSnapshots)
@@ -107,6 +110,7 @@ extension DiskLabel {
         case .trashEntries(let count): tf(.diskLabelTrashEntries, ["count": numberText(count)])
         case .huggingFaceUnused(let count): tf(.diskLabelHuggingFaceUnused, ["count": numberText(count)])
         case .oldFile(let path): path
+        case .symbolStore(let used, let max): SymbolStore.service + " · " + numberText(used) + " / " + numberText(max)
         case .simRuntime(let runtime): tf(.diskLabelSimRuntime, ["runtime": runtime])
         case .brokenSimRuntime(let runtime): tf(.diskLabelBrokenSimRuntime, ["runtime": runtime])
         }

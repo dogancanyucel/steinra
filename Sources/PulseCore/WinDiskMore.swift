@@ -128,6 +128,15 @@ extension WinDiskRules {
             + (programData.map { [DiskRules.DevCache(path: epicVaultCache(programData: $0), tool: "Epic Games Launcher")] } ?? [])  // not words: a product's name
     }
 
+    /// Where Gradle keeps what it needs for a moment. It writes a file there for each test process it starts and takes none away (T308, the Mac's T300): 5,625 in 13 days on the laptop,
+    /// half a million in four months on the Mac. The folder goes as one thing, or each of them would be an entry of the Recycle Bin; Gradle makes it again.
+    public static func gradleTemp(home: String) -> String { home + "\\.gradle\\.tmp" }
+
+    /// Every folder a cache's row stands for: his own folders and the large files leave them to it.
+    public static func offered(local: String, home: String, programData: String? = nil, aiStores: WinAIModels.Stores? = nil) -> [String] {
+        roots(local: local, home: home, programData: programData, aiStores: aiStores).map(\.path) + [gradleTemp(home: home)]
+    }
+
     /// The tools the section names in what it is, each once, in the list's order.
     public static var devCacheTools: [String] {
         var seen: [String] = []

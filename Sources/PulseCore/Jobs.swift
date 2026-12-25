@@ -124,6 +124,8 @@ public struct RenderState: Sendable, Equatable {
     /// When render-run started.
     public var start: Date
     public var pid: Int32
+    /// Its number by Windows, where `pid` is Git Bash's own (T306); nil on the Mac.
+    public var winpid: Int32?
     /// Its command is a `steinra run` still waiting for its grant: nothing renders yet.
     public var atGate: Bool
     /// When it began to render: the grant for a gated one. Hours at the gate are no frame's time (render-run status's rule).
@@ -138,6 +140,7 @@ public struct RenderState: Sendable, Equatable {
         }
         guard let pid = d["pid"].flatMap(Int32.init), let start = d["start"].flatMap(Self.seconds) else { return nil }
         self.pid = pid
+        winpid = d["winpid"].flatMap(Int32.init).flatMap { $0 > 0 ? $0 : nil }
         self.start = Date(timeIntervalSince1970: start)
         name = d["name"].flatMap(JobName.tidy) ?? "?"
         engine = d["engine"].flatMap(JobName.tidy) ?? "other"

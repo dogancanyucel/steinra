@@ -12,13 +12,15 @@ enum Steinra {
 
     /// Opens Steinra in the background when it is not running, and waits up to 30 s for its first look. One that runs is only waited
     /// for: right after the Mac woke its last look is old, and `open` on a running Steinra shows its window (T205).
-    static func ensureRunning(_ files: GateFiles) -> Bool {
+    /// - stopped: asked between two looks: a stop ends the wait. Ctrl-C and cancel_job were heard only after the 30 s (T302).
+    static func ensureRunning(_ files: GateFiles, stopped: () -> Bool = { false }) -> Bool {
         if fresh(files) != nil { return true }
         // Through Subprocess, the one way a tool is run: `waitUntilExit` could hang this command for good, and on an
         // `open` that never started it raises instead of returning.
         if !GateFiles.appRuns(ProcessProbe.shared.read(includeUnreadable: true) ?? []) { OwnApp.open() }
         for _ in 0..<60 {
             if fresh(files) != nil { return true }
+            if stopped() { return false }
             usleep(500_000)
         }
         return false
@@ -58,7 +60,7 @@ struct GateRun {
         }
         // During a script's restart (SIGTERM, then the new copy) the run queues and waits for the new copy instead of
         // opening the old one (the laptop's c289a6c7, ported T123).
-        guard GateClient.reachable(files, now: Date(), ensureRunning: Steinra.ensureRunning) else {
+        guard GateClient.reachable(files, now: Date(), ensureRunning: { Steinra.ensureRunning($0) }) else {
             Steinra.say("Steinra is not running and could not be opened — open it, then run this again")
             return end(75, .steinraGone)
         }
@@ -81,7 +83,7 @@ struct GateRun {
             Steinra.say("could not write the request: \(error.localizedDescription)")
             return end(75)
         }
-        let host = GateClientHost(ensureRunning: Steinra.ensureRunning, stopped: stopped,
+        let host = GateClientHost(ensureRunning: { Steinra.ensureRunning($0, stopped: { stopped() != nil }) }, stopped: stopped,
                                   sleep: { stop.sleep($0) }, say: Steinra.say)
         if let waitEnd = GateClient.waitForGrant(id, startAfter: startAfter, files: files, host: host) {
             return end(stopped().map { 128 + $0 } ?? 75, waitEnd)

@@ -62,8 +62,9 @@ while ($queue.Count) {
 }
 if (-not $needed.ContainsKey('swiftcore.dll') -or -not $needed.ContainsKey('foundation.dll')) { throw "the import walk missed the runtime: $($needed.Keys -join ', ')" }
 $needed.Values | ForEach-Object { Copy-Item $_ (Join-Path $stage 'runtime') }
-# The languages, not notes.json: the translators' notes, which nothing reads at run time (83 kB).
-Copy-Item (Join-Path $repo 'Resources\Strings\*.json') (Join-Path $stage 'Strings') -Exclude 'notes.json'
+# The languages without what only the Mac says (strings.py windows), and no notes.json: the translators' notes, which nothing reads at run time (83 kB).
+& python -I (Join-Path $repo 'scripts\strings.py') windows (Join-Path $stage 'Strings')
+if ($LASTEXITCODE -ne 0) { throw 'strings.py windows failed: a Python 3 that is not the Store''s has to be on PATH' }
 # AppVersion(lines:) reads these two keys (ThisAppTests ties this line, as install.ps1's).
 Set-Content -Path (Join-Path $stage 'version.txt') -Encoding ascii -Value "CFBundleShortVersionString=$version", "CFBundleVersion=$build"
 # A released copy updates itself (WinUpdate.releaseLine); a draft and install.ps1's copy have no such line and do not.

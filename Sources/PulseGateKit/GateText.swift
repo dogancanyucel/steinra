@@ -31,8 +31,9 @@ public enum GateText {
         usage:
           steinra run [--name NAME] [--ram GB] [--gpu] [--at TIME] -- COMMAND [ARGS…]
               waits until Steinra says the GPU, the RAM and the processor are enough, then runs COMMAND here (its output
-              and exit code are the command's own). --ram: the most memory the job takes (default 4); --gpu: it keeps the
-              GPU busy. While the processor is full, jobs without --gpu run one after another.
+              and exit code are the command's own). --ram: the most memory the job takes (default 4; 1 GB = 1,024 MB
+              here and in every size steinra says); --gpu: it keeps the GPU busy. While the processor is full, jobs
+              without --gpu run one after another.
               --name: the same name each time for the same kind of job ("nightly-tests", not "nightly-tests-41"): after
               three runs the owner sees when it ends, and one that takes under two minutes waits for no long one.
               --at: a timed job, run once no earlier than TIME (HH:MM = the next such time, YYYY-MM-DDTHH:MM local, or
@@ -50,7 +51,7 @@ public enum GateText {
     /// Git Bash rewrites an argument such as `/c` into `C:/` before a Windows program sees it (MSYS path conversion):
     /// `steinra run -- cmd /c "…"` started a bare cmd on the laptop (2026-11-28).
     #if os(Windows)
-    static let windowsNote = "\na job of 2 GB at the most, by --ram and by what its earlier runs held, starts beside a big one even while memory is full, one at a time."
+    static let windowsNote = "\nonly while Settings lets Steinra ease jobs off: a job of 2 GB at the most, by --ram and by what its earlier runs held, starts beside a big one even while memory is full, one at a time."
         + "\nfrom Git Bash: write cmd's /c as //c, or run the command line with bash -lc \"…\" instead."
     #else
     static let windowsNote = ""

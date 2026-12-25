@@ -65,6 +65,7 @@ public final class ProcessProbe: Sendable {
                                    started: hasBSD ? Self.started(bsd) : nil, isStopped: hasBSD && bsd.pbi_status == UInt32(SSTOP),
                                    pgid: hasBSD ? Int32(bitPattern: bsd.pbi_pgid) : 0)
             row.reapedNanos = reaped * Self.timebase.numer / Self.timebase.denom
+            if ok { row.written = info.ri_diskio_byteswritten }
             rows.append(row)
         }
         memo.endRead()

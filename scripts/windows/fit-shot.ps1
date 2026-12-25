@@ -14,6 +14,9 @@ public static class FitShot {
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassNameW(IntPtr w, StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr w, out R r);
   [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr w, IntPtr dc, uint f);
+  [DllImport("user32.dll")] static extern int GetWindowLongW(IntPtr w, int i);
+  // A window laid out from right to left (WS_EX_LAYOUTRTL) hands its pixels over as in a mirror, letters too: the picture is turned back.
+  public static bool Mirrored(IntPtr w) { return (GetWindowLongW(w, -20) & 0x400000) != 0; }
   public static IntPtr Find(uint id, string name) { IntPtr f = IntPtr.Zero; EnumWindows((w, d) => { uint p; GetWindowThreadProcessId(w, out p); var s = new StringBuilder(64); GetClassNameW(w, s, 64); if (p == id && s.ToString() == name) f = w; return true; }, IntPtr.Zero); return f; }
 }
 '@
@@ -36,7 +39,8 @@ while (@($copies | Where-Object { $_.flag }).Count) {
             $w = [FitShot]::Find([uint32]$c.p.Id, $c.class); $r = New-Object FitShot+R
             [void][FitShot]::GetWindowRect($w, [ref]$r)
             $b = New-Object System.Drawing.Bitmap ($r.Ri - $r.L), ($r.B - $r.T); $g = [System.Drawing.Graphics]::FromImage($b); $dc = $g.GetHdc()
-            [void][FitShot]::PrintWindow($w, $dc, 2); $g.ReleaseHdc($dc); $b.Save((Join-Path (Get-Location) "$Out\$($c.name).png")); $g.Dispose(); $b.Dispose()
+            [void][FitShot]::PrintWindow($w, $dc, 2); $g.ReleaseHdc($dc); if ([FitShot]::Mirrored($w)) { $b.RotateFlip([System.Drawing.RotateFlipType]::RotateNoneFlipX) }
+            $b.Save((Join-Path (Get-Location) "$Out\$($c.name).png")); $g.Dispose(); $b.Dispose()
             # A window that answered with nothing is a black picture of a few kB.
             if ((Get-Item "$Out\$($c.name).png").Length -lt 9000) { "empty picture: $($c.place)"; $bad++ } else { "$Out\$($c.name).png" }
             $c.flag = $null; if (-not $c.p.HasExited) { Stop-Process -Id $c.p.Id -Force -Confirm:$false -ErrorAction SilentlyContinue }

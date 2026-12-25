@@ -76,7 +76,7 @@ public enum OwnFolders {
         if p == projects || p.hasPrefix(projects + "/") { return .project }
         if parts.count == 1, personalTops.contains(top) { return .personal }
         if parts.contains(where: { libraryPackages.contains(($0 as NSString).pathExtension.lowercased()) }) { return .personal }
-        for root in DiskRules.roots(home: home) + DiskRules.devCacheRoots(home: home).map(\.path)
+        for root in DiskRules.roots(home: home) + DiskRules.devCacheRoots(home: home).map(\.path) + [DiskRules.gradleTemp(home: home)]
         where p == root || p.hasPrefix(root + "/") || root.hasPrefix(p + "/") {
             return .alreadyOffered
         }

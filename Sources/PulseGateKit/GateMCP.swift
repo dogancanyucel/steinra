@@ -106,7 +106,7 @@ public struct GateMCP {
             "name": ["type": "string", "description": "Short name shown in Steinra; the same each time for the same kind of job (nightly-tests, not nightly-tests-41): after three runs the owner sees when it ends"],
             "command": ["type": "string", "description": "Shell command line, run with \(GateText.shellNote)"],
             "folder": ["type": "string", "description": "Absolute path of the folder to run it in"],
-            "ram_gb": ["type": "number", "description": "Most memory the job takes, in GB (default 4)"],
+            "ram_gb": ["type": "number", "description": "Most memory the job takes, in GB of 1,024 MB (default 4)"],
             "gpu": ["type": "boolean", "description": "True when the job keeps the GPU busy"],
             "at": ["type": "string", "description": "Start no earlier than this: HH:MM (the next such time), "
                 + "YYYY-MM-DDTHH:MM local, or ISO 8601 with a zone; at most 7 days ahead"],

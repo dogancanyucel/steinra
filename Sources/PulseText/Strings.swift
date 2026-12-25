@@ -96,10 +96,13 @@ public enum Strings {
     /// A sentence with its named arguments filled in: `{size}` → "18.2 GB". Each value is already written in the
     /// language (`numberText`, `Words.bytes`…); a name the sentence lacks is ignored, so a translation may drop one.
     public static func format(_ key: StringKey, _ arguments: [String: String], language: Language = .current) -> String {
-        fill(text(key, language: language), arguments)
+        fill(text(key, language: language), arguments, fromTheRight: language.writesRightToLeft)
     }
 
-    static func fill(_ sentence: String, _ arguments: [String: String]) -> String {
+    /// - fromTheRight: the sentence runs from right to left. A value that runs the other way than its sentence takes what stands beside it along: in Arabic "python (chat): 6.0" was read as
+    ///   one, with the number's unit on the far side of the name (T309). So it stands between marks, its own direction's inside and the sentence's outside. Marks, no isolates:
+    ///   GDI draws those as boxes (`OlderMarks`).
+    static func fill(_ sentence: String, _ arguments: [String: String], fromTheRight: Bool = false) -> String {
         guard sentence.contains("{") else { return sentence }
         // One pass over the sentence, so a value that itself holds "{size}" (an app's name can) is never filled again.
         // A scan, not a regex literal: Swift parses a literal again on every call (127 µs a sentence against 4.9 µs,
@@ -108,12 +111,26 @@ public enum Strings {
         var rest = sentence[...]
         while let p = placeholder(in: rest) {
             out += rest[..<p.range.lowerBound]
-            out += arguments[String(p.name)] ?? String(rest[p.range])
+            let value = arguments[String(p.name)] ?? String(rest[p.range]), isOther = runsFromTheRight(value).map { $0 != fromTheRight } ?? false
+            if isOther { out += fromTheRight ? "\u{200F}\u{200E}" : "\u{200E}\u{200F}" }
+            out += value
+            let endsWithStop = out.hasSuffix(".") && !out.hasSuffix("..")
+            if isOther { out += fromTheRight ? "\u{200E}\u{200F}" : "\u{200F}\u{200E}" }
             rest = rest[p.range.upperBound...]
             // A value that ends with its own full stop ends the sentence: Bulgarian's date "18.12.2026 г." read "г..".
-            if out.hasSuffix("."), !out.hasSuffix(".."), rest.hasPrefix("."), !rest.hasPrefix("..") { rest = rest.dropFirst() }
+            if endsWithStop, rest.hasPrefix("."), !rest.hasPrefix("..") { rest = rest.dropFirst() }
         }
         return out + rest
+    }
+
+    /// By its first letter; nil without one: a number goes with the sentence it stands in.
+    static func runsFromTheRight(_ value: String) -> Bool? {
+        var isASCII = true
+        for byte in value.utf8 {
+            guard byte < 0x80 else { isASCII = false; break }
+            if (0x61...0x7A).contains(byte | 0x20) { return false }
+        }
+        return isASCII ? nil : value.unicodeScalars.first { $0.properties.isAlphabetic }.map(OlderMarks.isFromTheRight)
     }
 
     /// The argument names a sentence uses, `{size}` → "size": what `CatalogTests` compares across languages.
