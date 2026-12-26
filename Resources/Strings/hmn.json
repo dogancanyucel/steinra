@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "macOS cov cim kev poob",
   "diskWhatCrashSymbols": "Cov npe ntawm cov haujlwm hauv program uas macOS khaws cia kom nyeem tau cov ntawv qhia txog kev poob. Thaum qhov chaw khaws no puv, txhua zaus poob tshiab nws theej tag nrho thiab yuav ua rau lub disk puv ob peb feeb.",
   "diskCostCrashSymbols": "Rho tawm mus tas li. macOS rov ua yam nws xav tau; tej ntawv qhia txog kev poob qub yuav tsis muaj npe haujlwm.",
-  "cardDiskClearing": "Tseem nce ntxiv: macOS tab tom rho cov ntaub ntawv ib ntus qub."
+  "cardDiskClearing": "Tseem nce ntxiv: macOS tab tom rho cov ntaub ntawv ib ntus qub.",
+  "binNoRoomWindows": "Chaw seem hauv Recycle Bin: {room}. Yam uas ntim tsis tau yuav nyob qhov chaw qub: yog yuav txais nws, Windows yuav rho tej khoom qub tshaj hauv Recycle Bin mus tas li."
 }

@@ -221,6 +221,7 @@ func cleanUpSelected() {
     let inUse = !WinDiskRules.inUse(toBin + forGood).isEmpty
     if !toBin.isEmpty {
         var body = tf(.diskConfirmToRecycleBinWindows, ["size": DiskWords.total(toBin.map(\.bytes))])
+        if let room = BinRoom.short(toBin.compactMap { item in item.paths.first.map { ($0, item.bytes ?? 0) } }, emptied: bin != nil) { body += "\n\n" + Refusal.recycleBinFull(room: room).text }
         if let programs = WinDiskWords.confirmProgramFiles(toBin) { body += "\n\n" + programs }
         // The Mac's line (T45, T137) for the owner's own files: a folder he added (T178), or a large file no installed
         // program owns (a program's own file is named by the line above).

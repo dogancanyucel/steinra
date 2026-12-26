@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Symbola ruinarum macOS",
   "diskWhatCrashSymbols": "Nomina functionum quae macOS servat ut relationes ruinae legi possint. Cum hoc receptaculum plenum est, quaeque nova ruina id totum exscribit et discum per aliquot minutas complere potest.",
   "diskCostCrashSymbols": "In perpetuum deletur. macOS quae ei opus sunt iterum facit; veteres relationes ruinae sine nominibus functionum manere possunt.",
-  "cardDiskClearing": "Adhuc crescit: macOS vetera documenta temporaria delet."
+  "cardDiskClearing": "Adhuc crescit: macOS vetera documenta temporaria delet.",
+  "binNoRoomWindows": "Spatium in corbe reciclationis reliquum: {room}. Quod non capitur, suo loco manet: ut id reciperet, Windows res in corbe vetustissimas in perpetuum deleret."
 }

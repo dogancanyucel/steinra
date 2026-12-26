@@ -36,6 +36,7 @@ extension Refusal {
         case .held(let hold) where hold.openUnread: t(.lfOpenUnreadWindows)
         case .held(let hold): tf(.unHeldOpenWindows, ["programs": hold.openIn.joined(separator: ", ")])
         case .stillInstalled(let name): tf(.lfVendor, ["app": name])
+        case .recycleBinFull(let room): tf(.binNoRoomWindows, ["room": Format.diskBytes(room)])
         }
     }
 }

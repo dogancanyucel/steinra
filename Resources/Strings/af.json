@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "macOS-omvalsimbole",
   "diskWhatCrashSymbols": "Die funksiename wat macOS hou sodat omvalverslae gelees kan word. Wanneer hierdie bergplek vol is, kopieer elke nuwe omval dit alles en kan dit die skyf 'n paar minute lank vul.",
   "diskCostCrashSymbols": "Permanent geskrap. macOS maak weer wat dit nodig het; ou omvalverslae kan sonder funksiename bly.",
-  "cardDiskClearing": "Styg nog: macOS verwyder ou tydelike lêers."
+  "cardDiskClearing": "Styg nog: macOS verwyder ou tydelike lêers.",
+  "binNoRoomWindows": "Plek oor in die Herwinningsblik: {room}. Wat nie pas nie, bly waar dit is: om dit te neem, sou Windows die oudste items in die blik vir goed uitvee."
 }

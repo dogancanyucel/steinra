@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Akara ọdịda macOS",
   "diskWhatCrashSymbols": "Aha ọrụ mmemme macOS na-edebe ka e nwee ike ịgụ akụkọ ọdịda. Mgbe ebe nchekwa a juru, ọdịda ọhụrụ ọ bụla na-edepụtaghachi ya niile ma nwee ike imeju diski ruo nkeji ole na ole.",
   "diskCostCrashSymbols": "A na-ehichapụ ya kpamkpam. macOS na-emeghachi ihe ọ chọrọ; akụkọ ọdịda ochie nwere ike ịnọ na-enweghị aha ọrụ.",
-  "cardDiskClearing": "Ọ ka na-arị elu: macOS na-ehichapụ faịlụ nwa oge ochie."
+  "cardDiskClearing": "Ọ ka na-arị elu: macOS na-ehichapụ faịlụ nwa oge ochie.",
+  "binNoRoomWindows": "Ohere fọdụrụ na Recycle Bin: {room}. Ihe na-abaghị na-anọ ebe ọ nọ: iji nabata ya, Windows ga-ehichapụ ihe ndị kacha ochie dị na Recycle Bin kpamkpam."
 }

@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Simbuli d'arrestu di macOS",
   "diskWhatCrashSymbols": "I nomi di funzioni chì macOS cunserva per ch'è i raporti d'arrestu si possinu leghje. Quandu stu depositu hè pienu, ogni arrestu novu u copia sanu sanu è pò empie u discu per qualchì minutu.",
   "diskCostCrashSymbols": "Squassatu per sempre. macOS crea torna ciò chì li ci vole; i vechji raporti d'arrestu ponu firmà senza nomi di funzioni.",
-  "cardDiskClearing": "Cresce sempre: macOS sguassa i vechji fugliali timpurarii."
+  "cardDiskClearing": "Cresce sempre: macOS sguassa i vechji fugliali timpurarii.",
+  "binNoRoomWindows": "Piazza chì ferma in Recycle Bin: {room}. Ciò chì ùn ci entre ferma induv’ellu hè: per piglià lu, Windows squasserebbe per sempre l’elementi i più vechji di Recycle Bin."
 }

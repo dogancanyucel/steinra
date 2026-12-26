@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Izimpawu zokuphahlazeka ze-macOS",
   "diskWhatCrashSymbols": "Amagama emisebenzi yohlelo agcinwa yi-macOS ukuze imibiko yokuphahlazeka ifundeke. Uma lesi sitoreji sigcwele, ukuphahlazeka ngakunye okusha kusikopisha sonke futhi kungagcwalisa idiski imizuzu embalwa.",
   "diskCostCrashSymbols": "Kususwa unomphela. I-macOS iphinda yenze ekudingayo; imibiko emidala yokuphahlazeka ingase ihlale ingenawo amagama emisebenzi.",
-  "cardDiskClearing": "Isakhuphuka: i-macOS isula amafayela esikhashana amadala."
+  "cardDiskClearing": "Isakhuphuka: i-macOS isula amafayela esikhashana amadala.",
+  "binNoRoomWindows": "Indawo esele ku-Recycle Bin: {room}. Okungangeni kuhlala lapho kukhona: ukuze ikwamukele, i-Windows ibizosusa unomphela izinto ezindala kakhulu eziku-Recycle Bin."
 }

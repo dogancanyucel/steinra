@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "A macOS összeomlási szimbólumai",
   "diskWhatCrashSymbols": "A függvénynevek, amelyeket a macOS azért őriz meg, hogy az összeomlási jelentések olvashatók legyenek. Ha ez a tároló megtelik, minden új összeomlás az egészet lemásolja, és néhány percre megtöltheti a lemezt.",
   "diskCostCrashSymbols": "Végleg törlődik. A macOS újra létrehozza, amire szüksége van; a régi összeomlási jelentések függvénynevek nélkül maradhatnak.",
-  "cardDiskClearing": "Még nő: a macOS régi ideiglenes fájlokat töröl."
+  "cardDiskClearing": "Még nő: a macOS régi ideiglenes fájlokat töröl.",
+  "binNoRoomWindows": "Szabad hely a Lomtárban: {room}. Ami nem fér bele, a helyén marad: a befogadásához a Windows véglegesen törölné a Lomtár legrégebbi elemeit."
 }

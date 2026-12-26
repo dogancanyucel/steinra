@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "macOS 충돌 기호",
   "diskWhatCrashSymbols": "충돌 보고서를 읽을 수 있도록 macOS가 보관하는 함수 이름입니다. 이 저장소가 가득 차면 새 충돌이 일어날 때마다 전체가 복사되어 몇 분 동안 디스크가 가득 찰 수 있습니다.",
   "diskCostCrashSymbols": "영구 삭제됩니다. macOS가 필요한 것을 다시 만듭니다. 이전 충돌 보고서에는 함수 이름이 표시되지 않을 수 있습니다.",
-  "cardDiskClearing": "아직 늘어나는 중: macOS가 오래된 임시 파일을 지우고 있습니다."
+  "cardDiskClearing": "아직 늘어나는 중: macOS가 오래된 임시 파일을 지우고 있습니다.",
+  "binNoRoomWindows": "휴지통에 남은 공간: {room}. 들어가지 않는 항목은 제자리에 남습니다. 억지로 넣으면 Windows가 휴지통에서 가장 오래된 항목을 영구적으로 삭제하기 때문입니다."
 }

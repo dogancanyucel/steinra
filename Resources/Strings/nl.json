@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Crashsymbolen van macOS",
   "diskWhatCrashSymbols": "De functienamen die macOS bewaart zodat crashrapporten leesbaar zijn. Als deze opslag vol is, kopieert elke nieuwe crash hem helemaal en kan die de schijf een paar minuten vullen.",
   "diskCostCrashSymbols": "Definitief verwijderd. macOS maakt opnieuw wat het nodig heeft; oude crashrapporten kunnen zonder functienamen blijven.",
-  "cardDiskClearing": "Neemt nog toe: macOS verwijdert oude tijdelijke bestanden."
+  "cardDiskClearing": "Neemt nog toe: macOS verwijdert oude tijdelijke bestanden.",
+  "binNoRoomWindows": "Ruimte over in de Prullenbak: {room}. Wat niet past, blijft waar het is: om het op te nemen zou Windows de oudste items in de Prullenbak definitief verwijderen."
 }

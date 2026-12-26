@@ -264,7 +264,10 @@ import WinSDK
         #expect(WinUpdateSwap.runSetup(cmd, ["/c", "ping -n 25 -l \(mark) 127.0.0.1 >nul"], within: 1500) == nil)
         for _ in 0..<40 where pings() > 0 { Sleep(100) }
         #expect(pings() == 0, "the child went on")
-        #expect(WinUpdateSwap.runSetup(cmd, ["/c", "exit 7"], within: 20_000) == 7 && WinUpdateSwap.runSetup(base + "\\none.exe", [], within: 1000) == nil)
+        // Red once in a whole run on a full PC, and the line did not say with what (2026-12-26): nil and the error is a program Windows did not start.
+        let asked = GetTickCount64(), code = WinUpdateSwap.runSetup(cmd, ["/c", "exit 7"], within: 20_000), error = GetLastError()
+        #expect(code == 7, "\(code.map { String($0) } ?? "nil") after \(GetTickCount64() - asked) ms, error \(error)")
+        #expect(WinUpdateSwap.runSetup(base + "\\none.exe", [], within: 1000) == nil)
     }
 
     /// A folder Steinra may not write in is said before 20 MB are fetched for it; the look leaves nothing there.

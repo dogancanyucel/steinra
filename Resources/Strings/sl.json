@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Simboli sesutij macOS",
   "diskWhatCrashSymbols": "Imena funkcij, ki jih macOS hrani, da je mogoče brati poročila o sesutju. Ko je ta shramba polna, jo vsako novo sesutje v celoti kopira in lahko za nekaj minut zapolni disk.",
   "diskCostCrashSymbols": "Izbriše se za vedno. macOS znova ustvari, kar potrebuje; stara poročila o sesutju lahko ostanejo brez imen funkcij.",
-  "cardDiskClearing": "Še narašča: macOS briše stare začasne datoteke."
+  "cardDiskClearing": "Še narašča: macOS briše stare začasne datoteke.",
+  "binNoRoomWindows": "Preostali prostor v košu: {room}. Kar ne gre vanj, ostane na svojem mestu: da bi to sprejel, bi Windows za vedno izbrisal najstarejše elemente v košu."
 }

@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Ibimenyetso by'impanuka bya macOS",
   "diskWhatCrashSymbols": "Amazina y'imikorere ya porogaramu macOS ibika kugira ngo raporo z'impanuka zisomeke. Iyo ububiko bwuzuye, buri mpanuka nshya ibukoporora bwose kandi ishobora kuzuza disiki mu minota mike.",
   "diskCostCrashSymbols": "Bisibwa burundu. macOS yongera gukora ibyo ikeneye; raporo z'impanuka zishaje zishobora kuguma zidafite amazina y'imikorere.",
-  "cardDiskClearing": "Biracyiyongera: macOS irimo gusiba amadosiye y'agateganyo ashaje."
+  "cardDiskClearing": "Biracyiyongera: macOS irimo gusiba amadosiye y'agateganyo ashaje.",
+  "binNoRoomWindows": "Umwanya usigaye muri Recycle Bin: {room}. Ibidakwirwamo biguma aho biri: kugira ngo ibyakire, Windows yasiba burundu ibintu bishaje kurusha ibindi biri muri Recycle Bin."
 }

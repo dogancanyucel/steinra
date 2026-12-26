@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Àwọn àmì ìjàm̀bá macOS",
   "diskWhatCrashSymbols": "Orúkọ àwọn iṣẹ́ inú ètò tí macOS ń tọ́jú kí a lè ka àwọn ìròyìn ìjàm̀bá. Nígbà tí ibi ìpamọ́ yìí bá kún, ìjàm̀bá tuntun kọ̀ọ̀kan máa ń ṣe ẹ̀dà gbogbo rẹ̀, ó sì lè kún dísìkì fún ìṣẹ́jú díẹ̀.",
   "diskCostCrashSymbols": "A pa á rẹ́ pátápátá. macOS máa ń tún ohun tí ó nílò ṣe; àwọn ìròyìn ìjàm̀bá àtijọ́ lè wà láìsí orúkọ iṣẹ́.",
-  "cardDiskClearing": "Ó ṣì ń pọ̀ sí i: macOS ń pa àwọn fáìlì ìgbà díẹ̀ àtijọ́ rẹ́."
+  "cardDiskClearing": "Ó ṣì ń pọ̀ sí i: macOS ń pa àwọn fáìlì ìgbà díẹ̀ àtijọ́ rẹ́.",
+  "binNoRoomWindows": "Àyè tó ṣẹ́kù nínú Recycle Bin: {room}. Ohun tí kò bá wọ̀ yóò wà níbi tó wà: láti gbà á, Windows yóò pa àwọn ohun tó pẹ́ jùlọ nínú Recycle Bin rẹ́ pátápátá."
 }

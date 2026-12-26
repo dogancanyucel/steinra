@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Faʻailoga paʻu a macOS",
   "diskWhatCrashSymbols": "O igoa o galuega a polokalame e teu e macOS ina ia mafai ona faitau lipoti o paʻu. A tumu lenei teuga, e kopi atoa e paʻu fou taʻitasi ma e mafai ona tumu ai le tisiki mo ni nai minute.",
   "diskCostCrashSymbols": "Soloia e faʻavavau. E toe faia e macOS mea e manaʻomia; atonu e tumau lipoti tuai o paʻu e aunoa ma igoa o galuega.",
-  "cardDiskClearing": "O loo siʻitia pea: o loo tapē e macOS faila tuai e le tumau."
+  "cardDiskClearing": "O loo siʻitia pea: o loo tapē e macOS faila tuai e le tumau.",
+  "binNoRoomWindows": "Avanoa o totoe i le Recycle Bin: {room}. O mea e lē ofi e tumau i le mea o iai: ina ia talia, o le a tape faʻavavau e Windows mea aupito tuai i le Recycle Bin."
 }

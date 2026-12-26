@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Simboli degli arresti di macOS",
   "diskWhatCrashSymbols": "I nomi delle funzioni che macOS conserva perché i rapporti di arresto anomalo siano leggibili. Quando questo archivio è pieno, ogni nuovo arresto anomalo lo copia per intero e può riempire il disco per alcuni minuti.",
   "diskCostCrashSymbols": "Eliminato definitivamente. macOS ricrea ciò che gli serve; i vecchi rapporti di arresto anomalo possono restare senza nomi delle funzioni.",
-  "cardDiskClearing": "Aumenta ancora: macOS sta eliminando vecchi file temporanei."
+  "cardDiskClearing": "Aumenta ancora: macOS sta eliminando vecchi file temporanei.",
+  "binNoRoomWindows": "Spazio rimasto nel Cestino: {room}. Ciò che non ci sta resta dov’è: per accoglierlo, Windows eliminerebbe definitivamente gli elementi più vecchi del Cestino."
 }

@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "macOS 崩溃符号",
   "diskWhatCrashSymbols": "macOS 保留的函数名称，用来让崩溃报告可以读懂。这个存储已满时，每次新的崩溃都会把它整个复制一遍，可能在几分钟内占满磁盘。",
   "diskCostCrashSymbols": "永久删除。macOS 会重新生成所需的内容；旧的崩溃报告可能会一直没有函数名称。",
-  "cardDiskClearing": "仍在增加：macOS 正在清理旧的临时文件。"
+  "cardDiskClearing": "仍在增加：macOS 正在清理旧的临时文件。",
+  "binNoRoomWindows": "回收站剩余空间：{room}。放不下的内容会留在原处：若要放入，Windows 会永久删除回收站中最旧的项目。"
 }

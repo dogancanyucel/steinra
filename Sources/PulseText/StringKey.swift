@@ -1313,4 +1313,5 @@ public enum StringKey: String, CaseIterable, Sendable {
     case diskWhatCrashSymbols
     case diskCostCrashSymbols
     case cardDiskClearing
+    case binNoRoomWindows
 }

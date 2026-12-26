@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Siombailí tuairteála macOS",
   "diskWhatCrashSymbols": "Ainmneacha na bhfeidhmeanna a choinníonn macOS ionas gur féidir tuairiscí tuairteála a léamh. Nuair a bhíonn an stór seo lán, cóipeálann gach tuairt nua é ar fad agus d'fhéadfadh sí an diosca a líonadh ar feadh roinnt nóiméad.",
   "diskCostCrashSymbols": "Scriostar go buan é. Cruthaíonn macOS arís a bhfuil uaidh; d'fhéadfadh seantuairiscí tuairteála fanacht gan ainmneacha feidhmeanna.",
-  "cardDiskClearing": "Ag méadú fós: tá macOS ag glanadh seanchomhad sealadach."
+  "cardDiskClearing": "Ag méadú fós: tá macOS ag glanadh seanchomhad sealadach.",
+  "binNoRoomWindows": "Spás fágtha san Araid Athchúrsála: {room}. Fanann an rud nach n-oireann san áit a bhfuil sé: chun glacadh leis, scriosfadh Windows na míreanna is sine san araid go buan."
 }

@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "macOS:n kaatumissymbolit",
   "diskWhatCrashSymbols": "Funktioiden nimet, jotka macOS säilyttää, jotta kaatumisraportteja voi lukea. Kun tämä varasto on täynnä, jokainen uusi kaatuminen kopioi sen kokonaan ja voi täyttää levyn muutamaksi minuutiksi.",
   "diskCostCrashSymbols": "Poistetaan pysyvästi. macOS luo tarvitsemansa uudelleen; vanhat kaatumisraportit voivat jäädä ilman funktioiden nimiä.",
-  "cardDiskClearing": "Kasvaa yhä: macOS poistaa vanhoja väliaikaisia tiedostoja."
+  "cardDiskClearing": "Kasvaa yhä: macOS poistaa vanhoja väliaikaisia tiedostoja.",
+  "binNoRoomWindows": "Roskakorissa on tilaa: {room}. Se, mikä ei mahdu, jää paikalleen: ottaakseen sen vastaan Windows poistaisi roskakorin vanhimmat kohteet pysyvästi."
 }

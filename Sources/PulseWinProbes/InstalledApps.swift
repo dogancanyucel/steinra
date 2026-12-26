@@ -489,7 +489,9 @@ public enum InstalledApps {
 
     /// One path to the Recycle Bin. With an owner window, Windows may ask for an administrator's permission for a
     /// folder outside the user's own (its own question, the owner's click); without one it stays silent and fails.
-    static func recycle(_ path: String, owner: UInt?) -> Refusal? {
+    static func recycle(_ path: String, owner: UInt?) -> Refusal? { BinRoom.put(path) { shellRecycle(path, owner: owner) } }
+
+    private static func shellRecycle(_ path: String, owner: UInt?) -> Refusal? {
         var from = Array(path.utf16) + [0, 0]
         return from.withUnsafeMutableBufferPointer { buffer -> Refusal? in
             var op = SHFILEOPSTRUCTW()
@@ -533,7 +535,10 @@ public enum InstalledApps {
         let file = folder + "\\" + safe + " " + String(stamp) + "." + ext
         do { try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true) } catch { return Refusal(error) }
         if let why = writeNew(bytes, at: file, base: places.local) { return why }
-        return recycle(file, owner: nil)
+        let why = recycle(file, owner: nil)
+        // Nothing goes without its copy in the bin, so what has no room there is nobody's copy (T329).
+        if case .recycleBinFull? = why { try? FileManager.default.removeItem(atPath: file) }
+        return why
     }
 
     /// Makes `path` as a new file and writes `bytes`, only when it lands at that very path: T96's elevated copy writes its

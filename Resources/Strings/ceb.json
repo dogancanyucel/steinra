@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Mga simbolo sa crash sa macOS",
   "diskWhatCrashSymbols": "Ang mga ngalan sa function nga gitipigan sa macOS aron mabasa ang mga crash report. Kon puno na kining tipiganan, kopyahon sa matag bag-ong crash ang tanan niini ug mahimong mapuno ang disk sulod sa pipila ka minuto.",
   "diskCostCrashSymbols": "Mapapas sa hingpit. Himoon pag-usab sa macOS ang gikinahanglan niini; ang daang mga crash report mahimong magpabilin nga walay ngalan sa function.",
-  "cardDiskClearing": "Nagsaka pa: gipapas sa macOS ang daang temporaryong mga file."
+  "cardDiskClearing": "Nagsaka pa: gipapas sa macOS ang daang temporaryong mga file.",
+  "binNoRoomWindows": "Nahibiling luna sa Recycle Bin: {room}. Ang dili masulod magpabilin sa iyang nahimutangan: aron madawat kini, papason sa Windows sa hingpit ang labing karaan nga mga butang sa bin."
 }

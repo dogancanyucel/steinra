@@ -396,6 +396,10 @@ public enum DiskFolders {
             }
             // A model held by its app, or Docker's whose index could not be rewritten, moves nothing (T103).
             var paths = item.paths
+            // Whole or not at all: with its manifest in the bin and no room there for the weights the app would list neither (T329). Before the release, which changes Docker's index.
+            if item.category == .aiModels, let first = item.paths.first, let room = BinRoom.short([(first, there ?? measured(item))], emptied: false) {
+                failures.append(DiskFailure(label: item.label, problems: [.refused(.recycleBinFull(room: room))], key: item.tickKey)); continue
+            }
             if item.category == .aiModels, let aiStores {
                 let released = AIModelFolders.release(item, places, stores: aiStores)
                 if let problem = released.problem { failures.append(DiskFailure(label: item.label, problems: [problem], key: item.tickKey)); continue }
@@ -473,8 +477,10 @@ public enum DiskFolders {
 
     /// One path to the Recycle Bin through the shell, so Windows keeps it restorable. FOF_WANTNUKEWARNING makes Windows
     /// ask before a file too big for the bin would be deleted for good instead; FOF_NOCONFIRMATION drops only the
-    /// "move to the Recycle Bin?" question Steinra has already asked.
-    static func recycle(_ path: String) -> Refusal? {
+    /// "move to the Recycle Bin?" question Steinra has already asked. Nothing goes that has no room beside what lies there (`BinRoom`, T329).
+    static func recycle(_ path: String) -> Refusal? { BinRoom.put(path) { shellRecycle(path) } }
+
+    private static func shellRecycle(_ path: String) -> Refusal? {
         var from = Array(path.utf16) + [0, 0]
         return from.withUnsafeMutableBufferPointer { buffer -> Refusal? in
             var op = SHFILEOPSTRUCTW()
@@ -517,6 +523,7 @@ public enum DiskFolders {
 
     /// Empties the Recycle Bin of every drive, after the page's second confirmation. Windows asks nothing more.
     public static func emptyRecycleBin() -> Refusal? {
+        defer { BinRoom.forget() }
         let result = SHEmptyRecycleBinW(nil, nil, DWORD(SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND))
         // S_OK, or E_UNEXPECTED (0x8000FFFF, not imported into Swift) when it was already empty.
         let unexpected = HRESULT(bitPattern: 0x8000_FFFF)

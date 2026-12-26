@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Mga simbolo ng crash ng macOS",
   "diskWhatCrashSymbols": "Ang mga pangalan ng function na itinatago ng macOS para mabasa ang mga crash report. Kapag puno na ang imbakang ito, kinokopya ng bawat bagong crash ang lahat ng laman nito at maaaring mapuno ang disk nang ilang minuto.",
   "diskCostCrashSymbols": "Permanenteng buburahin. Ginagawa ulit ng macOS ang kailangan nito; maaaring manatiling walang pangalan ng function ang mga lumang crash report.",
-  "cardDiskClearing": "Tumataas pa: binubura ng macOS ang mga lumang pansamantalang file."
+  "cardDiskClearing": "Tumataas pa: binubura ng macOS ang mga lumang pansamantalang file.",
+  "binNoRoomWindows": "Natitirang espasyo sa Recycle Bin: {room}. Mananatili sa kinalalagyan nito ang hindi kasya: para matanggap ito, permanenteng buburahin ng Windows ang mga pinakalumang item sa bin."
 }

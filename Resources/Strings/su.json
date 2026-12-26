@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Simbol crash macOS",
   "diskWhatCrashSymbols": "Ngaran fungsi anu disimpen ku macOS supados laporan crash tiasa dibaca. Upami panyimpenan ieu pinuh, unggal crash énggal nyalin sadayana sareng tiasa minuhan disk salami sababaraha menit.",
   "diskCostCrashSymbols": "Dihapus salamina. macOS ngadamel deui naon anu diperyogikeun; laporan crash lami tiasa tetep tanpa ngaran fungsi.",
-  "cardDiskClearing": "Nambahan kénéh: macOS nuju mupus berkas samentawis nu lami."
+  "cardDiskClearing": "Nambahan kénéh: macOS nuju mupus berkas samentawis nu lami.",
+  "binNoRoomWindows": "Rohangan nu sésa dina Recycle Bin: {room}. Nu teu cekap tetep di tempatna: pikeun nampi éta, Windows bakal ngahapus salamina barang nu pangheubeulna dina Recycle Bin."
 }

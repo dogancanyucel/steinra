@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Astaamaha burburka macOS",
   "diskWhatCrashSymbols": "Magacyada shaqooyinka barnaamijka ee macOS u hayso si warbixinnada burburka loo akhriyi karo. Marka kaydkani buuxo, burbur kasta oo cusub wuu wada nuqulaa, wuxuuna diskka buuxin karaa dhowr daqiiqo.",
   "diskCostCrashSymbols": "Si joogto ah ayaa loo tirtiraa. macOS waxay dib u samaysaa waxa ay u baahan tahay; warbixinnadii burburka ee hore waxay ahaan karaan kuwo aan lahayn magacyada shaqooyinka.",
-  "cardDiskClearing": "Wali way kordhaysaa: macOS wuxuu tirtirayaa faylal hore oo ku-meel-gaar ah."
+  "cardDiskClearing": "Wali way kordhaysaa: macOS wuxuu tirtirayaa faylal hore oo ku-meel-gaar ah.",
+  "binNoRoomWindows": "Booska ku haray Recycle Bin: {room}. Waxa aan qaadmin meeshiisa ayuu ku sii jirayaa: si loo qaado, Windows waxay si joogto ah u tirtiri lahayd waxyaabaha ugu da'da weyn Recycle Bin."
 }

@@ -35,6 +35,8 @@ public indirect enum Refusal: Error, Sendable, Equatable {
     /// Windows: an installed program still goes by the piece's name or owns its folder, by the elevated copy's own
     /// reading (T83), or a broken-looking registration's program is there again; the program's name.
     case stillInstalled(String)
+    /// Windows: it has no room beside what lies in the Recycle Bin; past its limit Windows deletes the oldest things there for good (T329). The bytes left.
+    case recycleBinFull(room: UInt64)
 
     /// The refusal behind an error thrown anywhere: a `Refusal` as it is, a Cocoa file error by its kind, anything
     /// else by its code — never an exception's own text (user-level rule; change scan T14).

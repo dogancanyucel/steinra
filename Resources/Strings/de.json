@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Absturzsymbole von macOS",
   "diskWhatCrashSymbols": "Die Funktionsnamen, die macOS aufbewahrt, damit Absturzberichte lesbar sind. Ist dieser Speicher voll, kopiert jeder neue Absturz ihn komplett und kann das Volume für einige Minuten füllen.",
   "diskCostCrashSymbols": "Endgültig gelöscht. macOS legt wieder an, was es braucht; alte Absturzberichte bleiben eventuell ohne Funktionsnamen.",
-  "cardDiskClearing": "Steigt noch: macOS löscht alte temporäre Dateien."
+  "cardDiskClearing": "Steigt noch: macOS löscht alte temporäre Dateien.",
+  "binNoRoomWindows": "Freier Platz im Papierkorb: {room}. Was nicht hineinpasst, bleibt, wo es ist: Um es aufzunehmen, würde Windows die ältesten Elemente im Papierkorb endgültig löschen."
 }

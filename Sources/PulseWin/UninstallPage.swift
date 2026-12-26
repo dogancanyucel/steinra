@@ -239,6 +239,7 @@ func moveTickedPieces() {
     guard !chosen.isEmpty else { return }
     let size = DiskWords.total(chosen.filter(\.piece.isOnDisk).map(\.bytes))
     var body = tf(.diskConfirmToRecycleBinWindows, ["size": size])
+    if let room = BinRoom.short(chosen.filter(\.piece.isOnDisk).map { ($0.piece.path, $0.bytes ?? 0) }, emptied: false) { body += "\n\n" + Refusal.recycleBinFull(room: room).text }
     let keyed: Set<WinPiece.Kind> = [.registry, .machineRegistry, .startup, .service]
     if chosen.contains(where: { keyed.contains($0.piece.kind) }) { body += "\n\n" + t(.unRegistryNoteWindows) }
     if chosen.contains(where: { $0.piece.kind == .task }) { body += "\n\n" + t(.lfTaskNoteWindows) }

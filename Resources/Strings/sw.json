@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Alama za hitilafu za macOS",
   "diskWhatCrashSymbols": "Majina ya vitendaji ambayo macOS huhifadhi ili ripoti za hitilafu ziweze kusomeka. Hifadhi hii ikijaa, kila hitilafu mpya huinakili yote na inaweza kujaza diski kwa dakika kadhaa.",
   "diskCostCrashSymbols": "Inafutwa kabisa. macOS hutengeneza tena inachohitaji; ripoti za zamani za hitilafu zinaweza kubaki bila majina ya vitendaji.",
-  "cardDiskClearing": "Bado inaongezeka: macOS inafuta faili za muda za zamani."
+  "cardDiskClearing": "Bado inaongezeka: macOS inafuta faili za muda za zamani.",
+  "binNoRoomWindows": "Nafasi iliyobaki kwenye Recycle Bin: {room}. Kisichotosha kinabaki kilipo: ili kukipokea, Windows ingefuta kabisa vitu vya zamani zaidi kwenye Recycle Bin."
 }

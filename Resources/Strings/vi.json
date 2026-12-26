@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Ký hiệu sự cố của macOS",
   "diskWhatCrashSymbols": "Tên các hàm mà macOS giữ lại để có thể đọc báo cáo sự cố. Khi kho này đầy, mỗi sự cố mới sẽ sao chép toàn bộ kho và có thể làm đầy ổ đĩa trong vài phút.",
   "diskCostCrashSymbols": "Bị xóa vĩnh viễn. macOS tạo lại những gì cần dùng; các báo cáo sự cố cũ có thể không còn tên hàm.",
-  "cardDiskClearing": "Vẫn đang tăng: macOS đang xóa các tệp tạm thời cũ."
+  "cardDiskClearing": "Vẫn đang tăng: macOS đang xóa các tệp tạm thời cũ.",
+  "binNoRoomWindows": "Chỗ còn lại trong Thùng rác: {room}. Những gì không vừa sẽ ở nguyên chỗ cũ: để nhận chúng, Windows sẽ xóa vĩnh viễn các mục cũ nhất trong Thùng rác."
 }

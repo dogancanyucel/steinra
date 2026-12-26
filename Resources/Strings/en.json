@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "macOS crash symbols",
   "diskWhatCrashSymbols": "The function names macOS keeps so that crash reports can be read. When this store is full, each new crash copies all of it and can fill the disk for some minutes.",
   "diskCostCrashSymbols": "Deleted for good. macOS makes what it needs again; old crash reports may stay without function names.",
-  "cardDiskClearing": "Still rising: macOS is clearing old temporary files."
+  "cardDiskClearing": "Still rising: macOS is clearing old temporary files.",
+  "binNoRoomWindows": "Room left in the Recycle Bin: {room}. What does not fit stays where it is: to take it, Windows would delete the oldest items in the bin for good."
 }

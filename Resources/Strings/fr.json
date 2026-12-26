@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Symboles de plantage de macOS",
   "diskWhatCrashSymbols": "Les noms de fonctions que macOS conserve pour que les rapports de plantage soient lisibles. Quand cette réserve est pleine, chaque nouveau plantage la copie en entier et peut remplir le disque pendant quelques minutes.",
   "diskCostCrashSymbols": "Supprimé définitivement. macOS recrée ce dont il a besoin ; d’anciens rapports de plantage peuvent rester sans noms de fonctions.",
-  "cardDiskClearing": "Augmente encore : macOS efface d’anciens fichiers temporaires."
+  "cardDiskClearing": "Augmente encore : macOS efface d’anciens fichiers temporaires.",
+  "binNoRoomWindows": "Place restante dans la corbeille : {room}. Ce qui n’y tient pas reste où il est : pour l’accueillir, Windows supprimerait définitivement les éléments les plus anciens de la corbeille."
 }

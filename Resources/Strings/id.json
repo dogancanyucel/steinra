@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Simbol crash macOS",
   "diskWhatCrashSymbols": "Nama fungsi yang disimpan macOS agar laporan crash dapat dibaca. Saat penyimpanan ini penuh, setiap crash baru menyalin seluruh isinya dan dapat memenuhi disk selama beberapa menit.",
   "diskCostCrashSymbols": "Dihapus permanen. macOS membuat lagi yang diperlukannya; laporan crash lama mungkin tetap tanpa nama fungsi.",
-  "cardDiskClearing": "Masih bertambah: macOS sedang menghapus file sementara lama."
+  "cardDiskClearing": "Masih bertambah: macOS sedang menghapus file sementara lama.",
+  "binNoRoomWindows": "Sisa ruang di Recycle Bin: {room}. Yang tidak muat tetap di tempatnya: untuk menampungnya, Windows akan menghapus item terlama di Recycle Bin secara permanen."
 }

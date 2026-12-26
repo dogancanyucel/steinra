@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Simbol ranap macOS",
   "diskWhatCrashSymbols": "Nama fungsi yang disimpan macOS supaya laporan ranap boleh dibaca. Apabila storan ini penuh, setiap ranap baharu menyalin kesemuanya dan boleh memenuhkan cakera selama beberapa minit.",
   "diskCostCrashSymbols": "Dipadam terus. macOS membuat semula apa yang diperlukannya; laporan ranap lama mungkin kekal tanpa nama fungsi.",
-  "cardDiskClearing": "Masih bertambah: macOS sedang memadam fail sementara lama."
+  "cardDiskClearing": "Masih bertambah: macOS sedang memadam fail sementara lama.",
+  "binNoRoomWindows": "Ruang yang tinggal dalam Tong Kitar Semula: {room}. Yang tidak muat kekal di tempatnya: untuk menerimanya, Windows akan memadam terus item paling lama dalam tong itu."
 }

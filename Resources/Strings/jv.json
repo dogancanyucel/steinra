@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Simbol crash macOS",
   "diskWhatCrashSymbols": "Jeneng fungsi sing disimpen macOS supaya laporan crash bisa diwaca. Yèn panyimpenan iki kebak, saben crash anyar nyalin kabèh isiné lan bisa ngebaki disk nganti pirang-pirang menit.",
   "diskCostCrashSymbols": "Dibusak permanèn. macOS nggawé manèh apa sing dibutuhaké; laporan crash lawas bisa tetep tanpa jeneng fungsi.",
-  "cardDiskClearing": "Isih mundhak: macOS lagi mbusak berkas sementara lawas."
+  "cardDiskClearing": "Isih mundhak: macOS lagi mbusak berkas sementara lawas.",
+  "binNoRoomWindows": "Papan sing isih turah ing Recycle Bin: {room}. Sing ora cukup tetep ana ing panggonané: kanggo nampa iku, Windows bakal mbusak permanèn barang sing paling lawas ing Recycle Bin."
 }

@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Simbolet e rrëzimeve të macOS",
   "diskWhatCrashSymbols": "Emrat e funksioneve që macOS mban që raportet e rrëzimeve të mund të lexohen. Kur kjo depo është plot, çdo rrëzim i ri e kopjon të gjithën dhe mund ta mbushë diskun për disa minuta.",
   "diskCostCrashSymbols": "Fshihet përgjithmonë. macOS krijon përsëri atë që i duhet; raportet e vjetra të rrëzimeve mund të mbeten pa emra funksionesh.",
-  "cardDiskClearing": "Ende në rritje: macOS po fshin skedarë të vjetër të përkohshëm."
+  "cardDiskClearing": "Ende në rritje: macOS po fshin skedarë të vjetër të përkohshëm.",
+  "binNoRoomWindows": "Vendi i mbetur në Koshin e riciklimit: {room}. Ajo që nuk hyn mbetet aty ku është: për ta marrë, Windows do t'i fshinte përgjithmonë elementet më të vjetra të koshit."
 }

@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Kraschsymboler för macOS",
   "diskWhatCrashSymbols": "Funktionsnamnen som macOS sparar för att kraschrapporter ska gå att läsa. När lagret är fullt kopierar varje ny krasch hela lagret och kan fylla disken i några minuter.",
   "diskCostCrashSymbols": "Raderas för gott. macOS skapar det som behövs igen; gamla kraschrapporter kan bli kvar utan funktionsnamn.",
-  "cardDiskClearing": "Ökar fortfarande: macOS raderar gamla tillfälliga filer."
+  "cardDiskClearing": "Ökar fortfarande: macOS raderar gamla tillfälliga filer.",
+  "binNoRoomWindows": "Plats kvar i papperskorgen: {room}. Det som inte får plats blir kvar där det är: för att ta emot det skulle Windows radera de äldsta objekten i papperskorgen för gott."
 }

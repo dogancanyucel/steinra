@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Symbole awarii macOS",
   "diskWhatCrashSymbols": "Nazwy funkcji, które macOS przechowuje, aby dało się czytać raporty awarii. Gdy ten magazyn jest pełny, każda nowa awaria kopiuje go w całości i może na kilka minut zapełnić dysk.",
   "diskCostCrashSymbols": "Usuwane na zawsze. macOS ponownie tworzy to, czego potrzebuje; stare raporty awarii mogą pozostać bez nazw funkcji.",
-  "cardDiskClearing": "Jeszcze rośnie: macOS usuwa stare pliki tymczasowe."
+  "cardDiskClearing": "Jeszcze rośnie: macOS usuwa stare pliki tymczasowe.",
+  "binNoRoomWindows": "Wolne miejsce w Koszu: {room}. To, co się nie mieści, zostaje na swoim miejscu: aby to przyjąć, system Windows usunąłby na zawsze najstarsze elementy Kosza."
 }

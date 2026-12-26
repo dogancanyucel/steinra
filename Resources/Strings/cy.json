@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Symbolau chwalu macOS",
   "diskWhatCrashSymbols": "Enwau'r ffwythiannau mae macOS yn eu cadw er mwyn gallu darllen adroddiadau chwalu. Pan fydd y storfa hon yn llawn, mae pob chwalfa newydd yn copïo'r cyfan ohoni ac yn gallu llenwi'r disg am rai munudau.",
   "diskCostCrashSymbols": "Wedi'i ddileu am byth. Mae macOS yn ail-greu'r hyn sydd ei angen arno; gall hen adroddiadau chwalu aros heb enwau ffwythiannau.",
-  "cardDiskClearing": "Yn dal i godi: mae macOS yn clirio hen ffeiliau dros dro."
+  "cardDiskClearing": "Yn dal i godi: mae macOS yn clirio hen ffeiliau dros dro.",
+  "binNoRoomWindows": "Lle ar ôl yn y Bin Ailgylchu: {room}. Mae'r hyn nad yw'n ffitio yn aros lle mae: i'w dderbyn, byddai Windows yn dileu'r eitemau hynaf yn y bin am byth."
 }

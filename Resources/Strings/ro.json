@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Simboluri de blocare macOS",
   "diskWhatCrashSymbols": "Numele de funcții pe care macOS le păstrează ca rapoartele de erori să poată fi citite. Când acest depozit este plin, fiecare blocare nouă îl copiază în întregime și poate umple discul timp de câteva minute.",
   "diskCostCrashSymbols": "Se șterge definitiv. macOS creează din nou ce îi trebuie; rapoartele de erori vechi pot rămâne fără nume de funcții.",
-  "cardDiskClearing": "Încă crește: macOS șterge fișiere temporare vechi."
+  "cardDiskClearing": "Încă crește: macOS șterge fișiere temporare vechi.",
+  "binNoRoomWindows": "Spațiu rămas în Coșul de reciclare: {room}. Ce nu încape rămâne la locul său: pentru a-l primi, Windows ar șterge definitiv cele mai vechi elemente din coș."
 }

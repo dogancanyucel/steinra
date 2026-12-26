@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Symboly pádov macOS",
   "diskWhatCrashSymbols": "Názvy funkcií, ktoré si macOS uchováva, aby sa dali čítať hlásenia o páde. Keď je toto úložisko plné, každý nový pád ho celé skopíruje a môže na niekoľko minút zaplniť disk.",
   "diskCostCrashSymbols": "Vymaže sa natrvalo. macOS si znova vytvorí, čo potrebuje; staré hlásenia o páde môžu zostať bez názvov funkcií.",
-  "cardDiskClearing": "Ešte pribúda: macOS maže staré dočasné súbory."
+  "cardDiskClearing": "Ešte pribúda: macOS maže staré dočasné súbory.",
+  "binNoRoomWindows": "Voľné miesto v koši: {room}. Čo sa nezmestí, zostane na svojom mieste: aby to kôš prijal, Windows by natrvalo odstránil jeho najstaršie položky."
 }

@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Iisimboli zokuwa ze-macOS",
   "diskWhatCrashSymbols": "Amagama emisebenzi yeprogram agcinwa yi-macOS ukuze iingxelo zokuwa zifundeke. Xa olu vimba luzele, ukuwa ngakunye okutsha kulukopa lonke kwaye kunokuzalisa idiski imizuzu embalwa.",
   "diskCostCrashSymbols": "Kucinywa ngokupheleleyo. I-macOS iphinda yenze oko ikudingayo; iingxelo ezindala zokuwa zinokuhlala zingenamagama emisebenzi.",
-  "cardDiskClearing": "Isanyuka: i-macOS icima iifayile zethutyana ezindala."
+  "cardDiskClearing": "Isanyuka: i-macOS icima iifayile zethutyana ezindala.",
+  "binNoRoomWindows": "Indawo eshiyekileyo kwiRecycle Bin: {room}. Okungangeniyo kuhlala apho kukhoyo: ukuze ikwamkele, iWindows ibiya kucima ngokupheleleyo ezona zinto zindala kwiRecycle Bin."
 }

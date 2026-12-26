@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Senbòl aksidan macOS",
   "diskWhatCrashSymbols": "Non fonksyon macOS kenbe pou moun ka li rapò aksidan yo. Lè depo sa a plen, chak nouvo aksidan kopye l nèt epi li ka plen disk la pandan kèk minit.",
   "diskCostCrashSymbols": "Efase nèt. macOS refè sa li bezwen; ansyen rapò aksidan yo ka rete san non fonksyon.",
-  "cardDiskClearing": "L ap monte toujou: macOS ap efase ansyen fichye tanporè."
+  "cardDiskClearing": "L ap monte toujou: macOS ap efase ansyen fichye tanporè.",
+  "binNoRoomWindows": "Plas ki rete nan Recycle Bin: {room}. Sa ki pa antre rete kote li ye a: pou pran li, Windows t ap efase nèt bagay ki pi ansyen nan Recycle Bin."
 }

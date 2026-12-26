@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Hruntákn macOS",
   "diskWhatCrashSymbols": "Fallaheitin sem macOS geymir svo hægt sé að lesa hrunskýrslur. Þegar þessi geymsla er full afritar hvert nýtt hrun hana alla og getur fyllt diskinn í nokkrar mínútur.",
   "diskCostCrashSymbols": "Eytt fyrir fullt og allt. macOS býr aftur til það sem það þarf; gamlar hrunskýrslur geta orðið án fallaheita.",
-  "cardDiskClearing": "Eykst enn: macOS eyðir gömlum tímabundnum skrám."
+  "cardDiskClearing": "Eykst enn: macOS eyðir gömlum tímabundnum skrám.",
+  "binNoRoomWindows": "Pláss eftir í ruslafötunni: {room}. Það sem kemst ekki fyrir verður áfram á sínum stað: til að taka við því myndi Windows eyða elstu hlutunum í ruslafötunni fyrir fullt og allt."
 }

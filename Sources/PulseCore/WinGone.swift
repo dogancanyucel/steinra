@@ -512,6 +512,7 @@ public enum WinGoneRules {
             case .diskFull?: word = "full"
             case .readOnly?: word = "readonly"
             case .processesUnread?: word = "processes"
+            case .recycleBinFull(let room)?: word = "binfull=\(room)"
             // None of these comes from a removal here. Named, not left to a `default`: a refusal added later does not build until it has its word.
             case .toolSaid?, .protectedApp?, .appRunning?, .adminPartNotDone?, .automationNotAllowed?, .systemEventsWaiting?: word = "other"
             }
@@ -542,6 +543,7 @@ public enum WinGoneRules {
             case "full": out[id] = .diskFull
             case "readonly": out[id] = .readOnly
             case "processes": out[id] = .processesUnread
+            case "binfull" where parts.count == 2: out[id] = .recycleBinFull(room: UInt64(parts[1]) ?? 0)
             case "owned" where parts.count >= 2: out[id] = .stillInstalled(String(word.dropFirst("owned=".count)))
             case "unread" where parts.count == 2:
                 out[id] = .held(WinPieceHold(restartDeletes: Int(parts[1]) ?? 0, openIn: [], openUnread: true))

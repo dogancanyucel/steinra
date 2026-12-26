@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Nā hōʻailona hāʻule o macOS",
   "diskWhatCrashSymbols": "Nā inoa hana a macOS e mālama ai i hiki ke heluhelu i nā hōʻike hāʻule. Ke piha kēia waihona, hoʻopaʻa kope kēlā me kēia hāʻule hou i ka waihona holoʻokoʻa, a hiki ke piha ka pā no kekahi mau minuke.",
   "diskCostCrashSymbols": "Holoi mau ʻia. Hana hou ʻo macOS i nā mea e pono ai; e noho paha nā hōʻike hāʻule kahiko me ka inoa hana ʻole.",
-  "cardDiskClearing": "Ke piʻi mau nei: ke holoi nei ʻo macOS i nā faile kūikawā kahiko."
+  "cardDiskClearing": "Ke piʻi mau nei: ke holoi nei ʻo macOS i nā faile kūikawā kahiko.",
+  "binNoRoomWindows": "Wahi i koe ma Recycle Bin: {room}. Noho nā mea komo ʻole ma ko lākou wahi: no ka lawe ʻana mai, e holoi mau ana ʻo Windows i nā mea kahiko loa o Recycle Bin."
 }

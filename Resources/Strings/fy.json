@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Crashsymboalen fan macOS",
   "diskWhatCrashSymbols": "De funksjenammen dy't macOS bewarret, sadat crashrapporten lêzen wurde kinne. As dizze opslach fol is, kopiearret elke nije crash him hielendal en kin dy de skiif in pear minuten folje.",
   "diskCostCrashSymbols": "Foargoed fuortsmiten. macOS makket wer wat it nedich hat; âlde crashrapporten kinne sûnder funksjenammen bliuwe.",
-  "cardDiskClearing": "Nimt noch ta: macOS wisket âlde tydlike bestannen."
+  "cardDiskClearing": "Nimt noch ta: macOS wisket âlde tydlike bestannen.",
+  "binNoRoomWindows": "Romte oer yn it Jiskefet: {room}. Wat net past, bliuwt wêr't it is: om it op te nimmen soe Windows de âldste items yn it Jiskefet foar goed wiskje."
 }

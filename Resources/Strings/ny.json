@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Zizindikiro za kuwonongeka za macOS",
   "diskWhatCrashSymbols": "Mayina a ntchito za pulogalamu amene macOS imasunga kuti malipoti a kuwonongeka awerengeke. Malo osungirawa akadzaza, kuwonongeka kulikonse kwatsopano kumakopera zonse ndipo kungadzaze disiki kwa mphindi zingapo.",
   "diskCostCrashSymbols": "Zimachotsedwa kotheratu. macOS imapanganso zimene ikufuna; malipoti akale a kuwonongeka angakhale opanda mayina a ntchito.",
-  "cardDiskClearing": "Akukwerabe: macOS ikuchotsa mafayilo akanthawi akale."
+  "cardDiskClearing": "Akukwerabe: macOS ikuchotsa mafayilo akanthawi akale.",
+  "binNoRoomWindows": "Malo otsala mu Recycle Bin: {room}. Zosakwanira zimakhala pomwe zili: kuti izilandire, Windows ikanafufuta kotheratu zinthu zakale kwambiri mu Recycle Bin."
 }

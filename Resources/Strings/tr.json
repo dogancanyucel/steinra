@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "macOS çökme sembolleri",
   "diskWhatCrashSymbols": "Çökme raporları okunabilsin diye macOS’in sakladığı işlev adları. Bu depo dolunca her yeni çökme deponun tamamını kopyalar ve diski birkaç dakikalığına doldurabilir.",
   "diskCostCrashSymbols": "Kalıcı olarak silinir. macOS gerekeni yeniden oluşturur; eski çökme raporları işlev adları olmadan kalabilir.",
-  "cardDiskClearing": "Hâlâ artıyor: macOS eski geçici dosyaları siliyor."
+  "cardDiskClearing": "Hâlâ artıyor: macOS eski geçici dosyaları siliyor.",
+  "binNoRoomWindows": "Geri Dönüşüm Kutusu’nda kalan yer: {room}. Sığmayanlar olduğu yerde kalır: Windows onları almak için kutudaki en eski öğeleri kalıcı olarak silerdi."
 }

@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "macOS simboli padova",
   "diskWhatCrashSymbols": "Nazivi funkcija koje macOS čuva da bi se izvještaji o padu mogli čitati. Kada je ovo spremište puno, svaki novi pad ga kopira u cijelosti i može na nekoliko minuta popuniti disk.",
   "diskCostCrashSymbols": "Briše se trajno. macOS ponovo pravi ono što mu treba; stari izvještaji o padu mogu ostati bez naziva funkcija.",
-  "cardDiskClearing": "Još raste: macOS briše stare privremene datoteke."
+  "cardDiskClearing": "Još raste: macOS briše stare privremene datoteke.",
+  "binNoRoomWindows": "Preostalo mjesta u Korpi za otpatke: {room}. Što ne stane, ostaje gdje jeste: da bi to primio, Windows bi trajno izbrisao najstarije stavke u korpi."
 }

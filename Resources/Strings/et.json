@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "macOS-i krahhisümbolid",
   "diskWhatCrashSymbols": "Funktsioonide nimed, mida macOS hoiab, et krahhiaruandeid saaks lugeda. Kui see hoidla on täis, kopeerib iga uus krahh selle tervenisti ja võib ketta mõneks minutiks täita.",
   "diskCostCrashSymbols": "Kustutatakse jäädavalt. macOS loob vajaliku uuesti; vanad krahhiaruanded võivad jääda funktsiooninimedeta.",
-  "cardDiskClearing": "Kasvab veel: macOS kustutab vanu ajutisi faile."
+  "cardDiskClearing": "Kasvab veel: macOS kustutab vanu ajutisi faile.",
+  "binNoRoomWindows": "Prügikastis on ruumi: {room}. Mis ära ei mahu, jääb oma kohale: selle vastuvõtmiseks kustutaks Windows prügikasti vanimad üksused jäädavalt."
 }

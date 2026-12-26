@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "macOS strigčių simboliai",
   "diskWhatCrashSymbols": "Funkcijų pavadinimai, kuriuos macOS saugo, kad strigčių ataskaitas būtų galima perskaityti. Kai ši saugykla pilna, kiekviena nauja strigtis ją visą nukopijuoja ir gali kelioms minutėms užpildyti diską.",
   "diskCostCrashSymbols": "Ištrinama visam laikui. macOS iš naujo sukuria tai, ko jai reikia; senos strigčių ataskaitos gali likti be funkcijų pavadinimų.",
-  "cardDiskClearing": "Dar didėja: „macOS“ trina senus laikinuosius failus."
+  "cardDiskClearing": "Dar didėja: „macOS“ trina senus laikinuosius failus.",
+  "binNoRoomWindows": "Šiukšlinėje liko vietos: {room}. Kas netelpa, lieka savo vietoje: kad tai priimtų, „Windows“ visam laikui ištrintų seniausius šiukšlinės elementus."
 }

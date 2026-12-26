@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Zviratidzo zvekupunzika zve-macOS",
   "diskWhatCrashSymbols": "Mazita emabasa epurogiramu anochengetwa ne-macOS kuti mishumo yekupunzika iverengeke. Kana dura iri rakazara, kupunzika kutsva kwoga kwoga kunorikopa rose uye kunogona kuzadza dhisiki kwemaminitsi mashoma.",
   "diskCostCrashSymbols": "Zvinodzimwa zvachose. macOS inogadzira zvakare zvainoda; mishumo yekare yekupunzika inogona kusara isina mazita emabasa.",
-  "cardDiskClearing": "Ichiri kukwira: macOS iri kudzima mafaira ekare enguva pfupi."
+  "cardDiskClearing": "Ichiri kukwira: macOS iri kudzima mafaira ekare enguva pfupi.",
+  "binNoRoomWindows": "Nzvimbo yasara muRecycle Bin: {room}. Zvisingakwane zvinosara pazviri: kuti izvigamuchire, Windows yaizodzima zvachose zvinhu zvekare kupfuura zvimwe zviri muRecycle Bin."
 }

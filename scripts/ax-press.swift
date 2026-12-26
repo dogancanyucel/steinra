@@ -39,9 +39,9 @@ if ownButton {
     exit(0)
 }
 let buttons = all.filter { (attr($0, "AXRole") as? String) == "AXButton" }.compactMap { b -> (AXUIElement, CGRect)? in frame(b).map { (b, $0) } }
-/// The button on the line of `rf`, right of it.
+/// The button on the line of `rf`: right of it, and one asked for by its label on either side, for a page written from the right has it on the left (T319).
 func button(on rf: CGRect) -> (AXUIElement, CGRect)? {
-    buttons.filter { abs($0.1.midY - rf.midY) < 30 && $0.1.minX > rf.maxX - 5 && (wanted.map(label($0.0).contains) ?? true) }
+    buttons.filter { abs($0.1.midY - rf.midY) < 30 && ($0.1.minX > rf.maxX - 5 || wanted != nil && $0.1.maxX < rf.minX + 5) && (wanted.map(label($0.0).contains) ?? true) }
         .max { $0.1.minX < $1.1.minX }
 }
 let rows = all.filter { (attr($0, "AXRole") as? String) != "AXButton" && label($0).contains(args[2]) }

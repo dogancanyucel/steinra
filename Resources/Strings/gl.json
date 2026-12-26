@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Símbolos de fallos de macOS",
   "diskWhatCrashSymbols": "Os nomes de funcións que macOS garda para que se poidan ler os informes de fallos. Cando este almacén está cheo, cada fallo novo cópiao enteiro e pode encher o disco durante uns minutos.",
   "diskCostCrashSymbols": "Elimínase para sempre. macOS volve crear o que precisa; os informes de fallos antigos poden quedar sen nomes de funcións.",
-  "cardDiskClearing": "Segue aumentando: macOS está a borrar ficheiros temporais antigos."
+  "cardDiskClearing": "Segue aumentando: macOS está a borrar ficheiros temporais antigos.",
+  "binNoRoomWindows": "Espazo que queda na papeleira de reciclaxe: {room}. O que non cabe queda onde está: para admitilo, Windows eliminaría para sempre os elementos máis antigos da papeleira."
 }

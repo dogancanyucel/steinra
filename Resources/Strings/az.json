@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "macOS qəza simvolları",
   "diskWhatCrashSymbols": "Qəza hesabatları oxuna bilsin deyə macOS-un saxladığı funksiya adları. Bu anbar dolanda hər yeni qəza onu bütövlükdə köçürür və diski bir neçə dəqiqəlik doldura bilər.",
   "diskCostCrashSymbols": "Həmişəlik silinir. macOS lazım olanı yenidən yaradır; köhnə qəza hesabatları funksiya adları olmadan qala bilər.",
-  "cardDiskClearing": "Hələ artır: macOS köhnə müvəqqəti faylları silir."
+  "cardDiskClearing": "Hələ artır: macOS köhnə müvəqqəti faylları silir.",
+  "binNoRoomWindows": "Zibil qutusunda qalan yer: {room}. Sığmayanlar yerində qalır: onları götürmək üçün Windows qutudakı ən köhnə elementləri həmişəlik silərdi."
 }

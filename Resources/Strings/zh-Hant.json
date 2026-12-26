@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "macOS 當機符號",
   "diskWhatCrashSymbols": "macOS 保留的函式名稱，用來讓當機報告可以讀懂。這個儲存區已滿時，每次新的當機都會把它整個拷貝一遍，可能在幾分鐘內佔滿磁碟。",
   "diskCostCrashSymbols": "永久刪除。macOS 會重新產生所需的內容；舊的當機報告可能會一直沒有函式名稱。",
-  "cardDiskClearing": "仍在增加：macOS 正在清除舊的暫存檔案。"
+  "cardDiskClearing": "仍在增加：macOS 正在清除舊的暫存檔案。",
+  "binNoRoomWindows": "資源回收筒剩餘空間：{room}。放不下的內容會留在原處：若要放入，Windows 會永久刪除資源回收筒中最舊的項目。"
 }

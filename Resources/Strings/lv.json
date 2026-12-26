@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "macOS avāriju simboli",
   "diskWhatCrashSymbols": "Funkciju nosaukumi, ko macOS glabā, lai avāriju pārskatus varētu izlasīt. Kad šī krātuve ir pilna, katra jauna avārija to nokopē visu un var uz dažām minūtēm aizpildīt disku.",
   "diskCostCrashSymbols": "Tiek izdzēsts neatgriezeniski. macOS no jauna izveido to, kas tai vajadzīgs; veci avāriju pārskati var palikt bez funkciju nosaukumiem.",
-  "cardDiskClearing": "Vēl pieaug: macOS dzēš vecus pagaidu failus."
+  "cardDiskClearing": "Vēl pieaug: macOS dzēš vecus pagaidu failus.",
+  "binNoRoomWindows": "Atkritnē atlikusī vieta: {room}. Kas neietilpst, paliek savā vietā: lai to uzņemtu, Windows neatgriezeniski izdzēstu vecākos vienumus atkritnē."
 }

@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "macOS-en hutsegite-ikurrak",
   "diskWhatCrashSymbols": "Hutsegite-txostenak irakurri ahal izateko macOS-ek gordetzen dituen funtzio-izenak. Biltegi hau beteta dagoenean, hutsegite berri bakoitzak osorik kopiatzen du eta diskoa bete dezake minutu batzuez.",
   "diskCostCrashSymbols": "Betiko ezabatzen da. macOS-ek behar duena berriro sortzen du; hutsegite-txosten zaharrak funtzio-izenik gabe gera daitezke.",
-  "cardDiskClearing": "Oraindik gora: macOS aldi baterako fitxategi zaharrak ezabatzen ari da."
+  "cardDiskClearing": "Oraindik gora: macOS aldi baterako fitxategi zaharrak ezabatzen ari da.",
+  "binNoRoomWindows": "Zakarrontzian geratzen den lekua: {room}. Sartzen ez dena dagoen lekuan geratzen da: hura hartzeko, Windowsek betiko ezabatuko lituzke zakarrontziko elementurik zaharrenak."
 }

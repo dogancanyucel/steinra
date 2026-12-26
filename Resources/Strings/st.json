@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Matshwao a crash a macOS",
   "diskWhatCrashSymbols": "Mabitso a mesebetsi ya lenaneo ao macOS e a bolokang hore ditlaleho tsa crash di balehe. Ha polokelo ena e tletse, crash e nngwe le e nngwe e ntjha e e kopitsa kaofela mme e ka tlatsa disiki metsotso e mmalwa.",
   "diskCostCrashSymbols": "E hlakolwa ka ho sa feleng. macOS e etsa hape seo e se hlokang; ditlaleho tsa kgale tsa crash di ka sala di se na mabitso a mesebetsi.",
-  "cardDiskClearing": "E ntse e eketseha: macOS e hlakola difaele tsa kgale tsa nakwana."
+  "cardDiskClearing": "E ntse e eketseha: macOS e hlakola difaele tsa kgale tsa nakwana.",
+  "binNoRoomWindows": "Sebaka se setseng ho Recycle Bin: {room}. Se sa keneng se dula moo se leng teng: ho se amohela, Windows e ne e tla hlakola dintho tsa kgale ka ho fetisisa tse ho Recycle Bin ka ho sa feleng."
 }

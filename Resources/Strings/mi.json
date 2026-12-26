@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Ngā tohu hinga o macOS",
   "diskWhatCrashSymbols": "Ngā ingoa taumahi e puritia ana e macOS kia taea ai te pānui i ngā pūrongo hinga. Ina kī tēnei pātaka, ka tāruatia te katoa e ia hinganga hou, ā, ka kī pea te kōpae mō ētahi meneti.",
   "diskCostCrashSymbols": "Ka mukua mō ake tonu. Ka hanga anō a macOS i ngā mea e hiahiatia ana e ia; ka noho pea ngā pūrongo hinga tawhito me te kore ingoa taumahi.",
-  "cardDiskClearing": "Kei te piki tonu: kei te muku a macOS i ngā kōnae rangitahi tawhito."
+  "cardDiskClearing": "Kei te piki tonu: kei te muku a macOS i ngā kōnae rangitahi tawhito.",
+  "binNoRoomWindows": "Te wāhi e toe ana i te Ipu Hangarua: {room}. Ko ngā mea kāore e uru ka noho tonu ki tō rātou wāhi: hei whakauru, ka mukua e Windows ngā mea tawhito rawa i te ipu mō ake tonu."
 }

@@ -28,6 +28,10 @@ Keep a Changelog format. The top version here is the app's version (`scripts/bun
 - `steinra run --at` with a full date works on a Mac or PC that counts its years otherwise, such as one set to the Buddhist calendar. The date was read as one of another century and the job was refused.
 - On an ASUS laptop the note that a setting was refused stays until that very setting is taken, and answering No to switching the separate graphics off puts back only the choice you had just changed.
 
+## 0.1.10 — 2026-12-26
+Windows only; the Mac stays on 0.1.7, which this change does not touch.
+- Clean up disk, Leftovers and Uninstall on Windows put no more into the Recycle Bin than it has room for. The bin has a limit, and past it Windows deletes the oldest things in it for good and says nothing, so a big clean-up could take files with it that you had deleted earlier and still wanted back. Steinra now says how much room is left before it starts; what does not fit stays where it is.
+
 ## 0.1.9 — 2026-12-26
 Windows only; the Mac stays on 0.1.7, which these changes do not touch.
 - With Steinra's window maximized on Windows, its Minimize, Restore and Close buttons work again. Since the first version with the drawn title band a click on them did nothing; the window had to be made small first by a double click on the band.

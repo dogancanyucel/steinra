@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Simboli tal-crash ta’ macOS",
   "diskWhatCrashSymbols": "L-ismijiet tal-funzjonijiet li macOS iżomm biex ir-rapporti tal-crash ikunu jistgħu jinqraw. Meta dan il-maħżen ikun mimli, kull crash ġdid jikkopjah kollu u jista’ jimla d-diska għal ftit minuti.",
   "diskCostCrashSymbols": "Imħassar għal dejjem. macOS jerġa’ joħloq dak li għandu bżonn; rapporti tal-crash qodma jistgħu jibqgħu mingħajr ismijiet tal-funzjonijiet.",
-  "cardDiskClearing": "Għadu jiżdied: macOS qed iħassar fajls temporanji qodma."
+  "cardDiskClearing": "Għadu jiżdied: macOS qed iħassar fajls temporanji qodma.",
+  "binNoRoomWindows": "Spazju li fadal fil-Landa tar-Riċiklaġġ: {room}. Dak li ma jidħolx jibqa' fejn hu: biex jilqgħu, Windows iħassar għal dejjem l-eqdem oġġetti fil-landa."
 }

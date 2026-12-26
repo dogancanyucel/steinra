@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Krasjsymboler for macOS",
   "diskWhatCrashSymbols": "Funksjonsnavnene macOS beholder for at krasjrapporter skal kunne leses. Når dette lageret er fullt, kopierer hvert nytt krasj hele lageret og kan fylle disken i noen minutter.",
   "diskCostCrashSymbols": "Slettes for godt. macOS lager det den trenger på nytt; gamle krasjrapporter kan bli stående uten funksjonsnavn.",
-  "cardDiskClearing": "Øker fortsatt: macOS sletter gamle midlertidige filer."
+  "cardDiskClearing": "Øker fortsatt: macOS sletter gamle midlertidige filer.",
+  "binNoRoomWindows": "Plass igjen i papirkurven: {room}. Det som ikke får plass, blir der det er: For å ta imot det ville Windows slettet de eldste elementene i papirkurven for godt."
 }

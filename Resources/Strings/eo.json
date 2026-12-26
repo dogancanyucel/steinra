@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Kraŝsimboloj de macOS",
   "diskWhatCrashSymbols": "La nomoj de funkcioj, kiujn macOS konservas, por ke kraŝraportoj estu legeblaj. Kiam ĉi tiu konservejo estas plena, ĉiu nova kraŝo kopias ĝin tutan kaj povas plenigi la diskon dum kelkaj minutoj.",
   "diskCostCrashSymbols": "Forigita por ĉiam. macOS refaras tion, kion ĝi bezonas; malnovaj kraŝraportoj povas resti sen nomoj de funkcioj.",
-  "cardDiskClearing": "Ankoraŭ kreskas: macOS forigas malnovajn provizorajn dosierojn."
+  "cardDiskClearing": "Ankoraŭ kreskas: macOS forigas malnovajn provizorajn dosierojn.",
+  "binNoRoomWindows": "Loko restanta en Recycle Bin: {room}. Kio ne enspaciĝas, restas tie, kie ĝi estas: por akcepti ĝin, Windows forigus por ĉiam la plej malnovajn erojn en Recycle Bin."
 }

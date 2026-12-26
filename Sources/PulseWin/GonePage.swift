@@ -105,6 +105,7 @@ func moveTickedGone() {
     let pieces = picked.flatMap { g in g.pieces.map { f -> WinGonePiece in var p = f.piece; p.byHand = !g.tickedByDefault; return p } }
     let size = DiskWords.total(chosen.filter { $0.piece.kind == .folder }.map(\.bytes))
     var body = tf(.diskConfirmToRecycleBinWindows, ["size": size])
+    if let room = BinRoom.short(chosen.filter { $0.piece.kind == .folder }.map { ($0.piece.path, $0.bytes ?? 0) }, emptied: false) { body += "\n\n" + Refusal.recycleBinFull(room: room).text }
     let keyed: Set<WinGonePiece.Kind> = [.userKey, .machineKey, .runValue, .service]
     if chosen.contains(where: { keyed.contains($0.piece.kind) }) { body += "\n\n" + t(.unRegistryNoteWindows) }
     if chosen.contains(where: { $0.piece.kind == .task }) { body += "\n\n" + t(.lfTaskNoteWindows) }

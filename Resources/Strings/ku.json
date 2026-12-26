@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Sembolên têkçûnê yên macOS",
   "diskWhatCrashSymbols": "Navên fonksiyonan ên ku macOS diparêze da ku raporên têkçûnê bên xwendin. Dema ev depo tije be, her têkçûna nû wê bi tevahî kopî dike û dikare dîskê çend deqeyan tije bike.",
   "diskCostCrashSymbols": "Bi temamî tê jêbirin. macOS tiştê ku jê re lazim e ji nû ve çêdike; dibe ku raporên têkçûnê yên kevn bê navên fonksiyonan bimînin.",
-  "cardDiskClearing": "Hê zêde dibe: macOS pelên demkî yên kevn jê dibe."
+  "cardDiskClearing": "Hê zêde dibe: macOS pelên demkî yên kevn jê dibe.",
+  "binNoRoomWindows": "Cihê mayî di Recycle Bin de: {room}. Tiştê ku tê de hilnayê li cihê xwe dimîne: ji bo wergirtina wî, Windows dê tiştên herî kevn ên di Recycle Bin de bi temamî jê bibira."
 }

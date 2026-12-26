@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "macOS nosozlik simvollari",
   "diskWhatCrashSymbols": "Nosozlik hisobotlarini oʻqish mumkin boʻlishi uchun macOS saqlaydigan funksiya nomlari. Bu ombor toʻlganda har bir yangi nosozlik uni toʻliq nusxalaydi va diskni bir necha daqiqaga toʻldirishi mumkin.",
   "diskCostCrashSymbols": "Butunlay oʻchiriladi. macOS oʻziga keragini qayta yaratadi; eski nosozlik hisobotlari funksiya nomlarisiz qolishi mumkin.",
-  "cardDiskClearing": "Hali ortmoqda: macOS eski vaqtinchalik fayllarni oʻchirmoqda."
+  "cardDiskClearing": "Hali ortmoqda: macOS eski vaqtinchalik fayllarni oʻchirmoqda.",
+  "binNoRoomWindows": "Recycle Bin jildida qolgan joy: {room}. Sigʻmagani oʻz joyida qoladi: uni qabul qilish uchun Windows jilddagi eng eski narsalarni butunlay oʻchirib yuborardi."
 }

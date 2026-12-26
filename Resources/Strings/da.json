@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Nedbrudssymboler i macOS",
   "diskWhatCrashSymbols": "De funktionsnavne, macOS gemmer, så nedbrudsrapporter kan læses. Når dette lager er fuldt, kopierer hvert nyt nedbrud det hele og kan fylde disken i nogle minutter.",
   "diskCostCrashSymbols": "Slettes for altid. macOS danner det, den har brug for, igen; gamle nedbrudsrapporter kan forblive uden funktionsnavne.",
-  "cardDiskClearing": "Stiger stadig: macOS sletter gamle midlertidige filer."
+  "cardDiskClearing": "Stiger stadig: macOS sletter gamle midlertidige filer.",
+  "binNoRoomWindows": "Plads tilbage i papirkurven: {room}. Det, der ikke er plads til, bliver, hvor det er: for at tage imod det ville Windows slette de ældste elementer i papirkurven for altid."
 }

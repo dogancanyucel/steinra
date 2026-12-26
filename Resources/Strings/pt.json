@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Símbolos de falha do macOS",
   "diskWhatCrashSymbols": "Os nomes de funções que o macOS guarda para que os relatórios de falha possam ser lidos. Quando esse armazenamento está cheio, cada nova falha o copia inteiro e pode encher o disco por alguns minutos.",
   "diskCostCrashSymbols": "Apagado para sempre. O macOS recria o que precisa; relatórios de falha antigos podem ficar sem nomes de funções.",
-  "cardDiskClearing": "Ainda aumentando: o macOS está apagando arquivos temporários antigos."
+  "cardDiskClearing": "Ainda aumentando: o macOS está apagando arquivos temporários antigos.",
+  "binNoRoomWindows": "Espaço restante na Lixeira: {room}. O que não cabe fica onde está: para recebê-lo, o Windows excluiria para sempre os itens mais antigos da Lixeira."
 }

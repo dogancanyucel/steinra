@@ -1308,5 +1308,6 @@
   "diskTitleCrashSymbols": "Alamomin faɗuwar macOS",
   "diskWhatCrashSymbols": "Sunayen ayyukan shiri da macOS yake ajiyewa domin a iya karanta rahotannin faɗuwa. Idan wannan ma'ajiyar ta cika, kowace sabuwar faɗuwa tana kwafin ta gaba ɗaya, kuma tana iya cika faifai na 'yan mintuna.",
   "diskCostCrashSymbols": "Ana goge su har abada. macOS yana sake yin abin da yake buƙata; tsofaffin rahotannin faɗuwa na iya zama ba tare da sunayen ayyuka ba.",
-  "cardDiskClearing": "Har yanzu yana ƙaruwa: macOS yana share tsofaffin fayilolin wucin gadi."
+  "cardDiskClearing": "Har yanzu yana ƙaruwa: macOS yana share tsofaffin fayilolin wucin gadi.",
+  "binNoRoomWindows": "Sauran wuri a Kwandon Shara: {room}. Abin da bai shiga ba zai tsaya a inda yake: domin karɓarsa, Windows zai goge tsofaffin abubuwan da ke cikin kwandon har abada."
 }
