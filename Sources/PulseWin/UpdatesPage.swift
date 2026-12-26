@@ -236,8 +236,8 @@ func drawUpdates(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     let check = p.pill(checkTitle, x: pad + inner, y: y + 3, fromRight: true, kind: .prominent, draw: !busy)
     if !busy { parts.append(Drawn(box: check, target: .updCheck) { checkTitle }) }
     p.pageTitle(RailPage.updates.title, p.box(pad, y, check.x / p.k - p.originX - pad - 12, 34))
-    y += 38 + Painter.titleSlash
-    y += p.wrapped(tf(.updSubtitleWindows, ["app": ThisApp.name]), x: pad, y: y, w: inner, 12, FW_NORMAL, Ink.dim) + 18
+    y += 38
+    y += p.wrapped(tf(.updSubtitleWindows, ["app": ThisApp.name]), x: pad, y: y, w: inner, 12, FW_NORMAL, Graphite.dim) + 18
 
     // The last install's answer (or the firmware guard's), with Windows Update's own page when only it can go on.
     if let news = updNews {
@@ -265,11 +265,11 @@ func drawUpdates(_ p: Painter, width: Double) -> (Double, [Drawn]) {
 
     var rows: [WinDriverUpdate] = []
     let state: (String, UInt32)? = switch updSearch {
-    case _ where updSearching: (t(.updCheckingWindows), Ink.dim)
-    case nil: (t(.updNotCheckedWindows), Ink.dim)
+    case _ where updSearching: (t(.updCheckingWindows), Graphite.dim)
+    case nil: (t(.updNotCheckedWindows), Graphite.dim)
     case .failed(let code)?: (code.map { tf(.updSearchFailedWindows, ["code": updateErrorText($0)]) } ?? t(.updSearchFailedUnknownWindows), Ink.amber)
     // "None" only over a whole answer, as the Health check's row (T223).
-    case .found(let found, let partly)?: found.isEmpty ? (partly ? (t(.healthNotRead), Ink.amber) : (t(.updNoneWindows), Ink.dim)) : nil
+    case .found(let found, let partly)?: found.isEmpty ? (partly ? (t(.healthNotRead), Ink.amber) : (t(.updNoneWindows), Graphite.dim)) : nil
     }
     if !updSearching, case .found(let found, _)? = updSearch { rows = found }
     if let (words, ink) = state {
@@ -301,7 +301,7 @@ func drawUpdates(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         if shows {
             let textW = right - pad - 14
             p.text(update.title, p.box(pad + 14, y + 8, textW, 20), 13, FW_SEMIBOLD, Ink.white)
-            p.text(detail, p.box(pad + 14, y + 28, textW, 16), 11, FW_NORMAL, Ink.dim)
+            p.text(detail, p.box(pad + 14, y + 28, textW, 16), 11, FW_NORMAL, Graphite.dim)
         }
         let said = spoken.joined(separator: ", ")
         parts.append(Drawn(box: p.box(pad, y, right - pad, rowHeight), target: .updRow(index)) { said })

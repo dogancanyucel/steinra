@@ -496,6 +496,8 @@
   "settingsGraphite": "Grafit (întunecat)",
   "settingsGlass": "Sticlă (Apple)",
   "settingsAppearance": "Aspect",
+  "settingsGlassWindows": "Sticlă",
+  "settingsThemeNoteWindows": "Sticla lasă să se vadă, estompat, ce este în spatele acestei ferestre. Grafitul ascunde.",
   "settingsThemeNote": "Fereastra {app}: Grafit este opac și mereu întunecat; Sticlă folosește materialul translucid Apple și urmează modul luminos sau întunecat. Previzualizarea din bara de meniu este mereu Sticlă.",
   "settingsMenuBar": "Bara de meniu",
   "settingsMenuBarNow": "Bara de meniu acum: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Versiuni Unreal Engine instalate de Epic Games Launcher, fiecare de zeci de GB.",
   "diskCostUnrealEngines": "Proiectele făcute cu acea versiune nu se mai deschid până când Launcher nu o instalează din nou. {app} o scoate și din lista Launcher.",
   "diskTitleDevCaches": "Cache-uri ale instrumentelor de dezvoltare",
-  "diskWhatDevCaches": "Pachete și fișiere de build pe care Gradle, Cargo, Go, uv, pachetele Swift și Epic Games Launcher le păstrează ca să lucreze mai repede.",
+  "diskWhatDevCaches": "Pachete și fișiere de build pe care Gradle, Cargo, Go, uv, Simulator, pachetele Swift și Epic Games Launcher le păstrează ca să lucreze mai repede.",
   "diskCostDevCaches": "Data viitoare, fiecare instrument descarcă sau construiește din nou ce îi trebuie; nimic din ce e instalat nu se strică.",
   "diskTitleLibraryCaches": "Cache-urile altor aplicații",
   "diskWhatLibraryCaches": "Fișiere pe care fiecare aplicație le păstrează în propriul dosar de cache ca să pornească și să încarce mai repede — browsere, magazine de jocuri, editoare de cod. Cele ale Apple rămân neatinse.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "încă aprox. {time}",
   "jobEndUnknown": "sfârșitul încă necunoscut",
   "jobThenAbout": "apoi aprox. {time}",
+  "jobStartsAbout": "începe în aproximativ {time}",
   "jobsOtherNote": "nu le-a pornit niciun chat",
   "jobsIdleChats": "Chaturi inactive: {names}",
   "firstPut": "Pune primul",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Disc plin în aproximativ {time}",
   "alertDiskFillingWriter": "Cel mai mult scrie {program}: {size} în ultimul minut.",
   "alertDiskFillingNobody": "Niciun program care rulează acum nu a scris atât de mult, așa că punerea sarcinilor pe pauză s-ar putea să nu oprească asta. {system} nu arată ce scriu propriile servicii.",
+  "alertDiskFillingPageFile": "Memoria nu ajunge: Windows și-a mărit fișierul de paginare de pe acest disc cu {size} în ultimul minut. Încheierea unei sarcini îl împiedică să crească în continuare; punerea în pauză nu.",
+  "alertDiskFillingMemory": "Memoria nu ajunge: {system} a mutat {size} din ea pe acest disc în ultimul minut. Încheierea unei sarcini eliberează spațiul; punerea în pauză nu.",
   "workPausedHolds": "în pauză; {size} de memorie rămân ocupați până la final",
   "diskTitleCrashSymbols": "Simboluri de blocare macOS",
   "diskWhatCrashSymbols": "Numele de funcții pe care macOS le păstrează ca rapoartele de erori să poată fi citite. Când acest depozit este plin, fiecare blocare nouă îl copiază în întregime și poate umple discul timp de câteva minute.",
-  "diskCostCrashSymbols": "Se șterge definitiv. macOS creează din nou ce îi trebuie; rapoartele de erori vechi pot rămâne fără nume de funcții."
+  "diskCostCrashSymbols": "Se șterge definitiv. macOS creează din nou ce îi trebuie; rapoartele de erori vechi pot rămâne fără nume de funcții.",
+  "cardDiskClearing": "Încă crește: macOS șterge fișiere temporare vechi."
 }

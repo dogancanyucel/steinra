@@ -496,6 +496,8 @@
   "settingsGraphite": "แกรไฟต์ (มืด)",
   "settingsGlass": "กระจก (Apple)",
   "settingsAppearance": "ลักษณะที่ปรากฏ",
+  "settingsGlassWindows": "กระจก",
+  "settingsThemeNoteWindows": "กระจกแสดงสิ่งที่อยู่หลังหน้าต่างนี้แบบเบลอ กราไฟต์จะซ่อนไว้",
   "settingsThemeNote": "หน้าต่างของ {app}: แกรไฟต์ทึบและมืดเสมอ กระจกใช้วัสดุโปร่งแสงของ Apple และเปลี่ยนตามโหมดสว่างหรือมืด ตัวอย่างในแถบเมนูเป็นแบบกระจกเสมอ",
   "settingsMenuBar": "แถบเมนู",
   "settingsMenuBarNow": "แถบเมนูตอนนี้: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "เวอร์ชัน Unreal Engine ที่ Epic Games Launcher ติดตั้งไว้ แต่ละเวอร์ชันหลายสิบ GB",
   "diskCostUnrealEngines": "โปรเจกต์ที่สร้างด้วยเวอร์ชันนั้นจะเปิดไม่ได้จนกว่า Launcher จะติดตั้งใหม่ แอป {app} ยังเอาออกจากรายการของ Launcher ด้วย",
   "diskTitleDevCaches": "แคชของเครื่องมือนักพัฒนา",
-  "diskWhatDevCaches": "แพ็กเกจและไฟล์บิลด์ที่ Gradle, Cargo, Go, uv, แพ็กเกจ Swift และ Epic Games Launcher เก็บไว้เพื่อให้ทำงานเร็วขึ้น",
+  "diskWhatDevCaches": "แพ็กเกจและไฟล์บิลด์ที่ Gradle, Cargo, Go, uv, Simulator, แพ็กเกจ Swift และ Epic Games Launcher เก็บไว้เพื่อให้ทำงานเร็วขึ้น",
   "diskCostDevCaches": "ครั้งหน้าแต่ละเครื่องมือจะดาวน์โหลดหรือบิลด์สิ่งที่ต้องใช้ใหม่ ไม่มีสิ่งที่ติดตั้งไว้เสียหาย",
   "diskTitleLibraryCaches": "แคชของแอปอื่น",
   "diskWhatLibraryCaches": "ไฟล์ที่แต่ละแอปเก็บไว้ในโฟลเดอร์แคชของตัวเองเพื่อเปิดและโหลดได้เร็วขึ้น — เบราว์เซอร์ ร้านเกม โปรแกรมแก้ไขโค้ด แคชของ Apple เองจะไม่ถูกแตะต้อง",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "เหลือประมาณ {time}",
   "jobEndUnknown": "ยังไม่ทราบเวลาสิ้นสุด",
   "jobThenAbout": "จากนั้นประมาณ {time}",
+  "jobStartsAbout": "เริ่มในอีกประมาณ {time}",
   "jobsOtherNote": "ไม่มีแชทใดเริ่มงานเหล่านี้",
   "jobsIdleChats": "แชทที่ว่างอยู่: {names}",
   "firstPut": "ให้มาก่อน",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "ดิสก์จะเต็มในอีกประมาณ {time}",
   "alertDiskFillingWriter": "{program} เขียนมากที่สุด: {size} ในนาทีที่ผ่านมา",
   "alertDiskFillingNobody": "ไม่มีโปรแกรมใดที่ทำงานอยู่ตอนนี้เขียนมากขนาดนั้น การหยุดงานชั่วคราวจึงอาจไม่ช่วยให้หยุด {system} ไม่แสดงว่าบริการของตัวเองเขียนอะไร",
+  "alertDiskFillingPageFile": "หน่วยความจำไม่พอ: Windows ขยายไฟล์เพจจิ้งในดิสก์นี้ขึ้นอีก {size} ในนาทีที่ผ่านมา การจบงานจะทำให้ไฟล์ไม่โตขึ้นอีก แต่การพักงานไม่ช่วย",
+  "alertDiskFillingMemory": "หน่วยความจำไม่พอ: {system} ย้าย {size} ไปไว้ในดิสก์นี้ในนาทีที่ผ่านมา การจบงานจะคืนพื้นที่ให้ แต่การพักงานไม่คืน",
   "workPausedHolds": "หยุดชั่วคราว หน่วยความจำ {size} ยังถูกใช้อยู่จนกว่างานจะจบ",
   "diskTitleCrashSymbols": "สัญลักษณ์ข้อขัดข้องของ macOS",
   "diskWhatCrashSymbols": "ชื่อฟังก์ชันที่ macOS เก็บไว้เพื่อให้อ่านรายงานข้อขัดข้องได้ เมื่อที่เก็บนี้เต็ม ข้อขัดข้องใหม่แต่ละครั้งจะคัดลอกที่เก็บทั้งหมดและอาจทำให้ดิสก์เต็มอยู่หลายนาที",
-  "diskCostCrashSymbols": "ลบถาวร macOS จะสร้างสิ่งที่ต้องใช้ขึ้นใหม่ รายงานข้อขัดข้องเก่าอาจไม่มีชื่อฟังก์ชัน"
+  "diskCostCrashSymbols": "ลบถาวร macOS จะสร้างสิ่งที่ต้องใช้ขึ้นใหม่ รายงานข้อขัดข้องเก่าอาจไม่มีชื่อฟังก์ชัน",
+  "cardDiskClearing": "ยังเพิ่มขึ้นอยู่: macOS กำลังลบไฟล์ชั่วคราวเก่า"
 }

@@ -496,6 +496,8 @@
   "settingsGraphite": "Grafyt (tsjuster)",
   "settingsGlass": "Glês (Apple)",
   "settingsAppearance": "Uterlik",
+  "settingsGlassWindows": "Glês",
+  "settingsThemeNoteWindows": "Glês lit wazich sjen wat efter dit finster is. Grafyt ferberget it.",
   "settingsThemeNote": "It finster fan {app}: Grafyt is net trochsichtich en altyd tsjuster; Glês brûkt it trochskinende materiaal fan Apple en folget de ljochte of tsjustere modus. It foarbyld yn de menubalke is altyd Glês.",
   "settingsMenuBar": "Menubalke",
   "settingsMenuBarNow": "Menubalke no: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Unreal Engine-ferzjes dy't de Epic Games Launcher ynstallearre hat, elk tsientallen GB.",
   "diskCostUnrealEngines": "Projekten makke mei dy ferzje iepenje net mear oant de Launcher him opnij ynstallearret. {app} hellet him ek fan de list fan de Launcher.",
   "diskTitleDevCaches": "Buffers fan ûntwikkelark",
-  "diskWhatDevCaches": "Pakketten en buildbestannen dy't Gradle, Cargo, Go, uv, Swift-pakketten en de Epic Games Launcher bewarje om flugger te wurkjen.",
+  "diskWhatDevCaches": "Pakketten en buildbestannen dy't Gradle, Cargo, Go, uv, Simulator, Swift-pakketten en de Epic Games Launcher bewarje om flugger te wurkjen.",
   "diskCostDevCaches": "Elk ark downloadet of bout de folgjende kear opnij wat it nedich hat; neat wat ynstallearre is, giet stikken.",
   "diskTitleLibraryCaches": "Buffers fan oare apps",
   "diskWhatLibraryCaches": "Bestannen dy't elke app yn syn eigen buffermap bewarret om flugger te starten en te laden — browsers, spultsjewinkels, koade-editors. Dy fan Apple sels bliuwe ûnoantaast.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "noch sa'n {time}",
   "jobEndUnknown": "ein noch net bekend",
   "jobThenAbout": "dan sa’n {time}",
+  "jobStartsAbout": "begjint oer sa’n {time}",
   "jobsOtherNote": "gjin petear hat dizze starte",
   "jobsIdleChats": "Petearen sûnder aktiviteit: {names}",
   "firstPut": "Foaroan sette",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Skiif fol oer sawat {time}",
   "alertDiskFillingWriter": "{program} skriuwt it measte: {size} yn de lêste minút.",
   "alertDiskFillingNobody": "Gjin programma dat no rint hat safolle skreaun, dus taken pauzearje helpt miskien net. {system} lit net sjen wat de eigen tsjinsten skriuwe.",
+  "alertDiskFillingPageFile": "It ûnthâld is te lyts: Windows hat syn wikselbestân op dizze skiif yn de lêste minút {size} grutter makke. In taak beëinigje foarkomt dat it fierder groeit; pauzearje net.",
+  "alertDiskFillingMemory": "It ûnthâld is te lyts: {system} hat yn de lêste minút {size} dêrfan nei dizze skiif ferpleatst. In taak beëinigje jout de romte werom; pauzearje net.",
   "workPausedHolds": "pauzearre; syn {size} ûnthâld bliuwt beset oant it klear is",
   "diskTitleCrashSymbols": "Crashsymboalen fan macOS",
   "diskWhatCrashSymbols": "De funksjenammen dy't macOS bewarret, sadat crashrapporten lêzen wurde kinne. As dizze opslach fol is, kopiearret elke nije crash him hielendal en kin dy de skiif in pear minuten folje.",
-  "diskCostCrashSymbols": "Foargoed fuortsmiten. macOS makket wer wat it nedich hat; âlde crashrapporten kinne sûnder funksjenammen bliuwe."
+  "diskCostCrashSymbols": "Foargoed fuortsmiten. macOS makket wer wat it nedich hat; âlde crashrapporten kinne sûnder funksjenammen bliuwe.",
+  "cardDiskClearing": "Nimt noch ta: macOS wisket âlde tydlike bestannen."
 }

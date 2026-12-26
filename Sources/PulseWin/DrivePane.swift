@@ -127,7 +127,7 @@ func drawDriveSections(_ p: Painter, x: Double, y top: Double, w: Double, parts:
         ?? t(.ssdIntroWindows)
     let textW = w - 8 - buttonWidth - 12
     let lineTop = y
-    let h = max(28, p.wrapped(line, x: x + 4, y: y, w: textW, 12, FW_NORMAL, driveMeasuring ? Rog.warm : Ink.dim))
+    let h = max(28, p.wrapped(line, x: x + 4, y: y, w: textW, 12, FW_NORMAL, driveMeasuring ? Graphite.accent : Graphite.dim))
     parts.append(Drawn(box: p.box(x, lineTop, textW, h), target: .message, region: diskDetailRegion) { line })
     let pill = p.pill(button, x: x + w, y: y, fromRight: true, kind: driveMeasured == nil && !driveMeasuring ? .prominent : .plain,
                       draw: p.isVisible(p.box(x, y, w, 28)))
@@ -139,10 +139,10 @@ func drawDriveSections(_ p: Painter, x: Double, y top: Double, w: Double, parts:
         let size = (section.lines.contains { $0.partly } ? "\u{2265} " : "") + Format.diskBytes(section.bytes)
         let headTop = y
         let titleHeight = p.eyebrow(section.group.title, x: x + 4, y: y, room: w - 8 - p.width(size, 12, FW_SEMIBOLD) - 12)
-        p.text(size, p.box(x, y - 2, w - 4, 18), 12, FW_SEMIBOLD, Rog.warm, DT_RIGHT | DT_VCENTER)
+        p.text(size, p.box(x, y - 2, w - 4, 18), 12, FW_SEMIBOLD, Graphite.accent, DT_RIGHT | DT_VCENTER)
         y += max(titleHeight, 16) + 4
         let note = section.group.note
-        y += p.wrapped(note, x: x + 4, y: y, w: w - 8, 11, FW_NORMAL, Ink.dim, shrinks: true) + 8
+        y += p.wrapped(note, x: x + 4, y: y, w: w - 8, 11, FW_NORMAL, Graphite.dim, shrinks: true) + 8
         parts.append(Drawn(box: p.box(x, headTop, w, y - headTop), target: .message, region: diskDetailRegion) {
             labelledText(section.group.title, size) + ". " + note
         })
@@ -166,16 +166,16 @@ func drawDriveRows(_ p: Painter, _ lines: [WinDriveLine], x: Double, y top: Doub
         let title = driveRowTitle(l), size = Format.diskBytes(l.bytes)
         let under = [driveRowNote(l), l.partly ? t(.ssdPartly) : nil].compactMap { $0 }.joined(separator: " ")
         if p.isVisible(b) {
-            if n > 0 { p.canvas.fillRounded(p.box(x + 14, y, w - 28, 1), radius: 0, Rog.line, alpha: 1) }
+            if n > 0 { p.canvas.fillRounded(p.box(x + 14, y, w - 28, 1), radius: 0, Graphite.line, alpha: 1) }
             // A folder's or file's own name, possibly long: cut in its middle (`pathText`), never the words of a part.
             switch l.row {
             case .system, .otherHome, .otherAppData, .otherRoot: p.fitted(title, p.box(x + 14, y + 10, textW, 20), 13, FW_SEMIBOLD, Ink.white)
             default: p.pathText(title, p.box(x + 14, y + 10, textW, 20), 13, FW_SEMIBOLD, Ink.white)
             }
-            p.text((l.partly ? "\u{2265} " : "") + size, p.box(x + w - 14 - 120, y + 10, 120, 20), 12, FW_SEMIBOLD, Rog.warm,
+            p.text((l.partly ? "\u{2265} " : "") + size, p.box(x + w - 14 - 120, y + 10, 120, 20), 12, FW_SEMIBOLD, Graphite.accent,
                    DT_RIGHT | DT_VCENTER)
             if !under.isEmpty {
-                drawWrapped(p.context, under, p.f(noteSize(p, under, textW), FW_NORMAL), p.box(x + 14, y + 32, textW, h - 40), l.partly ? Ink.amber : Ink.dim,
+                drawWrapped(p.context, under, p.f(noteSize(p, under, textW), FW_NORMAL), p.box(x + 14, y + 32, textW, h - 40), l.partly ? Ink.amber : Graphite.dim,
                             centred: false)
             }
         }

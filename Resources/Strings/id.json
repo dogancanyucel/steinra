@@ -496,6 +496,8 @@
   "settingsGraphite": "Grafit (gelap)",
   "settingsGlass": "Kaca (Apple)",
   "settingsAppearance": "Tampilan",
+  "settingsGlassWindows": "Kaca",
+  "settingsThemeNoteWindows": "Kaca memperlihatkan samar apa yang ada di balik jendela ini. Grafit menyembunyikannya.",
   "settingsThemeNote": "Jendela {app}: Grafit tidak tembus pandang dan selalu gelap; Kaca memakai material tembus cahaya Apple dan mengikuti mode terang atau gelap. Pratinjau bar menu selalu Kaca.",
   "settingsMenuBar": "Bar menu",
   "settingsMenuBarNow": "Bar menu sekarang: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Versi Unreal Engine yang dipasang Epic Games Launcher, masing-masing puluhan GB.",
   "diskCostUnrealEngines": "Proyek yang dibuat dengan versi itu tidak bisa dibuka sampai Launcher memasangnya lagi. {app} juga menghapusnya dari daftar Launcher.",
   "diskTitleDevCaches": "Cache alat developer",
-  "diskWhatDevCaches": "Paket dan file build yang disimpan Gradle, Cargo, Go, uv, paket Swift, dan Epic Games Launcher agar bekerja lebih cepat.",
+  "diskWhatDevCaches": "Paket dan file build yang disimpan Gradle, Cargo, Go, uv, Simulator, paket Swift, dan Epic Games Launcher agar bekerja lebih cepat.",
   "diskCostDevCaches": "Setiap alat mengunduh atau membangun ulang yang dibutuhkannya lain kali; tidak ada yang terpasang yang rusak.",
   "diskTitleLibraryCaches": "Cache app lain",
   "diskWhatLibraryCaches": "File yang disimpan setiap app di folder cache-nya sendiri agar mulai dan memuat lebih cepat — browser, toko game, editor kode. Milik Apple sendiri tidak disentuh.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "sisa sekitar {time}",
   "jobEndUnknown": "akhirnya belum diketahui",
   "jobThenAbout": "lalu sekitar {time}",
+  "jobStartsAbout": "mulai sekitar {time} lagi",
   "jobsOtherNote": "tidak dimulai oleh chat mana pun",
   "jobsIdleChats": "Chat menganggur: {names}",
   "firstPut": "Dahulukan",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Disk penuh dalam sekitar {time}",
   "alertDiskFillingWriter": "Yang paling banyak menulis: {program}, {size} dalam satu menit terakhir.",
   "alertDiskFillingNobody": "Tidak ada program yang berjalan sekarang yang menulis sebanyak itu, jadi menjeda pekerjaan mungkin tidak menghentikannya. {system} tidak menunjukkan apa yang ditulis layanannya sendiri.",
+  "alertDiskFillingPageFile": "Memori kurang: Windows memperbesar file halamannya di disk ini sebanyak {size} dalam semenit terakhir. Mengakhiri pekerjaan mencegahnya bertambah besar lagi; menjedanya tidak.",
+  "alertDiskFillingMemory": "Memori kurang: {system} memindahkan {size} ke disk ini dalam semenit terakhir. Mengakhiri pekerjaan mengembalikan ruangnya; menjedanya tidak.",
   "workPausedHolds": "dijeda; memorinya sebesar {size} tetap terpakai sampai selesai",
   "diskTitleCrashSymbols": "Simbol crash macOS",
   "diskWhatCrashSymbols": "Nama fungsi yang disimpan macOS agar laporan crash dapat dibaca. Saat penyimpanan ini penuh, setiap crash baru menyalin seluruh isinya dan dapat memenuhi disk selama beberapa menit.",
-  "diskCostCrashSymbols": "Dihapus permanen. macOS membuat lagi yang diperlukannya; laporan crash lama mungkin tetap tanpa nama fungsi."
+  "diskCostCrashSymbols": "Dihapus permanen. macOS membuat lagi yang diperlukannya; laporan crash lama mungkin tetap tanpa nama fungsi.",
+  "cardDiskClearing": "Masih bertambah: macOS sedang menghapus file sementara lama."
 }

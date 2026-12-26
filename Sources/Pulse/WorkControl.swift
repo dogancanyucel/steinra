@@ -450,16 +450,21 @@ final class WorkControl {
     @ObservationIgnored private var orderPressed = Date.distantPast
 
     /// What a row of My jobs is in the order; nil for one that gets no place: a chat, the Claude app, an editor he opened, a job its terminal wakes at once.
+    /// A gate job inside another one is that one's: it has the place, and with it what it asks for next.
     func entry(_ row: JobCards.Row) -> RunOrder.Entry? {
+        func entry(of w: WorkItem) -> RunOrder.Entry { RunOrder.Entry(key: w.key, name: w.called, gpu: w.kind == .render && !w.isBetweenRenders) }
         switch row.job {
         case .work(let w):
-            return w.canBePlaced ? RunOrder.Entry(key: w.key, name: w.called, gpu: w.kind == .render && !w.isBetweenRenders) : nil
+            // Only the gate's: a command inside another job may have joined the order by itself, and has its own place.
+            return w.canBePlaced ? entry(of: (w.viaGate ? around(w.pid) : nil) ?? w) : nil
         case .render(let r, let step):
             guard let t = target(render: r), t.wokenBy == nil, t.pausable || step != nil else { return nil }
             return RunOrder.Entry(key: t.key, name: t.name, gpu: true)
         case .waiting(let w, _):
             // A step of a render-run script: the script has the place, and with it the steps it asks for next.
             if let script = row.script.flatMap({ target(render: $0) }) { return RunOrder.Entry(key: script.key, name: script.name, gpu: true) }
+            // Asked from inside another job: put behind that one, each waited for the other's end (T319).
+            if let outer = w.client.flatMap(around) { return entry(of: outer) }
             guard let client = w.client.flatMap({ pid in rows.first { $0.pid == pid } }).map(JobKey.init) ?? DemoJobs.key(w.id) else { return nil }
             return RunOrder.Entry(key: client, name: w.name, gpu: false, request: w.id)
         case .starting, .reserved, .heavy: return nil
@@ -498,18 +503,36 @@ final class WorkControl {
         return (placed, behind, orderPressed)
     }
 
+    /// What Steinra makes stand still or run slowed now, for `steinra status` (T314); the longest held first.
+    func holds(_ state: GateState?) -> [GateState.Hold] {
+        let names = Dictionary(work.map { ($0.key, $0.called) } + renderTargets.values.map { ($0.key, $0.name) }, uniquingKeysWith: { a, _ in a })
+        let atGate = Dictionary((state?.running ?? []).compactMap { j in j.pid.map { ($0, j.name) } }, uniquingKeysWith: { a, _ in a })
+        return Set(held.keys).union(slowed.keys).compactMap { key in
+            let behind = order.waitsFor[key], stands = held[key] != nil
+            return GateState.Hold.why(isPaused: stands, level: conductor.levels[key], forHeat: conductor.isForHeat(key), behind: behind, inOrder: order.position(of: key) != nil,
+                                      yields: firstYield.behind.contains(key)).map {
+                GateState.Hold(name: atGate[key.pid] ?? names[key] ?? "a job", pid: key.pid, isPaused: stands, why: $0, since: heldAt[key].map { Date(timeIntervalSinceNow: -Self.seconds(since: $0)) }, behind: behind)  // not words: for the agents
+            }
+        }.sorted { ($0.since ?? .distantFuture, $0.pid) < ($1.since ?? .distantFuture, $1.pid) }
+    }
+
     /// The places, from 1, of the gate's waiting jobs that have one, for the page's "#2 waiting".
     func linePlaces(_ waiting: [GateState.Waiting]) -> [String: Int] {
         guard order.isOn else { return [:] }
         return Dictionary(waiting.compactMap { w in
-            let script = w.client.flatMap { renderRuns.clients[$0] }
+            let script = w.client.flatMap(asker)
             return order.entries.firstIndex { $0.request == w.id || $0.request == nil && $0.key.pid == script }.map { (w.id, $0 + 1) }
         }, uniquingKeysWith: { a, _ in a })
     }
 
-    /// What a render-run script has asked for at the gate and waits for.
-    private func asked(by script: Int32, _ state: GateState?) -> [GateState.Waiting] {
-        (state?.waiting ?? []).filter { $0.client.flatMap { renderRuns.clients[$0] } == script }
+    /// The outermost job of the page that this process runs in, or that it is.
+    private func around(_ pid: Int32) -> WorkItem? { ProcessTree.around(pid, in: work, rows: rows) }
+    /// Whose step it is that waits at the gate: the render-run script's, or the job's it was asked in.
+    private func asker(_ client: Int32) -> Int32? { renderRuns.clients[client] ?? around(client)?.pid }
+
+    /// What a render-run script, or a job, has asked for at the gate and waits for.
+    private func asked(by job: Int32, _ state: GateState?) -> [GateState.Waiting] {
+        (state?.waiting ?? []).filter { $0.client.flatMap(asker) == job }
     }
 
     /// The entries that cannot use the Mac now (`RunOrder.step`): at the gate, short of memory or before their time; and a script with nothing at work but such a step.
@@ -519,7 +542,9 @@ final class WorkControl {
         return Set(order.entries.filter { e in
             if let request = e.request { return cannot.contains(request) }
             let steps = asked(by: e.key.pid, gate.state)
-            return !steps.isEmpty && steps.allSatisfy { cannot.contains($0.id) } && !renderRuns.isOwn(e.key.pid) && !work.contains { $0.viaGate && $0.wrapper == e.key.pid }
+            guard !steps.isEmpty, steps.allSatisfy({ cannot.contains($0.id) }) else { return false }
+            if renders.contains(where: { $0.state.pid == e.key.pid }) { return !renderRuns.isOwn(e.key.pid) && !work.contains { $0.viaGate && $0.wrapper == e.key.pid } }
+            return !work.contains { $0.viaGate && $0.key != e.key && around($0.pid)?.key == e.key }
         }.map(\.key))
     }
 
@@ -881,10 +906,12 @@ final class WorkControl {
         let work = arrivals
         // One the conductor paused is its own business: it keeps its ten seconds, and calm wakes it.
         let paused = Set(work.map(\.key).filter { conductor.levels[$0] != .paused && isPaused($0) })
+        // What a Claude Code session started: its command that joined by itself is not held (`RunOrder.letRun`, T313).
+        let sessionJobs = Set(self.work.filter { $0.session != nil }.map(\.key))
         var next = order
-        let step = readingOverride.map { next.step(living: living, work: work, now: now, reading: $0, paused: paused, stuck: stuck) }
+        let step = readingOverride.map { next.step(living: living, work: work, now: now, reading: $0, paused: paused, stuck: stuck, agents: sessionJobs) }
             ?? next.step(living: living, work: work, now: now, reading: gate.freshReading(now: now), others: gate.loading(now: now),
-                         paused: paused, gamerMode: gate.gamerMode, stuck: stuck)
+                         paused: paused, gamerMode: gate.gamerMode, stuck: stuck, agents: sessionJobs)
         if orderWait != next.waitReason { orderWait = next.waitReason }
         let quiet = next.withoutReason
         if quiet != order { order = quiet }

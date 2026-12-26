@@ -496,6 +496,8 @@
   "settingsGraphite": "ກຣາໄຟທ໌ (ມືດ)",
   "settingsGlass": "ແກ້ວ (Apple)",
   "settingsAppearance": "ຮູບລັກສະນະ",
+  "settingsGlassWindows": "ແກ້ວ",
+  "settingsThemeNoteWindows": "ແກ້ວສະແດງສິ່ງທີ່ຢູ່ຫຼັງໜ້າຕ່າງນີ້ແບບມົວໆ. ກຣາໄຟທ໌ເຊື່ອງມັນ.",
   "settingsThemeNote": "ໜ້າຕ່າງ {app}: ກຣາໄຟທ໌ທຶບ ແລະ ມືດສະເໝີ; ແກ້ວໃຊ້ວັດສະດຸເຄິ່ງໂປ່ງໃສຂອງ Apple ແລະ ປະຕິບັດຕາມໂໝດແຈ້ງ ຫຼື ມືດ. ຕົວຢ່າງແຖບເມນູເປັນແກ້ວສະເໝີ.",
   "settingsMenuBar": "ແຖບເມນູ",
   "settingsMenuBarNow": "ແຖບເມນູຕອນນີ້: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "ເວີຊັນ Unreal Engine ທີ່ Epic Games Launcher ຕິດຕັ້ງໄວ້, ແຕ່ລະອັນຫຼາຍສິບ GB.",
   "diskCostUnrealEngines": "ໂປຣເຈັກທີ່ສ້າງດ້ວຍເວີຊັນນັ້ນຈະເປີດບໍ່ໄດ້ ຈົນກວ່າ Launcher ຈະຕິດຕັ້ງມັນຄືນ. {app} ຍັງເອົາມັນອອກຈາກລາຍການຂອງ Launcher ນຳ.",
   "diskTitleDevCaches": "ແຄຊຂອງເຄື່ອງມືນັກພັດທະນາ",
-  "diskWhatDevCaches": "ແພັກເກັດ ແລະ ໄຟລ໌ build ທີ່ Gradle, Cargo, Go, uv, ແພັກເກັດ Swift ແລະ Epic Games Launcher ເກັບໄວ້ເພື່ອເຮັດວຽກໄວຂຶ້ນ.",
+  "diskWhatDevCaches": "ແພັກເກັດ ແລະ ໄຟລ໌ build ທີ່ Gradle, Cargo, Go, uv, Simulator, ແພັກເກັດ Swift ແລະ Epic Games Launcher ເກັບໄວ້ເພື່ອເຮັດວຽກໄວຂຶ້ນ.",
   "diskCostDevCaches": "ເຄື່ອງມືແຕ່ລະອັນຈະດາວໂຫຼດ ຫຼື build ສິ່ງທີ່ຕ້ອງການຄືນໃນຄັ້ງໜ້າ; ບໍ່ມີສິ່ງທີ່ຕິດຕັ້ງແລ້ວເສຍຫາຍ.",
   "diskTitleLibraryCaches": "ແຄຊຂອງແອັບອື່ນ",
   "diskWhatLibraryCaches": "ໄຟລ໌ທີ່ແຕ່ລະແອັບເກັບໄວ້ໃນໂຟນເດີແຄຊຂອງຕົນ ເພື່ອເລີ່ມ ແລະ ໂຫຼດໄວຂຶ້ນ — ບຣາວເຊີ, ຮ້ານເກມ, ໂປຣແກຣມແກ້ໄຂໂຄດ. ແຄຊຂອງ Apple ເອງບໍ່ຖືກແຕະຕ້ອງ.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "ເຫຼືອປະມານ {time}",
   "jobEndUnknown": "ຍັງບໍ່ຮູ້ເວລາສິ້ນສຸດ",
   "jobThenAbout": "ຈາກນັ້ນປະມານ {time}",
+  "jobStartsAbout": "ເລີ່ມໃນປະມານ {time}",
   "jobsOtherNote": "ບໍ່ມີແຊັດໃດເລີ່ມວຽກເຫຼົ່ານີ້",
   "jobsIdleChats": "ແຊັດທີ່ວ່າງ: {names}",
   "firstPut": "ໃຫ້ໄປກ່ອນ",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "ດິສກ໌ຈະເຕັມໃນປະມານ {time}",
   "alertDiskFillingWriter": "{program} ຂຽນຫຼາຍທີ່ສຸດ: {size} ໃນນາທີທີ່ຜ່ານມາ.",
   "alertDiskFillingNobody": "ບໍ່ມີໂປຣແກຣມໃດທີ່ກຳລັງເຮັດວຽກຢູ່ຂຽນຫຼາຍປານນັ້ນ, ສະນັ້ນການຢຸດວຽກຊົ່ວຄາວອາດຈະບໍ່ຢຸດມັນ. {system} ບໍ່ສະແດງວ່າບໍລິການຂອງມັນເອງຂຽນຫຍັງ.",
+  "alertDiskFillingPageFile": "ໜ່ວຍຄວາມຈຳບໍ່ພໍ: Windows ໄດ້ຂະຫຍາຍໄຟລ໌ເພຈຂອງມັນໃນດິສນີ້ {size} ໃນນາທີຜ່ານມາ. ການຈົບວຽກເຮັດໃຫ້ມັນບໍ່ໃຫຍ່ຂຶ້ນອີກ; ການຢຸດຊົ່ວຄາວບໍ່ຊ່ວຍ.",
+  "alertDiskFillingMemory": "ໜ່ວຍຄວາມຈຳບໍ່ພໍ: {system} ໄດ້ຍ້າຍ {size} ໄປໃສ່ດິສນີ້ໃນນາທີຜ່ານມາ. ການຈົບວຽກຄືນພື້ນທີ່ໃຫ້; ການຢຸດຊົ່ວຄາວບໍ່ຄືນ.",
   "workPausedHolds": "ຢຸດຊົ່ວຄາວ; ໜ່ວຍຄວາມຈຳ {size} ຂອງມັນຍັງຖືກໃຊ້ຢູ່ຈົນກວ່າມັນຈະຈົບ",
   "diskTitleCrashSymbols": "ສັນຍາລັກຄຣາຊຂອງ macOS",
   "diskWhatCrashSymbols": "ຊື່ຟັງຊັນທີ່ macOS ເກັບໄວ້ເພື່ອໃຫ້ອ່ານລາຍງານຄຣາຊໄດ້. ເມື່ອບ່ອນເກັບນີ້ເຕັມ, ຄຣາຊໃໝ່ແຕ່ລະຄັ້ງຈະສຳເນົາມັນທັງໝົດ ແລະ ອາດເຮັດໃຫ້ດິສກ໌ເຕັມເປັນເວລາບາງນາທີ.",
-  "diskCostCrashSymbols": "ລຶບຖາວອນ. macOS ສ້າງສິ່ງທີ່ມັນຕ້ອງການຄືນໃໝ່; ລາຍງານຄຣາຊເກົ່າອາດຍັງບໍ່ມີຊື່ຟັງຊັນ."
+  "diskCostCrashSymbols": "ລຶບຖາວອນ. macOS ສ້າງສິ່ງທີ່ມັນຕ້ອງການຄືນໃໝ່; ລາຍງານຄຣາຊເກົ່າອາດຍັງບໍ່ມີຊື່ຟັງຊັນ.",
+  "cardDiskClearing": "ຍັງເພີ່ມຂຶ້ນ: macOS ກຳລັງລຶບໄຟລ໌ຊົ່ວຄາວເກົ່າ."
 }

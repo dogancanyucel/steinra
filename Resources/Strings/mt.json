@@ -496,6 +496,8 @@
   "settingsGraphite": "Grafit (skur)",
   "settingsGlass": "Ħġieġ (Apple)",
   "settingsAppearance": "Dehra",
+  "settingsGlassWindows": "Ħġieġ",
+  "settingsThemeNoteWindows": "Il-Ħġieġ juri mċajpar dak li hemm wara din it-tieqa. Il-Grafita taħbih.",
   "settingsThemeNote": "It-tieqa ta' {app}: Grafit hija opaka u dejjem skura; Ħġieġ juża l-materjal trasluċidu ta' Apple u jsegwi l-mod ċar jew skur. Il-preview tal-bar tal-menu huwa dejjem Ħġieġ.",
   "settingsMenuBar": "Bar tal-menu",
   "settingsMenuBarNow": "Il-bar tal-menu issa: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Verżjonijiet ta' Unreal Engine li installa l-Epic Games Launcher, kull waħda għexieren ta' GB.",
   "diskCostUnrealEngines": "Il-proġetti magħmula b'dik il-verżjoni ma jibqgħux jinfetħu sakemm il-Launcher jerġa' jinstallaha. {app} ineħħiha wkoll mil-lista tal-Launcher.",
   "diskTitleDevCaches": "Caches tal-għodod tal-iżviluppaturi",
-  "diskWhatDevCaches": "Pakketti u fajls tal-bini li Gradle, Cargo, Go, uv, il-pakketti ta' Swift u l-Epic Games Launcher iżommu biex jaħdmu aktar malajr.",
+  "diskWhatDevCaches": "Pakketti u fajls tal-bini li Gradle, Cargo, Go, uv, Simulator, il-pakketti ta' Swift u l-Epic Games Launcher iżommu biex jaħdmu aktar malajr.",
   "diskCostDevCaches": "Kull għodda terġa' tniżżel jew tibni dak li jkollha bżonn il-darba d-dieħla; xejn installat ma jinkiser.",
   "diskTitleLibraryCaches": "Caches ta' apps oħra",
   "diskWhatLibraryCaches": "Fajls li kull app iżżomm fil-folder tal-cache tagħha biex tibda u titgħabba aktar malajr — browsers, ħwienet tal-logħob, edituri tal-kodiċi. Il-caches ta' Apple stess jitħallew kif inhuma.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "fadal madwar {time}",
   "jobEndUnknown": "it-tmiem għadu mhux magħruf",
   "jobThenAbout": "imbagħad madwar {time}",
+  "jobStartsAbout": "jibda fi żmien madwar {time}",
   "jobsOtherNote": "l-ebda chat ma bdiethom",
   "jobsIdleChats": "Chats bla attività: {names}",
   "firstPut": "Poġġi l-ewwel",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Id-diska timtela f'madwar {time}",
   "alertDiskFillingWriter": "L-aktar li qed jikteb hu {program}: {size} fl-aħħar minuta.",
   "alertDiskFillingNobody": "L-ebda programm li qed jaħdem issa ma kiteb daqshekk, għalhekk li tpoġġi x-xogħlijiet f'pawża jaf ma jwaqqfux. {system} ma jurix x'jiktbu s-servizzi tiegħu stess.",
+  "alertDiskFillingPageFile": "Il-memorja hija nieqsa: Windows kabbar il-fajl tal-paġni tiegħu fuq dan id-disk b’{size} fl-aħħar minuta. It-tmiem ta’ xogħol iżommu milli jikber aktar; il-waqfien temporanju le.",
+  "alertDiskFillingMemory": "Il-memorja hija nieqsa: {system} mexxa {size} minnha għal dan id-disk fl-aħħar minuta. It-tmiem ta’ xogħol jagħti lura l-ispazju; il-waqfien temporanju le.",
   "workPausedHolds": "f'pawża; {size} tal-memorja tiegħu jibqgħu okkupati sakemm jispiċċa",
   "diskTitleCrashSymbols": "Simboli tal-crash ta’ macOS",
   "diskWhatCrashSymbols": "L-ismijiet tal-funzjonijiet li macOS iżomm biex ir-rapporti tal-crash ikunu jistgħu jinqraw. Meta dan il-maħżen ikun mimli, kull crash ġdid jikkopjah kollu u jista’ jimla d-diska għal ftit minuti.",
-  "diskCostCrashSymbols": "Imħassar għal dejjem. macOS jerġa’ joħloq dak li għandu bżonn; rapporti tal-crash qodma jistgħu jibqgħu mingħajr ismijiet tal-funzjonijiet."
+  "diskCostCrashSymbols": "Imħassar għal dejjem. macOS jerġa’ joħloq dak li għandu bżonn; rapporti tal-crash qodma jistgħu jibqgħu mingħajr ismijiet tal-funzjonijiet.",
+  "cardDiskClearing": "Għadu jiżdied: macOS qed iħassar fajls temporanji qodma."
 }

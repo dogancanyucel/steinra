@@ -22,6 +22,15 @@ import PulseText
         language = Language.current
         // Changed in System Settings since: kept here as it is now, or a later start would find the old one.
         if picked?.rawValue != UserDefaults.standard.string(forKey: Self.storageKey) { Self.keep(picked) }
+        Self.tellDirection(language)
+    }
+
+    /// The side macOS's own questions and menus begin at. AppKit does not take it from the language: with the app's list naming Arabic an alert and a menu ran from the left
+    /// (measured on macOS 26, 2026-12-26). It reads this key once, as the app starts, and only from the app's own domain: neither a registered nor a volatile value turned them.
+    static let directionKey = "AppleTextDirection"
+    private static func tellDirection(_ language: Language) {
+        let isSet = UserDefaults.standard.persistentDomain(forName: ThisApp.bundleID)?[directionKey] != nil
+        if language.writesRightToLeft { UserDefaults.standard.set(true, forKey: directionKey) } else if isSet { UserDefaults.standard.removeObject(forKey: directionKey) }
     }
 
     private static func keep(_ pick: Language?) {
@@ -34,6 +43,7 @@ import PulseText
         language = Language.current
         Self.keep(picked)
         Self.tellAppKit(picked)
+        Self.tellDirection(language)
     }
 
     /// The menus macOS draws itself (Edit, Window, Quit, the services) follow the process's `AppleLanguages`, read once

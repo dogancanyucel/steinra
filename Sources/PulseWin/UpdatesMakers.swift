@@ -87,7 +87,7 @@ func drawMakersSection(_ p: Painter, y top: Double, pad: Double, inner: Double, 
     y += headingHeight + 8
     let note = t(.updVendorNoteWindows)
     let noteTop = y
-    y += p.wrapped(note, x: pad, y: y, w: inner, 11, FW_NORMAL, Ink.dim) + 12
+    y += p.wrapped(note, x: pad, y: y, w: inner, 11, FW_NORMAL, Graphite.dim) + 12
     parts.append(Drawn(box: p.box(pad, noteTop, inner, y - noteTop), target: .message) { note })
 
     for (index, row) in found.enumerated() {
@@ -110,7 +110,7 @@ func drawMakersSection(_ p: Painter, y top: Double, pad: Double, inner: Double, 
         }
         if shows {
             p.text(row.updater.name, p.box(pad + 14, y + 8, right - pad - 14, 20), 13, FW_SEMIBOLD, Ink.white, mayCut: true)
-            p.wrapped(detail, x: pad + 14, y: y + 28, w: textW, 11, FW_NORMAL, Ink.dim)
+            p.wrapped(detail, x: pad + 14, y: y + 28, w: textW, 11, FW_NORMAL, Graphite.dim)
         }
         let said = row.updater.name + ", " + detail
         parts.append(Drawn(box: p.box(pad, y, right - pad, rowHeight), target: .updMakerRow(index)) { said })

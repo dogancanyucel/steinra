@@ -91,6 +91,8 @@ public struct GateReading: Sendable, Equatable {
     /// T286: full as it is, memory takes a small job (`Gate.startsInFull`): Windows makes room by squeezing what programs hold and do not use, and nothing has strained it
     /// lately (`WinWarnings.takesSmall`). Never on the Mac, where it was not measured.
     public var takesSmall: Bool
+    /// T316: the system moves memory to the SSD now, what does not fit in it (`SwapWatch`): nothing new starts, however calm the pressure reads.
+    public var isSpilling = false
 
     public init(availableRAM: UInt64?, pressure: PressureLevel, gpuBusy: Double?, totalRAM: UInt64? = nil,
                 renderRunning: Bool = false, cpuBusy: Double? = nil, celsius: Double? = nil, hottestSoC: Double? = nil,
@@ -164,6 +166,8 @@ public enum Gate {
     /// A job granted less than this long ago is still loading: its declared need is held back from what is free, and a
     /// GPU job counts as busy even before the GPU meter shows it.
     public static let warmup: TimeInterval = 60
+    /// And this long what it has not taken yet of what it is known to come to (`Running.stillGrows`).
+    public static let growsFor: TimeInterval = 600
     /// A GPU job starts only while the GPU, averaged over the last samples, is under this — beside a running render.
     /// T30's limit: a second render on top of one only shares the GPU, neither finishes sooner.
     public static let gpuLimitBesideRender: Double = 50
@@ -445,8 +449,16 @@ public enum Gate {
         public var paused: Bool
         /// T95: asked without `--gpu`, but its processes were seen using the GPU (`GPUUse`): a GPU job from then on.
         public var gpuSeen: Bool
-        public init(request: GateRequest, grantedAt: Date, paused: Bool = false, gpuSeen: Bool = false) {
-            self.request = request; self.grantedAt = grantedAt; self.paused = paused; self.gpuSeen = gpuSeen
+        /// The most it has held so far, and what it comes to by its earlier runs, else by its agent's word; nil where nobody counts or knows.
+        public var held: UInt64?, expected: UInt64?
+        public init(request: GateRequest, grantedAt: Date, paused: Bool = false, gpuSeen: Bool = false, held: UInt64? = nil, expected: UInt64? = nil) {
+            self.request = request; self.grantedAt = grantedAt; self.paused = paused; self.gpuSeen = gpuSeen; self.held = held; self.expected = expected
+        }
+        /// What it is still to take of the memory the reading calls free, once its first minute is over (T316). A suite that held 2 of its 7 GB after a minute had the other five
+        /// handed to the next job, and as both grew macOS moved the rest to the SSD. For `growsFor` at the longest: one that takes less this time must not keep it for good.
+        public func stillGrows(at now: Date) -> UInt64 {
+            guard !paused, let held, let expected, expected > held, grantedAt.isWithin(Gate.growsFor, of: now) else { return 0 }
+            return expected - held
         }
         /// Keeps the GPU busy: asked with `--gpu`, or seen on it.
         public var onGPU: Bool { request.gpu || gpuSeen }
@@ -521,11 +533,26 @@ public enum Gate {
         }
     }
 
+    /// What of the free memory is spoken for by the jobs that run: a whole ask in its first minute, then what is still to be taken.
+    public static func loading(_ running: [Running], now: Date) -> [Loading] {
+        running.compactMap { r in
+            if r.grantedAt.isWithin(warmup, of: now) { return Loading(need: r.request.need, gpu: r.onGPU) }
+            let more = r.stillGrows(at: now)
+            return more > 0 ? Loading(need: more, gpu: false) : nil
+        }
+    }
+
+    /// What a job is known to come to: by its earlier runs, else by its agent's word. More than `mostNeed` is no number: a ledger nobody has read yet (`GateBook.took`), or a file that
+    /// says nonsense, whose sum with another's would end Steinra.
+    public static func expected(past: UInt64?, asked: UInt64?) -> UInt64? {
+        past.flatMap { $0 > mostNeed ? nil : $0 } ?? asked.map { min($0, mostNeed) }
+    }
+
     /// The reading and the loading jobs one look judges every waiting job with: a job granted under `warmup` ago is
     /// still loading, and the gate's own unpaused GPU job counts as a render (a local model is a command in the process
     /// list, not a render).
     static func judged(_ reading: GateReading, running: [Running], now: Date) -> (GateReading, [Loading]) {
-        let loading = running.filter { $0.grantedAt.isWithin(warmup, of: now) }.map { Loading(need: $0.request.need, gpu: $0.onGPU) }
+        let loading = loading(running, now: now)
         var reading = reading
         // So does one asked without `--gpu` that was seen on the GPU (T95).
         if running.contains(where: { $0.onGPU && !$0.paused }) { reading.renderRunning = true }
@@ -570,6 +597,8 @@ public enum Gate {
     /// not. Unknown is never read as room.
     public static func room(need: UInt64, gpu: Bool, reading: GateReading, loading: [Loading], heatHolds: Bool = true) -> GateWait? {
         if reading.gamerMode { return .gamerMode }
+        // Said as yellow memory: an older `steinra` that reads the state knows no other word for it; `GateState.spilling` tells the newer one.
+        if reading.isSpilling { return .pressure(max(reading.pressure, .warning)) }
         if reading.pressure != .normal { return reading.pressure == .unknown ? .unread : .pressure(reading.pressure) }
         if heatHolds, let c = reading.hottestSoC, Heat.isHot(c) { return .heat(celsius: c) }
         guard let physical = reading.availableRAM else { return .unread }
@@ -627,13 +656,15 @@ public struct GateState: Codable, Sendable, Equatable {
         public var client: Int32?
         /// That command stands still (Ctrl-Z, T231): it keeps its place, and is let run once it goes on. Optional for the same reason; its `wait` is nil.
         public var isStopped: Bool?
+        /// When it is likely to start, and after which job's end (`GateForecast`, T315); both nil while nobody can say, and in a state written before.
+        public var expectedAt: Date?, expectedAfter: String?
         public init(id: String, name: String, place: Int, wait: GateWait?, need: UInt64? = nil, startsAt: UInt64? = nil,
                     folder: String? = nil, client: Int32? = nil, isStopped: Bool? = nil) {
             self.id = id; self.name = name; self.place = place; self.need = need; self.startsAt = startsAt
             self.folder = folder; self.client = client; self.isStopped = isStopped
             self.wait = wait
         }
-        enum CodingKeys: String, CodingKey { case id, name, place, told = "wait", cpuBusy, isBehind, need, startsAt, folder, client, isStopped }  // not words: the file's own keys
+        enum CodingKeys: String, CodingKey { case id, name, place, told = "wait", cpuBusy, isBehind, need, startsAt, folder, client, isStopped, expectedAt, expectedAfter }  // not words: the file's own keys
     }
     public struct Job: Codable, Sendable, Equatable {
         public var id: String, name: String, pid: Int32?, gpu: Bool, needRAM: UInt64, grantedAt: Date, paused: Bool
@@ -641,15 +672,38 @@ public struct GateState: Codable, Sendable, Equatable {
         public var gpuSeen: Bool?
         /// As `Waiting.folder` and `Waiting.client`.
         public var folder: String?, client: Int32?
-        /// The most memory its whole tree has held at one of Steinra's looks (`MostMemory`, T271), for its client to say as it ends; nil on Windows, whose client
-        /// counts it itself, and in a state written before.
+        /// The most memory its whole tree has held at one of Steinra's looks (`MostMemory`, T271; on Windows `WorkProbe.inMemory`, T318), for its client to say as it ends; Windows' client
+        /// counts it itself. nil where nobody could count, and in a state written before.
         public var mostMemory: UInt64?
+        /// What of the free memory is kept for it after its first minute (`Gate.Running.stillGrows`); nil when nothing is, and in a state written before.
+        public var stillGrows: UInt64?
         /// Asked for the GPU, or seen on it.
         public var onGPU: Bool { gpu || gpuSeen == true }
         public init(id: String, name: String, pid: Int32?, gpu: Bool, needRAM: UInt64, grantedAt: Date, paused: Bool,
-                    gpuSeen: Bool? = nil, folder: String? = nil, client: Int32? = nil, mostMemory: UInt64? = nil) {
+                    gpuSeen: Bool? = nil, folder: String? = nil, client: Int32? = nil, mostMemory: UInt64? = nil, stillGrows: UInt64? = nil) {
             self.id = id; self.name = name; self.pid = pid; self.gpu = gpu; self.needRAM = needRAM
             self.grantedAt = grantedAt; self.paused = paused; self.gpuSeen = gpuSeen; self.folder = folder; self.client = client; self.mostMemory = mostMemory
+            self.stillGrows = stillGrows
+        }
+    }
+    /// A job Steinra makes stand still or run slowed now (T314): an agent whose suite waits for one took it for hung, and could look nowhere.
+    public struct Hold: Codable, Sendable, Equatable {
+        /// owner: his Pause. behind: he put it behind another. order: his run order waits for room. memory, heat: the conductor's. first: another project goes first.
+        public enum Why: String, Codable, Sendable { case owner, behind, order, memory, heat, first }
+        public var name: String, pid: Int32, isPaused: Bool, why: Why
+        /// Since when it stands still; nil for a slowed one.
+        public var since: Date?
+        /// The job it stands behind.
+        public var behind: String?
+        public init(name: String, pid: Int32, isPaused: Bool, why: Why, since: Date? = nil, behind: String? = nil) {
+            self.name = name; self.pid = pid; self.isPaused = isPaused; self.why = why; self.since = since; self.behind = behind
+        }
+        /// Who holds it. The conductor's own comes before the order's: it wakes the job by itself. nil for one slowed for a reason nobody keeps.
+        /// - level: what the conductor did to it. - behind: the job it waits for by his press.
+        public static func why(isPaused: Bool, level: Conductor.Level?, forHeat: Bool, behind: String?, inOrder: Bool, yields: Bool) -> Why? {
+            if level == .paused || !isPaused && level == .slowed { return forHeat ? .heat : .memory }
+            guard isPaused else { return yields ? .first : nil }
+            return behind != nil ? .behind : inOrder ? .order : .owner
         }
     }
     public var time: Date
@@ -677,6 +731,10 @@ public struct GateState: Codable, Sendable, Equatable {
     public var commitFree: UInt64?
     /// T269: as `GateReading.cpuBusy`, for `steinra status`; nil when unread, and in a state written before.
     public var cpuBusy: Double?
+    /// T316: how much memory the system moved to the SSD in the last minute, while that is why nothing new starts; nil otherwise, and in a state written before.
+    public var spilling: UInt64?
+    /// T314: the jobs Steinra holds or slows, at the gate or not; nil when there are none, and in a state written before.
+    public var holds: [Hold]?
     /// T209: the folder of the project the owner put first, and until when; nil while he put none, and in a state written before.
     public var firstProject: String?
     public var firstUntil: Date?

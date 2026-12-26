@@ -496,6 +496,8 @@
   "settingsGraphite": "Grafito (malhela)",
   "settingsGlass": "Vitro (Apple)",
   "settingsAppearance": "Aspekto",
+  "settingsGlassWindows": "Vitro",
+  "settingsThemeNoteWindows": "Vitro lasas malklare travidi tion, kio estas malantaŭ ĉi tiu fenestro. Grafito kaŝas ĝin.",
   "settingsThemeNote": "La fenestro de {app}: Grafito estas opaka kaj ĉiam malhela; Vitro uzas la diafanan materialon de Apple kaj sekvas helan aŭ malhelan reĝimon. La antaŭvido de la menubreto ĉiam estas Vitro.",
   "settingsMenuBar": "Menubreto",
   "settingsMenuBarNow": "Menubreto nun: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Versioj de Unreal Engine, kiujn Epic Games Launcher instalis, ĉiu dekoj da GB.",
   "diskCostUnrealEngines": "Projektoj faritaj per tiu versio ne plu malfermiĝas, ĝis la Launcher denove instalos ĝin. {app} ankaŭ forigas ĝin el la listo de la Launcher.",
   "diskTitleDevCaches": "Kaŝmemoroj de programistaj iloj",
-  "diskWhatDevCaches": "Pakoj kaj konstruaj dosieroj, kiujn Gradle, Cargo, Go, uv, Swift-pakoj kaj Epic Games Launcher konservas por labori pli rapide.",
+  "diskWhatDevCaches": "Pakoj kaj konstruaj dosieroj, kiujn Gradle, Cargo, Go, uv, Simulator, Swift-pakoj kaj Epic Games Launcher konservas por labori pli rapide.",
   "diskCostDevCaches": "Ĉiu ilo venontfoje denove elŝutas aŭ konstruas tion, kion ĝi bezonas; nenio instalita rompiĝas.",
   "diskTitleLibraryCaches": "Kaŝmemoroj de aliaj aplikaĵoj",
   "diskWhatLibraryCaches": "Dosieroj, kiujn ĉiu aplikaĵo tenas en sia propra kaŝmemora dosierujo por starti kaj ŝargi pli rapide — retumiloj, ludvendejoj, kodredaktiloj. Tiuj de Apple mem restas netuŝitaj.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "restas ĉirkaŭ {time}",
   "jobEndUnknown": "fino ankoraŭ ne konata",
   "jobThenAbout": "poste ĉirkaŭ {time}",
+  "jobStartsAbout": "komenciĝos post ĉirkaŭ {time}",
   "jobsOtherNote": "neniu babilejo startigis ilin",
   "jobsIdleChats": "Senokupaj babilejoj: {names}",
   "firstPut": "Meti unue",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "La disko pleniĝos post ĉirkaŭ {time}",
   "alertDiskFillingWriter": "Plej multe skribas {program}: {size} en la lasta minuto.",
   "alertDiskFillingNobody": "Neniu nun rulanta programo skribis tiom, do paŭzigi taskojn eble ne haltigos tion. {system} ne montras, kion skribas ĝiaj propraj servoj.",
+  "alertDiskFillingPageFile": "Mankas memoro: Windows pligrandigis sian paĝigan dosieron sur ĉi tiu disko je {size} en la lasta minuto. Fini taskon malhelpas ĝian pluan kreskon; paŭzigi ĝin ne.",
+  "alertDiskFillingMemory": "Mankas memoro: {system} movis {size} de ĝi al ĉi tiu disko en la lasta minuto. Fini taskon redonas la spacon; paŭzigi ĝin ne.",
   "workPausedHolds": "paŭzita; ĝia memoro de {size} restas okupita ĝis ĝi finiĝos",
   "diskTitleCrashSymbols": "Kraŝsimboloj de macOS",
   "diskWhatCrashSymbols": "La nomoj de funkcioj, kiujn macOS konservas, por ke kraŝraportoj estu legeblaj. Kiam ĉi tiu konservejo estas plena, ĉiu nova kraŝo kopias ĝin tutan kaj povas plenigi la diskon dum kelkaj minutoj.",
-  "diskCostCrashSymbols": "Forigita por ĉiam. macOS refaras tion, kion ĝi bezonas; malnovaj kraŝraportoj povas resti sen nomoj de funkcioj."
+  "diskCostCrashSymbols": "Forigita por ĉiam. macOS refaras tion, kion ĝi bezonas; malnovaj kraŝraportoj povas resti sen nomoj de funkcioj.",
+  "cardDiskClearing": "Ankoraŭ kreskas: macOS forigas malnovajn provizorajn dosierojn."
 }

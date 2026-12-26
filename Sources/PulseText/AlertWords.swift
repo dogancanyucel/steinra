@@ -71,6 +71,9 @@ extension Alert {
         let who: String? = switch writer {
         case .program(let name, let chat, let bytes): tf(.alertDiskFillingWriter, ["program": chat.map { "\(name) (\($0))" } ?? name, "size": Format.diskBytes(bytes)])
         case .nobodySeen: tf(.alertDiskFillingNobody, ["system": system == .windows ? "Windows" : "macOS"])  // not words: the systems' names
+        // macOS writes swap files and gives them back; Windows makes its page file bigger, and it stays so (T318).
+        case .memory(let bytes) where system == .windows: tf(.alertDiskFillingPageFile, ["size": Format.diskBytes(bytes)])
+        case .memory(let bytes): tf(.alertDiskFillingMemory, ["system": "macOS", "size": Format.diskBytes(bytes)])  // not words: the system's name
         case nil: nil
         }
         return sentencesText([tf(.alertDiskBody, ["free": Format.diskBytes(free), "total": Format.diskBytes(total)]), who ?? ""])

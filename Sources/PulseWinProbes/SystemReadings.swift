@@ -24,8 +24,9 @@ public struct WinReadings: Sendable, Equatable {
     /// graphics adapter's own sensor; nil where none reports.
     public var zoneCelsius: Double?, gpuCelsius: Double?
     public var diskFree: UInt64?, diskTotal: UInt64?
+    /// How much of the memory lies in the page file, and how big that file is; nil when Windows did not say.
+    public var pageFileUsed: UInt64?, pageFileSize: UInt64?
     /// Read only while the preview is open: the strip does not show them.
-    public var pageFileUsed: UInt64?
     public var batteryPercent: Int?
     /// On mains power, and whether the battery is taking charge now - two facts: at its charge limit a battery on
     /// mains power is not charging (the preview said "charging" for every plugged-in minute until 2026-11-22).
@@ -79,7 +80,7 @@ public final class WinMeter {
 
     deinit { if let query { PdhCloseQuery(query) } }
 
-    /// `detailed` adds what only the preview shows (page file, battery, SSD), so a closed preview costs nothing.
+    /// `detailed` adds what only the preview shows (battery, SSD), so a closed preview costs nothing.
     public func read(detailed: Bool) -> WinReadings {
         var r = WinReadings()
         var status = MEMORYSTATUSEX()
@@ -87,6 +88,8 @@ public final class WinMeter {
         if GlobalMemoryStatusEx(&status) {
             r.total = status.ullTotalPhys; r.free = status.ullAvailPhys; r.used = status.ullTotalPhys - status.ullAvailPhys
             r.commitFree = status.ullAvailPageFile
+            // The commit limit counts physical memory too.
+            r.pageFileSize = status.ullTotalPageFile > status.ullTotalPhys ? status.ullTotalPageFile - status.ullTotalPhys : 0
             r.compression = compression(free: r.free, total: r.total)
         }
         r.cpu = cpuPercent()
@@ -98,6 +101,7 @@ public final class WinMeter {
             pageFilePercent = pdhValues(pageFileCounter)?.first
             readBack = pdhValues(pagesCounter)?.first
         }
+        r.pageFileUsed = pageFilePercent.flatMap { percent in r.pageFileSize.map { UInt64(Double($0) * min(max(percent, 0), 100) / 100) } }
         if r.total > 0 { r.strained = strain.take(available: r.free, readBack: readBack, at: Double(GetTickCount64()) / 1000) }
         r.gpuCelsius = gpuSensors.hottest()
         r.celsius = Self.hottest(r.zoneCelsius, r.gpuCelsius)
@@ -106,7 +110,6 @@ public final class WinMeter {
             r.diskFree = available.QuadPart; r.diskTotal = total.QuadPart
         }
         if detailed {
-            r.pageFileUsed = pageFilePercent.flatMap { percent in Self.pageFileSize().map { UInt64(Double($0) * percent / 100) } }
             var power = SYSTEM_POWER_STATUS()
             if GetSystemPowerStatus(&power) {
                 r.hasBattery = Self.hasBattery(flag: power.BatteryFlag)
@@ -184,14 +187,6 @@ public final class WinMeter {
 
     /// "C:\" - the drive Windows runs from, the one whose free space the label shows.
     public static func systemDrive() -> String { (environmentValue("SystemDrive") ?? "C:") + "\\" }
-
-    /// The page files' total size: the commit limit less physical memory.
-    private static func pageFileSize() -> UInt64? {
-        var info = PERFORMANCE_INFORMATION()
-        guard K32GetPerformanceInfo(&info, DWORD(MemoryLayout<PERFORMANCE_INFORMATION>.size)) else { return nil }
-        let pages = info.CommitLimit > info.PhysicalTotal ? info.CommitLimit - info.PhysicalTotal : 0
-        return UInt64(pages) * UInt64(info.PageSize)
-    }
 
     /// The system disk's temperature from its own driver (IOCTL_STORAGE_QUERY_PROPERTY,
     /// StorageDeviceTemperatureProperty = 52). A handle with no access rights is enough for this query, so no admin.

@@ -496,6 +496,8 @@
   "settingsGraphite": "Grafit (qorongʻi)",
   "settingsGlass": "Shisha (Apple)",
   "settingsAppearance": "Koʻrinish",
+  "settingsGlassWindows": "Shisha",
+  "settingsThemeNoteWindows": "Shisha bu oyna ortidagini xira koʻrsatadi. Grafit uni yashiradi.",
   "settingsThemeNote": "{app} oynasi: Grafit shaffof emas va doim qorongʻi; Shisha Apple kompaniyasining yarim shaffof materialidan foydalanadi va yorugʻ yoki qorongʻi rejimga moslashadi. Menyu satri paneli doim Shisha koʻrinishida.",
   "settingsMenuBar": "Menyu satri",
   "settingsMenuBarNow": "Menyu satri hozir: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Epic Games Launcher oʻrnatgan Unreal Engine versiyalari, har biri oʻnlab GB.",
   "diskCostUnrealEngines": "Shu versiyada yaratilgan loyihalar Launcher uni qayta oʻrnatmaguncha ochilmaydi. {app} ilovasi uni Launcher roʻyxatidan ham olib tashlaydi.",
   "diskTitleDevCaches": "Dasturchi vositalari keshlari",
-  "diskWhatDevCaches": "Gradle, Cargo, Go, uv, Swift paketlari va Epic Games Launcher tezroq ishlash uchun saqlaydigan paketlar va yigʻish fayllari.",
+  "diskWhatDevCaches": "Gradle, Cargo, Go, uv, Simulator, Swift paketlari va Epic Games Launcher tezroq ishlash uchun saqlaydigan paketlar va yigʻish fayllari.",
   "diskCostDevCaches": "Keyingi safar har bir vosita kerakli narsani qayta yuklab oladi yoki yigʻadi; oʻrnatilgan hech narsa buzilmaydi.",
   "diskTitleLibraryCaches": "Boshqa ilovalar keshlari",
   "diskWhatLibraryCaches": "Har bir ilova tezroq ishga tushish va yuklanish uchun oʻz kesh jildida saqlaydigan fayllar — brauzerlar, oʻyin doʻkonlari, kod muharrirlari. Apple kompaniyasining oʻz keshlariga tegilmaydi.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "taxminan {time} qoldi",
   "jobEndUnknown": "tugashi hali nomaʼlum",
   "jobThenAbout": "keyin taxminan {time}",
+  "jobStartsAbout": "taxminan {time} dan keyin boshlanadi",
   "jobsOtherNote": "bularni hech bir chat boshlamagan",
   "jobsIdleChats": "Boʻsh turgan chatlar: {names}",
   "firstPut": "Oldinga qoʻyish",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Disk taxminan {time} ichida toʻladi",
   "alertDiskFillingWriter": "Eng koʻp yozayotgan dastur: {program}, oxirgi daqiqada {size}.",
   "alertDiskFillingNobody": "Hozir ishlayotgan hech bir dastur bunchalik koʻp yozmagan, shuning uchun vazifalarni pauza qilish buni toʻxtatmasligi mumkin. {system} oʻz xizmatlari nima yozishini koʻrsatmaydi.",
+  "alertDiskFillingPageFile": "Xotira yetishmayapti: Windows soʻnggi daqiqada shu diskdagi sahifalash faylini {size} kattalashtirdi. Ishni tugatish uning yana oʻsishiga yoʻl qoʻymaydi, pauza qilish esa toʻxtatmaydi.",
+  "alertDiskFillingMemory": "Xotira yetishmayapti: {system} soʻnggi daqiqada uning {size} qismini shu diskka koʻchirdi. Ishni tugatish joyni qaytaradi, pauza qilish esa yoʻq.",
   "workPausedHolds": "pauzada; {size} xotira vazifa tugaguncha band qoladi",
   "diskTitleCrashSymbols": "macOS nosozlik simvollari",
   "diskWhatCrashSymbols": "Nosozlik hisobotlarini oʻqish mumkin boʻlishi uchun macOS saqlaydigan funksiya nomlari. Bu ombor toʻlganda har bir yangi nosozlik uni toʻliq nusxalaydi va diskni bir necha daqiqaga toʻldirishi mumkin.",
-  "diskCostCrashSymbols": "Butunlay oʻchiriladi. macOS oʻziga keragini qayta yaratadi; eski nosozlik hisobotlari funksiya nomlarisiz qolishi mumkin."
+  "diskCostCrashSymbols": "Butunlay oʻchiriladi. macOS oʻziga keragini qayta yaratadi; eski nosozlik hisobotlari funksiya nomlarisiz qolishi mumkin.",
+  "cardDiskClearing": "Hali ortmoqda: macOS eski vaqtinchalik fayllarni oʻchirmoqda."
 }

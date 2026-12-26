@@ -496,6 +496,8 @@
   "settingsGraphite": "Grafit (koyu)",
   "settingsGlass": "Cam (Apple)",
   "settingsAppearance": "Görünüm",
+  "settingsGlassWindows": "Cam",
+  "settingsThemeNoteWindows": "Cam, bu pencerenin arkasındakileri bulanık gösterir. Grafit gizler.",
   "settingsThemeNote": "{app} penceresi: Grafit opaktır ve hep koyudur; Cam, Apple’ın yarı saydam malzemesini kullanır ve açık ya da koyu modu izler. Menü çubuğu önizlemesi hep Cam’dır.",
   "settingsMenuBar": "Menü çubuğu",
   "settingsMenuBarNow": "Menü çubuğu şu an: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Epic Games Launcher’ın kurduğu Unreal Engine sürümleri; her biri onlarca GB.",
   "diskCostUnrealEngines": "Bu sürümle yapılan projeler, Launcher onu yeniden kurana kadar açılmaz. {app} uygulaması onu Launcher’ın listesinden de çıkarır.",
   "diskTitleDevCaches": "Geliştirici aracı önbellekleri",
-  "diskWhatDevCaches": "Gradle, Cargo, Go, uv, Swift paketleri ve Epic Games Launcher’ın daha hızlı çalışmak için sakladığı paketler ve derleme dosyaları.",
+  "diskWhatDevCaches": "Gradle, Cargo, Go, uv, Simulator, Swift paketleri ve Epic Games Launcher’ın daha hızlı çalışmak için sakladığı paketler ve derleme dosyaları.",
   "diskCostDevCaches": "Her araç bir dahaki sefere gerekeni yeniden indirir ya da derler; kurulu hiçbir şey bozulmaz.",
   "diskTitleLibraryCaches": "Diğer uygulamaların önbellekleri",
   "diskWhatLibraryCaches": "Her uygulamanın daha hızlı açılmak ve yüklenmek için kendi önbellek klasöründe tuttuğu dosyalar — tarayıcılar, oyun mağazaları, kod düzenleyiciler. Apple’ın kendi önbelleklerine dokunulmaz.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "yaklaşık {time} kaldı",
   "jobEndUnknown": "bitişi henüz bilinmiyor",
   "jobThenAbout": "sonra yaklaşık {time}",
+  "jobStartsAbout": "yaklaşık {time} sonra başlar",
   "jobsOtherNote": "bunları hiçbir sohbet başlatmadı",
   "jobsIdleChats": "Boştaki sohbetler: {names}",
   "firstPut": "Öne al",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Disk yaklaşık {time} sonra dolacak",
   "alertDiskFillingWriter": "En çok yazan program: {program}, son bir dakikada {size}.",
   "alertDiskFillingNobody": "Şu anda çalışan hiçbir program bu kadar yazmadı, bu yüzden işleri duraklatmak bunu durdurmayabilir. {system} kendi servislerinin ne yazdığını göstermez.",
+  "alertDiskFillingPageFile": "Bellek yetmiyor: Windows bu diskteki sayfalama dosyasını son bir dakikada {size} büyüttü. Bir işi bitirmek daha fazla büyümesini önler, duraklatmak önlemez.",
+  "alertDiskFillingMemory": "Bellek yetmiyor: {system} son bir dakikada {size} kadarını bu diske taşıdı. Bir işi bitirmek yeri geri verir, duraklatmak vermez.",
   "workPausedHolds": "duraklatıldı; {size} bellek iş bitene kadar dolu kalır",
   "diskTitleCrashSymbols": "macOS çökme sembolleri",
   "diskWhatCrashSymbols": "Çökme raporları okunabilsin diye macOS’in sakladığı işlev adları. Bu depo dolunca her yeni çökme deponun tamamını kopyalar ve diski birkaç dakikalığına doldurabilir.",
-  "diskCostCrashSymbols": "Kalıcı olarak silinir. macOS gerekeni yeniden oluşturur; eski çökme raporları işlev adları olmadan kalabilir."
+  "diskCostCrashSymbols": "Kalıcı olarak silinir. macOS gerekeni yeniden oluşturur; eski çökme raporları işlev adları olmadan kalabilir.",
+  "cardDiskClearing": "Hâlâ artıyor: macOS eski geçici dosyaları siliyor."
 }

@@ -78,8 +78,8 @@ func drawCrashes(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     let refresh = p.pill(refreshTitle, x: pad + inner, y: y + 3, fromRight: true, kind: .plain)
     parts.append(Drawn(box: refresh, target: .crashesRefresh) { refreshTitle })
     p.pageTitle(RailPage.crashes.title, p.box(pad, y, refresh.x / p.k - p.originX - pad - 12, 34))
-    y += 38 + Painter.titleSlash
-    y += p.wrapped(tf(.crashesSubtitleWindows, ["app": ThisApp.name]), x: pad, y: y, w: inner, 12, FW_NORMAL, Ink.dim) + 18
+    y += 38
+    y += p.wrapped(tf(.crashesSubtitleWindows, ["app": ThisApp.name]), x: pad, y: y, w: inner, 12, FW_NORMAL, Graphite.dim) + 18
 
     func note(_ glyph: String, _ colour: UInt32, _ text: String) {
         drawText(p.context, glyph, p.f(14, FW_NORMAL, Face.icons), p.box(pad, y, 20, 22), DT_CENTER | DT_VCENTER, colour)
@@ -92,7 +92,7 @@ func drawCrashes(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     if crashReading {
         y += p.state(t(.runningReading), x: pad, y: y, w: inner) + 10
     }
-    if !crashReadable { note("\u{E9CE}", Ink.dim, tf(.crashesUnreadableWindows, ["app": ThisApp.name])) }
+    if !crashReadable { note("\u{E9CE}", Graphite.dim, tf(.crashesUnreadableWindows, ["app": ThisApp.name])) }
     drawnCrashes = crashLog?.records ?? []
     if let log = crashLog, log.records.isEmpty, crashReadable, let since = log.watchingSince {
         note("\u{EC61}", Ink.green, CrashWords.none(since: since))
@@ -124,7 +124,7 @@ func drawCrashes(_ p: Painter, width: Double) -> (Double, [Drawn]) {
             var lineY = y + 12 + titleH + 3
             for line in lines {
                 let lh = wrappedHeight(p.context, line, p.f(12, FW_NORMAL), width: textW * p.k) / p.k
-                drawWrapped(p.context, line, p.f(12, FW_NORMAL), p.box(textX, lineY, textW, lh + 2), Ink.dim, centred: false)
+                drawWrapped(p.context, line, p.f(12, FW_NORMAL), p.box(textX, lineY, textW, lh + 2), Graphite.dim, centred: false)
                 lineY += lh + 3
             }
         }

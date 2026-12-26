@@ -125,16 +125,16 @@ func drawAppsSection(_ p: Painter, y top: Double, pad: Double, inner: Double, bu
     y += headingHeight + 8
     let note = t(.updAppsNoteWindows)
     let noteTop = y
-    y += p.wrapped(note, x: pad, y: y, w: inner, 11, FW_NORMAL, Ink.dim) + 12
+    y += p.wrapped(note, x: pad, y: y, w: inner, 11, FW_NORMAL, Graphite.dim) + 12
     parts.append(Drawn(box: p.box(pad, noteTop, inner, y - noteTop), target: .message) { note })
 
     var rows: [WinAppUpdate] = []
     let state: (String, UInt32)? = switch appsList {
-    case _ where appsSearching: (t(.updAppsCheckingWindows), Ink.dim)
-    case nil: (t(.updNotCheckedWindows), Ink.dim)
+    case _ where appsSearching: (t(.updAppsCheckingWindows), Graphite.dim)
+    case nil: (t(.updNotCheckedWindows), Graphite.dim)
     case .missing?: (t(.updWingetMissingWindows), Ink.amber)
     case .unread(let code)?: (code.map { tf(.updAppsUnreadWindows, ["code": updateErrorText($0)]) } ?? t(.updAppsUnreadUnknownWindows), Ink.amber)
-    case .apps(let found)?: found.isEmpty ? (t(.updAppsNoneWindows), Ink.dim) : nil
+    case .apps(let found)?: found.isEmpty ? (t(.updAppsNoneWindows), Graphite.dim) : nil
     }
     if !appsSearching, case .apps(let found)? = appsList { rows = found }
     if let (words, ink) = state {
@@ -159,7 +159,7 @@ func drawAppsSection(_ p: Painter, y top: Double, pad: Double, inner: Double, bu
         if shows {
             let textW = right - pad - 14
             p.text(app.name, p.box(pad + 14, y + 8, textW, 20), 13, FW_SEMIBOLD, Ink.white)
-            p.text(detail, p.box(pad + 14, y + 28, textW, 16), 11, FW_NORMAL, Ink.dim)
+            p.text(detail, p.box(pad + 14, y + 28, textW, 16), 11, FW_NORMAL, Graphite.dim)
         }
         let said = app.name + ", " + detail
         parts.append(Drawn(box: p.box(pad, y, right - pad, rowHeight), target: .updAppRow(index)) { said })

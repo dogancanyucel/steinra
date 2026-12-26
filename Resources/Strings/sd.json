@@ -496,6 +496,8 @@
   "settingsGraphite": "Graphite (اونداهو)",
   "settingsGlass": "Glass (Apple)",
   "settingsAppearance": "ظاهري صورت",
+  "settingsGlassWindows": "Glass",
+  "settingsThemeNoteWindows": "گلاس هن ونڊو جي پويان جيڪو آهي سو ڌنڌلو ڏيکاري ٿو. گريفائيٽ ان کي لڪائي ٿو.",
   "settingsThemeNote": "ايپ {app} جي ونڊو: Graphite غير شفاف ۽ هميشه اونداهو آهي؛ Glass، Apple جو شفاف مواد استعمال ڪري ٿو ۽ لائيٽ يا ڊارڪ موڊ جي پيروي ڪري ٿو. مينيو بار جو پريويو هميشه Glass آهي.",
   "settingsMenuBar": "مينيو بار",
   "settingsMenuBarNow": "هاڻي مينيو بار: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Unreal Engine جا ورجن جيڪي Epic Games Launcher انسٽال ڪيا، هر هڪ ڏهن GB کان مٿي.",
   "diskCostUnrealEngines": "ان ورجن سان ٺهيل پروجيڪٽ تيستائين نه کلندا جيستائين Launcher ان کي ٻيهر انسٽال نه ڪري. ايپ {app} ان کي Launcher جي لسٽ مان به هٽائي ٿي.",
   "diskTitleDevCaches": "ڊولپر اوزارن جا ڪيش",
-  "diskWhatDevCaches": "پيڪيج ۽ بلڊ فائلون جيڪي Gradle، Cargo، Go، uv، Swift پيڪيج ۽ Epic Games Launcher تيز ڪم ڪرڻ لاءِ رکن ٿا.",
+  "diskWhatDevCaches": "پيڪيج ۽ بلڊ فائلون جيڪي Gradle، Cargo، Go، uv، Simulator، Swift پيڪيج ۽ Epic Games Launcher تيز ڪم ڪرڻ لاءِ رکن ٿا.",
   "diskCostDevCaches": "ايندڙ ڀيري هر اوزار گهربل شيءِ ٻيهر ڊائونلوڊ يا بلڊ ڪري ٿو؛ ڪا به انسٽال ٿيل شيءِ نه ٽٽندي.",
   "diskTitleLibraryCaches": "ٻين ايپس جا ڪيش",
   "diskWhatLibraryCaches": "فائلون جيڪي هر ايپ تيز شروع ۽ لوڊ ٿيڻ لاءِ پنهنجي ڪيش فولڊر ۾ رکي ٿي — برائوزر، گيم اسٽور، ڪوڊ ايڊيٽر. Apple جا پنهنجا ڪيش نه ڇهيا ويندا.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "لڳ ڀڳ {time} باقي",
   "jobEndUnknown": "پڄاڻي اڃا معلوم ناهي",
   "jobThenAbout": "پوءِ لڳ ڀڳ {time}",
+  "jobStartsAbout": "اٽڪل {time} ۾ شروع ٿيندو",
   "jobsOtherNote": "ڪنهن به چيٽ اهي شروع نه ڪيا",
   "jobsIdleChats": "بيڪار چيٽون: {names}",
   "firstPut": "پهرين رکو",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "ڊسڪ لڳ ڀڳ {time} ۾ ڀرجي ويندي",
   "alertDiskFillingWriter": "سڀ کان وڌيڪ {program} لکي رهيو آهي: گذريل منٽ ۾ {size}.",
   "alertDiskFillingNobody": "هن وقت هلندڙ ڪنهن به پروگرام ايترو ناهي لکيو، تنهنڪري ڪمن کي روڪڻ سان شايد هي نه رڪجي. {system} نٿو ڏيکاري ته سندس پنهنجون سروسون ڇا لکن ٿيون.",
+  "alertDiskFillingPageFile": "ياداشت گهٽ آهي: Windows گذريل منٽ ۾ هن ڊسڪ تي پنهنجي پيجنگ فائل {size} وڌائي. ڪم ختم ڪرڻ سان اها وڌيڪ نه ٿي وڌي؛ روڪڻ سان وڌي سگهي ٿي.",
+  "alertDiskFillingMemory": "ياداشت گهٽ آهي: {system} گذريل منٽ ۾ ان مان {size} هن ڊسڪ تي منتقل ڪئي. ڪم ختم ڪرڻ سان جاءِ موٽي ٿي؛ روڪڻ سان نه.",
   "workPausedHolds": "روڪيل؛ ان جي {size} ميموري ڪم ختم ٿيڻ تائين والاريل رهي ٿي",
   "diskTitleCrashSymbols": "macOS ڪريش جون علامتون",
   "diskWhatCrashSymbols": "فنڪشنن جا نالا جيڪي macOS رکي ٿو ته جيئن ڪريش رپورٽون پڙهي سگهجن. جڏهن هي ذخيرو ڀرجي وڃي ٿو، هر نئون ڪريش ان سڄي جي ڪاپي ڪري ٿو ۽ ڪجهه منٽن لاءِ ڊسڪ ڀري سگهي ٿو.",
-  "diskCostCrashSymbols": "هميشه لاءِ ڊليٽ. macOS کي جيڪو گهرجي سو ٻيهر ٺاهي ٿو؛ پراڻيون ڪريش رپورٽون فنڪشنن جي نالن کان سواءِ رهجي سگهن ٿيون."
+  "diskCostCrashSymbols": "هميشه لاءِ ڊليٽ. macOS کي جيڪو گهرجي سو ٻيهر ٺاهي ٿو؛ پراڻيون ڪريش رپورٽون فنڪشنن جي نالن کان سواءِ رهجي سگهن ٿيون.",
+  "cardDiskClearing": "اڃا وڌي رهيو آهي: macOS پراڻيون عارضي فائلون ڊاهي رهيو آهي."
 }

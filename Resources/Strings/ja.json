@@ -496,6 +496,8 @@
   "settingsGraphite": "グラファイト（ダーク）",
   "settingsGlass": "ガラス（Apple）",
   "settingsAppearance": "外観",
+  "settingsGlassWindows": "ガラス",
+  "settingsThemeNoteWindows": "ガラスは、このウインドウの後ろにあるものをぼかして見せます。グラファイトは隠します。",
   "settingsThemeNote": "{app}のウインドウ: グラファイトは不透明で常にダーク、ガラスはAppleの半透明素材を使い、ライト／ダークモードに従います。メニューバーのプレビューは常にガラスです。",
   "settingsMenuBar": "メニューバー",
   "settingsMenuBarNow": "現在のメニューバー: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Epic Games LauncherがインストールしたUnreal Engineのバージョン。それぞれ数十GB。",
   "diskCostUnrealEngines": "このバージョンで作ったプロジェクトは、Launcherが再インストールするまで開けなくなります。{app}はLauncherのリストからも外します。",
   "diskTitleDevCaches": "開発ツールのキャッシュ",
-  "diskWhatDevCaches": "Gradle、Cargo、Go、uv、Swiftパッケージ、Epic Games Launcherが速く動くために保持しているパッケージとビルドファイル。",
+  "diskWhatDevCaches": "Gradle、Cargo、Go、uv、Simulator、Swiftパッケージ、Epic Games Launcherが速く動くために保持しているパッケージとビルドファイル。",
   "diskCostDevCaches": "各ツールは次回、必要なものを再ダウンロードまたは再ビルドします。インストール済みのものは壊れません。",
   "diskTitleLibraryCaches": "その他のアプリのキャッシュ",
   "diskWhatLibraryCaches": "各アプリが起動や読み込みを速くするために自分のキャッシュフォルダに置くファイル — ブラウザ、ゲームストア、コードエディタ。Apple自身のものには触れません。",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "残り約{time}",
   "jobEndUnknown": "終了時刻はまだ不明",
   "jobThenAbout": "その後約{time}",
+  "jobStartsAbout": "約{time}後に開始",
   "jobsOtherNote": "どのチャットも開始していません",
   "jobsIdleChats": "待機中のチャット: {names}",
   "firstPut": "優先する",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "ディスクは約{time}でいっぱいになります",
   "alertDiskFillingWriter": "最も多く書き込んでいるのは{program}です。直近1分で{size}。",
   "alertDiskFillingNobody": "現在実行中のプログラムで、これほど書き込んだものはありません。ジョブを一時停止しても止まらない可能性があります。{system}は自身のサービスが何を書き込むかを表示しません。",
+  "alertDiskFillingPageFile": "メモリが不足しています。Windowsは直近1分間にこのディスクのページング ファイルを{size}大きくしました。ジョブを終了するとそれ以上大きくなりませんが、一時停止では止まりません。",
+  "alertDiskFillingMemory": "メモリが不足しています。{system}は直近1分間に{size}をこのディスクへ移しました。ジョブを終了すると空きが戻りますが、一時停止では戻りません。",
   "workPausedHolds": "一時停止中。終わるまでメモリ{size}は使われたままです",
   "diskTitleCrashSymbols": "macOSのクラッシュシンボル",
   "diskWhatCrashSymbols": "クラッシュレポートを読めるようにmacOSが保管している関数名です。この保管場所がいっぱいになると、新しいクラッシュのたびに全体がコピーされ、数分間ディスクがいっぱいになることがあります。",
-  "diskCostCrashSymbols": "完全に削除されます。必要なものはmacOSが作り直しますが、古いクラッシュレポートには関数名が表示されないままになることがあります。"
+  "diskCostCrashSymbols": "完全に削除されます。必要なものはmacOSが作り直しますが、古いクラッシュレポートには関数名が表示されないままになることがあります。",
+  "cardDiskClearing": "まだ増えています：macOSが古い一時ファイルを削除しています。"
 }

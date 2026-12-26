@@ -45,7 +45,7 @@ version 0.1.8 on; an older copy needs one last download by hand.
 
 ### <img src="docs/images/os-windows.svg" alt="Windows 11" height="22"> Windows 11
 
-Download [Steinra-0.1.8-Setup.exe](https://github.com/dogancanyucel/steinra/releases/download/v0.1.8/Steinra-0.1.8-Setup.exe) and run it.
+Download [Steinra-0.1.9-Setup.exe](https://github.com/dogancanyucel/steinra/releases/download/v0.1.9/Steinra-0.1.9-Setup.exe) and run it.
 It installs for your user only, with no administrator password, and puts the `steinra` command on your PATH. The
 installer is not code-signed yet, so SmartScreen may say "Windows protected your PC": choose More info, then Run anyway.
 

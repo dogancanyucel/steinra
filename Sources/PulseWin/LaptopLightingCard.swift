@@ -82,7 +82,7 @@ func drawCard(_ p: Painter, x: Double, y: Double, w: Double, title: String, rows
     drawRows(y + inset, controlsX, w - (controlsX - x) - inset, &parts)
     y += height + 10
     let noteH = heightOf(p, note, 11, width: w)
-    if p.isVisible(p.box(x, y, w, noteH)) { p.wrapped(note, x: x, y: y, w: w, 11, FW_NORMAL, Rog.dim) }
+    if p.isVisible(p.box(x, y, w, noteH)) { p.wrapped(note, x: x, y: y, w: w, 11, FW_NORMAL, Graphite.dim) }
     parts.append(Drawn(box: p.box(x, y, w, noteH), target: .message) { note })
 }
 
@@ -123,26 +123,20 @@ func segmentRowWidth(_ w: Double, count: Int, perRow: Int) -> Double {
     return Double(count) * segW + Double(count - 1) * 6
 }
 
-/// One row: its label at the left, then equal cut segments; the picked one in the accent (faint when `dimmed`).
+/// One row: its label at the left, then equal segments; the picked one in the accent (faint when `dimmed`).
 func segmentRow(_ p: Painter, labelX: Double, labelW: Double, x: Double, y: Double, w: Double, name: String,
                         titles: [String], picked: Int?, dimmed: Bool, parts: inout [Drawn], showsLabel: Bool = true,
                         target: (Int) -> MainTarget) {
     let k = p.k
     let label = p.box(labelX, y, labelW, rowH)
-    if showsLabel, p.isVisible(label) { p.fitted(laptopWord("caps", name) { capitals(name) }, label, 11, FW_SEMIBOLD, Rog.dim) }
+    if showsLabel, p.isVisible(label) { p.fitted(laptopWord("caps", name) { capitals(name) }, label, 11, FW_SEMIBOLD, Graphite.dim) }
     let gap = 6.0, count = Double(titles.count), segW = (w - gap * (count - 1)) / count
     for (index, words) in titles.enumerated() {
         let b = p.box(x + Double(index) * (segW + gap), y, segW, rowH)
         let isPicked = index == picked
         if p.isVisible(b) {
-            p.canvas.fillCut(b, cut: Rog.smallCut * k, Rog.raised) { _ in 1 }
-            if isPicked {
-                p.canvas.fillCut(b, cut: Rog.smallCut * k, Rog.accent) { _ in dimmed ? 0.10 : 0.22 }
-                p.canvas.strokeCut(b, cut: Rog.smallCut * k, dimmed ? Rog.dim : Rog.accent, alpha: 1, lineWidth: 1.5 * k)
-            } else {
-                p.canvas.strokeCut(b, cut: Rog.smallCut * k, Ink.white, alpha: 0.06, lineWidth: 1 * k)
-            }
-            let ink = isPicked && !dimmed ? Ink.white : Rog.dim
+            if isPicked { p.canvas.picked(b, corner: Graphite.control, k: k, dimmed: dimmed) } else { p.canvas.plain(b, corner: Graphite.control, k: k) }
+            let ink = isPicked && !dimmed ? Ink.white : Graphite.dim
             // Words wider than the segment (Shona's Color cycle) take two centred lines rather than ending in "...".
             if p.width(words, 12, FW_SEMIBOLD) > segW - 8 {
                 // Smaller where a word is still too long: five effects leave each 81 pt (T261).
@@ -165,7 +159,7 @@ private func swatchRow(_ p: Painter, labelX: Double, labelW: Double, x: Double, 
                        picked: UInt32?, dimmed: Bool, parts: inout [Drawn], target: @escaping (Int) -> MainTarget) {
     let k = p.k
     let label = p.box(labelX, y, labelW, rowH)
-    if p.isVisible(label) { p.fitted(laptopWord("caps", name) { capitals(name) }, label, 11, FW_SEMIBOLD, Rog.dim) }
+    if p.isVisible(label) { p.fitted(laptopWord("caps", name) { capitals(name) }, label, 11, FW_SEMIBOLD, Graphite.dim) }
     let swatchGap = 8.0, swatches = LaptopColours.swatches
     let swatchW = (w - swatchGap * Double(swatches.count - 1)) / Double(swatches.count)
     for (index, colour) in swatches.enumerated() {
@@ -173,8 +167,8 @@ private func swatchRow(_ p: Painter, labelX: Double, labelW: Double, x: Double, 
         let isPicked = picked == colour
         if p.isVisible(b) {
             let chip = b.inset(6 * k)
-            p.canvas.fillCut(chip, cut: Rog.smallCut * k, colour) { _ in dimmed ? 0.3 : 1 }
-            if isPicked { p.canvas.strokeCut(chip.inset(-3 * k), cut: Rog.smallCut * k, Ink.white, alpha: dimmed ? 0.5 : 1, lineWidth: 2 * k) }
+            p.canvas.fillRounded(chip, radius: min(chip.w, chip.h) / 2, colour, alpha: dimmed ? 0.3 : 1)
+            if isPicked { p.canvas.strokeRounded(chip.inset(-3 * k), radius: min(chip.w, chip.h) / 2 + 3 * k, Ink.white, alpha: dimmed ? 0.5 : 1, lineWidth: 2 * k) }
         }
         parts.append(Drawn(box: b, target: target(index)) {
             name + ": " + t(swatchNames[index]) + ", " + t(isPicked ? .commonSelected : .commonNotSelected)
@@ -224,8 +218,7 @@ func lightStatePath(_ row: Int) -> WritableKeyPath<LaptopLightPower, Bool> {
 func drawLightPowerCard(_ p: Painter, x: Double, y: Double, w: Double, parts: inout [Drawn]) {
     let labelW = labelColumn(p, lightStateNames.map { t($0) }, minimum: 150, w: w)
     let chosen = laptopChoices.lightPower
-    // In capitals, as the GPU gauge's ON / OFF: the catalog's words are lower case, written for inside a sentence.
-    let onOff = [t(.commonOn), t(.commonOff)].map { words in laptopWord("caps", words) { capitals(words) } }
+    let onOff = [t(.commonOn), t(.commonOff)]
     drawCard(p, x: x, y: y, w: w, title: t(.laptopLightStates), rows: 3, labelW: labelW, note: t(.laptopLightStatesNote),
              parts: &parts) { top, controlsX, controlsW, parts in
         for (row, name) in lightStateNames.enumerated() {

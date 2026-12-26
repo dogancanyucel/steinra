@@ -496,6 +496,8 @@
   "settingsGraphite": "Graphite (ngitngit)",
   "settingsGlass": "Bildo (Apple)",
   "settingsAppearance": "Panagway",
+  "settingsGlassWindows": "Bildo",
+  "settingsThemeNoteWindows": "Ang Glass nagpakita, nga hanap, sa naa sa luyo niini nga window. Ang Graphite nagtago niini.",
   "settingsThemeNote": "Ang bintana sa {app}: ang Graphite dili makita-agian ug kanunay ngitngit; ang Bildo naggamit sa tin-aw nga materyal sa Apple ug mosunod sa hayag o ngitngit nga mode. Ang preview sa menu bar kanunay Bildo.",
   "settingsMenuBar": "Menu bar",
   "settingsMenuBarNow": "Menu bar karon: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Mga bersyon sa Unreal Engine nga gi-install sa Epic Games Launcher, matag usa pipila ka napulo ka GB.",
   "diskCostUnrealEngines": "Ang mga proyekto nga gihimo gamit kana nga bersyon dili na maabli hangtod i-install kini pag-usab sa Launcher. Tangtangon usab kini sa {app} gikan sa listahan sa Launcher.",
   "diskTitleDevCaches": "Mga cache sa himan sa developer",
-  "diskWhatDevCaches": "Mga pakete ug build file nga gitipigan sa Gradle, Cargo, Go, uv, mga pakete sa Swift ug sa Epic Games Launcher aron mas paspas ang trabaho.",
+  "diskWhatDevCaches": "Mga pakete ug build file nga gitipigan sa Gradle, Cargo, Go, uv, Simulator, mga pakete sa Swift ug sa Epic Games Launcher aron mas paspas ang trabaho.",
   "diskCostDevCaches": "Sa sunod, ang matag himan mo-download o motukod pag-usab sa iyang kinahanglan; walay na-install nga madaot.",
   "diskTitleLibraryCaches": "Mga cache sa ubang app",
   "diskWhatLibraryCaches": "Mga file nga gitipigan sa matag app sa kaugalingong cache folder aron mas paspas mosugod ug mo-load — mga browser, tindahan sa dula, code editor. Ang kaugalingon sa Apple wala hilabti.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "mga {time} nabilin",
   "jobEndUnknown": "wala pa mahibaloi ang katapusan",
   "jobThenAbout": "dayon mga {time}",
+  "jobStartsAbout": "magsugod sa mga {time}",
   "jobsOtherNote": "walay chat nga nagsugod niini",
   "jobsIdleChats": "Mga chat nga walay gibuhat: {names}",
   "firstPut": "Unaha",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Mapuno ang disk sa mga {time}",
   "alertDiskFillingWriter": "Ang {program} ang labing daghan og gisulat: {size} sa miaging minuto.",
   "alertDiskFillingNobody": "Walay programa nga nagdagan karon ang nagsulat og ingon ana kadaghan, busa basin dili kini mapahunong sa pag-pause sa mga trabaho. Dili ipakita sa {system} kung unsay gisulat sa kaugalingon niining mga serbisyo.",
+  "alertDiskFillingPageFile": "Kulang ang memorya: gipadak-an sa Windows og {size} ang file sa paging niining disk sa miaging minuto. Ang pagtapos sa usa ka trabaho mopugong sa dugang nga pagdako niini; ang pag-pause dili.",
+  "alertDiskFillingMemory": "Kulang ang memorya: gibalhin sa {system} ang {size} niini ngadto niining disk sa miaging minuto. Ang pagtapos sa usa ka trabaho mobalik sa luna; ang pag-pause dili.",
   "workPausedHolds": "naka-pause; ang {size} nga memorya niini magpabiling okupado hangtod mahuman",
   "diskTitleCrashSymbols": "Mga simbolo sa crash sa macOS",
   "diskWhatCrashSymbols": "Ang mga ngalan sa function nga gitipigan sa macOS aron mabasa ang mga crash report. Kon puno na kining tipiganan, kopyahon sa matag bag-ong crash ang tanan niini ug mahimong mapuno ang disk sulod sa pipila ka minuto.",
-  "diskCostCrashSymbols": "Mapapas sa hingpit. Himoon pag-usab sa macOS ang gikinahanglan niini; ang daang mga crash report mahimong magpabilin nga walay ngalan sa function."
+  "diskCostCrashSymbols": "Mapapas sa hingpit. Himoon pag-usab sa macOS ang gikinahanglan niini; ang daang mga crash report mahimong magpabilin nga walay ngalan sa function.",
+  "cardDiskClearing": "Nagsaka pa: gipapas sa macOS ang daang temporaryong mga file."
 }

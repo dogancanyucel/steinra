@@ -496,6 +496,8 @@
   "settingsGraphite": "Graphite (गडद)",
   "settingsGlass": "Glass (Apple)",
   "settingsAppearance": "स्वरूप",
+  "settingsGlassWindows": "Glass",
+  "settingsThemeNoteWindows": "ग्लास या विंडोमागे जे आहे ते अस्पष्ट दाखवते. ग्रॅफाइट ते लपवते.",
   "settingsThemeNote": "{app} विंडो: Graphite अपारदर्शक आणि नेहमी गडद असते; Glass Apple चे पारदर्शक मटेरियल वापरते आणि लाइट किंवा डार्क मोड फॉलो करते. मेनू बार प्रिव्ह्यू नेहमी Glass असतो.",
   "settingsMenuBar": "मेनू बार",
   "settingsMenuBarNow": "मेनू बार आता: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Epic Games Launcher ने इंस्टॉल केलेल्या Unreal Engine आवृत्त्या, प्रत्येकी दहापेक्षा जास्त GB.",
   "diskCostUnrealEngines": "त्या आवृत्तीने बनवलेले प्रोजेक्ट Launcher ती पुन्हा इंस्टॉल करेपर्यंत उघडत नाहीत. ॲप {app} ती Launcher च्या यादीतूनही काढते.",
   "diskTitleDevCaches": "डेव्हलपर टूल कॅशे",
-  "diskWhatDevCaches": "जलद काम करण्यासाठी Gradle, Cargo, Go, uv, Swift पॅकेजेस आणि Epic Games Launcher ठेवतात ती पॅकेजेस आणि बिल्ड फायली.",
+  "diskWhatDevCaches": "जलद काम करण्यासाठी Gradle, Cargo, Go, uv, Simulator, Swift पॅकेजेस आणि Epic Games Launcher ठेवतात ती पॅकेजेस आणि बिल्ड फायली.",
   "diskCostDevCaches": "पुढच्या वेळी प्रत्येक टूल त्याला लागणारे पुन्हा डाउनलोड किंवा बिल्ड करते; इंस्टॉल केलेले काहीही बिघडत नाही.",
   "diskTitleLibraryCaches": "इतर ॲप्सचे कॅशे",
   "diskWhatLibraryCaches": "जलद सुरू होण्यासाठी आणि लोड होण्यासाठी प्रत्येक ॲप आपल्या कॅशे फोल्डरमध्ये ठेवते त्या फायली — ब्राउझर, गेम स्टोअर, कोड एडिटर. Apple चे स्वतःचे कॅशे तसेच ठेवले जातात.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "सुमारे {time} बाकी",
   "jobEndUnknown": "शेवट अजून माहीत नाही",
   "jobThenAbout": "नंतर सुमारे {time}",
+  "jobStartsAbout": "सुमारे {time} मध्ये सुरू होईल",
   "jobsOtherNote": "कोणत्याही चॅटने हे सुरू केलेले नाहीत",
   "jobsIdleChats": "निष्क्रिय चॅट: {names}",
   "firstPut": "आधी ठेवा",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "डिस्क सुमारे {time} मध्ये भरेल",
   "alertDiskFillingWriter": "सर्वांत जास्त {program} लिहित आहे: शेवटच्या मिनिटात {size}.",
   "alertDiskFillingNobody": "आत्ता चालू असलेल्या कोणत्याही प्रोग्रामने एवढे लिहिलेले नाही, त्यामुळे कामांना विराम देऊनही हे कदाचित थांबणार नाही. {system} स्वतःच्या सेवा काय लिहितात ते दाखवत नाही.",
+  "alertDiskFillingPageFile": "मेमरी कमी आहे: Windows ने गेल्या मिनिटात या डिस्कवरील आपली पेजिंग फाइल {size} मोठी केली. काम संपवल्यास ती आणखी वाढत नाही; थांबवल्यास वाढू शकते.",
+  "alertDiskFillingMemory": "मेमरी कमी आहे: {system} ने गेल्या मिनिटात त्यातील {size} या डिस्कवर हलवली. काम संपवल्यास जागा परत मिळते; थांबवल्यास नाही.",
   "workPausedHolds": "विरामावर; याची {size} मेमरी काम संपेपर्यंत व्यापलेली राहते",
   "diskTitleCrashSymbols": "macOS क्रॅश सिम्बॉल",
   "diskWhatCrashSymbols": "क्रॅश रिपोर्ट वाचता यावेत म्हणून macOS ठेवत असलेली फंक्शनची नावे. हा साठा भरला की प्रत्येक नवा क्रॅश त्याची पूर्ण प्रत बनवतो आणि काही मिनिटांसाठी डिस्क भरू शकतो.",
-  "diskCostCrashSymbols": "कायमचे हटवले जाते. macOS ला लागते ते ते पुन्हा तयार करते; जुने क्रॅश रिपोर्ट फंक्शनच्या नावांशिवाय राहू शकतात."
+  "diskCostCrashSymbols": "कायमचे हटवले जाते. macOS ला लागते ते ते पुन्हा तयार करते; जुने क्रॅश रिपोर्ट फंक्शनच्या नावांशिवाय राहू शकतात.",
+  "cardDiskClearing": "अजून वाढत आहे: macOS जुन्या तात्पुरत्या फाइल्स हटवत आहे."
 }

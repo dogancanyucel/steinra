@@ -496,6 +496,8 @@
   "settingsGraphite": "Graphite (gelap)",
   "settingsGlass": "Kaca (Apple)",
   "settingsAppearance": "Penampilan",
+  "settingsGlassWindows": "Kaca",
+  "settingsThemeNoteWindows": "Kaca memaparkan secara kabur apa yang ada di belakang tetingkap ini. Grafit menyembunyikannya.",
   "settingsThemeNote": "Tetingkap {app}: Graphite legap dan sentiasa gelap; Kaca menggunakan bahan lut sinar Apple dan mengikut mod cerah atau gelap. Pratonton bar menu sentiasa Kaca.",
   "settingsMenuBar": "Bar menu",
   "settingsMenuBarNow": "Bar menu sekarang: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Versi Unreal Engine yang dipasang oleh Epic Games Launcher, setiap satu berpuluh-puluh GB.",
   "diskCostUnrealEngines": "Projek yang dibuat dengan versi itu tidak boleh dibuka lagi sehingga Launcher memasangnya semula. {app} juga mengeluarkannya daripada senarai Launcher.",
   "diskTitleDevCaches": "Cache alat pembangun",
-  "diskWhatDevCaches": "Pakej dan fail binaan yang disimpan oleh Gradle, Cargo, Go, uv, pakej Swift dan Epic Games Launcher untuk berfungsi lebih pantas.",
+  "diskWhatDevCaches": "Pakej dan fail binaan yang disimpan oleh Gradle, Cargo, Go, uv, Simulator, pakej Swift dan Epic Games Launcher untuk berfungsi lebih pantas.",
   "diskCostDevCaches": "Setiap alat memuat turun atau membina semula apa yang diperlukannya pada kali seterusnya; tiada apa yang dipasang akan rosak.",
   "diskTitleLibraryCaches": "Cache apl lain",
   "diskWhatLibraryCaches": "Fail yang disimpan oleh setiap apl dalam folder cachenya sendiri untuk bermula dan dimuatkan lebih pantas — pelayar, kedai permainan, editor kod. Cache Apple sendiri tidak disentuh.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "kira-kira {time} lagi",
   "jobEndUnknown": "masa tamat belum diketahui",
   "jobThenAbout": "kemudian kira-kira {time}",
+  "jobStartsAbout": "bermula dalam kira-kira {time}",
   "jobsOtherNote": "tiada sembang yang memulakannya",
   "jobsIdleChats": "Sembang yang melahu: {names}",
   "firstPut": "Dahulukan",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Cakera penuh dalam kira-kira {time}",
   "alertDiskFillingWriter": "Yang paling banyak menulis ialah {program}: {size} dalam minit terakhir.",
   "alertDiskFillingNobody": "Tiada program yang berjalan sekarang menulis sebanyak itu, jadi menjeda kerja mungkin tidak menghentikannya. {system} tidak menunjukkan apa yang ditulis oleh perkhidmatannya sendiri.",
+  "alertDiskFillingPageFile": "Memori tidak cukup: Windows membesarkan fail halamannya pada cakera ini sebanyak {size} dalam minit terakhir. Menamatkan kerja menghalangnya daripada terus membesar; menjedanya tidak.",
+  "alertDiskFillingMemory": "Memori tidak cukup: {system} memindahkan {size} ke cakera ini dalam minit terakhir. Menamatkan kerja memulangkan ruang; menjedanya tidak.",
   "workPausedHolds": "dijeda; memorinya sebanyak {size} kekal digunakan sehingga ia tamat",
   "diskTitleCrashSymbols": "Simbol ranap macOS",
   "diskWhatCrashSymbols": "Nama fungsi yang disimpan macOS supaya laporan ranap boleh dibaca. Apabila storan ini penuh, setiap ranap baharu menyalin kesemuanya dan boleh memenuhkan cakera selama beberapa minit.",
-  "diskCostCrashSymbols": "Dipadam terus. macOS membuat semula apa yang diperlukannya; laporan ranap lama mungkin kekal tanpa nama fungsi."
+  "diskCostCrashSymbols": "Dipadam terus. macOS membuat semula apa yang diperlukannya; laporan ranap lama mungkin kekal tanpa nama fungsi.",
+  "cardDiskClearing": "Masih bertambah: macOS sedang memadam fail sementara lama."
 }

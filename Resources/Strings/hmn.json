@@ -496,6 +496,8 @@
   "settingsGraphite": "Graphite (tsaus)",
   "settingsGlass": "Iav (Apple)",
   "settingsAppearance": "Qhov tsos",
+  "settingsGlassWindows": "Iav",
+  "settingsThemeNoteWindows": "Iav cia pom plooj plooj yam uas nyob tom qab lub qhov rais no. Graphite npog nws.",
   "settingsThemeNote": "Lub qhov rais {app}: Graphite pom tsis tau qab thiab ib txwm tsaus; Iav siv Apple cov khoom pom tseeb ib nrab thiab ua raws hom kaj lossis tsaus. Qhov saib ua ntej ntawm menu bar ib txwm yog Iav.",
   "settingsMenuBar": "Menu bar",
   "settingsMenuBarNow": "Menu bar tam sim no: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Cov Unreal Engine version uas Epic Games Launcher tau nruab, txhua tus kaum tawm GB.",
   "diskCostUnrealEngines": "Cov project ua nrog version ntawd yuav qhib tsis tau mus txog thaum Launcher rov nruab nws. {app} kuj tshem nws tawm ntawm Launcher daim ntawv teev.",
   "diskTitleDevCaches": "Cache ntawm cov cuab yeej developer",
-  "diskWhatDevCaches": "Cov pob thiab cov ntaub ntawv build uas Gradle, Cargo, Go, uv, Swift cov pob thiab Epic Games Launcher khaws cia kom ua haujlwm sai dua.",
+  "diskWhatDevCaches": "Cov pob thiab cov ntaub ntawv build uas Gradle, Cargo, Go, uv, Simulator, Swift cov pob thiab Epic Games Launcher khaws cia kom ua haujlwm sai dua.",
   "diskCostDevCaches": "Txhua lub cuab yeej rov rub los lossis rov build qhov nws xav tau zaum tom ntej; tsis muaj dab tsi uas twb nruab lawm yuav puas.",
   "diskTitleLibraryCaches": "Cache ntawm lwm cov app",
   "diskWhatLibraryCaches": "Cov ntaub ntawv uas txhua lub app khaws hauv nws tus kheej lub cache folder kom pib thiab load sai dua — browser, khw game, code editor. Apple tus kheej cov tsis raug kov.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "tshuav kwv yees {time}",
   "jobEndUnknown": "tsis tau paub thaum twg tas",
   "jobThenAbout": "ces kwv yees {time}",
+  "jobStartsAbout": "yuav pib li ntawm {time}",
   "jobsOtherNote": "tsis muaj kev sib tham pib cov no",
   "jobsIdleChats": "Cov kev sib tham tsis ua hauj lwm: {names}",
   "firstPut": "Muab tso ua ntej",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Disk yuav puv li ntawm {time}",
   "alertDiskFillingWriter": "{program} sau ntau tshaj: {size} hauv feeb tas los.",
   "alertDiskFillingNobody": "Tsis muaj ib qho program uas tab tom khiav sau ntau npaum li ntawd, yog li ntawd kev ncua txoj haujlwm tej zaum yuav tsis pab. {system} tsis qhia tias nws cov kev pabcuam sau dab tsi.",
+  "alertDiskFillingPageFile": "Lub cim xeeb tsis txaus: Windows tau ua kom nws cov ntaub ntawv paging hauv lub disk no loj ntxiv {size} hauv feeb tas los. Xaus ib txoj haujlwm ces nws tsis loj ntxiv; ncua xwb ces tseem loj tau.",
+  "alertDiskFillingMemory": "Lub cim xeeb tsis txaus: {system} tau tsiv {size} mus rau lub disk no hauv feeb tas los. Xaus ib txoj haujlwm ces rov qab tau chaw; ncua xwb ces tsis tau.",
   "workPausedHolds": "ncua lawm; nws lub cim xeeb {size} tseem raug siv kom txog thaum nws tiav",
   "diskTitleCrashSymbols": "macOS cov cim kev poob",
   "diskWhatCrashSymbols": "Cov npe ntawm cov haujlwm hauv program uas macOS khaws cia kom nyeem tau cov ntawv qhia txog kev poob. Thaum qhov chaw khaws no puv, txhua zaus poob tshiab nws theej tag nrho thiab yuav ua rau lub disk puv ob peb feeb.",
-  "diskCostCrashSymbols": "Rho tawm mus tas li. macOS rov ua yam nws xav tau; tej ntawv qhia txog kev poob qub yuav tsis muaj npe haujlwm."
+  "diskCostCrashSymbols": "Rho tawm mus tas li. macOS rov ua yam nws xav tau; tej ntawv qhia txog kev poob qub yuav tsis muaj npe haujlwm.",
+  "cardDiskClearing": "Tseem nce ntxiv: macOS tab tom rho cov ntaub ntawv ib ntus qub."
 }

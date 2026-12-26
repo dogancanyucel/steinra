@@ -496,6 +496,8 @@
   "settingsGraphite": "גרפיט (כהה)",
   "settingsGlass": "זכוכית (Apple)",
   "settingsAppearance": "מראה",
+  "settingsGlassWindows": "זכוכית",
+  "settingsThemeNoteWindows": "זכוכית מראה בטשטוש את מה שמאחורי החלון הזה. גרפיט מסתיר אותו.",
   "settingsThemeNote": "החלון של {app}: גרפיט אטום וכהה תמיד; זכוכית משתמשת בחומר השקוף-למחצה של Apple ועוקבת אחרי המצב הבהיר או הכהה. התצוגה המקדימה בשורת התפריטים היא תמיד זכוכית.",
   "settingsMenuBar": "שורת התפריטים",
   "settingsMenuBarNow": "שורת התפריטים כעת: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "גרסאות Unreal Engine ש-Epic Games Launcher התקין, כל אחת עשרות GB.",
   "diskCostUnrealEngines": "פרויקטים שנוצרו בגרסה הזו לא ייפתחו עד שה-Launcher יתקין אותה מחדש. {app} גם מסיר אותה מהרשימה של ה-Launcher.",
   "diskTitleDevCaches": "מטמונים של כלי פיתוח",
-  "diskWhatDevCaches": "חבילות וקובצי בנייה ש-Gradle, Cargo, Go, uv, חבילות Swift ו-Epic Games Launcher שומרים כדי לעבוד מהר יותר.",
+  "diskWhatDevCaches": "חבילות וקובצי בנייה ש-Gradle, Cargo, Go, uv, Simulator, חבילות Swift ו-Epic Games Launcher שומרים כדי לעבוד מהר יותר.",
   "diskCostDevCaches": "כל כלי יוריד או יבנה מחדש את מה שהוא צריך בפעם הבאה; שום דבר מותקן לא נשבר.",
   "diskTitleLibraryCaches": "מטמונים של אפליקציות אחרות",
   "diskWhatLibraryCaches": "קבצים שכל אפליקציה שומרת בתיקיית המטמון שלה כדי להיפתח ולהיטען מהר יותר — דפדפנים, חנויות משחקים, עורכי קוד. במטמונים של Apple עצמה לא נוגעים.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "נותרו כ-{time}",
   "jobEndUnknown": "הסיום עדיין לא ידוע",
   "jobThenAbout": "ואז בערך {time}",
+  "jobStartsAbout": "מתחיל בעוד {time} בערך",
   "jobsOtherNote": "אף צ׳אט לא התחיל אותן",
   "jobsIdleChats": "צ׳אטים לא פעילים: {names}",
   "firstPut": "לתת קדימות",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "הדיסק יתמלא בעוד כ-{time}",
   "alertDiskFillingWriter": "הכי הרבה כותב {program}: {size} בדקה האחרונה.",
   "alertDiskFillingNobody": "אף תוכנית שפועלת עכשיו לא כתבה כל כך הרבה, ולכן ייתכן שהשהיית משימות לא תעצור את זה. המערכת {system} לא מראה מה כותבים השירותים שלה.",
+  "alertDiskFillingPageFile": "הזיכרון לא מספיק: Windows הגדיל את קובץ ההחלפה שלו בכונן הזה ב‑{size} בדקה האחרונה. סיום משימה מונע ממנו לגדול עוד; השהייתה לא.",
+  "alertDiskFillingMemory": "הזיכרון לא מספיק: {system} העביר ממנו {size} לכונן הזה בדקה האחרונה. סיום משימה מחזיר את המקום; השהייתה לא.",
   "workPausedHolds": "מושהה; {size} מהזיכרון נשארים תפוסים עד לסיום",
   "diskTitleCrashSymbols": "סמלי קריסה של macOS",
   "diskWhatCrashSymbols": "שמות הפונקציות ש-macOS שומרת כדי שאפשר יהיה לקרוא דוחות קריסה. כשהמאגר הזה מלא, כל קריסה חדשה מעתיקה את כולו ועלולה למלא את הדיסק לכמה דקות.",
-  "diskCostCrashSymbols": "נמחק לצמיתות. macOS יוצרת מחדש את מה שדרוש לה; דוחות קריסה ישנים עלולים להישאר בלי שמות פונקציות."
+  "diskCostCrashSymbols": "נמחק לצמיתות. macOS יוצרת מחדש את מה שדרוש לה; דוחות קריסה ישנים עלולים להישאר בלי שמות פונקציות.",
+  "cardDiskClearing": "עדיין עולה: macOS מוחק קבצים זמניים ישנים."
 }

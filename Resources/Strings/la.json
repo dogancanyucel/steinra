@@ -496,6 +496,8 @@
   "settingsGraphite": "Graphites (obscurus)",
   "settingsGlass": "Vitrum (Apple)",
   "settingsAppearance": "Species",
+  "settingsGlassWindows": "Vitrum",
+  "settingsThemeNoteWindows": "Vitrum ea quae post hanc fenestram sunt obscure ostendit. Graphites ea celat.",
   "settingsThemeNote": "Fenestra {app}: Graphites opacus est et semper obscurus; Vitrum materia semipellucida Apple utitur et modum clarum vel obscurum sequitur. Praevisio vectis indicis semper Vitrum est.",
   "settingsMenuBar": "Vectis indicis",
   "settingsMenuBarNow": "Vectis indicis nunc: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Editiones Unreal Engine quas Epic Games Launcher instituit, singulae decem GB et plura.",
   "diskCostUnrealEngines": "Incepta illa editione facta non iam aperiuntur donec Launcher eam iterum instituat. {app} eam quoque ex indice Launcher removet.",
   "diskTitleDevCaches": "Memoriae temporariae instrumentorum programmatorum",
-  "diskWhatDevCaches": "Fasces et fasciculi aedificationis quos Gradle, Cargo, Go, uv, fasces Swift et Epic Games Launcher servant ut celerius laborent.",
+  "diskWhatDevCaches": "Fasces et fasciculi aedificationis quos Gradle, Cargo, Go, uv, Simulator, fasces Swift et Epic Games Launcher servant ut celerius laborent.",
   "diskCostDevCaches": "Quodque instrumentum proxime iterum deducit vel aedificat quod ei opus est; nihil institutum frangitur.",
   "diskTitleLibraryCaches": "Memoriae temporariae aliarum applicationum",
   "diskWhatLibraryCaches": "Fasciculi quos quaeque applicatio in sua memoriae temporariae capsa servat ut celerius incipiat et oneret — navigatra, tabernae ludorum, editores codicis. Ipsius Apple intacta relinquuntur.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "restant circiter {time}",
   "jobEndUnknown": "finis nondum notus",
   "jobThenAbout": "deinde circiter {time}",
+  "jobStartsAbout": "incipiet post circiter {time}",
   "jobsOtherNote": "nullum colloquium haec coepit",
   "jobsIdleChats": "Colloquia otiosa: {names}",
   "firstPut": "Praeponere",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Discus plenus erit post {time} fere",
   "alertDiskFillingWriter": "Plurimum scribit {program}: {size} minuto proximo.",
   "alertDiskFillingNobody": "Nullum programma nunc currens tantum scripsit; itaque opera suspendere fortasse non sufficiet. {system} non ostendit quid ministeria sua scribant.",
+  "alertDiskFillingPageFile": "Memoria deest: Windows minuto proximo plicam paginationis suam in hoc disco {size} auxit. Opus finire vetat eam ultra crescere; intermittere non vetat.",
+  "alertDiskFillingMemory": "Memoria deest: {system} minuto proximo {size} eius in hunc discum movit. Opus finire locum reddit; intermittere non reddit.",
   "workPausedHolds": "suspensum; memoria eius ({size}) occupata manet donec finiatur",
   "diskTitleCrashSymbols": "Symbola ruinarum macOS",
   "diskWhatCrashSymbols": "Nomina functionum quae macOS servat ut relationes ruinae legi possint. Cum hoc receptaculum plenum est, quaeque nova ruina id totum exscribit et discum per aliquot minutas complere potest.",
-  "diskCostCrashSymbols": "In perpetuum deletur. macOS quae ei opus sunt iterum facit; veteres relationes ruinae sine nominibus functionum manere possunt."
+  "diskCostCrashSymbols": "In perpetuum deletur. macOS quae ei opus sunt iterum facit; veteres relationes ruinae sine nominibus functionum manere possunt.",
+  "cardDiskClearing": "Adhuc crescit: macOS vetera documenta temporaria delet."
 }

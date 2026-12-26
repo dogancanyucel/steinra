@@ -496,6 +496,8 @@
   "settingsGraphite": "Grafiitti (tumma)",
   "settingsGlass": "Lasi (Apple)",
   "settingsAppearance": "Ulkoasu",
+  "settingsGlassWindows": "Lasi",
+  "settingsThemeNoteWindows": "Lasi näyttää sumeana sen, mitä tämän ikkunan takana on. Grafiitti peittää sen.",
   "settingsThemeNote": "Ohjelman {app} ikkuna: Grafiitti on läpinäkymätön ja aina tumma; Lasi käyttää Applen läpikuultavaa materiaalia ja seuraa vaaleaa tai tummaa tilaa. Valikkorivin esikatselu on aina Lasi.",
   "settingsMenuBar": "Valikkorivi",
   "settingsMenuBarNow": "Valikkorivi nyt: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Epic Games Launcherin asentamat Unreal Engine -versiot, kukin kymmeniä Gt.",
   "diskCostUnrealEngines": "Tällä versiolla tehdyt projektit eivät avaudu ennen kuin Launcher asentaa sen uudelleen. {app} poistaa sen myös Launcherin luettelosta.",
   "diskTitleDevCaches": "Kehitystyökalujen välimuistit",
-  "diskWhatDevCaches": "Paketit ja käännöstiedostot, joita Gradle, Cargo, Go, uv, Swift-paketit ja Epic Games Launcher säilyttävät toimiakseen nopeammin.",
+  "diskWhatDevCaches": "Paketit ja käännöstiedostot, joita Gradle, Cargo, Go, uv, Simulator, Swift-paketit ja Epic Games Launcher säilyttävät toimiakseen nopeammin.",
   "diskCostDevCaches": "Jokainen työkalu lataa tai kääntää tarvitsemansa uudelleen seuraavalla kerralla; mikään asennettu ei rikkoudu.",
   "diskTitleLibraryCaches": "Muiden appien välimuistit",
   "diskWhatLibraryCaches": "Tiedostot, joita kukin appi pitää omassa välimuistikansiossaan käynnistyäkseen ja latautuakseen nopeammin — selaimet, pelikaupat, koodieditorit. Applen omiin ei kosketa.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "jäljellä noin {time}",
   "jobEndUnknown": "loppuaika ei vielä tiedossa",
   "jobThenAbout": "sitten noin {time}",
+  "jobStartsAbout": "alkaa noin {time} kuluttua",
   "jobsOtherNote": "mikään keskustelu ei käynnistänyt näitä",
   "jobsIdleChats": "Toimettomat keskustelut: {names}",
   "firstPut": "Aseta ensin",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Levy täynnä noin {time} kuluttua",
   "alertDiskFillingWriter": "Eniten kirjoittaa {program}: {size} viime minuutin aikana.",
   "alertDiskFillingNobody": "Mikään nyt käynnissä oleva ohjelma ei ole kirjoittanut näin paljon, joten töiden keskeyttäminen ei ehkä pysäytä sitä. {system} ei näytä, mitä sen omat palvelut kirjoittavat.",
+  "alertDiskFillingPageFile": "Muisti ei riitä: Windows suurensi tällä levyllä olevaa sivutustiedostoaan {size} viime minuutin aikana. Työn lopettaminen estää sitä kasvamasta lisää, keskeyttäminen ei.",
+  "alertDiskFillingMemory": "Muisti ei riitä: {system} siirsi siitä {size} tälle levylle viime minuutin aikana. Työn lopettaminen vapauttaa tilan, keskeyttäminen ei.",
   "workPausedHolds": "keskeytetty; {size} muistia pysyy varattuna, kunnes työ päättyy",
   "diskTitleCrashSymbols": "macOS:n kaatumissymbolit",
   "diskWhatCrashSymbols": "Funktioiden nimet, jotka macOS säilyttää, jotta kaatumisraportteja voi lukea. Kun tämä varasto on täynnä, jokainen uusi kaatuminen kopioi sen kokonaan ja voi täyttää levyn muutamaksi minuutiksi.",
-  "diskCostCrashSymbols": "Poistetaan pysyvästi. macOS luo tarvitsemansa uudelleen; vanhat kaatumisraportit voivat jäädä ilman funktioiden nimiä."
+  "diskCostCrashSymbols": "Poistetaan pysyvästi. macOS luo tarvitsemansa uudelleen; vanhat kaatumisraportit voivat jäädä ilman funktioiden nimiä.",
+  "cardDiskClearing": "Kasvaa yhä: macOS poistaa vanhoja väliaikaisia tiedostoja."
 }

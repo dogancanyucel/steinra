@@ -496,6 +496,8 @@
   "settingsGraphite": "Graphite (madow)",
   "settingsGlass": "Glass (Apple)",
   "settingsAppearance": "Muuqaalka",
+  "settingsGlassWindows": "Glass",
+  "settingsThemeNoteWindows": "Muraayaddu waxay si mugdi ah u muujisaa waxa ka dambeeya daaqaddan. Graphite way qarisaa.",
   "settingsThemeNote": "Daaqadda barnaamijka {app}: Graphite waa mid aan la arki karin gadaashiisa oo had iyo jeer madow ah; Glass wuxuu adeegsadaa maaddada daah-furan ee Apple wuxuuna raacaa habka iftiinka ama mugdiga. Horudhaca bar-liiska had iyo jeer waa Glass.",
   "settingsMenuBar": "Bar-liiska",
   "settingsMenuBarNow": "Bar-liiska hadda: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Noocyada Unreal Engine ee Epic Games Launcher rakibay, mid walba tobanaan GB ah.",
   "diskCostUnrealEngines": "Mashaariicda lagu sameeyay noocaas ma furmayaan ilaa Launcher uu mar kale rakibo. App-ka {app} sidoo kale wuu ka saaraa liiska Launcher.",
   "diskTitleDevCaches": "Kaydadka qalabka horumarinta",
-  "diskWhatDevCaches": "Xidhmooyin iyo faylal dhis ah oo Gradle, Cargo, Go, uv, xidhmooyinka Swift iyo Epic Games Launcher ay hayaan si ay u shaqeeyaan si degdeg ah.",
+  "diskWhatDevCaches": "Xidhmooyin iyo faylal dhis ah oo Gradle, Cargo, Go, uv, Simulator, xidhmooyinka Swift iyo Epic Games Launcher ay hayaan si ay u shaqeeyaan si degdeg ah.",
   "diskCostDevCaches": "Qalab kastaa mar kale ayuu soo dejiyaa ama dhisaa waxa uu u baahdo marka xigta; waxba oo rakiban ma jabaan.",
   "diskTitleLibraryCaches": "Kaydadka app-yada kale",
   "diskWhatLibraryCaches": "Faylal uu app kastaa ku hayo galkiisa kaydka si uu ugu bilaabmo una soo galo si degdeg ah — browser-yada, dukaamada ciyaaraha, tifaftirayaasha koodhka. Kuwa Apple laftigeeda lama taabto.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "qiyaastii {time} ayaa haray",
   "jobEndUnknown": "dhammaadka weli lama oga",
   "jobThenAbout": "kadib qiyaastii {time}",
+  "jobStartsAbout": "wuxuu bilaabanayaa ku dhawaad {time}",
   "jobsOtherNote": "wada sheekaysi ma bilaabin kuwan",
   "jobsIdleChats": "Wada sheekaysiyada fadhiya: {names}",
   "firstPut": "Hore u mari",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Diskku wuxuu ku buuxsamayaa qiyaastii {time}",
   "alertDiskFillingWriter": "Waxa ugu badan ee wax qoraya waa {program}: {size} daqiiqaddii ugu dambaysay.",
   "alertDiskFillingNobody": "Ma jiro barnaamij hadda socda oo intaas le'eg qoray, sidaa darteed hakinta hawluhu waxay noqon kartaa inaysan joojin. {system} ma muujiyo waxa adeegyadiisa gaarka ah qoraan.",
+  "alertDiskFillingPageFile": "Xusuustu way yar tahay: Windows waxay daqiiqaddii u dambaysay faylkeeda bogagga ee saxankan ka dhigtay {size} ka weyn. Dhammaynta shaqo waxay ka hor joogsataa inuu sii koro; hakinteedu ma joojiso.",
+  "alertDiskFillingMemory": "Xusuustu way yar tahay: {system} waxay daqiiqaddii u dambaysay {size} ka mid ah u wareejisay saxankan. Dhammaynta shaqo waxay soo celisaa meesha; hakinteedu ma soo celiso.",
   "workPausedHolds": "hakad ku jira; {size} oo xusuustiisa ah way qabsanaanaysaa ilaa uu dhammaado",
   "diskTitleCrashSymbols": "Astaamaha burburka macOS",
   "diskWhatCrashSymbols": "Magacyada shaqooyinka barnaamijka ee macOS u hayso si warbixinnada burburka loo akhriyi karo. Marka kaydkani buuxo, burbur kasta oo cusub wuu wada nuqulaa, wuxuuna diskka buuxin karaa dhowr daqiiqo.",
-  "diskCostCrashSymbols": "Si joogto ah ayaa loo tirtiraa. macOS waxay dib u samaysaa waxa ay u baahan tahay; warbixinnadii burburka ee hore waxay ahaan karaan kuwo aan lahayn magacyada shaqooyinka."
+  "diskCostCrashSymbols": "Si joogto ah ayaa loo tirtiraa. macOS waxay dib u samaysaa waxa ay u baahan tahay; warbixinnadii burburka ee hore waxay ahaan karaan kuwo aan lahayn magacyada shaqooyinka.",
+  "cardDiskClearing": "Wali way kordhaysaa: macOS wuxuu tirtirayaa faylal hore oo ku-meel-gaar ah."
 }

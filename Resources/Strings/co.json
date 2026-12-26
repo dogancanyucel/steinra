@@ -496,6 +496,8 @@
   "settingsGraphite": "Grafite (scuru)",
   "settingsGlass": "Vetru (Apple)",
   "settingsAppearance": "Aspettu",
+  "settingsGlassWindows": "Vetru",
+  "settingsThemeNoteWindows": "U vetru lascia vede, sfucatu, ciò chì hè daretu à sta finestra. U grafite u piatta.",
   "settingsThemeNote": "A finestra di {app}: Grafite hè opaca è sempre scura; Vetru impiega a materia traslucida d'Apple è seguita u modu chjaru o scuru. L'anteprima di a barra di i menù hè sempre Vetru.",
   "settingsMenuBar": "Barra di i menù",
   "settingsMenuBarNow": "Barra di i menù avà: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Versioni d'Unreal Engine chì Epic Games Launcher hà installatu, ognuna di parechje decine di GB.",
   "diskCostUnrealEngines": "I prughjetti fatti cù sta versione ùn s'aprenu più finu à chì u Launcher ùn a installa torna. {app} a caccia ancu da a lista di u Launcher.",
   "diskTitleDevCaches": "Cache di l'attrezzi di sviluppu",
-  "diskWhatDevCaches": "Pacchetti è schedarii di compilazione chì Gradle, Cargo, Go, uv, i pacchetti Swift è Epic Games Launcher tenenu per travaglià più prestu.",
+  "diskWhatDevCaches": "Pacchetti è schedarii di compilazione chì Gradle, Cargo, Go, uv, Simulator, i pacchetti Swift è Epic Games Launcher tenenu per travaglià più prestu.",
   "diskCostDevCaches": "Ogni attrezzu scarica o compila torna ciò ch'ellu li ci vole a prossima volta; nunda d'installatu ùn si rompe.",
   "diskTitleLibraryCaches": "Cache di l'altre appiecazioni",
   "diskWhatLibraryCaches": "Schedarii chì ogni appiecazione tene in u so cartulare di cache per parte è caricà più prestu — navigatori, magazini di ghjochi, editori di codice. Quelli d'Apple ùn sò micca tuccati.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "fermanu circa {time}",
   "jobEndUnknown": "fine ùn cunnisciuta ancu",
   "jobThenAbout": "dopu circa {time}",
+  "jobStartsAbout": "principia trà circa {time}",
   "jobsOtherNote": "nisuna cunversazione l'hà lanciati",
   "jobsIdleChats": "Cunversazioni inattive: {names}",
   "firstPut": "Mette prima",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Discu pienu in circa {time}",
   "alertDiskFillingWriter": "U prugramma chì scrive di più hè {program}: {size} in l'ultimu minutu.",
   "alertDiskFillingNobody": "Nisun prugramma in anda avà hà scrittu tantu, dunque mette i travagli in pausa forse ùn basta micca. {system} ùn mostra micca ciò chì scrivenu i so servizii.",
+  "alertDiskFillingPageFile": "A memoria hè corta : Windows hà ingrandatu di {size} u so schedariu di paginazione nant’à stu discu in l’ultima minuta. Compie un travagliu l’impedisce di cresce di più ; mettelu in pausa, nò.",
+  "alertDiskFillingMemory": "A memoria hè corta : {system} n’hà spustatu {size} nant’à stu discu in l’ultima minuta. Compie un travagliu rende u locu ; mettelu in pausa, nò.",
   "workPausedHolds": "in pausa; a so memoria di {size} ferma occupata finu à a fine",
   "diskTitleCrashSymbols": "Simbuli d'arrestu di macOS",
   "diskWhatCrashSymbols": "I nomi di funzioni chì macOS cunserva per ch'è i raporti d'arrestu si possinu leghje. Quandu stu depositu hè pienu, ogni arrestu novu u copia sanu sanu è pò empie u discu per qualchì minutu.",
-  "diskCostCrashSymbols": "Squassatu per sempre. macOS crea torna ciò chì li ci vole; i vechji raporti d'arrestu ponu firmà senza nomi di funzioni."
+  "diskCostCrashSymbols": "Squassatu per sempre. macOS crea torna ciò chì li ci vole; i vechji raporti d'arrestu ponu firmà senza nomi di funzioni.",
+  "cardDiskClearing": "Cresce sempre: macOS sguassa i vechji fugliali timpurarii."
 }

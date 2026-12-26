@@ -496,6 +496,8 @@
   "settingsGraphite": "Graphite (pogisa)",
   "settingsGlass": "Tioata (Apple)",
   "settingsAppearance": "Foliga",
+  "settingsGlassWindows": "Tioata",
+  "settingsThemeNoteWindows": "E fa’aali nenefu e le Tioata mea o i tua o lenei fa’amalama. E natia e le Graphite.",
   "settingsThemeNote": "Le faʻamalama o {app}: o Graphite e le susulu mai ma e pogisa pea; o Tioata e faʻaaogā le mea tioata a Apple ma mulimuli i le tulaga malamalama pe pogisa. O le vaʻaiga laititi i le pa mīnu e Tioata pea.",
   "settingsMenuBar": "Pa mīnu",
   "settingsMenuBarNow": "Pa mīnu nei: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "O lomiga Unreal Engine na faʻapipiʻi e le Epic Games Launcher, e tofu ma le fia sefulu GB.",
   "diskCostUnrealEngines": "O galuega na faia i lea lomiga o le a lē toe matala seʻia toe faʻapipiʻi e le Launcher. E toe aveese foʻi e le app {app} mai le lisi a le Launcher.",
   "diskTitleDevCaches": "Cache o meafaigaluega a tagata atinaʻe",
-  "diskWhatDevCaches": "O afifi ma faila fau e teu e Gradle, Cargo, Go, uv, afifi Swift ma le Epic Games Launcher ina ia vave ai le galuega.",
+  "diskWhatDevCaches": "O afifi ma faila fau e teu e Gradle, Cargo, Go, uv, Simulator, afifi Swift ma le Epic Games Launcher ina ia vave ai le galuega.",
   "diskCostDevCaches": "O meafaigaluega taʻitasi e toe sii mai pe toe fau mea e manaʻomia i le isi taimi; e leai se mea ua faʻapipiʻi e malepe.",
   "diskTitleLibraryCaches": "Cache o isi app",
   "diskWhatLibraryCaches": "O faila e teu e app taʻitasi i lana lava faila cache ina ia vave ona amata ma uta — browser, faleoloa taʻaloga, faʻatonu code. E lē paʻia cache a Apple lava ia.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "pe tusa ma le {time} o totoe",
   "jobEndUnknown": "e leʻi iloa le faaiʻuga",
   "jobThenAbout": "ona tusa lea ma le {time}",
+  "jobStartsAbout": "e amata i le tusa ma le {time}",
   "jobsOtherNote": "e leai se talanoaga na amataina nei mea",
   "jobsIdleChats": "Talanoaga o paie: {names}",
   "firstPut": "Tuʻu muamua",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "O le a tumu le tisiki i le tusa ma le {time}",
   "alertDiskFillingWriter": "O {program} e sili ona tele o loʻo tusia: {size} i le minute talu ai.",
   "alertDiskFillingNobody": "E leai se polokalama o loʻo taʻavale nei na tusia se aofaʻi faapena, o lea atonu e le taofia i le taofiga o galuega. E le faʻaalia e {system} mea o loʻo tusia e ana lava auaunaga.",
+  "alertDiskFillingPageFile": "Ua le lava le manatua: na fa’alāpo’a e Windows lana faila itulau i lenei tisiki i le {size} i le minute ua tuana’i. O le fa’ai’uina o se galuega e taofia ai lona toe tupu; e leai pe a taofi mo sina taimi.",
+  "alertDiskFillingMemory": "Ua le lava le manatua: na ave e {system} le {size} i lenei tisiki i le minute ua tuana’i. O le fa’ai’uina o se galuega e toe maua ai le avanoa; e leai pe a taofi mo sina taimi.",
   "workPausedHolds": "taofi; e faʻaaogaina pea lona manatua e {size} seʻia uma",
   "diskTitleCrashSymbols": "Faʻailoga paʻu a macOS",
   "diskWhatCrashSymbols": "O igoa o galuega a polokalame e teu e macOS ina ia mafai ona faitau lipoti o paʻu. A tumu lenei teuga, e kopi atoa e paʻu fou taʻitasi ma e mafai ona tumu ai le tisiki mo ni nai minute.",
-  "diskCostCrashSymbols": "Soloia e faʻavavau. E toe faia e macOS mea e manaʻomia; atonu e tumau lipoti tuai o paʻu e aunoa ma igoa o galuega."
+  "diskCostCrashSymbols": "Soloia e faʻavavau. E toe faia e macOS mea e manaʻomia; atonu e tumau lipoti tuai o paʻu e aunoa ma igoa o galuega.",
+  "cardDiskClearing": "O loo siʻitia pea: o loo tapē e macOS faila tuai e le tumau."
 }

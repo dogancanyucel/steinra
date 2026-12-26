@@ -496,6 +496,8 @@
   "settingsGraphite": "Graifít (dorcha)",
   "settingsGlass": "Gloine (Apple)",
   "settingsAppearance": "Cuma",
+  "settingsGlassWindows": "Gloine",
+  "settingsThemeNoteWindows": "Taispeánann Gloine go doiléir a bhfuil taobh thiar den fhuinneog seo. Folaíonn Graifít é.",
   "settingsThemeNote": "Fuinneog {app}: tá Graifít teimhneach agus dorcha i gcónaí; úsáideann Gloine ábhar tréshoilseach Apple agus leanann sí an mód geal nó dorcha. Is Gloine é réamhamharc an bharra roghchláir i gcónaí.",
   "settingsMenuBar": "Barra roghchláir",
   "settingsMenuBarNow": "An barra roghchláir anois: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Leaganacha Unreal Engine a shuiteáil Epic Games Launcher, na deicheanna GB an ceann.",
   "diskCostUnrealEngines": "Ní osclóidh tionscadail a rinneadh leis an leagan sin go dtí go suiteálann an Launcher arís é. Baineann {app} é de liosta an Launcher freisin.",
   "diskTitleDevCaches": "Taiscí uirlisí forbróra",
-  "diskWhatDevCaches": "Pacáistí agus comhaid tógála a choinníonn Gradle, Cargo, Go, uv, pacáistí Swift agus Epic Games Launcher chun obair níos tapúla.",
+  "diskWhatDevCaches": "Pacáistí agus comhaid tógála a choinníonn Gradle, Cargo, Go, uv, Simulator, pacáistí Swift agus Epic Games Launcher chun obair níos tapúla.",
   "diskCostDevCaches": "Íoslódálann nó tógann gach uirlis arís an rud a theastaíonn uaithi an chéad uair eile; ní bhristear aon rud suiteáilte.",
   "diskTitleLibraryCaches": "Taiscí aipeanna eile",
   "diskWhatLibraryCaches": "Comhaid a choinníonn gach aip ina fillteán taisce féin chun tosú agus lódáil níos tapúla — brabhsálaithe, siopaí cluichí, eagarthóirí cóid. Ní bhaintear le taiscí Apple féin.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "thart ar {time} fágtha",
   "jobEndUnknown": "níl an deireadh ar eolas fós",
   "jobThenAbout": "ansin thart ar {time}",
+  "jobStartsAbout": "tosóidh i gceann thart ar {time}",
   "jobsOtherNote": "níor thosaigh aon chomhrá iad seo",
   "jobsIdleChats": "Comhráite díomhaoin: {names}",
   "firstPut": "Cuir ar dtús",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Beidh an diosca lán i gceann thart ar {time}",
   "alertDiskFillingWriter": "Is é {program} is mó atá ag scríobh: {size} sa nóiméad deireanach.",
   "alertDiskFillingNobody": "Níor scríobh aon chlár atá ag rith anois an méid sin, mar sin b'fhéidir nach stopfaidh sé má chuirtear jabanna ar sos. Ní thaispeánann {system} cad a scríobhann a sheirbhísí féin.",
+  "alertDiskFillingPageFile": "Tá an chuimhne gann: rinne Windows a chomhad leathanaigh ar an diosca seo {size} níos mó sa nóiméad deireanach. Cuireann críochnú poist cosc ar a thuilleadh fáis; ní chuireann cur ar sos.",
+  "alertDiskFillingMemory": "Tá an chuimhne gann: bhog {system} {size} di chuig an diosca seo sa nóiméad deireanach. Tugann críochnú poist an spás ar ais; ní thugann cur ar sos.",
   "workPausedHolds": "ar sos; fanann {size} dá chuimhne in úsáid go dtí go gcríochnaíonn sé",
   "diskTitleCrashSymbols": "Siombailí tuairteála macOS",
   "diskWhatCrashSymbols": "Ainmneacha na bhfeidhmeanna a choinníonn macOS ionas gur féidir tuairiscí tuairteála a léamh. Nuair a bhíonn an stór seo lán, cóipeálann gach tuairt nua é ar fad agus d'fhéadfadh sí an diosca a líonadh ar feadh roinnt nóiméad.",
-  "diskCostCrashSymbols": "Scriostar go buan é. Cruthaíonn macOS arís a bhfuil uaidh; d'fhéadfadh seantuairiscí tuairteála fanacht gan ainmneacha feidhmeanna."
+  "diskCostCrashSymbols": "Scriostar go buan é. Cruthaíonn macOS arís a bhfuil uaidh; d'fhéadfadh seantuairiscí tuairteála fanacht gan ainmneacha feidhmeanna.",
+  "cardDiskClearing": "Ag méadú fós: tá macOS ag glanadh seanchomhad sealadach."
 }

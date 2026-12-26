@@ -496,6 +496,8 @@
   "settingsGraphite": "Graphit (dunkel)",
   "settingsGlass": "Glas (Apple)",
   "settingsAppearance": "Erscheinungsbild",
+  "settingsGlassWindows": "Glas",
+  "settingsThemeNoteWindows": "Glas lässt durchscheinen, was hinter diesem Fenster liegt, unscharf. Graphit verdeckt es.",
   "settingsThemeNote": "Das Fenster von {app}: Graphit ist deckend und immer dunkel; Glas nutzt das durchscheinende Material von Apple und folgt dem hellen oder dunklen Modus. Die Vorschau der Menüleiste ist immer Glas.",
   "settingsMenuBar": "Menüleiste",
   "settingsMenuBarNow": "Menüleiste gerade: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Unreal Engine-Versionen, die der Epic Games Launcher installiert hat, jede mehrere Dutzend GB.",
   "diskCostUnrealEngines": "Projekte aus dieser Version öffnen sich erst wieder, wenn der Launcher sie neu installiert. {app} nimmt sie auch aus der Liste des Launchers.",
   "diskTitleDevCaches": "Caches von Entwicklerwerkzeugen",
-  "diskWhatDevCaches": "Pakete und Build-Dateien, die Gradle, Cargo, Go, uv, Swift-Pakete und der Epic Games Launcher behalten, um schneller zu arbeiten.",
+  "diskWhatDevCaches": "Pakete und Build-Dateien, die Gradle, Cargo, Go, uv, Simulator, Swift-Pakete und der Epic Games Launcher behalten, um schneller zu arbeiten.",
   "diskCostDevCaches": "Jedes Werkzeug lädt oder baut beim nächsten Mal neu, was es braucht; nichts Installiertes geht kaputt.",
   "diskTitleLibraryCaches": "Caches anderer Apps",
   "diskWhatLibraryCaches": "Dateien, die jede App in ihrem eigenen Cache-Ordner behält, um schneller zu starten und zu laden — Browser, Spiele-Stores, Code-Editoren. Die von Apple selbst bleiben unberührt.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "noch etwa {time}",
   "jobEndUnknown": "Ende noch nicht bekannt",
   "jobThenAbout": "dann etwa {time}",
+  "jobStartsAbout": "startet in etwa {time}",
   "jobsOtherNote": "von keinem Chat gestartet",
   "jobsIdleChats": "Untätige Chats: {names}",
   "firstPut": "Vorziehen",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Volume in etwa {time} voll",
   "alertDiskFillingWriter": "Am meisten schreibt {program}: {size} in der letzten Minute.",
   "alertDiskFillingNobody": "Kein gerade laufendes Programm hat so viel geschrieben, darum hält das Pausieren von Aufgaben es vielleicht nicht auf. {system} zeigt nicht, was die eigenen Dienste schreiben.",
+  "alertDiskFillingPageFile": "Der Arbeitsspeicher reicht nicht: Windows hat seine Auslagerungsdatei auf dieser Festplatte in der letzten Minute um {size} vergrößert. Eine Aufgabe zu beenden verhindert, dass sie weiter wächst, sie zu pausieren nicht.",
+  "alertDiskFillingMemory": "Der Arbeitsspeicher reicht nicht: {system} hat in der letzten Minute {size} davon auf diese Festplatte ausgelagert. Eine Aufgabe zu beenden gibt den Platz zurück, sie zu pausieren nicht.",
   "workPausedHolds": "pausiert; {size} Speicher bleiben belegt, bis die Aufgabe endet",
   "diskTitleCrashSymbols": "Absturzsymbole von macOS",
   "diskWhatCrashSymbols": "Die Funktionsnamen, die macOS aufbewahrt, damit Absturzberichte lesbar sind. Ist dieser Speicher voll, kopiert jeder neue Absturz ihn komplett und kann das Volume für einige Minuten füllen.",
-  "diskCostCrashSymbols": "Endgültig gelöscht. macOS legt wieder an, was es braucht; alte Absturzberichte bleiben eventuell ohne Funktionsnamen."
+  "diskCostCrashSymbols": "Endgültig gelöscht. macOS legt wieder an, was es braucht; alte Absturzberichte bleiben eventuell ohne Funktionsnamen.",
+  "cardDiskClearing": "Steigt noch: macOS löscht alte temporäre Dateien."
 }

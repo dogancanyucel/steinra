@@ -286,7 +286,7 @@ let reportAutoInbox = ReportAutoInbox()
 
 extension AlertKind {
     /// The Mac's colours: a test cyan, the disk, a leak and a long memory wait amber, the rest red.
-    var colour: UInt32 { self == .selftest ? Rog.charge : (self == .disk || self == .leak || self == .memoryWait ? Ink.amber : Ink.red) }
+    var colour: UInt32 { self == .selftest ? Graphite.accent : (self == .disk || self == .leak || self == .memoryWait ? Ink.amber : Ink.red) }
 }
 
 /// A label at the left, a value at the right and a dim note before it: the Mac's report `line`.
@@ -307,7 +307,7 @@ private func reportLine(_ p: Painter, _ a: String, _ b: String, _ c: String, x: 
     let labelH = max(20, wrappedHeight(p.context, a, p.f(size, FW_NORMAL), width: labelW * p.k) / p.k)
     if draw {
         p.text(b, p.box(x + w - valueW, y, valueW, 20), 13, FW_SEMIBOLD, Ink.white, DT_RIGHT | DT_VCENTER)
-        if !c.isEmpty { p.text(c, p.box(x + w - valueW - noteW, y, noteW - 6, 20), 11, FW_NORMAL, Ink.dim, DT_RIGHT | DT_VCENTER) }
+        if !c.isEmpty { p.text(c, p.box(x + w - valueW - noteW, y, noteW - 6, 20), 11, FW_NORMAL, Graphite.dim, DT_RIGHT | DT_VCENTER) }
         drawWrapped(p.context, a, p.f(size, FW_NORMAL), p.box(x, y, labelW, labelH), Ink.white)
     }
     return labelH + 2
@@ -365,10 +365,10 @@ func drawReport(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     parts.append(Drawn(box: save, target: .reportSave) { saveTitle })
     parts.append(Drawn(box: refresh, target: .reportRefresh) { refreshTitle })
     p.pageTitle(RailPage.report.title, p.box(pad, y, refresh.x / p.k - p.originX - pad - 12, 34))
-    y += 38 + Painter.titleSlash
+    y += 38
     let subtitle = tf(.reportPageSubtitleWindows, ["app": ThisApp.name])
-    let subtitleH = p.wrapped(subtitle, x: pad, y: y, w: inner, 12, FW_NORMAL, Ink.dim)
-    parts.append(Drawn(box: p.box(pad, pad, inner, 38 + Painter.titleSlash + subtitleH), target: .message) { RailPage.report.title + ", " + subtitle })
+    let subtitleH = p.wrapped(subtitle, x: pad, y: y, w: inner, 12, FW_NORMAL, Graphite.dim)
+    parts.append(Drawn(box: p.box(pad, pad, inner, 38 + subtitleH), target: .message) { RailPage.report.title + ", " + subtitle })
     y += subtitleH + 18
 
     // Notifications are off: the Mac's permission card above the alerts, with Windows' Settings page for them.
@@ -385,14 +385,14 @@ func drawReport(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         let bodyH = wrappedHeight(p.context, body, p.f(12, FW_NORMAL), width: textW * p.k) / p.k
         let h = 16 + titleH + 4 + bodyH + 16
         let box = p.box(pad, y, inner, h)
-        // The card first: since the ROG look (T88) it is opaque and would hide a button drawn before it.
+        // The card first: it is opaque and would hide a button drawn before it.
         if p.isVisible(box) { p.card(box) }
         let open = p.pill(openTitle, x: pad + inner - 16, y: y + 16, fromRight: true, kind: .plain, draw: p.isVisible(box))
         if p.isVisible(box) {
             drawText(p.context, "\u{E7ED}", p.f(18, FW_NORMAL, Face.icons), p.box(pad + 16, y + 16, 22, 22),
                      DT_CENTER | DT_VCENTER, Ink.amber)  // not words: Segoe Fluent's bell with a slash, the Mac's bell.slash
             p.wrapped(title, x: textX, y: y + 16, w: textW, 14, FW_SEMIBOLD, Ink.white)
-            p.wrapped(body, x: textX, y: y + 16 + titleH + 4, w: textW, 12, FW_NORMAL, Ink.dim)
+            p.wrapped(body, x: textX, y: y + 16 + titleH + 4, w: textW, 12, FW_NORMAL, Graphite.dim)
         }
         parts.append(Drawn(box: p.box(pad, y, inner - pillW - 16, h), target: .message) { title + ". " + body })
         parts.append(Drawn(box: open, target: .reportNotifySettings) { openTitle })
@@ -425,14 +425,14 @@ func drawReport(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         p.card(alertsBox)
         p.eyebrow(t(.reportAlertsWeek), x: pad + 16, y: y + 16, room: inner - 32)
         var ay = y + 16 + alertsTitleH + 10
-        if alerts.isEmpty { p.wrapped(none, x: pad + 16, y: ay, w: cardInner, 12, FW_NORMAL, Ink.dim) }
+        if alerts.isEmpty { p.wrapped(none, x: pad + 16, y: ay, w: cardInner, 12, FW_NORMAL, Graphite.dim) }
         for row in alertRows {
             p.canvas.fillRounded(p.box(pad + 16 + 6, ay + 5, 8, 8), radius: 4 * p.k, row.colour, alpha: 1)
             let timeW = p.width(row.time, 11, FW_NORMAL) + 2
-            p.text(row.time, p.box(pad + inner - 16 - timeW, ay, timeW, 18), 11, FW_NORMAL, Ink.dim, DT_RIGHT | DT_VCENTER)
+            p.text(row.time, p.box(pad + inner - 16 - timeW, ay, timeW, 18), 11, FW_NORMAL, Graphite.dim, DT_RIGHT | DT_VCENTER)
             let textX = pad + 16 + 30, textW = cardInner - 30 - timeW - 12
             p.wrapped(row.title, x: textX, y: ay, w: textW, 13, FW_SEMIBOLD, Ink.white)
-            p.wrapped(row.body, x: textX, y: ay + row.titleH, w: textW, 12, FW_NORMAL, Ink.dim)
+            p.wrapped(row.body, x: textX, y: ay + row.titleH, w: textW, 12, FW_NORMAL, Graphite.dim)
             ay += row.h
         }
     }
@@ -452,7 +452,7 @@ func drawReport(_ p: Painter, width: Double) -> (Double, [Drawn]) {
 
     let weekLine = tf(.reportWeekLine, ["week": WeeklyReport.weekID(r.to), "recorded": Format.minutes(r.minutes),
                                         "total": Format.duration(Double(WeeklyReport.windowDays) * 86_400)])
-    p.text(weekLine, p.box(pad, y, inner, 18), 12, FW_NORMAL, Ink.dim)
+    p.text(weekLine, p.box(pad, y, inner, 18), 12, FW_NORMAL, Graphite.dim)
     parts.append(Drawn(box: p.box(pad, y, inner, 18), target: .message) { weekLine })
     y += 18 + 12
     if let earlier = reportEarlier {
@@ -468,7 +468,7 @@ func drawReport(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     // Three tiles: the Mac's four less Swap, which Windows does not record. No minute read yet is "-", never
     // "0 min": nothing recorded is not a calm week.
     let tiles: [(String, String, UInt32)] = [
-        (gbText(r.memory.p95UsedGB), t(.reportTileMemory), Rog.warm),
+        (gbText(r.memory.p95UsedGB), t(.reportTileMemory), Graphite.accent),
         (r.memory.pressureMinutes == 0 ? "\u{2014}" : Format.minutes(r.memory.redMinutes), t(.reportTilePressure), Ink.red),
         (r.disk.freeGB.map { Format.gigabytes($0, digits: 0) } ?? "\u{2014}", t(.reportTileDiskFree), Ink.green),
     ]
@@ -478,7 +478,7 @@ func drawReport(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         if p.isVisible(b) {
             p.card(b)
             p.fitted(tile.0, p.box(pad + Double(index) * (tileW + gap) + 16, y + 12, tileW - 32, 30), 22, FW_BOLD, tile.2)
-            p.text(tile.1, p.box(pad + Double(index) * (tileW + gap) + 16, y + 44, tileW - 32, 18), 11, FW_NORMAL, Ink.dim)
+            p.text(tile.1, p.box(pad + Double(index) * (tileW + gap) + 16, y + 44, tileW - 32, 18), 11, FW_NORMAL, Graphite.dim)
         }
         parts.append(Drawn(box: b, target: .card(index)) { labelledText(tile.1, tile.0) })
     }
@@ -509,7 +509,7 @@ func drawReport(_ p: Painter, width: Double) -> (Double, [Drawn]) {
                 var ly = rowTop + 16 + p.eyebrow(c.title, x: x + 16, y: rowTop + 16, room: cardW - 32) + 8
                 if let note = c.note {
                     ly += p.wrapped(note, x: x + 16, y: ly, w: cardW - 32, c.prose ? 13 : 12, FW_NORMAL,
-                                    c.prose ? Ink.white : Ink.dim) + 6
+                                    c.prose ? Ink.white : Graphite.dim) + 6
                 }
                 for line in c.lines {
                     ly += reportLine(p, line.0, line.1, line.2, x: x + 16, y: ly, w: cardW - 32)
@@ -530,8 +530,8 @@ func drawReport(_ p: Painter, width: Double) -> (Double, [Drawn]) {
             (numberText(n + 1) + ". " + i.what(.windows), 13, FW_SEMIBOLD, Ink.white),
             (labelledText(firstCapital(t(.ideaGain)), i.gain), 12, FW_NORMAL, Ink.white),
             (labelledText(firstCapital(t(.ideaCost)), i.cost) + " \u{00B7} " + labelledText(firstCapital(t(.ideaEffort)), i.effort),
-             12, FW_NORMAL, Ink.dim),
-            (labelledText(t(.reportAgainstIt), i.counter(.windows)), 12, FW_NORMAL, Ink.dim),
+             12, FW_NORMAL, Graphite.dim),
+            (labelledText(t(.reportAgainstIt), i.counter(.windows)), 12, FW_NORMAL, Graphite.dim),
         ]
         let chipW = i.recommend ? p.width(t(.reportRecommended), 11, FW_SEMIBOLD) + 20 : 0
         let h = lines.enumerated().reduce(0.0) { sum, e in
@@ -549,7 +549,7 @@ func drawReport(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     if ideasShow {
         p.card(ideasBox)
         p.eyebrow(t(.reportIdeasCard), x: pad + 16, y: y + 16, room: inner - 32)
-        if let empty { p.wrapped(empty, x: pad + 16, y: y + 16 + ideasTitleH + 10, w: inner - 32, 12, FW_NORMAL, Ink.dim) }
+        if let empty { p.wrapped(empty, x: pad + 16, y: y + 16 + ideasTitleH + 10, w: inner - 32, 12, FW_NORMAL, Graphite.dim) }
     }
     parts.append(Drawn(box: p.box(pad, y, inner, 16 + ideasTitleH + 10), target: .message) { t(.reportIdeasCard) + (empty.map { ", " + $0 } ?? "") })
     var iy = y + 16 + ideasTitleH + 10
@@ -560,10 +560,10 @@ func drawReport(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         if ideasShow && p.isVisible(b) {
             let tick = p.box(pad + 16, iy, 18, 18)
             if on {
-                p.canvas.fillCut(tick, cut: 4 * p.k, Rog.accent) { _ in 0.9 }
+                p.canvas.fillRounded(tick, radius: Graphite.tick * p.k, Graphite.accent, alpha: 0.9)
                 drawText(p.context, "\u{E73E}", p.f(12, FW_NORMAL, Face.icons), tick, DT_CENTER | DT_VCENTER, 0x000000)
             } else {
-                p.canvas.strokeCut(tick, cut: 4 * p.k, Ink.white, alpha: 0.45, lineWidth: 1.5 * p.k)
+                p.canvas.strokeRounded(tick, radius: Graphite.tick * p.k, Ink.white, alpha: 0.45, lineWidth: 1.5 * p.k)
             }
             var ly = iy
             for (n, line) in row.lines.enumerated() {
@@ -572,7 +572,7 @@ func drawReport(_ p: Painter, width: Double) -> (Double, [Drawn]) {
                     // The Mac's StateChip after the idea's title.
                     let chip = t(.reportRecommended), chipW = p.width(chip, 11, FW_SEMIBOLD) + 16
                     let chipBox = p.box(ideaTextX + ideaTextW - chipW, ly, chipW, 18)
-                    p.canvas.fillCut(chipBox, cut: Rog.smallCut * p.k, Ink.green) { _ in 0.16 }
+                    p.canvas.fillRounded(chipBox, radius: chipBox.h / 2, Ink.green, alpha: 0.16)
                     drawText(p.context, chip, p.f(11, FW_SEMIBOLD), chipBox, DT_CENTER | DT_VCENTER, Ink.green)
                     w -= chipW + 4
                 }
@@ -590,7 +590,7 @@ func drawReport(_ p: Painter, width: Double) -> (Double, [Drawn]) {
 
     // Why some ideas could not be judged, then the save's line.
     for note in r.notes.map(\.text) {
-        y += p.wrapped(note, x: pad, y: y, w: inner, 12, FW_NORMAL, Ink.dim) + 8
+        y += p.wrapped(note, x: pad, y: y, w: inner, 12, FW_NORMAL, Graphite.dim) + 8
     }
     if let e = reportSaveError {
         let line = tf(.reportNotSaved, ["reason": e])
@@ -605,7 +605,7 @@ func drawReport(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         let shown = DiskFolders.Places.current().map { DiskFolders.shown(path, $0) } ?? path
         let line = tf(.reportSavedTo, ["path": shown])
         let textW = show.x / p.k - p.originX - pad - 12
-        let h = max(28, p.wrapped(line, x: pad, y: y + 6, w: textW, 11, FW_NORMAL, Ink.dim) + 12)
+        let h = max(28, p.wrapped(line, x: pad, y: y + 6, w: textW, 11, FW_NORMAL, Graphite.dim) + 12)
         parts.append(Drawn(box: p.box(pad, y, textW, h), target: .message) { line })
         parts.append(Drawn(box: show, target: .reportShowFile) { showTitle })
         y += h + 8

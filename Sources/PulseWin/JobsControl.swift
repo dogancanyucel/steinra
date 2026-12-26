@@ -213,13 +213,15 @@ func laptopRoom(_ items: [WorkItem]) -> GateReading? {
     // the idle start's cool line and, T116, `Heat`'s lines (the Mac's SoC die rule) alike.
     let recentCPU = history.cpu.suffix(3)
     let cpu = readings.cpu == nil || recentCPU.isEmpty ? nil : recentCPU.reduce(0, +) / Double(recentCPU.count)
-    return .windows(availableRAM: readings.free, pressure: WinWarnings.pressure(readings), gpuBusy: gpu,
+    var room = GateReading.windows(availableRAM: readings.free, pressure: WinWarnings.pressure(readings), gpuBusy: gpu,
                     totalRAM: readings.total,
                     renderRunning: jobMayRender || items.contains { $0.kind == .render && !jobControl.isPaused($0.key) },
                     cpuBusy: cpu, celsius: readings.celsius,
                     // T115 (the Mac's T101): while game mode is on no gate or run-order job starts.
                     // T286: with the conductor off nobody would ease the small job off again, should memory strain.
                     gamerMode: gameModeOn, commitFree: readings.commitFree, takesSmall: conductorOn && WinWarnings.takesSmall(readings, shortAt: memoryShortAt, now: Date()))
+    room.isSpilling = pageFileWatch.isSpilling
+    return room
 }
 
 /// The strip's 2 s timer: while the jobs need a reading (an order, the conductor, a pause: `WinJobs.needsReading`),

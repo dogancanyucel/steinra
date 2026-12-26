@@ -496,6 +496,8 @@
   "settingsGraphite": "Grafite (umwijima)",
   "settingsGlass": "Ikirahuri (Apple)",
   "settingsAppearance": "Isura",
+  "settingsGlassWindows": "Ikirahuri",
+  "settingsThemeNoteWindows": "Ikirahure cyerekana mu buryo butagaragara neza ibiri inyuma y’iri dirishya. Grafite irabihisha.",
   "settingsThemeNote": "Idirishya rya {app}: Grafite ntibonerana kandi ihora ari umwijima; Ikirahuri gikoresha ibikoresho bya Apple bibonerana igice kandi gikurikiza uburyo bw'umucyo cyangwa umwijima. Igaragaza ry'umurongo w'urutonde rihora ari Ikirahuri.",
   "settingsMenuBar": "Umurongo w'urutonde",
   "settingsMenuBarNow": "Umurongo w'urutonde ubu: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Verisiyo za Unreal Engine Epic Games Launcher yashyizeho, buri imwe ifite GB mirongo.",
   "diskCostUnrealEngines": "Imishinga yakozwe n'iyo verisiyo ntizongera gufunguka kugeza Launcher yongeye kuyishyiraho. Porogaramu {app} kandi iyikura ku rutonde rwa Launcher.",
   "diskTitleDevCaches": "Ububiko bw'agateganyo bw'ibikoresho by'abakora porogaramu",
-  "diskWhatDevCaches": "Paki n'amadosiye yo kubaka Gradle, Cargo, Go, uv, paki za Swift na Epic Games Launcher bibika kugira ngo bikore vuba.",
+  "diskWhatDevCaches": "Paki n'amadosiye yo kubaka Gradle, Cargo, Go, uv, Simulator, paki za Swift na Epic Games Launcher bibika kugira ngo bikore vuba.",
   "diskCostDevCaches": "Buri gikoresho cyongera gukurura cyangwa kubaka ibyo gikeneye ubutaha; nta kintu cyashyizweho kizangirika.",
   "diskTitleLibraryCaches": "Ububiko bw'agateganyo bw'izindi porogaramu",
   "diskWhatLibraryCaches": "Amadosiye buri porogaramu ibika mu bubiko bwayo bw'agateganyo kugira ngo itangire kandi ifunguke vuba — mushakisha, amaduka y'imikino, porogaramu zandika kode. Ibya Apple ubwayo ntibikorwaho.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "hasigaye nka {time}",
   "jobEndUnknown": "iherezo ntiriramenyekana",
   "jobThenAbout": "hanyuma nka {time}",
+  "jobStartsAbout": "itangira mu gihe cya {time}",
   "jobsOtherNote": "nta kiganiro cyatangije ibi",
   "jobsIdleChats": "Ibiganiro bidakora: {names}",
   "firstPut": "Shyira imbere",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Disiki izuzura mu gihe cya {time}",
   "alertDiskFillingWriter": "Porogaramu yandika cyane ni {program}: {size} mu munota ushize.",
   "alertDiskFillingNobody": "Nta porogaramu iri gukora ubu yanditse bingana bityo, bityo guhagarika akazi by'agateganyo bishobora kutabihagarika. {system} ntiyerekana ibyo serivisi zayo zandika.",
+  "alertDiskFillingPageFile": "Ububiko ntibuhagije: Windows yongereye dosiye yayo y'amapaji kuri iyi disiki ho {size} mu munota ushize. Kurangiza akazi biyibuza gukomeza gukura; kugahagarika by’agateganyo ntibiyibuza.",
+  "alertDiskFillingMemory": "Ububiko ntibuhagije: {system} yimuriye {size} kuri iyi disiki mu munota ushize. Kurangiza akazi bisubiza umwanya; kugahagarika by’agateganyo ntibiwusubiza.",
   "workPausedHolds": "byahagaritswe; ububiko bwabyo bwa {size} bukomeza gukoreshwa kugeza birangiye",
   "diskTitleCrashSymbols": "Ibimenyetso by'impanuka bya macOS",
   "diskWhatCrashSymbols": "Amazina y'imikorere ya porogaramu macOS ibika kugira ngo raporo z'impanuka zisomeke. Iyo ububiko bwuzuye, buri mpanuka nshya ibukoporora bwose kandi ishobora kuzuza disiki mu minota mike.",
-  "diskCostCrashSymbols": "Bisibwa burundu. macOS yongera gukora ibyo ikeneye; raporo z'impanuka zishaje zishobora kuguma zidafite amazina y'imikorere."
+  "diskCostCrashSymbols": "Bisibwa burundu. macOS yongera gukora ibyo ikeneye; raporo z'impanuka zishaje zishobora kuguma zidafite amazina y'imikorere.",
+  "cardDiskClearing": "Biracyiyongera: macOS irimo gusiba amadosiye y'agateganyo ashaje."
 }

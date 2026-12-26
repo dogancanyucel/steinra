@@ -1,7 +1,5 @@
 // The Mac's Settings page on Windows (T60's page; DECISIONS "T51 Settings on Windows"): a column of cards no wider than
-// 640 pt - the language, what the strip's label shows, easing off jobs when memory is red and the sound at a job's end (T89's Look or Economy
-// card was cancelled with every animation, T91). The Mac's Appearance card is left out: Windows draws one look
-// (DECISIONS 2026-11-22, T88).
+// 640 pt - the look (Graphite or Glass, T324), the language, what the strip's label shows, easing off jobs when memory is red, the sound at a job's end and Steinra's own updates.
 import PulseCore
 import PulseText
 import PulseWinProbes
@@ -39,13 +37,49 @@ func drawSettings(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     let pad = 24.0, w = min(width - 2 * pad, 640)
     var y = pad
     p.pageTitle(RailPage.settings.title, p.box(pad, y, w, 34))
-    y += 34 + 18 + Painter.titleSlash
+    y += 34 + 18
+    y = drawChoiceCard(p, x: pad, y: y, w: w, title: t(.settingsAppearance), names: WindowLook.allCases.map(\.title), picked: WindowLook.allCases.firstIndex(of: windowLook),
+                       note: t(.settingsThemeNoteWindows), parts: &parts) { .windowLook($0) } + 14
     y = drawLanguageCard(p, x: pad, y: y, w: w, parts: &parts) + 14
     y = drawLabelCard(p, x: pad, y: y, w: w, parts: &parts) + 14
     y = drawConductorSwitch(p, x: pad, y: y, w: w, parts: &parts) + 14
     y = drawJobSoundCard(p, x: pad, y: y, w: w, parts: &parts) + 14
     y = drawSelfUpdate(p, x: pad, y: y, w: w, parts: &parts)
     return (y + pad, parts)
+}
+
+func pickWindowLook(_ index: Int) {
+    guard WindowLook.allCases.indices.contains(index), WindowLook.allCases[index] != windowLook else { return }
+    windowLook = WindowLook.allCases[index]
+    Settings.write(WindowLook.key, windowLook.rawValue)
+    guard let mainWindow else { return }
+    makeMainGlass(mainWindow)
+    InvalidateRect(mainWindow, nil, false)
+}
+
+/// A card with a few choices, the one in force on the accent's wash, as many beside each other as every one of them has room for, and what they do under them.
+func drawChoiceCard(_ p: Painter, x: Double, y: Double, w: Double, title: String, names: [String], picked: Int?, note: String, parts: inout [Drawn], target: (Int) -> MainTarget) -> Double {
+    let inner = w - 32, gap = 8.0, cellH = 28.0
+    let widest = (names.map { p.width($0, 12, FW_SEMIBOLD) }.max() ?? 0) + 24 + 4
+    func cell(_ columns: Int) -> Double { (inner - Double(columns - 1) * gap) / Double(columns) }
+    let columns = [4, 2].first { $0 <= names.count && cell($0) >= widest } ?? 1
+    let cellW = cell(columns), lines = (names.count + columns - 1) / columns
+    let titleH = max(20, wrappedHeight(p.context, title, p.f(13, FW_SEMIBOLD), width: inner * p.k) / p.k), noteH = wrappedHeight(p.context, note, p.f(11, FW_NORMAL), width: inner * p.k) / p.k
+    let gridH = Double(lines) * (cellH + 6) - 6, h = 14 + titleH + 10 + gridH + 10 + noteH + 14, card = p.box(x, y, w, h), shows = p.isVisible(card)
+    if shows {
+        p.card(card)
+        drawWrapped(p.context, title, p.f(13, FW_SEMIBOLD), p.box(x + 16, y + 14, inner, titleH), Ink.white)
+    }
+    let top = y + 14 + titleH + 10
+    for (index, name) in names.enumerated() {
+        let on = index == picked
+        let b = p.box(x + 16 + Double(index % columns) * (cellW + gap), top + Double(index / columns) * (cellH + 6), cellW, cellH)
+        if p.isVisible(b) { p.choice(name, b, on: on) }
+        parts.append(Drawn(box: b, target: target(index)) { [title, name, t(on ? .commonSelected : .commonNotSelected)].joined(separator: ", ") })
+    }
+    if shows { p.wrapped(note, x: x + 16, y: top + gridH + 10, w: inner, 11, FW_NORMAL, Graphite.dim) }
+    parts.append(Drawn(box: p.box(x + 16, top + gridH + 10, inner, noteH), target: .message) { note })
+    return y + h
 }
 
 /// "Language" with the choice in force as a button; pressed, the card lists every choice, the one in force in cyan.
@@ -72,11 +106,10 @@ private func drawLanguageCard(_ p: Painter, x: Double, y: Double, w: Double, par
     let buttonW = min(p.width(current, 12, FW_SEMIBOLD) + 28 + 18, inner - titleW - 12)
     let button = p.box(x + w - 16 - buttonW, y + 14, buttonW, 28)
     if p.isVisible(button) {
-        p.canvas.fillCut(button, cut: Rog.smallCut * p.k, Ink.white) { _ in 0.08 }
-        p.canvas.strokeCut(button, cut: Rog.smallCut * p.k, Ink.white, alpha: 0.18, lineWidth: 1 * p.k)
+        p.canvas.plain(button, corner: Graphite.control, k: p.k)
         p.text(current, p.box(x + w - 16 - buttonW + 14, y + 14, buttonW - 28 - 14, 28), 12, FW_SEMIBOLD, Ink.white)
         drawText(p.context, languageListOpen ? "\u{E70E}" : "\u{E70D}", p.f(10, FW_NORMAL, Face.icons),
-                 p.box(x + w - 16 - 30, y + 14, 18, 28), DT_CENTER | DT_VCENTER, Ink.dim)
+                 p.box(x + w - 16 - 30, y + 14, 18, 28), DT_CENTER | DT_VCENTER, Graphite.dim)
     }
     parts.append(Drawn(box: button, target: .languageMenu) { title + ": " + current })
 
@@ -122,9 +155,8 @@ private func drawLabelCard(_ p: Painter, x: Double, y: Double, w: Double, parts:
         let on = labelItems.contains(item)
         let b = p.box(x + 16 + Double(index) * (chipW + 6), top, chipW, 26)
         if p.isVisible(b) {
-            p.canvas.fillCut(b, cut: Rog.smallCut * p.k, on ? Rog.accent : Ink.white) { _ in on ? 0.14 : 0.04 }
-            p.canvas.strokeCut(b, cut: Rog.smallCut * p.k, on ? Rog.accent : Ink.white, alpha: on ? 0.45 : 0.15, lineWidth: 1 * p.k)
-            p.fitted(item.title, b, 12, FW_SEMIBOLD, on ? Rog.warm : Ink.dim, DT_CENTER | DT_VCENTER)
+            if on { p.canvas.picked(b, corner: Graphite.control, k: p.k) } else { p.canvas.plain(b, corner: Graphite.control, k: p.k) }
+            p.fitted(item.title, b, 12, FW_SEMIBOLD, on ? Graphite.accent : Graphite.dim, DT_CENTER | DT_VCENTER)
         }
         parts.append(Drawn(box: b, target: .labelChip(index)) {
             item.title + ", " + t(on ? .commonSelected : .commonNotSelected)
@@ -143,7 +175,7 @@ private func drawLabelCard(_ p: Painter, x: Double, y: Double, w: Double, parts:
     }
     parts.append(Drawn(box: bar, target: .message) { tf(.settingsTopBarNowWindows, ["label": menuLabel.spoken(for: .windows)]) })
     top += labelH + 10
-    if shows { p.wrapped(note, x: x + 16, y: top, w: inner, 11, FW_NORMAL, Ink.dim) }
+    if shows { p.wrapped(note, x: x + 16, y: top, w: inner, 11, FW_NORMAL, Graphite.dim) }
     return y + h
 }
 

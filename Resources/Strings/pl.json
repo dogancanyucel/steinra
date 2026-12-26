@@ -496,6 +496,8 @@
   "settingsGraphite": "Grafit (ciemny)",
   "settingsGlass": "Szkło (Apple)",
   "settingsAppearance": "Wygląd",
+  "settingsGlassWindows": "Szkło",
+  "settingsThemeNoteWindows": "Szkło pokazuje w rozmyciu to, co jest za tym oknem. Grafit to zasłania.",
   "settingsThemeNote": "Okno aplikacji {app}: Grafit jest nieprzezroczysty i zawsze ciemny; Szkło używa półprzezroczystego materiału Apple i podąża za trybem jasnym lub ciemnym. Podgląd na pasku menu zawsze ma styl Szkło.",
   "settingsMenuBar": "Pasek menu",
   "settingsMenuBarNow": "Pasek menu teraz: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Wersje Unreal Engine zainstalowane przez Epic Games Launcher, każda po kilkadziesiąt GB.",
   "diskCostUnrealEngines": "Projekty utworzone w tej wersji nie otworzą się, dopóki Launcher nie zainstaluje jej ponownie. {app} usuwa ją też z listy w Launcherze.",
   "diskTitleDevCaches": "Pamięci podręczne narzędzi programistycznych",
-  "diskWhatDevCaches": "Pakiety i pliki kompilacji, które Gradle, Cargo, Go, uv, pakiety Swift i Epic Games Launcher przechowują, by działać szybciej.",
+  "diskWhatDevCaches": "Pakiety i pliki kompilacji, które Gradle, Cargo, Go, uv, Simulator, pakiety Swift i Epic Games Launcher przechowują, by działać szybciej.",
   "diskCostDevCaches": "Następnym razem każde narzędzie ponownie pobierze lub zbuduje to, czego potrzebuje; nic zainstalowanego się nie zepsuje.",
   "diskTitleLibraryCaches": "Pamięci podręczne innych aplikacji",
   "diskWhatLibraryCaches": "Pliki, które każda aplikacja trzyma we własnym folderze pamięci podręcznej, by szybciej się uruchamiać i wczytywać — przeglądarki, sklepy z grami, edytory kodu. Pamięci podręczne samego Apple pozostają nietknięte.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "pozostało ok. {time}",
   "jobEndUnknown": "koniec jeszcze nieznany",
   "jobThenAbout": "potem ok. {time}",
+  "jobStartsAbout": "zacznie się za około {time}",
   "jobsOtherNote": "nie uruchomił ich żaden czat",
   "jobsIdleChats": "Bezczynne czaty: {names}",
   "firstPut": "Daj pierwszeństwo",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Dysk zapełni się za ok. {time}",
   "alertDiskFillingWriter": "Najwięcej zapisuje {program}: {size} w ostatniej minucie.",
   "alertDiskFillingNobody": "Żaden działający teraz program nie zapisał aż tyle, więc wstrzymanie zadań może tego nie zatrzymać. {system} nie pokazuje, co zapisują jego własne usługi.",
+  "alertDiskFillingPageFile": "Brakuje pamięci: Windows w ostatniej minucie powiększył swój plik stronicowania na tym dysku o {size}. Zakończenie zadania zapobiega jego dalszemu wzrostowi, wstrzymanie nie.",
+  "alertDiskFillingMemory": "Brakuje pamięci: {system} w ostatniej minucie przeniósł {size} na ten dysk. Zakończenie zadania zwraca miejsce, wstrzymanie nie.",
   "workPausedHolds": "wstrzymane; pamięć ({size}) pozostaje zajęta do końca zadania",
   "diskTitleCrashSymbols": "Symbole awarii macOS",
   "diskWhatCrashSymbols": "Nazwy funkcji, które macOS przechowuje, aby dało się czytać raporty awarii. Gdy ten magazyn jest pełny, każda nowa awaria kopiuje go w całości i może na kilka minut zapełnić dysk.",
-  "diskCostCrashSymbols": "Usuwane na zawsze. macOS ponownie tworzy to, czego potrzebuje; stare raporty awarii mogą pozostać bez nazw funkcji."
+  "diskCostCrashSymbols": "Usuwane na zawsze. macOS ponownie tworzy to, czego potrzebuje; stare raporty awarii mogą pozostać bez nazw funkcji.",
+  "cardDiskClearing": "Jeszcze rośnie: macOS usuwa stare pliki tymczasowe."
 }

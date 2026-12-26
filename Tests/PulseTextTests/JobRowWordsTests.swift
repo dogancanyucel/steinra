@@ -130,4 +130,14 @@ import Testing
         func at(_ s: Double) -> JobRowWords { Self.words(.work(Self.work()), by: Self.times([Self.gate(20)], now: Self.now + s)) }
         #expect(at(0) == at(4) && at(0) != at(64))
     }
+
+    /// T315: a waiting row says when it is likely to start.
+    @Test func aWaitingRowSaysHowSoonItStarts() {
+        func end(_ seconds: Double?) -> String? {
+            var w = GateState.Waiting(id: "w", name: "nobody ran this", place: 1, wait: .memory(need: 5 << 30, available: 6 << 30, startsAt: 9 << 30), folder: "/p")
+            w.expectedAt = seconds.map { Self.now.addingTimeInterval($0) }
+            return Self.words(.waiting(w, place: 1), .waiting).end
+        }
+        #expect(end(330) == "#1 waiting · starts in about 6 min" && end(-20) == "#1 waiting · starts in about 1 min" && end(nil) == "#1 waiting")
+    }
 }

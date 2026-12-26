@@ -43,6 +43,14 @@ nonisolated(unsafe) var gateFirstHeatSince: Date?
 /// first.json was read: the first look takes up what the Steinra before this one kept.
 nonisolated(unsafe) var gateFirstRead = false
 
+/// The most memory each running job has held, by its own process (T318, the Mac's T271 and T316): what one has not taken yet of what it is known to come to is kept for it.
+nonisolated(unsafe) private var gateMost: [Int32: UInt64] = [:]
+private func countGateMemory() {
+    // Before the first look by what the Steinra before this one wrote: nothing was kept for a job that ran on beside its restart.
+    let pids = ((gateState ?? gateFiles.state())?.running ?? []).compactMap(\.pid), now = WorkProbe.inMemory(gateJobs: pids)
+    gateMost = Dictionary(pids.compactMap { pid in [gateMost[pid], now[pid]].compactMap { $0 }.max().map { (pid, $0) } }, uniquingKeysWith: { a, _ in a })
+}
+
 /// What the gate's running jobs used of the processor over the last minute (T269, as on the Mac): while it is full a job waits for one of them that works on it.
 nonisolated(unsafe) var gateRecentUse = Gate.RecentUse()
 
@@ -124,6 +132,7 @@ func lookAtGate(now: Date = Date()) {
     } ?? GateReading(availableRAM: nil, pressure: .unknown, gpuBusy: nil)
     pruneGate(now: now)
     if let jobReadAt { gateRecentUse.take(gateProcessorUse(), at: jobReadAt) }
+    countGateMemory()
     let paused = Set((gateState?.running ?? []).filter { j in
         guard let pid = j.pid else { return false }
         return (jobItems ?? []).contains { $0.pid == pid && jobControl.isPaused($0.key) }
@@ -137,8 +146,8 @@ func lookAtGate(now: Date = Date()) {
                              gpuUse: { gateGPUUse($0, now: now) },
                              cpuOf: { gateRecentUse.most($0) }, typical: { r in gateBook.past.flatMap { PastRuns.middle($0.of(r.name, in: r.folder)) } },
                              held: { r in gateBook.held(r, runs: gateState?.running.contains { $0.id == r.id } ?? false) },
-                             took: { gateBook.took($0) },
-                             placed: order.placed, behind: order.behind, pressed: order.pressed,
+                             mostOf: { gateMost[$0] }, took: { gateBook.took($0) },
+                             placed: order.placed, behind: order.behind, pressed: order.pressed, spilled: pageFileWatch.grown, holds: jobControl.holds(),
                              alive: WorkProbe.alive)
     gateGPUSeen = look.gpuSeen
     gateNearLine = look.nearLine
@@ -153,8 +162,7 @@ func lookAtGate(now: Date = Date()) {
     for job in timedNotices.toTell(look.timed) { raise(TimedNotices.alert(job, now: now)) }
     gateTimedNotices = timedNotices
     for alert in gateMemoryWaitNotices.toTell(look.state.waiting, now: now) { raise(alert) }
-    jobControl.gateLoading = look.running.filter { $0.grantedAt.isWithin(Gate.warmup, of: now) }
-        .map { Gate.Loading(need: $0.request.need, gpu: $0.onGPU) }
+    jobControl.gateLoading = Gate.loading(look.running, now: now)
     sendGateCancels(gateCancels.lookFinished())
     let yielded = first != nil && yieldToFirst(look, now: now)
     // Counted from the look that slowed the others, for as long as the laptop stays hot: 30 s each time would hold it again and again.
@@ -204,7 +212,11 @@ private func gateGPUUse(_ jobs: [String: Int32], now: Date) -> Set<String> {
 
 /// The page shows names, places, reasons and running jobs; the state's time and numbers change on every look.
 private func sameRows(_ a: GateState, _ b: GateState) -> Bool {
-    a.waiting.map { [$0.id, "\($0.place)", GateWords.reason($0.wait) ?? ""] } == b.waiting.map { [$0.id, "\($0.place)", GateWords.reason($0.wait) ?? ""] }
+    func said(_ s: GateState) -> [[String]] {
+        // With how soon it starts, in the minutes its row says (T315).
+        s.waiting.map { w in [w.id, "\(w.place)", GateWords.reason(w.wait) ?? "", w.expectedAt.map { "\(Int(($0.timeIntervalSince(s.time) / 60).rounded(.up)))" } ?? ""] }
+    }
+    return said(a) == said(b)
         && a.running.map(\.id) == b.running.map(\.id)
 }
 

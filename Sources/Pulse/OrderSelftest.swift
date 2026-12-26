@@ -6,12 +6,12 @@ import PulseProbes
 
 /// `--order-selftest`: the run order end to end inside the signed app, on throwaway shells Pulse starts itself — the
 /// agent cannot click inside Pulse. With no room on the Mac, A and B join the order (B must wait paused) and C, started
-/// later, must join the end by itself after 10 s and wait; with room, B and C must run too (T30); red pressure must
+/// later, must join the end by itself after 10 s and wait, or run on where a Claude Code session started it (T313); with room, B and C must run too (T30); red pressure must
 /// pause C, the newest let run; A is stopped (B must be #1 and run), "Resume all" must wake C. The Mac's room is set by
 /// the test (`readingOverride`), so the run does not depend on what else the Mac is doing. Then the conductor (T30) on
 /// two more commands: red slows the newer, then pauses it; the older is never touched; calm undoes both, step by step;
 /// then the same with a hot chip (T94), which holds between the heat lines. Prints one line per check, then quits:
-/// exit 0 when every check held, 3 when none failed but the Mac was too busy to judge the last heat checks. Run it from a terminal or a Claude Code shell: C's `tail` is listed as a command only
+/// exit 0 when every check held, 3 when none failed but the Mac was too busy to judge the last heat checks. Run it from a terminal or a Claude Code shell: C's `wait4path` is listed as a command only
 /// when a shell of yours is above Pulse.
 @MainActor enum OrderSelftest {
     static func run() async -> Int32 {
@@ -44,6 +44,8 @@ import PulseProbes
             WorkControl.Target(key: JobKey(pid: p.processIdentifier, started: ProcessProbe.started(p.processIdentifier)), name: name)
         }
 
+        // A command that does nothing until it is stopped; `tail -f` is no job (T319).
+        let quiet = "/bin/wait4path /no-such-path; true"
         // A loop that ends itself on SIGTERM, as a program that closes cleanly does.
         let loop = "trap 'exit 3' TERM; while :; do sleep 0.2; done"
         // Only the test's own jobs may join: another session's command must never be paused by a test.
@@ -75,8 +77,8 @@ import PulseProbes
         check("A is #1 and runs", control.order.position(of: target(a, "").key) == 0 && stopped(a.processIdentifier) == false)
         check("B is #2 and waits paused", control.order.position(of: target(b, "").key) == 1 && stopped(b.processIdentifier) == true)
 
-        // C starts while the order is on: its `tail` is listed after 10 s, then joins 10 s later.
-        guard let c = spawn("tail -f /dev/null; true") else { return 1 }
+        // C starts while the order is on: its `wait4path` is listed after 10 s, then joins 10 s later.
+        guard let c = spawn(quiet) else { return 1 }
         defer { if c.isRunning { kill(c.processIdentifier, SIGKILL) } }
         var cJob: Int32?
         for _ in 0..<40 {
@@ -86,7 +88,9 @@ import PulseProbes
         }
         let joined = cJob.map { s in control.order.entries.contains { $0.key.pid == s } } ?? false
         check("C started later and joined the end by itself", joined && control.order.entries.last?.key.pid == cJob)
-        check("C waits paused", cJob.flatMap(stopped) == true)
+        // Run from a Claude Code shell, C is an agent's command, which the order lets run (`RunOrder.letRun`, T313); from the owner's own terminal it waits.
+        let ofAgent = control.work.contains { $0.pid == cJob && $0.session != nil }
+        check(ofAgent ? "C, a command of a Claude session, runs on without room" : "C waits paused", cJob.flatMap(stopped) == !ofAgent)
 
         control.readingOverride = room
         await look()
@@ -159,7 +163,7 @@ import PulseProbes
         try? await Task.sleep(for: .milliseconds(300))
         check("D's other processes run again too", !rows().contains { $0.ppid == d.processIdentifier && $0.isStopped })
         // T30, the conductor on two of the test's own commands: E (older, the most needed) and F (newer, the least).
-        guard let e = spawn("tail -f /dev/null; true") else { return 1 }
+        guard let e = spawn(quiet) else { return 1 }
         defer { if e.isRunning { kill(e.processIdentifier, SIGKILL) } }
         try? await Task.sleep(for: .seconds(1.2))
         // F keeps a few cores busy: under heat alone only a job that makes it is eased off (T147). Its copies end with it.

@@ -496,6 +496,8 @@
   "settingsGraphite": "Grafit (tamno)",
   "settingsGlass": "Staklo (Apple)",
   "settingsAppearance": "Izgled",
+  "settingsGlassWindows": "Staklo",
+  "settingsThemeNoteWindows": "Staklo mutno prikazuje ono što je iza ovog prozora. Grafit to skriva.",
   "settingsThemeNote": "Prozor aplikacije {app}: Grafit je neproziran i uvijek taman; Staklo koristi Appleov prozirni materijal i prati svijetli ili tamni način. Pregled trake izbornika uvijek je Staklo.",
   "settingsMenuBar": "Traka izbornika",
   "settingsMenuBarNow": "Traka izbornika sada: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Verzije Unreal Enginea koje je instalirao Epic Games Launcher, svaka po nekoliko desetaka GB.",
   "diskCostUnrealEngines": "Projekti izrađeni tom verzijom više se ne otvaraju dok je Launcher ponovno ne instalira. {app} je uklanja i s popisa u Launcheru.",
   "diskTitleDevCaches": "Međuspremnici razvojnih alata",
-  "diskWhatDevCaches": "Paketi i datoteke izgradnje koje Gradle, Cargo, Go, uv, Swift paketi i Epic Games Launcher čuvaju kako bi radili brže.",
+  "diskWhatDevCaches": "Paketi i datoteke izgradnje koje Gradle, Cargo, Go, uv, Simulator, Swift paketi i Epic Games Launcher čuvaju kako bi radili brže.",
   "diskCostDevCaches": "Svaki alat sljedeći put ponovno preuzme ili izgradi ono što mu treba; ništa instalirano se ne kvari.",
   "diskTitleLibraryCaches": "Međuspremnici ostalih aplikacija",
   "diskWhatLibraryCaches": "Datoteke koje svaka aplikacija čuva u svojoj mapi međuspremnika kako bi se brže pokretala i učitavala — preglednici, trgovine igara, uređivači koda. Appleovi vlastiti ostaju netaknuti.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "preostalo oko {time}",
   "jobEndUnknown": "kraj još nije poznat",
   "jobThenAbout": "zatim oko {time}",
+  "jobStartsAbout": "počinje za oko {time}",
   "jobsOtherNote": "nije ih pokrenuo nijedan razgovor",
   "jobsIdleChats": "Neaktivni razgovori: {names}",
   "firstPut": "Stavi prvi",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Disk je pun za oko {time}",
   "alertDiskFillingWriter": "Najviše piše {program}: {size} u posljednjoj minuti.",
   "alertDiskFillingNobody": "Nijedan program koji sada radi nije zapisao toliko, pa pauziranje poslova možda neće pomoći. {system} ne pokazuje što pišu njegove vlastite usluge.",
+  "alertDiskFillingPageFile": "Memorije nema dovoljno: Windows je u posljednjoj minuti povećao datoteku straničenja na ovom disku za {size}. Završetak zadatka sprječava njezin daljnji rast, a pauziranje ne.",
+  "alertDiskFillingMemory": "Memorije nema dovoljno: {system} je u posljednjoj minuti premjestio {size} na ovaj disk. Završetak zadatka vraća prostor, a pauziranje ne.",
   "workPausedHolds": "pauzirano; njegovih {size} memorije ostaje zauzeto dok ne završi",
   "diskTitleCrashSymbols": "Simboli rušenja macOS-a",
   "diskWhatCrashSymbols": "Nazivi funkcija koje macOS čuva kako bi se izvješća o rušenju mogla čitati. Kad je ovo spremište puno, svako novo rušenje kopira ga cijelo i može na nekoliko minuta popuniti disk.",
-  "diskCostCrashSymbols": "Briše se trajno. macOS ponovno stvara ono što mu treba; stara izvješća o rušenju mogu ostati bez naziva funkcija."
+  "diskCostCrashSymbols": "Briše se trajno. macOS ponovno stvara ono što mu treba; stara izvješća o rušenju mogu ostati bez naziva funkcija.",
+  "cardDiskClearing": "Još raste: macOS briše stare privremene datoteke."
 }

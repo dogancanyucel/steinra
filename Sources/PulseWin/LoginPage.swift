@@ -115,15 +115,15 @@ func drawLogin(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     let refresh = p.pill(refreshTitle, x: pad + inner, y: y + 3, fromRight: true, kind: .plain)
     parts.append(Drawn(box: refresh, target: .loginRefresh) { refreshTitle })
     p.pageTitle(RailPage.login.title, p.box(pad, y, refresh.x / p.k - p.originX - pad - 12, 34))
-    y += 38 + Painter.titleSlash
-    y += p.wrapped(t(.loginSubtitleWindows), x: pad, y: y, w: inner, 12, FW_NORMAL, Ink.dim) + 18
+    y += 38
+    y += p.wrapped(t(.loginSubtitleWindows), x: pad, y: y, w: inner, 12, FW_NORMAL, Graphite.dim) + 18
 
     // The Mac's tiles: what starts, and what is kept off ("—" until the whole list is read).
     let counts = loginItems.flatMap { WinStartup.counts($0, unreadPlaces: loginUnread.count) }
     let starting = counts?.on, keptOff = counts?.off
     let tiles: [(String, String, UInt32)] = [
-        (starting.map { numberText($0) } ?? dash, t(.loginTileApps), Rog.warm),
-        (keptOff.map { numberText($0) } ?? dash, t(.loginTileKeptOff), Ink.dim),
+        (starting.map { numberText($0) } ?? dash, t(.loginTileApps), Graphite.accent),
+        (keptOff.map { numberText($0) } ?? dash, t(.loginTileKeptOff), Graphite.dim),
     ]
     y += p.tiles(tiles, x: pad, y: y, w: inner, parts: &parts) + 18
 
@@ -186,14 +186,14 @@ func drawLogin(_ p: Painter, width: Double) -> (Double, [Drawn]) {
             right = b.x / p.k - p.originX - 8
             spoken.append(t(.loginWontStart))
         } else if item.state == .off {
-            right = chip(p, t(.loginWontStart), right: right, y: buttonY + 3, Ink.dim, draw: shows) - 8
+            right = chip(p, t(.loginWontStart), right: right, y: buttonY + 3, Graphite.dim, draw: shows) - 8
             spoken.append(t(.loginWontStart))
         } else if item.source.canSwitch {
             let b = p.pill(t(.loginDontOpen), x: right, y: buttonY, fromRight: true, kind: .destructive, draw: shows)
             offBox = b
             right = b.x / p.k - p.originX - 8
         } else {
-            right = chip(p, t(.loginSettingsOnlyWindows), right: right, y: buttonY + 3, Ink.dim, draw: shows) - 8
+            right = chip(p, t(.loginSettingsOnlyWindows), right: right, y: buttonY + 3, Graphite.dim, draw: shows) - 8
             spoken.append(t(.loginSettingsOnlyWindows))
         }
         var quitBox: Box?, forceBox: Box?
@@ -209,13 +209,13 @@ func drawLogin(_ p: Painter, width: Double) -> (Double, [Drawn]) {
                 quitBox = b
                 right = b.x / p.k - p.originX - 8
             }
-            right = chip(p, t(.commonRunning), right: right, y: buttonY + 3, Rog.charge, draw: shows) - 8
+            right = chip(p, t(.commonRunning), right: right, y: buttonY + 3, Graphite.accent, draw: shows) - 8
             spoken.append(t(.commonRunning))
         }
         let textW = right - pad - 14
         if shows {
-            p.text(item.name, p.box(pad + 14, y + 8, textW, 20), 13, FW_SEMIBOLD, item.state == .on ? Ink.white : Ink.dim, mayCut: true)
-            p.text(item.command, p.box(pad + 14, y + 28, textW, 16), 11, FW_NORMAL, Ink.dim, mayCut: true)
+            p.text(item.name, p.box(pad + 14, y + 8, textW, 20), 13, FW_SEMIBOLD, item.state == .on ? Ink.white : Graphite.dim, mayCut: true)
+            p.text(item.command, p.box(pad + 14, y + 28, textW, 16), 11, FW_NORMAL, Graphite.dim, mayCut: true)
             if let missing { p.wrapped(missing, x: pad + 14, y: y + 46, w: inner - 28, 11, FW_SEMIBOLD, Ink.amber) }
             if carries, let answer {
                 let top = y + 48 + missingH
@@ -242,7 +242,7 @@ func drawLogin(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     let noteH = wrappedHeight(p.context, note, p.f(12, FW_NORMAL), width: noteW * p.k) / p.k
     let h = max(52, noteH + 24)
     p.card(p.box(pad, y, inner, h))
-    drawWrapped(p.context, note, p.f(12, FW_NORMAL), p.box(pad + 14, y + (h - noteH) / 2, noteW, noteH + 2), Ink.dim, centred: false)
+    drawWrapped(p.context, note, p.f(12, FW_NORMAL), p.box(pad + 14, y + (h - noteH) / 2, noteW, noteH + 2), Graphite.dim, centred: false)
     parts.append(Drawn(box: p.box(pad, y, noteW + 14, h), target: .message) { note })
     let open = p.pill(settings, x: pad + inner - 14, y: y + (h - 28) / 2, fromRight: true, kind: .prominent)
     parts.append(Drawn(box: open, target: .windowsSettings) { settings })
@@ -255,8 +255,8 @@ func chip(_ p: Painter, _ text: String, right: Double, y: Double, _ colour: UInt
     let w = p.width(text, 11, FW_SEMIBOLD) + 18
     let b = p.box(right - w, y, w, 22)
     if draw {
-        p.canvas.fillCut(b, cut: Rog.smallCut * p.k, colour) { _ in 0.14 }
-        drawText(p.context, text, p.f(11, FW_SEMIBOLD), b, DT_CENTER | DT_VCENTER, colour)
+        p.canvas.fillRounded(b, radius: b.h / 2, colour, alpha: Graphite.chipWash)
+        drawText(p.context, text, p.f(11, FW_SEMIBOLD), b, DT_CENTER | DT_VCENTER, Graphite.chipWords(colour))
     }
     return right - w
 }

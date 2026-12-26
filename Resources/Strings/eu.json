@@ -496,6 +496,8 @@
   "settingsGraphite": "Grafitoa (iluna)",
   "settingsGlass": "Beira (Apple)",
   "settingsAppearance": "Itxura",
+  "settingsGlassWindows": "Beira",
+  "settingsThemeNoteWindows": "Beirak leiho honen atzean dagoena lauso erakusten du. Grafitoak ezkutatu egiten du.",
   "settingsThemeNote": "{app} leihoa: Grafitoa opakua eta beti iluna da; Beirak Apple-ren material zeharrargitsua erabiltzen du eta modu argia edo iluna jarraitzen du. Menu-barraren aurrebista beti da Beira.",
   "settingsMenuBar": "Menu-barra",
   "settingsMenuBarNow": "Menu-barra orain: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Epic Games Launcher-ek instalatutako Unreal Engine bertsioak, bakoitza hamarnaka GB.",
   "diskCostUnrealEngines": "Bertsio horrekin egindako proiektuak ez dira irekiko Launcher-ek berriro instalatu arte. {app} aplikazioak Launcher-en zerrendatik ere kentzen du.",
   "diskTitleDevCaches": "Garatzaile-tresnen cacheak",
-  "diskWhatDevCaches": "Gradle, Cargo, Go, uv, Swift paketeek eta Epic Games Launcher-ek azkarrago lan egiteko gordetzen dituzten paketeak eta konpilazio-fitxategiak.",
+  "diskWhatDevCaches": "Gradle, Cargo, Go, uv, Simulator, Swift paketeek eta Epic Games Launcher-ek azkarrago lan egiteko gordetzen dituzten paketeak eta konpilazio-fitxategiak.",
   "diskCostDevCaches": "Tresna bakoitzak behar duena berriro deskargatu edo konpilatzen du hurrengoan; instalatutako ezer ez da hausten.",
   "diskTitleLibraryCaches": "Beste aplikazioen cacheak",
   "diskWhatLibraryCaches": "Aplikazio bakoitzak bere cache-karpetan gordetzen dituen fitxategiak, azkarrago abiatu eta kargatzeko — arakatzaileak, joko-dendak, kode-editoreak. Applerenak ez dira ukitzen.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "{time} inguru falta",
   "jobEndUnknown": "amaiera oraindik ez da ezagutzen",
   "jobThenAbout": "gero {time} inguru",
+  "jobStartsAbout": "{time} inguru barru hasiko da",
   "jobsOtherNote": "ez ditu inongo txatek abiarazi",
   "jobsIdleChats": "Geldi dauden txatak: {names}",
   "firstPut": "Jarri lehenengo",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Diskoa beteko da {time} inguru barru",
   "alertDiskFillingWriter": "Gehien idazten duen programa: {program}, {size} azken minutuan.",
   "alertDiskFillingNobody": "Orain martxan dagoen programa batek ere ez du hainbeste idatzi; beraz, lanak pausatzeak agian ez du geldituko. {system} sistemak ez du erakusten bere zerbitzuek zer idazten duten.",
+  "alertDiskFillingPageFile": "Memoria falta da: Windows sistemak {size} handitu du disko honetako orrikatze-fitxategia azken minutuan. Lan bat amaitzeak gehiago haztea eragozten du; pausatzeak ez.",
+  "alertDiskFillingMemory": "Memoria falta da: {system} sistemak {size} eraman ditu disko honetara azken minutuan. Lan bat amaitzeak lekua itzultzen du; pausatzeak ez.",
   "workPausedHolds": "pausatuta; bere {size} memoria hartuta geratzen da amaitu arte",
   "diskTitleCrashSymbols": "macOS-en hutsegite-ikurrak",
   "diskWhatCrashSymbols": "Hutsegite-txostenak irakurri ahal izateko macOS-ek gordetzen dituen funtzio-izenak. Biltegi hau beteta dagoenean, hutsegite berri bakoitzak osorik kopiatzen du eta diskoa bete dezake minutu batzuez.",
-  "diskCostCrashSymbols": "Betiko ezabatzen da. macOS-ek behar duena berriro sortzen du; hutsegite-txosten zaharrak funtzio-izenik gabe gera daitezke."
+  "diskCostCrashSymbols": "Betiko ezabatzen da. macOS-ek behar duena berriro sortzen du; hutsegite-txosten zaharrak funtzio-izenik gabe gera daitezke.",
+  "cardDiskClearing": "Oraindik gora: macOS aldi baterako fitxategi zaharrak ezabatzen ari da."
 }

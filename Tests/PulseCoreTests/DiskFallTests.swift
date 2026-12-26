@@ -151,3 +151,19 @@ import Testing
         #expect(said == .program(name: "w1", of: nil, bytes: Self.gb(2)))
     }
 }
+
+/// T319: the Mac held who writes against one read, made anew every half minute: the look right after it compared over two seconds and could name another program.
+@Suite struct EarlierLooksTests {
+    private static let t0 = Date(timeIntervalSince1970: 1_798_000_000)
+    private static func kept(_ times: [Double]) -> [Double] {
+        times.reduce(into: []) { kept, t in kept = EarlierLooks.with(kept, at: t0 + t, time: { t0 + $0 }) { t } }
+    }
+    @Test func twoReadsHalfAMinuteApartAreKept() {
+        #expect(Self.kept([0, 2, 29]) == [0] && Self.kept([0, 2, 29, 31, 40]) == [0, 31] && Self.kept([0, 31, 62]) == [31, 62])
+        #expect(Self.kept([100, 0]) == [0], "the clock was set back")
+    }
+    @Test func theNewestOfTenSecondsIsComparedWith() throws {
+        func pair(_ looks: [Double], at now: Double) -> [Double?]? { EarlierLooks.pair(looks, now: Self.t0 + now) { Self.t0 + $0 }.map { [$0.before, $0.older] } }
+        #expect(pair([0, 31], at: 33) == [0, nil] && pair([0, 31], at: 41) == [31, 0] && pair([31], at: 33) == [31, nil] && pair([], at: 33) == nil)
+    }
+}

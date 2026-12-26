@@ -71,27 +71,7 @@ func pickJobSound(_ index: Int) {
     if let mainWindow { InvalidateRect(mainWindow, nil, false) }
 }
 
-/// Settings' card: the choice in force on the accent's wash, as many beside each other as every one of them has room for.
 func drawJobSoundCard(_ p: Painter, x: Double, y: Double, w: Double, parts: inout [Drawn]) -> Double {
-    let inner = w - 32, title = t(.settingsJobSound), note = t(.settingsJobSoundNote), picked = jobSound
-    let choices = JobSound.allCases, names = choices.map(\.title), gap = 8.0, cellH = 28.0
-    let widest = (names.map { p.width($0, 12, FW_SEMIBOLD) }.max() ?? 0) + 24 + 4
-    let columns = [4, 2].first { (inner - Double($0 - 1) * gap) / Double($0) >= widest } ?? 1
-    let cellW = (inner - Double(columns - 1) * gap) / Double(columns), lines = (choices.count + columns - 1) / columns
-    let titleH = max(20, wrappedHeight(p.context, title, p.f(13, FW_SEMIBOLD), width: inner * p.k) / p.k), noteH = wrappedHeight(p.context, note, p.f(11, FW_NORMAL), width: inner * p.k) / p.k
-    let gridH = Double(lines) * (cellH + 6) - 6, h = 14 + titleH + 10 + gridH + 10 + noteH + 14, card = p.box(x, y, w, h), shows = p.isVisible(card)
-    if shows {
-        p.card(card)
-        drawWrapped(p.context, title, p.f(13, FW_SEMIBOLD), p.box(x + 16, y + 14, inner, titleH), Ink.white)
-    }
-    let top = y + 14 + titleH + 10
-    for (index, choice) in choices.enumerated() {
-        let on = choice == picked, name = names[index]
-        let b = p.box(x + 16 + Double(index % columns) * (cellW + gap), top + Double(index / columns) * (cellH + 6), cellW, cellH)
-        if p.isVisible(b) { p.choice(name, b, on: on) }
-        parts.append(Drawn(box: b, target: .jobSound(index)) { [title, name, t(on ? .commonSelected : .commonNotSelected)].joined(separator: ", ") })
-    }
-    if shows { p.wrapped(note, x: x + 16, y: top + gridH + 10, w: inner, 11, FW_NORMAL, Ink.dim) }
-    parts.append(Drawn(box: p.box(x + 16, top + gridH + 10, inner, noteH), target: .message) { note })
-    return y + h
+    drawChoiceCard(p, x: x, y: y, w: w, title: t(.settingsJobSound), names: JobSound.allCases.map(\.title), picked: JobSound.allCases.firstIndex(of: jobSound), note: t(.settingsJobSoundNote),
+                   parts: &parts) { .jobSound($0) }
 }

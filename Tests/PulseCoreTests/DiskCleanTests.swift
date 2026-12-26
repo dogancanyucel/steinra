@@ -315,4 +315,13 @@ import Testing
             DiskItem(category: .appCaches, target: home + "/Library/Caches/org.blenderfoundation.blender", label: "b", paths: [], bytes: 1, ticked: true)])
         #expect(DiskRules.untickAskedFirst(group, home: home).items.map(\.ticked) == [false, false, true])
     }
+
+    /// T310: one that starts or shuts down writes to its folder too.
+    @Test func aSimulatorThatStartsOrShutsDownIsNotShutDown() throws {
+        func booted(_ state: String) throws -> Bool? {
+            let json = #"{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-27-2":[{"udid":"169D5469-E019-4C3A-BF88-A6AF70ECF74C","name":"iPhone","state":"\#(state)"}]}}"#
+            return try #require(DiskRules.simulators(json: Data(json.utf8))).first?.booted
+        }
+        #expect(try ["Booted", "Booting", "Shutting Down"].allSatisfy { try booted($0) == true } && (try booted("Shutdown")) == false && (try booted("Creating")) == false)
+    }
 }

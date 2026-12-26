@@ -83,7 +83,7 @@ private func pagedStates() -> [FitState] {
 /// The disk while it fills up (T308): as long as it is ever said to take, with who writes and with nobody who can be seen, and beside the disk's own warning.
 private func fillingStates() -> [FitState] {
     let fall = DiskFall.Filling(free: 120 * gb, lost: 6 * gb, seconds: 60)
-    let writers: [(String, DiskWriter)] = [("writer", .program(name: "UnrealEditor-Cmd", of: "dogancanyucelhistory video agent", bytes: 6 * gb)), ("nobody", .nobodySeen)]  // not words: samples' names
+    let writers: [(String, DiskWriter)] = [("writer", .program(name: "UnrealEditor-Cmd", of: "dogancanyucelhistory video agent", bytes: 6 * gb)), ("nobody", .nobodySeen), ("page file", .memory(bytes: 107 * gb))]  // not words: samples' names
     return writers.flatMap { name, writer in
         [RailPage.jobs, nil].map { page in
             FitState(page, "filling, " + name, isFirstScreen: true) { (fillingWords, forcedWarnings) = (FillingWords(fall, total: 511 * gb, writer: writer), [.disk]) }  // not words: a state's name

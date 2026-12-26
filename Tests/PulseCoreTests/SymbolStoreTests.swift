@@ -21,12 +21,13 @@ import Testing
         let store = try #require(SymbolStore(status: Self.status()))
         #expect(store.used == 4964 && store.max == 16384)
         #expect(store.bytes == UInt64(6.38 * 1_073_741_824), "GB as the tool counts it, a power of 1024")
-        #expect(!store.isFull)
     }
 
+    /// Full is every entry taken: one short of it is 99 %, never rounded up.
     @Test func fullIsEveryEntryTaken() throws {
-        #expect(try #require(SymbolStore(status: Self.status(used: "16384", bytes: "45.45 GB"))).isFull)
-        #expect(!(try #require(SymbolStore(status: Self.status(used: "16383")))).isFull)
+        #expect(try #require(SymbolStore(status: Self.status(used: "16384", bytes: "45.45 GB"))).percentFull == 100)
+        #expect(try #require(SymbolStore(status: Self.status(used: "16383"))).percentFull == 99)
+        #expect(SymbolStore.percentFull(used: 5420, max: 16384) == 33 && SymbolStore.percentFull(used: 1, max: 0) == 0)
     }
 
     @Test func everyUnitIsAPowerOf1024() {
@@ -45,12 +46,18 @@ import Testing
         #expect(SymbolStore(status: Self.status(used: "many")) == nil)
     }
 
-    /// T307: the first lines of `symbolscache list --tag system`, as the tool wrote them on 2026-12-25.
-    @Test func theListSaysWhetherAnythingCanBeDeleted() {
-        let head = "                                  UUID   UID      TAG  FILE-OFFSET       SIZE      GEN  VERS     ARCH\n"
-        #expect(SymbolStore.holdsEntries(list: head + "  0057BC75-7C77-3752-AE22-28A8143DDA03   501   system  49295294464   16.00 KB\n") == true)
-        #expect(SymbolStore.holdsEntries(list: "  No matching entries\n\n") == false)
-        for text in ["", "\n", "Unable to communicate with target"] { #expect(SymbolStore.holdsEntries(list: text) == nil, "\(text)") }
+    /// T308: `symbolscache list --tag system`, as the tool wrote it on 2026-12-26: 2,136 entries of 1.84 GB in a store of 6.30.
+    static func list(_ sizes: [String], count: Int? = nil) -> String {
+        "                                  UUID   UID      TAG  FILE-OFFSET       SIZE      GEN  VERS     ARCH D REG  #SYMS  #SRCS    FLAGS       TEXT\n"
+            + sizes.map { "  003D6A78-DE13-376D-9E7F-3F762975C305   501   system  55738007552   \($0)    23668   7.0    arm64    50 165085      0        2     0.00 B  /usr/lib/a b.dylib\n" }.joined()
+            + "  \(count ?? sizes.count) matching entries\n\n"
+    }
+    @Test func whatCanBeDeletedIsTheSumOfTheListedEntries() {
+        #expect(SymbolStore.deletable(list: Self.list(["14.41 MB", "144.00 KB", "16.00 KB"])) == UInt64(14.41 * 1_048_576) + 160 * 1024)
+        #expect(SymbolStore.deletable(list: "  No matching entries\n\n") == 0)
+        for text in ["", "\n", "Unable to communicate with target", Self.list(["1.00 MB"], count: 2), Self.list(["1.00 MB", "? MB"]), String(Self.list(["1.00 MB", "2.00 MB"]).dropLast(24))] {
+            #expect(SymbolStore.deletable(list: text) == nil, "cut off or not read: unknown, never less. \(text)")
+        }
     }
 
     /// Compacting writes what is left anew: with less than twice its size free it does not start.

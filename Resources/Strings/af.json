@@ -496,6 +496,8 @@
   "settingsGraphite": "Grafiet (donker)",
   "settingsGlass": "Glas (Apple)",
   "settingsAppearance": "Voorkoms",
+  "settingsGlassWindows": "Glas",
+  "settingsThemeNoteWindows": "Glas laat wat agter hierdie venster is, vaag deurskyn. Grafiet versteek dit.",
   "settingsThemeNote": "Die {app}-venster: Grafiet is ondeursigtig en altyd donker; Glas gebruik Apple se deurskynende materiaal en volg ligte of donker modus. Die kieslysbalk-voorskou is altyd Glas.",
   "settingsMenuBar": "Kieslysbalk",
   "settingsMenuBarNow": "Kieslysbalk nou: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Unreal Engine-weergawes wat die Epic Games Launcher geïnstalleer het, elk tientalle GB.",
   "diskCostUnrealEngines": "Projekte wat met daardie weergawe gemaak is, maak nie meer oop nie totdat die Launcher dit weer installeer. {app} haal dit ook van die Launcher se lys af.",
   "diskTitleDevCaches": "Kasse van ontwikkelaarsgereedskap",
-  "diskWhatDevCaches": "Pakkette en boulêers wat Gradle, Cargo, Go, uv, Swift-pakkette en die Epic Games Launcher hou om vinniger te werk.",
+  "diskWhatDevCaches": "Pakkette en boulêers wat Gradle, Cargo, Go, uv, Simulator, Swift-pakkette en die Epic Games Launcher hou om vinniger te werk.",
   "diskCostDevCaches": "Elke gereedskap laai of bou volgende keer weer wat dit nodig het; niks wat geïnstalleer is, breek nie.",
   "diskTitleLibraryCaches": "Ander programme se kasse",
   "diskWhatLibraryCaches": "Lêers wat elke program in sy eie kasvouer hou om vinniger te begin en te laai — blaaiers, speletjiewinkels, kode-redigeerders. Apple s'n word uitgelos.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "sowat {time} oor",
   "jobEndUnknown": "einde nog nie bekend nie",
   "jobThenAbout": "dan omtrent {time}",
+  "jobStartsAbout": "begin oor sowat {time}",
   "jobsOtherNote": "geen klets het dié begin nie",
   "jobsIdleChats": "Ledige kletse: {names}",
   "firstPut": "Sit eerste",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Skyf vol oor sowat {time}",
   "alertDiskFillingWriter": "{program} skryf die meeste: {size} in die laaste minuut.",
   "alertDiskFillingNobody": "Geen program wat nou loop, het soveel geskryf nie, so dit help dalk nie om take te onderbreek nie. {system} wys nie wat sy eie dienste skryf nie.",
+  "alertDiskFillingPageFile": "Die geheue is min: Windows het sy bladsylêer op hierdie skyf in die laaste minuut {size} groter gemaak. ’n Taak beëindig keer dat dit verder groei; een onderbreek nie.",
+  "alertDiskFillingMemory": "Die geheue is min: {system} het in die laaste minuut {size} daarvan na hierdie skyf geskuif. ’n Taak beëindig gee die plek terug; een onderbreek nie.",
   "workPausedHolds": "onderbreek; sy {size} geheue bly beset totdat dit klaar is",
   "diskTitleCrashSymbols": "macOS-omvalsimbole",
   "diskWhatCrashSymbols": "Die funksiename wat macOS hou sodat omvalverslae gelees kan word. Wanneer hierdie bergplek vol is, kopieer elke nuwe omval dit alles en kan dit die skyf 'n paar minute lank vul.",
-  "diskCostCrashSymbols": "Permanent geskrap. macOS maak weer wat dit nodig het; ou omvalverslae kan sonder funksiename bly."
+  "diskCostCrashSymbols": "Permanent geskrap. macOS maak weer wat dit nodig het; ou omvalverslae kan sonder funksiename bly.",
+  "cardDiskClearing": "Styg nog: macOS verwyder ou tydelike lêers."
 }

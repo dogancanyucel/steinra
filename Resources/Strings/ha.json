@@ -496,6 +496,8 @@
   "settingsGraphite": "Graphite (duhu)",
   "settingsGlass": "Gilashi (Apple)",
   "settingsAppearance": "Kamanni",
+  "settingsGlassWindows": "Gilashi",
+  "settingsThemeNoteWindows": "Gilashi yana nuna abin da ke bayan wannan taga a dushe. Graphite yana ɓoye shi.",
   "settingsThemeNote": "Tagar {app}: Graphite ba ta bayyana abin da ke bayanta kuma kullum duhu ce; Gilashi na amfani da kayan Apple mai ɗan haske kuma tana bin yanayin haske ko duhu. Samfoti na sandar menu kullum Gilashi ne.",
   "settingsMenuBar": "Sandar menu",
   "settingsMenuBarNow": "Sandar menu yanzu: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Nau'ukan Unreal Engine da Epic Games Launcher ya saka, kowanne GB da yawa.",
   "diskCostUnrealEngines": "Ayyukan da aka yi da wannan nau'in ba za su buɗe ba sai Launcher ya sake saka shi. Manhajar {app} kuma tana cire shi daga jerin Launcher.",
   "diskTitleDevCaches": "Ma'ajiyar wucin gadi ta kayan aikin masu haɓakawa",
-  "diskWhatDevCaches": "Fakiti da fayilolin ginawa da Gradle, Cargo, Go, uv, fakitin Swift da Epic Games Launcher ke ajiyewa don yin aiki da sauri.",
+  "diskWhatDevCaches": "Fakiti da fayilolin ginawa da Gradle, Cargo, Go, uv, Simulator, fakitin Swift da Epic Games Launcher ke ajiyewa don yin aiki da sauri.",
   "diskCostDevCaches": "Kowanne kayan aiki zai sake sauke ko gina abin da yake buƙata a gaba; babu abin da aka saka da zai lalace.",
   "diskTitleLibraryCaches": "Ma'ajiyar wucin gadi ta sauran manhajoji",
   "diskWhatLibraryCaches": "Fayilolin da kowace manhaja ke ajiyewa a cikin fayil ɗin ma'ajiyarta don ta buɗe ta kuma loda da sauri — burauzoci, shagunan wasanni, editocin lamba. Na Apple kanta ba a taɓa su.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "saura kusan {time}",
   "jobEndUnknown": "ba a san ƙarshen ba tukuna",
   "jobThenAbout": "sannan kusan {time}",
+  "jobStartsAbout": "zai fara cikin kusan {time}",
   "jobsOtherNote": "babu hirar da ta fara waɗannan",
   "jobsIdleChats": "Hirarraki marasa aiki: {names}",
   "firstPut": "Sa a gaba",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Faifai zai cika cikin kusan {time}",
   "alertDiskFillingWriter": "Shirin da ya fi rubutu shi ne {program}: {size} a minti na ƙarshe.",
   "alertDiskFillingNobody": "Babu shirin da ke gudana yanzu da ya rubuta haka da yawa, don haka dakatar da ayyuka ƙila ba zai hana shi ba. Tsarin {system} ba ya nuna abin da nasa sabis suke rubutawa.",
+  "alertDiskFillingPageFile": "Ƙwaƙwalwa ta yi kaɗan: tsarin Windows ya ƙara girman fayil ɗin shafukansa a wannan faifai da {size} a minti na ƙarshe. Kammala aiki yana hana shi ƙara girma; dakatarwa ba ta yi.",
+  "alertDiskFillingMemory": "Ƙwaƙwalwa ta yi kaɗan: tsarin {system} ya mayar da {size} daga cikinta zuwa wannan faifai a minti na ƙarshe. Kammala aiki yana dawo da wuri; dakatarwa ba ta yi.",
   "workPausedHolds": "an dakatar; ƙwaƙwalwarsa ta {size} tana nan a riƙe har sai ya ƙare",
   "diskTitleCrashSymbols": "Alamomin faɗuwar macOS",
   "diskWhatCrashSymbols": "Sunayen ayyukan shiri da macOS yake ajiyewa domin a iya karanta rahotannin faɗuwa. Idan wannan ma'ajiyar ta cika, kowace sabuwar faɗuwa tana kwafin ta gaba ɗaya, kuma tana iya cika faifai na 'yan mintuna.",
-  "diskCostCrashSymbols": "Ana goge su har abada. macOS yana sake yin abin da yake buƙata; tsofaffin rahotannin faɗuwa na iya zama ba tare da sunayen ayyuka ba."
+  "diskCostCrashSymbols": "Ana goge su har abada. macOS yana sake yin abin da yake buƙata; tsofaffin rahotannin faɗuwa na iya zama ba tare da sunayen ayyuka ba.",
+  "cardDiskClearing": "Har yanzu yana ƙaruwa: macOS yana share tsofaffin fayilolin wucin gadi."
 }

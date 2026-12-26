@@ -496,6 +496,8 @@
   "settingsGraphite": "Grafît (tarî)",
   "settingsGlass": "Cam (Apple)",
   "settingsAppearance": "Xuyang",
+  "settingsGlassWindows": "Cam",
+  "settingsThemeNoteWindows": "Cam tiştê li pişt vê paceyê şêlû nîşan dide. Grafît wê vedişêre.",
   "settingsThemeNote": "Pencereya {app}: Grafît ne zelal e û her tim tarî ye; Cam materyala nîv-zelal a Apple bi kar tîne û moda ronî an tarî dişopîne. Pêşdîtina darika menûyê her tim Cam e.",
   "settingsMenuBar": "Darika menûyê",
   "settingsMenuBarNow": "Darika menûyê niha: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Guhertoyên Unreal Engine ku Epic Games Launcher saz kirine, her yek bi dehan GB.",
   "diskCostUnrealEngines": "Projeyên bi wê guhertoyê hatine çêkirin venabin heta ku Launcher wê ji nû ve saz bike. {app} wê ji lîsteya Launcher jî derdixe.",
   "diskTitleDevCaches": "Cache yên amûrên pêşdebiran",
-  "diskWhatDevCaches": "Pakêt û pelên avakirinê ku Gradle, Cargo, Go, uv, pakêtên Swift û Epic Games Launcher ji bo zûtir xebitînê diparêzin.",
+  "diskWhatDevCaches": "Pakêt û pelên avakirinê ku Gradle, Cargo, Go, uv, Simulator, pakêtên Swift û Epic Games Launcher ji bo zûtir xebitînê diparêzin.",
   "diskCostDevCaches": "Her amûr cara din tiştê ku jê re lazim e ji nû ve daxîne an ava dike; tiştek sazkirî xera nabe.",
   "diskTitleLibraryCaches": "Cache yên sepanên din",
   "diskWhatLibraryCaches": "Pelên ku her sepan di peldanka xwe ya cache de diparêze da ku zûtir dest pê bike û bar bike — gerok, firoşgehên lîstikan, edîtorên kodê. Yên Apple bi xwe nayên destdan.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "nêzî {time} maye",
   "jobEndUnknown": "dawî hîn nayê zanîn",
   "jobThenAbout": "paşê nêzî {time}",
+  "jobStartsAbout": "piştî nêzîkî {time} dest pê dike",
   "jobsOtherNote": "tu sohbetê ev dest pê nekirine",
   "jobsIdleChats": "Sohbetên bêçalak: {names}",
   "firstPut": "Bixe pêşiyê",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Dîsk di nêzîkî {time} de tije dibe",
   "alertDiskFillingWriter": "Yê ku herî zêde dinivîse {program} ye: {size} di deqeya dawî de.",
   "alertDiskFillingNobody": "Tu bernameya ku niha dixebite ewqas nenivîsandiye, loma sekinandina karan dibe ku wê nesekinîne. {system} nîşan nade ka xizmetên wê bi xwe çi dinivîsin.",
+  "alertDiskFillingPageFile": "Bîr têrê nake: Windows di deqeya dawî de pelê xwe yê rûpelkirinê li ser vê dîskê {size} mezintir kir. Qedandina karekî nahêle ew bêtir mezin bibe; sekinandina wî na.",
+  "alertDiskFillingMemory": "Bîr têrê nake: {system} di deqeya dawî de {size} jê bir ser vê dîskê. Qedandina karekî cih vedigerîne; sekinandina wî na.",
   "workPausedHolds": "rawestandî; {size} bîra wî heta ku biqede girtî dimîne",
   "diskTitleCrashSymbols": "Sembolên têkçûnê yên macOS",
   "diskWhatCrashSymbols": "Navên fonksiyonan ên ku macOS diparêze da ku raporên têkçûnê bên xwendin. Dema ev depo tije be, her têkçûna nû wê bi tevahî kopî dike û dikare dîskê çend deqeyan tije bike.",
-  "diskCostCrashSymbols": "Bi temamî tê jêbirin. macOS tiştê ku jê re lazim e ji nû ve çêdike; dibe ku raporên têkçûnê yên kevn bê navên fonksiyonan bimînin."
+  "diskCostCrashSymbols": "Bi temamî tê jêbirin. macOS tiştê ku jê re lazim e ji nû ve çêdike; dibe ku raporên têkçûnê yên kevn bê navên fonksiyonan bimînin.",
+  "cardDiskClearing": "Hê zêde dibe: macOS pelên demkî yên kevn jê dibe."
 }

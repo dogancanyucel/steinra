@@ -1,5 +1,5 @@
-// Uninstall apps' Leftovers of removed programs on Windows (T96, DECISIONS "T96"): the Mac's T49 view in the ROG
-// look. A card above the program list opens it; it scans on a worker thread, shows the groups in the Mac's three
+// Uninstall apps' Leftovers of removed programs on Windows (T96, DECISIONS "T96"): the Mac's T49 view.
+// A card above the program list opens it; it scans on a worker thread, shows the groups in the Mac's three
 // sections (Not used ticked, Check first unticked, In use locked), and Move to Recycle Bin… asks once, removes what
 // needs no administrator itself, then hands the rest to one elevated copy of Steinra (`--remove-leftovers`), which
 // scans again and removes only what its own scan offers. Rules: `WinGoneRules`; reads and removals: `GoneLeftovers`.
@@ -209,7 +209,7 @@ func drawGoneCard(_ p: Painter, x: Double, y: Double, w: Double, parts: inout [D
     if p.isVisible(b) {
         p.card(b)
         p.text(title, p.box(x + 14, y + 10, textW, 20), 13, FW_SEMIBOLD, Ink.white)
-        p.wrapped(body, x: x + 14, y: y + 32, w: textW, 12, FW_NORMAL, Ink.dim)
+        p.wrapped(body, x: x + 14, y: y + 32, w: textW, 12, FW_NORMAL, Graphite.dim)
     }
     parts.append(Drawn(box: b, target: .message) { title + ", " + body })
     let show = p.pill(button, x: x + w - 14, y: y + (h - 28) / 2, fromRight: true, kind: .prominent)
@@ -226,10 +226,10 @@ func drawGone(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     parts.append(Drawn(box: back, target: .goneBack) { t(.unBackWindows) })
     y += 28 + 16
     p.pageTitle(t(.lfRowTitle), p.box(pad, y, inner, 34))
-    y += 38 + Painter.titleSlash
+    y += 38
     let intro = t(.lfIntroWindows)
     let introTop = y
-    y += p.wrapped(intro, x: pad, y: y, w: inner, 12, FW_NORMAL, Ink.dim) + 14
+    y += p.wrapped(intro, x: pad, y: y, w: inner, 12, FW_NORMAL, Graphite.dim) + 14
     parts.append(Drawn(box: p.box(pad, introTop, inner, y - introTop), target: .message) { intro })
 
     let groups = goneGroups ?? []
@@ -237,7 +237,7 @@ func drawGone(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     let size = DiskWords.total(ticked.flatMap(\.pieces).filter { $0.piece.kind == .folder }.map(\.bytes))
     if goneGroups != nil {
         let line = tf(.lfCount, ["chosen": numberText(ticked.count), "all": numberText(groups.count), "size": size])
-        p.text(line, p.box(pad, y, inner, 18), 12, FW_SEMIBOLD, Rog.warm)
+        p.text(line, p.box(pad, y, inner, 18), 12, FW_SEMIBOLD, Graphite.accent)
         parts.append(Drawn(box: p.box(pad, y, inner, 18), target: .message) { line })
         y += 26
     }
@@ -275,7 +275,7 @@ func drawGone(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         y += p.eyebrow(WinGoneWords.sectionTitle(section), x: pad, y: y, room: inner) + 6
         let body = WinGoneWords.sectionBody(section)
         let bodyTop = y
-        y += p.wrapped(body, x: pad, y: y, w: inner, 11, FW_NORMAL, Ink.dim) + 10
+        y += p.wrapped(body, x: pad, y: y, w: inner, 11, FW_NORMAL, Graphite.dim) + 10
         parts.append(Drawn(box: p.box(pad, bodyTop, inner, y - bodyTop), target: .message) {
             WinGoneWords.sectionTitle(section) + ", " + body
         })
@@ -297,22 +297,22 @@ func drawGone(_ p: Painter, width: Double) -> (Double, [Drawn]) {
                 p.card(b)
                 let tick = p.box(pad + 14, y + 14, 18, 18)
                 if !g.canTick {
-                    drawText(p.context, "\u{E72E}", p.f(13, FW_NORMAL, Face.icons), tick, DT_CENTER | DT_VCENTER, Ink.dim)  // not words: Segoe Fluent's lock
+                    drawText(p.context, "\u{E72E}", p.f(13, FW_NORMAL, Face.icons), tick, DT_CENTER | DT_VCENTER, Graphite.dim)  // not words: Segoe Fluent's lock
                 } else if on {
-                    p.canvas.fillCut(tick, cut: 4 * p.k, Rog.accent) { _ in 0.9 }
+                    p.canvas.fillRounded(tick, radius: Graphite.tick * p.k, Graphite.accent, alpha: 0.9)
                     drawText(p.context, "\u{E73E}", p.f(12, FW_NORMAL, Face.icons), tick, DT_CENTER | DT_VCENTER, 0x000000)  // not words: Segoe Fluent's check mark
                 } else {
-                    p.canvas.strokeCut(tick, cut: 4 * p.k, Ink.white, alpha: 0.45, lineWidth: 1.5 * p.k)
+                    p.canvas.strokeRounded(tick, radius: Graphite.tick * p.k, Ink.white, alpha: 0.45, lineWidth: 1.5 * p.k)
                 }
                 var nameRight = right
                 if let sizeText {
-                    p.text(sizeText, p.box(right - 110, y + 10, 110, 22), 12, FW_SEMIBOLD, Rog.warm, DT_RIGHT | DT_VCENTER)
+                    p.text(sizeText, p.box(right - 110, y + 10, 110, 22), 12, FW_SEMIBOLD, Graphite.accent, DT_RIGHT | DT_VCENTER)
                     nameRight -= 118
                 }
-                p.text(g.name, p.box(textX, y + 10, nameRight - textX, 22), 13, FW_SEMIBOLD, g.canTick ? Ink.white : Ink.dim, mayCut: true)
-                p.wrapped(reason, x: textX, y: y + 30, w: right - textX, 11, FW_SEMIBOLD, section == .unused ? Ink.dim : Ink.amber)
+                p.text(g.name, p.box(textX, y + 10, nameRight - textX, 22), 13, FW_SEMIBOLD, g.canTick ? Ink.white : Graphite.dim, mayCut: true)
+                p.wrapped(reason, x: textX, y: y + 30, w: right - textX, 11, FW_SEMIBOLD, section == .unused ? Graphite.dim : Ink.amber)
                 for (index, line) in lines.enumerated() {
-                    p.pathText(line, p.box(textX, y + under + 15 * Double(index), pad + inner - 14 - textX, 15), 11, FW_NORMAL, Ink.dim)
+                    p.pathText(line, p.box(textX, y + under + 15 * Double(index), pad + inner - 14 - textX, 15), 11, FW_NORMAL, Graphite.dim)
                 }
             }
             let spoken = ([g.name, sizeText, reason].compactMap { $0 } + lines).joined(separator: ", ")

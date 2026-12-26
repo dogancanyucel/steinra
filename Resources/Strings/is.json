@@ -496,6 +496,8 @@
   "settingsGraphite": "Grafít (dökkt)",
   "settingsGlass": "Gler (Apple)",
   "settingsAppearance": "Útlit",
+  "settingsGlassWindows": "Gler",
+  "settingsThemeNoteWindows": "Gler sýnir óskýrt það sem er á bak við þennan glugga. Grafít felur það.",
   "settingsThemeNote": "Gluggi {app}: Grafít er ógegnsætt og alltaf dökkt; Gler notar hálfgegnsætt efni Apple og fylgir ljósri eða dökkri stillingu. Forskoðun valmyndastikunnar er alltaf Gler.",
   "settingsMenuBar": "Valmyndastika",
   "settingsMenuBarNow": "Valmyndastikan núna: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Útgáfur af Unreal Engine sem Epic Games Launcher setti upp, hver tugir GB.",
   "diskCostUnrealEngines": "Verkefni sem gerð voru með þeirri útgáfu opnast ekki fyrr en Launcher setur hana upp aftur. {app} tekur hana líka af lista Launcher.",
   "diskTitleDevCaches": "Skyndiminni forritunartóla",
-  "diskWhatDevCaches": "Pakkar og smíðaskrár sem Gradle, Cargo, Go, uv, Swift-pakkar og Epic Games Launcher geyma til að vinna hraðar.",
+  "diskWhatDevCaches": "Pakkar og smíðaskrár sem Gradle, Cargo, Go, uv, Simulator, Swift-pakkar og Epic Games Launcher geyma til að vinna hraðar.",
   "diskCostDevCaches": "Hvert tól sækir eða smíðar aftur það sem það þarf næst; ekkert uppsett skemmist.",
   "diskTitleLibraryCaches": "Skyndiminni annarra forrita",
   "diskWhatLibraryCaches": "Skrár sem hvert forrit geymir í eigin skyndiminnismöppu til að ræsast og hlaðast hraðar — vafrar, leikjaverslanir, kóðaritlar. Skyndiminni Apple sjálfs eru látin vera.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "um {time} eftir",
   "jobEndUnknown": "lok enn ekki þekkt",
   "jobThenAbout": "svo um {time}",
+  "jobStartsAbout": "byrjar eftir um {time}",
   "jobsOtherNote": "ekkert spjall ræsti þetta",
   "jobsIdleChats": "Óvirk spjöll: {names}",
   "firstPut": "Setja fyrst",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Diskurinn fyllist eftir um {time}",
   "alertDiskFillingWriter": "Mest skrifar {program}: {size} á síðustu mínútu.",
   "alertDiskFillingNobody": "Ekkert forrit sem er í gangi núna hefur skrifað svona mikið, svo það hjálpar kannski ekki að setja verk í bið. {system} sýnir ekki hvað eigin þjónustur skrifa.",
+  "alertDiskFillingPageFile": "Minnið dugar ekki: Windows stækkaði síðuskrána sína á þessum diski um {size} á síðustu mínútu. Að ljúka verki kemur í veg fyrir að hún stækki meira; að setja það í bið gerir það ekki.",
+  "alertDiskFillingMemory": "Minnið dugar ekki: {system} flutti {size} af því á þennan disk á síðustu mínútu. Að ljúka verki skilar plássinu; að setja það í bið gerir það ekki.",
   "workPausedHolds": "í bið; {size} af minni haldast uppteknir þar til því lýkur",
   "diskTitleCrashSymbols": "Hruntákn macOS",
   "diskWhatCrashSymbols": "Fallaheitin sem macOS geymir svo hægt sé að lesa hrunskýrslur. Þegar þessi geymsla er full afritar hvert nýtt hrun hana alla og getur fyllt diskinn í nokkrar mínútur.",
-  "diskCostCrashSymbols": "Eytt fyrir fullt og allt. macOS býr aftur til það sem það þarf; gamlar hrunskýrslur geta orðið án fallaheita."
+  "diskCostCrashSymbols": "Eytt fyrir fullt og allt. macOS býr aftur til það sem það þarf; gamlar hrunskýrslur geta orðið án fallaheita.",
+  "cardDiskClearing": "Eykst enn: macOS eyðir gömlum tímabundnum skrám."
 }

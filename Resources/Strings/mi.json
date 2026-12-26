@@ -496,6 +496,8 @@
   "settingsGraphite": "Graphite (pōuri)",
   "settingsGlass": "Karaihe (Apple)",
   "settingsAppearance": "Āhua",
+  "settingsGlassWindows": "Karaihe",
+  "settingsThemeNoteWindows": "Ka whakaatu rehurehu te Karaihe i ngā mea kei muri i tēnei matapihi. Ka huna te Graphite.",
   "settingsThemeNote": "Te matapihi o {app}: he pūataata-kore a Graphite, he pōuri tonu; ka whakamahi a Karaihe i te rauemi pūatarua a Apple, ka whai i te aratau mārama, pōuri rānei. He Karaihe tonu te arokite o te pae tahua.",
   "settingsMenuBar": "Pae tahua",
   "settingsMenuBarNow": "Te pae tahua ināianei: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Ngā putanga Unreal Engine i tāutahia e Epic Games Launcher, he maha tekau GB ia putanga.",
   "diskCostUnrealEngines": "Kāore e huaki anō ngā kaupapa i hangaia ki taua putanga, kia tāuta anō rā te Launcher. Ka tangohia anō e {app} i te rārangi o te Launcher.",
   "diskTitleDevCaches": "Ngā keteroki o ngā utauta kaiwhakawhanake",
-  "diskWhatDevCaches": "Ngā mōkihi me ngā kōnae hanga e puritia ana e Gradle, Cargo, Go, uv, ngā mōkihi Swift me Epic Games Launcher kia tere ake ai te mahi.",
+  "diskWhatDevCaches": "Ngā mōkihi me ngā kōnae hanga e puritia ana e Gradle, Cargo, Go, uv, Simulator, ngā mōkihi Swift me Epic Games Launcher kia tere ake ai te mahi.",
   "diskCostDevCaches": "Ā tērā wā, ka tikiake, ka hanga anō rānei ia utauta i tāna e hiahia ai; kāore he mea kua tāutahia e pakaru.",
   "diskTitleLibraryCaches": "Ngā keteroki o ētahi atu taupānga",
   "diskWhatLibraryCaches": "Ngā kōnae e puritia ana e ia taupānga ki tōna ake kōpaki keteroki kia tere ake ai te tīmata me te uta — ngā pūtirotiro, ngā toa kēmu, ngā ētita waehere. Ka waiho noa ngā keteroki ake o Apple.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "e toe ana tata ki te {time}",
   "jobEndUnknown": "kāore anō kia mōhiotia te mutunga",
   "jobThenAbout": "kātahi ko te āhua {time}",
+  "jobStartsAbout": "ka tīmata i roto i te {time} pea",
   "jobsOtherNote": "kāore tētahi kōrerorero i tīmata i ēnei",
   "jobsIdleChats": "Ngā kōrerorero mangere: {names}",
   "firstPut": "Whakatuatahi",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Ka kī te kōpae i roto i te {time} pea",
   "alertDiskFillingWriter": "Ko {program} te mea nui rawa te tuhi: {size} i te meneti kua hori.",
   "alertDiskFillingNobody": "Kāore he papatono e rere ana ināianei i tuhi i tērā nui, nō reira tērā pea kāore e mutu mā te whakatārewa mahi. Kāore a {system} e whakaatu he aha te tuhi a ōna ake ratonga.",
+  "alertDiskFillingPageFile": "He iti te pūmahara: i whakarahia e Windows tana kōnae whārangi i tēnei kōpae mā te {size} i te meneti kua hori. Mā te whakaoti mahi ka kore e tipu anō; kāore mā te tatari.",
+  "alertDiskFillingMemory": "He iti te pūmahara: i nekehia e {system} te {size} ki tēnei kōpae i te meneti kua hori. Mā te whakaoti mahi ka hoki mai te wāhi; kāore mā te tatari.",
   "workPausedHolds": "kua whakatārewatia; ka mau tonu tōna pūmahara {size} kia mutu rā anō",
   "diskTitleCrashSymbols": "Ngā tohu hinga o macOS",
   "diskWhatCrashSymbols": "Ngā ingoa taumahi e puritia ana e macOS kia taea ai te pānui i ngā pūrongo hinga. Ina kī tēnei pātaka, ka tāruatia te katoa e ia hinganga hou, ā, ka kī pea te kōpae mō ētahi meneti.",
-  "diskCostCrashSymbols": "Ka mukua mō ake tonu. Ka hanga anō a macOS i ngā mea e hiahiatia ana e ia; ka noho pea ngā pūrongo hinga tawhito me te kore ingoa taumahi."
+  "diskCostCrashSymbols": "Ka mukua mō ake tonu. Ka hanga anō a macOS i ngā mea e hiahiatia ana e ia; ka noho pea ngā pūrongo hinga tawhito me te kore ingoa taumahi.",
+  "cardDiskClearing": "Kei te piki tonu: kei te muku a macOS i ngā kōnae rangitahi tawhito."
 }

@@ -31,26 +31,26 @@ func overviewCards() -> [GaugeCard] {
     case false?: t(.batteryNone)
     case nil: dash  // not read yet, or Windows does not know: never "no battery"
     }
-    let batteryInk: UInt32 = r.batteryPercent.map { $0 < 10 ? Ink.red : $0 < 20 ? Ink.amber : Rog.charge } ?? Rog.charge
+    let batteryInk: UInt32 = r.batteryPercent.map { $0 < 10 ? Ink.red : $0 < 20 ? Ink.amber : Graphite.accent } ?? Graphite.accent
     let freeFraction = r.diskFreeFraction
-    let diskInk = warnings.contains(.disk) ? Ink.red : (freeFraction ?? 1) < 0.25 ? Ink.amber : Rog.charge
+    let diskInk = warnings.contains(.disk) ? Ink.red : (freeFraction ?? 1) < 0.25 ? Ink.amber : Graphite.accent
     return [
         GaugeCard(title: t(.cardMemory), value: r.total > 0 ? Format.bytes(r.used) : dash,
                   detail: tf(.cardMemoryDetailWindows, ["free": r.total > 0 ? Format.bytes(r.free) : dash,
                                                         "pageFile": r.pageFileUsed.map { Format.bytes($0) } ?? dash]),
-                  fraction: r.total > 0 ? r.usedFraction : nil, colour: Rog.level(usedPercent, attention: 50, danger: 75),
+                  fraction: r.total > 0 ? r.usedFraction : nil, colour: Graphite.level(usedPercent, attention: 50, danger: 75),
                   history: (history.ram, max(Double(r.total) / 1_073_741_824, 1))),
         GaugeCard(title: t(.cardCPU), value: Format.percent(r.cpu),
                   detail: tf(.cardCores, ["count": numberText(ProcessInfo.processInfo.activeProcessorCount)]),
-                  fraction: r.cpu.map { $0 / 100 }, colour: Rog.level(r.cpu, attention: 60, danger: 85), history: (history.cpu, 100)),
+                  fraction: r.cpu.map { $0 / 100 }, colour: Graphite.level(r.cpu, attention: 60, danger: 85), history: (history.cpu, 100)),
         GaugeCard(title: t(.cardGPU), value: Format.percent(r.gpu), detail: "",
-                  fraction: r.gpu.map { $0 / 100 }, colour: Rog.level(r.gpu, attention: 60, danger: 85), history: (history.gpu, 100)),
+                  fraction: r.gpu.map { $0 / 100 }, colour: Graphite.level(r.gpu, attention: 60, danger: 85), history: (history.gpu, 100)),
         // The Mac's dial runs 30-105 C with its lines at 75 and 90; neither sensor is the chip, so the card is
         // "Temperature" (T64) and the system disk's own reading sits under it, named "Disk": a PC's disk may be a hard
         // disk, which answers the same storage temperature query (T113 part 14).
         GaugeCard(title: t(.cardTemperature), value: Format.celsius(r.celsius),
                   detail: r.ssdCelsius.map { t(.cardDisk) + " " + Format.celsius(Double($0)) } ?? "",
-                  fraction: r.celsius.map { ($0 - 30) / 75 }, colour: Rog.level(r.celsius, attention: 75, danger: 90),
+                  fraction: r.celsius.map { ($0 - 30) / 75 }, colour: Graphite.level(r.celsius, attention: 75, danger: 90),
                   history: (history.celsius, 105)),
         GaugeCard(title: t(.cardBattery), value: r.hasBattery == true ? (r.batteryPercent.map { percentText($0) } ?? dash) : dash,
                   detail: battery, fraction: r.hasBattery == true ? r.batteryPercent.map { Double($0) / 100 } : nil,
@@ -86,7 +86,7 @@ func drawOverview(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     let game = p.pill(t(.gamerTitle), x: optimize.x / p.k - p.originX - 8, y: y + 3, fromRight: true,
                       kind: gameModeOn ? .prominent : .plain)
     parts.append(Drawn(box: game, target: .gameMode) { t(.gamerTitle) + ", " + t(gameModeOn ? .commonSelected : .commonNotSelected) })
-    y += 34 + 20 + Painter.titleSlash
+    y += 34 + 20
 
     if gameModeOn { y += drawGameCard(p, pad: pad, inner: inner, y: y, parts: &parts) + 20 }
 
@@ -114,7 +114,7 @@ func drawOverview(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     }
     // The answer to the card's Quit (T145), under the card or where it stood.
     if pageMessagePage == .overview, let message = pageMessage {
-        y += max(18, p.wrapped(message, x: pad, y: y - 8, w: inner, 12, FW_NORMAL, Ink.dim)) + 2
+        y += max(18, p.wrapped(message, x: pad, y: y - 8, w: inner, 12, FW_NORMAL, Graphite.dim)) + 2
     }
 
     // The six cards, as the Mac's grid: as many 220-point columns as fit, 12 apart.
@@ -145,7 +145,7 @@ func drawOverview(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         if let action = card.action {
             let w = min(linkWidth(card), cardWidth - 28)
             let link = linkBeside(card) ? p.box(x + cardWidth - 14 - w, top + 12, w, 18) : p.box(x + 14, top + 14 + titleH + 4, w, 18)
-            drawText(p.context, action.title, p.f(11, FW_NORMAL), link, (linkBeside(card) ? DT_RIGHT : DT_LEFT) | DT_VCENTER, Rog.warm)
+            drawText(p.context, action.title, p.f(11, FW_NORMAL), link, (linkBeside(card) ? DT_RIGHT : DT_LEFT) | DT_VCENTER, Graphite.accent)
             actionPart = Drawn(box: link, target: action.target) { action.title }
         }
         let ringTop = top + 14 + titleHeight + 10
@@ -154,7 +154,7 @@ func drawOverview(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         p.fittedOrWrapped(card.value, x: textX, y: ringTop + 2, w: textW, h: 28, 22, FW_BOLD, Ink.white,
                           sample: FontFit.widestDigits(card.value))
         if !card.detail.isEmpty {
-            p.wrapped(card.detail, x: textX, y: ringTop + 4 + valueHeights[index], w: textW, 11, FW_NORMAL, Ink.dim, shrinks: true)
+            p.wrapped(card.detail, x: textX, y: ringTop + 4 + valueHeights[index], w: textW, 11, FW_NORMAL, Graphite.dim, shrinks: true)
         }
         let strip = p.box(x + 14, top + cardHeight - 14 - 22, cardWidth - 28, 22)
         if let history = card.history {
@@ -182,16 +182,16 @@ func drawOverview(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     p.eyebrow(t(.dashByKind), x: pad + 14, y: y + 14, room: inner - 28)
     var rowY = y + 14 + kindTitleHeight + 10
     if groups.isEmpty {
-        p.fitted(t(.dashReading), p.box(pad + 14, rowY, inner - 28, 20), 12, FW_NORMAL, Ink.dim)
+        p.fitted(t(.dashReading), p.box(pad + 14, rowY, inner - 28, 20), 12, FW_NORMAL, Graphite.dim)
     }
     let total = Double(max(groups.reduce(UInt64(0)) { $0 + $1.bytes }, 1))
     for (index, group) in groups.enumerated() {
         let glyph = groupGlyph(group.group)
-        drawText(p.context, glyph, p.f(12, FW_NORMAL, Face.icons), p.box(pad + 14, rowY, 16, 20), DT_CENTER | DT_VCENTER, Rog.warm)
+        drawText(p.context, glyph, p.f(12, FW_NORMAL, Face.icons), p.box(pad + 14, rowY, 16, 20), DT_CENTER | DT_VCENTER, Graphite.accent)
         p.text(group.group.title, p.box(pad + 14 + 24, rowY, inner - 160, 20), 13, FW_SEMIBOLD, Ink.white)
         let size = Format.bytes(group.bytes)
         p.text(size, p.box(pad + inner - 14 - 120, rowY, 120, 20), 12, FW_SEMIBOLD, Ink.white, DT_RIGHT | DT_VCENTER)
-        p.bar(p.box(pad + 14, rowY + 22, inner - 28, 4), fraction: Double(group.bytes) / total, Rog.warm)
+        p.bar(p.box(pad + 14, rowY + 22, inner - 28, 4), fraction: Double(group.bytes) / total, Graphite.accent)
         parts.append(Drawn(box: p.box(pad + 8, rowY - 2, inner - 16, rowHeight - 4), target: .group(index)) {
             labelledText(group.group.title, size)
         })

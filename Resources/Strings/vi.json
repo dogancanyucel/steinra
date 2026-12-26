@@ -496,6 +496,8 @@
   "settingsGraphite": "Graphite (tối)",
   "settingsGlass": "Kính (Apple)",
   "settingsAppearance": "Giao diện",
+  "settingsGlassWindows": "Kính",
+  "settingsThemeNoteWindows": "Kính để lộ mờ những gì ở sau cửa sổ này. Than chì che đi.",
   "settingsThemeNote": "Cửa sổ {app}: Graphite không trong suốt và luôn tối; Kính dùng chất liệu mờ trong suốt của Apple và theo chế độ sáng hoặc tối. Bản xem trước trên thanh menu luôn là Kính.",
   "settingsMenuBar": "Thanh menu",
   "settingsMenuBarNow": "Thanh menu hiện tại: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Các phiên bản Unreal Engine do Epic Games Launcher cài đặt, mỗi bản hàng chục GB.",
   "diskCostUnrealEngines": "Các dự án tạo bằng phiên bản đó sẽ không mở được cho đến khi Launcher cài lại. Ứng dụng {app} cũng gỡ nó khỏi danh sách của Launcher.",
   "diskTitleDevCaches": "Bộ nhớ đệm của công cụ lập trình",
-  "diskWhatDevCaches": "Các gói và tệp dựng mà Gradle, Cargo, Go, uv, gói Swift và Epic Games Launcher giữ lại để chạy nhanh hơn.",
+  "diskWhatDevCaches": "Các gói và tệp dựng mà Gradle, Cargo, Go, uv, Simulator, gói Swift và Epic Games Launcher giữ lại để chạy nhanh hơn.",
   "diskCostDevCaches": "Lần sau mỗi công cụ sẽ tải hoặc dựng lại những gì nó cần; không thứ gì đã cài bị hỏng.",
   "diskTitleLibraryCaches": "Bộ nhớ đệm của ứng dụng khác",
   "diskWhatLibraryCaches": "Các tệp mà mỗi ứng dụng giữ trong thư mục bộ nhớ đệm riêng để khởi động và tải nhanh hơn — trình duyệt, cửa hàng trò chơi, trình soạn thảo mã. Bộ nhớ đệm của chính Apple được giữ nguyên.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "còn khoảng {time}",
   "jobEndUnknown": "chưa biết khi nào xong",
   "jobThenAbout": "sau đó khoảng {time}",
+  "jobStartsAbout": "bắt đầu sau khoảng {time}",
   "jobsOtherNote": "không do cuộc trò chuyện nào bắt đầu",
   "jobsIdleChats": "Cuộc trò chuyện đang rảnh: {names}",
   "firstPut": "Ưu tiên",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Đĩa sẽ đầy sau khoảng {time}",
   "alertDiskFillingWriter": "{program} ghi nhiều nhất: {size} trong phút vừa qua.",
   "alertDiskFillingNobody": "Không chương trình nào đang chạy đã ghi nhiều đến vậy, nên tạm dừng công việc có thể không ngăn được. {system} không cho biết các dịch vụ của chính nó ghi gì.",
+  "alertDiskFillingPageFile": "Thiếu bộ nhớ: Windows đã tăng tệp phân trang trên ổ đĩa này thêm {size} trong phút vừa qua. Kết thúc một tác vụ sẽ giúp tệp không lớn thêm; tạm dừng thì không.",
+  "alertDiskFillingMemory": "Thiếu bộ nhớ: {system} đã chuyển {size} sang ổ đĩa này trong phút vừa qua. Kết thúc một tác vụ sẽ trả lại chỗ trống; tạm dừng thì không.",
   "workPausedHolds": "đã tạm dừng; {size} bộ nhớ vẫn bị chiếm cho đến khi xong",
   "diskTitleCrashSymbols": "Ký hiệu sự cố của macOS",
   "diskWhatCrashSymbols": "Tên các hàm mà macOS giữ lại để có thể đọc báo cáo sự cố. Khi kho này đầy, mỗi sự cố mới sẽ sao chép toàn bộ kho và có thể làm đầy ổ đĩa trong vài phút.",
-  "diskCostCrashSymbols": "Bị xóa vĩnh viễn. macOS tạo lại những gì cần dùng; các báo cáo sự cố cũ có thể không còn tên hàm."
+  "diskCostCrashSymbols": "Bị xóa vĩnh viễn. macOS tạo lại những gì cần dùng; các báo cáo sự cố cũ có thể không còn tên hàm.",
+  "cardDiskClearing": "Vẫn đang tăng: macOS đang xóa các tệp tạm thời cũ."
 }

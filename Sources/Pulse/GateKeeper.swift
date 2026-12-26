@@ -29,8 +29,9 @@ final class GateKeeper {
 
     /// The gate's jobs still loading: their declared need is not in the memory reading yet.
     func loading(now: Date) -> [Gate.Loading] {
-        (state?.running ?? []).filter { $0.grantedAt.isWithin(Gate.warmup, of: now) }
-            .map { Gate.Loading(need: $0.needRAM, gpu: $0.onGPU) }
+        (state?.running ?? []).compactMap { j in
+            j.grantedAt.isWithin(Gate.warmup, of: now) ? Gate.Loading(need: j.needRAM, gpu: j.onGPU) : j.stillGrows.map { Gate.Loading(need: $0, gpu: false) }
+        }
     }
 
     /// T101 (owner, 2026-12-06): gamer mode, turned on and off only by his press in the preview; while on, nothing new
@@ -72,6 +73,7 @@ final class GateKeeper {
     @ObservationIgnored private var recentUse = Gate.RecentUse()
     /// T271: the most memory each running job has held.
     @ObservationIgnored private var mostMemory = MostMemory()
+    @ObservationIgnored private var wasSpilling = false
     /// T290: the waiting jobs that cannot use the Mac now, as of the last look (`GateDesk.Look.stuck`).
     @ObservationIgnored private(set) var stuck: Set<String> = []
     /// The gate's jobs' own processes, as of the last look: the conductor manages them with the rest.
@@ -154,7 +156,7 @@ final class GateKeeper {
         // fresh reads exist the strict limit holds.
         let asked = await Task.detached(priority: .utility) { files.listedRequests() }.value.subtracting(looked)
         if state?.wantsFreshList(asked: asked, now: now, listTellsPauses: false) ?? !asked.isEmpty, control.readOlder(than: Self.renderReadAge) { await control.readAndObserve() }
-        let reading = GateReading(
+        var reading = GateReading(
             availableRAM: s.memory?.forJobs, pressure: s.memory?.pressure ?? .unknown,
             gpuBusy: gpuSamples.count < Self.gpuWindow ? nil : gpuSamples.reduce(0, +) / Double(gpuSamples.count),
             totalRAM: s.memory?.total,
@@ -164,10 +166,16 @@ final class GateKeeper {
             cpuBusy: cpuSamples.count < Self.gpuWindow ? nil : cpuSamples.reduce(0, +) / Double(cpuSamples.count),
             celsius: s.temperatures.socMax,
             hottestSoC: s.temperatures.socMax, gamerMode: gamerMode)
+        reading.isSpilling = s.swap.isSpilling
+        if s.swap.isSpilling != wasSpilling {
+            wasSpilling = s.swap.isSpilling
+            Self.log.notice("gate: \(self.wasSpilling ? "memory runs over to the SSD, nothing new starts" : "memory runs over no more", privacy: .public)")
+        }
+        let read = reading, spilled = s.swap.grown
         self.reading = (reading, s.time)
         let first = self.first, ignoresHeat = firstHeatSince.map { !$0.isWithin(Gate.First.heatWait, of: now) } ?? false
         let gpuWatch = self.gpuWatch, seenBefore = gpuSeen, near = nearLine, makers = control.readOlder(than: Self.renderReadMaxAge) ? [] : control.heatMakers
-        let running = (state?.running ?? []).compactMap { job in job.pid.map { (id: job.id, pid: $0) } }, order = control.gatePlaces(state)
+        let running = (state?.running ?? []).compactMap { job in job.pid.map { (id: job.id, pid: $0) } }, order = control.gatePlaces(state), holds = control.holds(state)
         if let read = control.processorUse(of: running.map(\.pid)) { recentUse.take(read.use, at: read.at) }
         let use = recentUse, past = self.past, held = mostMemory, recent = control.recentRows(within: Self.renderReadAge)
         let prune = !lastPrune.isWithin(3600, of: now)
@@ -185,13 +193,13 @@ final class GateKeeper {
             // Of the processes as they are: with My jobs closed the last list may be hours old, and `steinra status` said PAUSED
             // of a job that ran (T205).
             let pausedIDs = Set(running.filter { ProcessProbe.isStopped($0.pid) }.map(\.id))
-            let look = GateDesk.look(files: files, reading: reading, now: now, paused: pausedIDs, cancelled: cancelledIDs,
+            let look = GateDesk.look(files: files, reading: read, now: now, paused: pausedIDs, cancelled: cancelledIDs,
                                  gpuHolders: { gpuWatch.holders(now: now) }, heatMakers: { makers }, gpuSeen: seenBefore, nearLine: near, first: first, ignoresHeat: ignoresHeat,
                                  place: ChatNames.shared.place,
                                  gpuUse: { GPUUse.seen(jobs: $0, reading: GPUHolderWatch.readNow(now), parent: ProcessProbe.parent) },
                                  cpuOf: { use.most($0) }, typical: { PastRuns.middle(past.of($0.name, in: $0.folder)) },
-                                 held: { past.counts($0) }, mostOf: { counted[$0] },
-                                 placed: order.placed, behind: order.behind, pressed: order.pressed,
+                                 held: { past.counts($0) }, mostOf: { counted[$0] }, took: { past.memory($0.name, in: $0.folder) },
+                                 placed: order.placed, behind: order.behind, pressed: order.pressed, spilled: spilled, holds: holds,
                                  stopped: { ProcessProbe.isStopped($0.pid) }, alive: ProcessProbe.alive)
             var clocks = timed
             let ended = clocks.look(look.state.running, awake: awake, now: now, done: files.done)

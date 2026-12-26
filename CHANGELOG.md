@@ -2,6 +2,19 @@
 Keep a Changelog format. The top version here is the app's version (`scripts/bundle.sh` reads it).
 
 ## [Unreleased]
+- A job that waits because the processor is full is no longer told "expected to start in about 30 min" when nobody knows how long the job before it takes. Thirty minutes are the longest it waits; it usually starts within a few. Steinra says now that no time can be said.
+- For the first minutes after a restart the Disk card on the Mac says that macOS is still clearing old temporary files and that the free space is still rising, and the notice of a low disk waits until that is over. On one Mac the free space went from 58 to 106 GB in six minutes.
+- Clean up disk on the Mac lists what piles up inside simulators: the pictures a simulator keeps of its wallpapers and lock screens, and what test runs leave in their temporary folders. They had grown to 49 GB on one Mac. They go to the Trash, only while that simulator is shut down, and it makes what it needs again at its next start.
+- The row of macOS's crash symbols says how much deleting them gives back, and how full the store is. It showed the size of the whole store: 4.5 GB, of which 0.2 could go.
+- With Steinra in Arabic, Hebrew, Persian or another language written from right to left, macOS draws its questions and menus from the right too, from the next start on.
+- A `tail` that follows a file is no job in My jobs any more. It never ends, so a job placed behind it would have waited forever.
+- A job that is started inside another one through `steinra run` shares that job's place in My jobs' order on the Mac. Placed behind it, each would have waited for the other.
+- The sound at the end of a job stays silent on the Mac when an agent cancelled the job, also when Steinra learns of the cancel a moment after the end.
+- `steinra status` names the jobs that Steinra makes stand still or run slowed, since when and why, and says that they do not hang.
+- A job that waits in Steinra's line is told when it will start: `steinra run`, `steinra status` and My jobs say "expected to start in about 6 min, once tests.sh ends", worked out from how long the jobs before it usually take. When nobody can know, Steinra says that too, and why. Agents no longer take a waiting job for one that hangs and start it a second time.
+- Steinra keeps memory for a running job that has not taken all of its own yet, for up to ten minutes. It kept it for the first minute only, handed the rest to the next job, and when both grew the system moved gigabytes of memory to the SSD.
+- While macOS or Windows moves memory to the SSD because it does not fit, Steinra starts nothing new. The notice of a disk that fills up names it when that is what takes the room; on Windows that is the page file, which Windows makes bigger by itself.
+- While you have given jobs a place in My jobs, a command that one of your Claude Code chats starts is no longer stopped ten seconds after its start. It used to stand still until the Mac had room or its turn came, sometimes for minutes, and the chat that waited for it took it for hung and started it again. It still joins the end of the order. A job you place yourself, a render that waits for the GPU and your own later work from a terminal wait as before, and so does everything in gamer mode.
 - In Arabic, Hebrew, Persian, Urdu, Uyghur, Sindhi and Yiddish a number that follows a program's name stands beside its unit again. It was read as part of the name, so "6.0" and "GB" stood on either side of it.
 - Steinra on the Mac tells you while the disk is filling up, not only when it is low: a notification says in about how many minutes it will be full and which program writes the most, with the chat it works for. My jobs and the menu bar panel say the same for as long as it lasts. When none of the programs you can see writes that much, it says so, because pausing jobs does not stop macOS's own services. Steinra holds and pauses no job for it. A last notice comes when less than 1 percent is free.
 - The free space Steinra shows on the Mac is what a program can really write to now. It used to include what macOS could clear away, as Finder does; that number went up and down by 40 GB within a minute and still read 15 GB when the disk was full.
@@ -14,6 +27,16 @@ Keep a Changelog format. The top version here is the app's version (`scripts/bun
 - The help of `steinra run` says that a gigabyte is counted as 1,024 MB, as in Task Manager and Activity Monitor. Agents that counted it as 1,000 asked for more memory than their job takes.
 - `steinra run --at` with a full date works on a Mac or PC that counts its years otherwise, such as one set to the Buddhist calendar. The date was read as one of another century and the job was refused.
 - On an ASUS laptop the note that a setting was refused stays until that very setting is taken, and answering No to switching the separate graphics off puts back only the choice you had just changed.
+
+## 0.1.9 — 2026-12-26
+Windows only; the Mac stays on 0.1.7, which these changes do not touch.
+- With Steinra's window maximized on Windows, its Minimize, Restore and Close buttons work again. Since the first version with the drawn title band a click on them did nothing; the window had to be made small first by a double click on the band.
+- Steinra for Windows looks like Steinra on the Mac: a dark graphite page, cards with round corners, round buttons and one blue accent. The gaming look with its red-orange lines, cut corners and titles in capitals is gone, on the Laptop page and in Setup too. Settings, Appearance has Glass as well: what is behind the window shows through, blurred.
+- `steinra status` names the jobs that Steinra makes stand still or run slowed, since when and why, and says that they do not hang.
+- A job that waits in Steinra's line is told when it will start: `steinra run`, `steinra status` and My jobs say "expected to start in about 6 min, once tests.sh ends", worked out from how long the jobs before it usually take. When nobody can know, Steinra says that too, and why. Agents no longer take a waiting job for one that hangs and start it a second time.
+- Steinra keeps memory for a running job that has not taken all of its own yet, for up to ten minutes. It kept it for the first minute only, handed the rest to the next job, and when both grew the system moved gigabytes of memory to the SSD.
+- While Windows moves memory to the page file because it does not fit, Steinra starts nothing new. The notice of a disk that fills up names the page file when that is what takes the room: Windows makes it bigger by itself.
+- While you have given jobs a place in My jobs, a command that one of your Claude Code chats starts is no longer stopped ten seconds after its start. It used to stand still until the PC had room or its turn came, sometimes for minutes, and the chat that waited for it took it for hung and started it again. It still joins the end of the order. A job you place yourself, a render that waits for the GPU and your own later work from a terminal wait as before, and so does everything in gamer mode.
 
 ## 0.1.8 — 2026-12-25
 Windows only; the Mac stays on 0.1.7, which these changes do not touch.

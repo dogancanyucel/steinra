@@ -496,6 +496,8 @@
   "settingsGraphite": "Grafit (poék)",
   "settingsGlass": "Kaca (Apple)",
   "settingsAppearance": "Tampilan",
+  "settingsGlassWindows": "Kaca",
+  "settingsThemeNoteWindows": "Kaca némbongkeun samar naon nu aya di tukangeun jandéla ieu. Grafit nyumputkeunana.",
   "settingsThemeNote": "Jandéla {app}: Grafit henteu tembus sareng salawasna poék; Kaca nganggo bahan tembus Apple sareng nuturkeun modeu caang atanapi poék. Pratinjau bar ménu salawasna Kaca.",
   "settingsMenuBar": "Bar ménu",
   "settingsMenuBarNow": "Bar ménu ayeuna: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Vérsi Unreal Engine anu dipasang ku Epic Games Launcher, masing-masing puluhan GB.",
   "diskCostUnrealEngines": "Proyék anu didamel nganggo vérsi éta moal tiasa dibuka dugi ka Launcher masang deui. Aplikasi {app} ogé ngaluarkeunana tina daptar Launcher.",
   "diskTitleDevCaches": "Cache alat pamekar",
-  "diskWhatDevCaches": "Pakét sareng file wangunan anu disimpen ku Gradle, Cargo, Go, uv, pakét Swift sareng Epic Games Launcher supados damelna langkung gancang.",
+  "diskWhatDevCaches": "Pakét sareng file wangunan anu disimpen ku Gradle, Cargo, Go, uv, Simulator, pakét Swift sareng Epic Games Launcher supados damelna langkung gancang.",
   "diskCostDevCaches": "Unggal alat ngundeur atanapi ngawangun deui naon anu diperyogikeun dina waktos salajengna; teu aya anu parantos dipasang anu ruksak.",
   "diskTitleLibraryCaches": "Cache aplikasi sanés",
   "diskWhatLibraryCaches": "File anu disimpen ku unggal aplikasi dina polder cache nyalira supados ngamimitian sareng ngamuat langkung gancang — panyungsi, toko kaulinan, éditor kode. Cache kagungan Apple nyalira teu dirampa.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "kantun kira-kira {time}",
   "jobEndUnknown": "réngséna tacan kauninga",
   "jobThenAbout": "teras kira-kira {time}",
+  "jobStartsAbout": "dimimitian kira-kira {time} deui",
   "jobsOtherNote": "henteu dikawitan ku obrolan mana waé",
   "jobsIdleChats": "Obrolan nganggur: {names}",
   "firstPut": "Diheulakeun",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Disk bakal pinuh dina kira-kira {time}",
   "alertDiskFillingWriter": "Anu paling seueur nyerat: {program}, {size} dina menit panungtung.",
   "alertDiskFillingNobody": "Teu aya program nu ayeuna jalan anu nyerat sakitu seueurna, janten ngarandegkeun pagawéan panginten moal ngeureunkeunana. {system} henteu nunjukkeun naon anu diserat ku layananana nyalira.",
+  "alertDiskFillingPageFile": "Mémorina kurang: Windows ngagedéan berkas paging na dina disk ieu {size} dina menit pamungkas. Ngaréngsékeun pagawéan nyegah éta berkas beuki gedé; ngareureuhkeunana henteu.",
+  "alertDiskFillingMemory": "Mémorina kurang: {system} mindahkeun {size} ka disk ieu dina menit pamungkas. Ngaréngsékeun pagawéan mulangkeun rohangan; ngareureuhkeunana henteu.",
   "workPausedHolds": "dirandeg; mémorina {size} tetep kaanggo dugi réngsé",
   "diskTitleCrashSymbols": "Simbol crash macOS",
   "diskWhatCrashSymbols": "Ngaran fungsi anu disimpen ku macOS supados laporan crash tiasa dibaca. Upami panyimpenan ieu pinuh, unggal crash énggal nyalin sadayana sareng tiasa minuhan disk salami sababaraha menit.",
-  "diskCostCrashSymbols": "Dihapus salamina. macOS ngadamel deui naon anu diperyogikeun; laporan crash lami tiasa tetep tanpa ngaran fungsi."
+  "diskCostCrashSymbols": "Dihapus salamina. macOS ngadamel deui naon anu diperyogikeun; laporan crash lami tiasa tetep tanpa ngaran fungsi.",
+  "cardDiskClearing": "Nambahan kénéh: macOS nuju mupus berkas samentawis nu lami."
 }

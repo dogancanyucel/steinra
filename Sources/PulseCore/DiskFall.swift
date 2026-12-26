@@ -71,6 +71,32 @@ public enum DiskWriter: Codable, Sendable, Equatable {
     case program(name: String, of: String?, bytes: UInt64)
     /// No program that runs now wrote that much: it is macOS itself, which does not show what its own services write, or one that has ended.
     case nobodySeen
+    /// macOS itself, moving to the SSD what does not fit in the memory (T304): `bytes` in the last minute. The renders of 2026-12-25 04:50 took 12 GB of the disk so, and it was put down to nobody.
+    case memory(bytes: UInt64)
+
+    /// nil where that is under half of what went: then a program is looked for.
+    public static func swap(_ grown: UInt64, filling: DiskFall.Filling) -> DiskWriter? {
+        grown >= SwapWatch.least && Double(grown) >= 0.5 * Double(filling.lost) ? .memory(bytes: grown) : nil
+    }
+}
+
+/// Which earlier reads of the process list are kept, and which one who writes is held against: one rule for both systems (T308 on Windows, T319 on the Mac).
+public enum EarlierLooks {
+    /// Kept half a minute apart, and compared with once this old: over two seconds one burst is everything.
+    public static let apart: TimeInterval = 30, least: TimeInterval = 10
+
+    /// The looks with a new one, when it is time for one; two of them.
+    public static func with<L>(_ looks: [L], at now: Date, time: (L) -> Date, new: () -> L) -> [L] {
+        guard !(looks.last.map(time)?.isWithin(apart, of: now) ?? false) else { return looks }
+        // One that lies ahead: the clock was set back.
+        return looks.filter { time($0) < now }.suffix(1) + [new()]
+    }
+
+    /// The newest that is old enough, else the oldest there is; and the one before it.
+    public static func pair<L>(_ looks: [L], now: Date, time: (L) -> Date) -> (before: L, older: L?)? {
+        guard let before = looks.last(where: { now.timeIntervalSince(time($0)) >= least }) ?? looks.first else { return nil }
+        return (before, looks.first { time($0) < time(before) })
+    }
 }
 
 public enum DiskWriters {

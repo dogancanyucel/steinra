@@ -174,26 +174,22 @@ public enum DiskProbe {
     }
 
     /// T306: macOS's crash-symbol store as one row, never ticked; nothing says when macOS last needed it, so its use is unknown.
-    /// - list: the first lines of what could be deleted. With none a row would promise gigabytes that stay (T307).
+    /// - list: every entry that could be deleted: their sizes are the row's, since the rest stays (T307, T308).
     static func crashSymbols(list: String?, status: String?) -> DiskGroup {
-        let holds = list.flatMap(SymbolStore.holdsEntries)
-        if holds == false { return DiskGroup(category: .crashSymbols, items: [], note: .nothingCached) }
-        guard holds == true, let store = status.flatMap(SymbolStore.init(status:)) else { return DiskGroup(category: .crashSymbols, items: [], note: .folderUnread) }
-        guard store.bytes >= SymbolStore.minimumBytes else { return DiskGroup(category: .crashSymbols, items: [], note: .nothingCached) }
+        guard let bytes = list.flatMap(SymbolStore.deletable) else { return DiskGroup(category: .crashSymbols, items: [], note: .folderUnread) }
+        guard bytes >= SymbolStore.minimumBytes else { return DiskGroup(category: .crashSymbols, items: [], note: .nothingCached) }
+        guard let store = status.flatMap(SymbolStore.init(status:)) else { return DiskGroup(category: .crashSymbols, items: [], note: .folderUnread) }
         return DiskGroup(category: .crashSymbols, items: [
-            DiskItem(category: .crashSymbols, target: SymbolStore.service, label: .symbolStore(used: store.used, max: store.max), paths: [], bytes: store.bytes,
+            DiskItem(category: .crashSymbols, target: SymbolStore.service, label: .symbolStore(used: store.used, max: store.max), paths: [], bytes: bytes,
                      ticked: DiskUseRules.ticked(.crashSymbols, .unknown))])
     }
 
     /// What Apple's tool says of the store (under a second, no root); nil when it is missing, refuses or does not answer in ten seconds.
-    static func symbolStatus() -> String? {
-        let r = Subprocess.run(SymbolStore.tool, ["status"], timeout: 10)
-        return r.succeeded ? r.stdout : nil
-    }
-
-    /// The first lines of the entries that can be deleted: there may be 11,000, and `head` ends the tool after five. nil when it says nothing or does not answer in ten seconds.
-    static func symbolList() -> String? {
-        let r = Subprocess.run("/bin/sh", ["-c", SymbolStore.tool + " list --tag system | /usr/bin/head -n 5"], timeout: 10)  // not words: a command
+    static func symbolStatus() -> String? { symbols(["status"]) }  // not words: an argument
+    /// The entries that can be deleted: 2,136 in 0.45 s, 410 kB (2026-12-26).
+    static func symbolList() -> String? { symbols(["list", "--tag", "system"]) }  // not words: arguments
+    private static func symbols(_ arguments: [String]) -> String? {
+        let r = Subprocess.run(SymbolStore.tool, arguments, timeout: 10)
         return r.succeeded && !r.stdout.isEmpty ? r.stdout : nil
     }
 
@@ -420,7 +416,7 @@ public enum DiskProbe {
     }
 
     private static func simulators(home: String, now: Date) -> DiskGroup {
-        let devices = home + "/Library/Developer/CoreSimulator/Devices"
+        let devices = DiskRules.simulatorDevices(home: home)
         // xcrun on a Mac without the developer tools opens an install prompt; the folder tells us they are there.
         guard FileManager.default.fileExists(atPath: devices) else {
             return DiskGroup(category: .simulators, items: [], note: .noSimulators)
@@ -432,6 +428,8 @@ public enum DiskProbe {
         let fm = FileManager.default
         let runtimeList = BackgroundProbe.run("/usr/bin/xcrun", ["simctl", "runtime", "list", "-j"]).map { Data($0.utf8) }
         let known = runtimeList.flatMap(DiskRules.runtimeIDs)
+        // What has a row of its own among the developer caches is not counted twice.
+        let leftovers = Dictionary(simulatorLeftovers(home: home).found.map { ($0.udid, $0.bytes) }, uniquingKeysWith: +)
         let items = devicesNow.map { s -> DiskItem in
             let dir = devices + "/" + s.udid
             // Each boot writes the simulator's syslog.pid; the device folder's birth is when it was made.
@@ -440,7 +438,7 @@ public enum DiskProbe {
             let use = DiskUse(fact, now: now)
             return DiskItem(category: .simulators, target: s.udid,
                             label: .simulator(name: s.name, runtime: s.runtime, runtimeMissing: fact == .runtimeGone), paths: [],
-                            bytes: Uninstaller.size(of: dir), ticked: DiskUseRules.ticked(.simulators, use), use: use)
+                            bytes: { $0 - min($0, leftovers[s.udid] ?? 0) }(Uninstaller.size(of: dir)), ticked: DiskUseRules.ticked(.simulators, use), use: use)
         }
         // T134: older runtimes after the devices, never ticked (a runtime needed again is a 4-9 GB download).
         let runtimes = runtimeList.map { DiskRules.oldRuntimes(json: $0) } ?? []
@@ -529,10 +527,7 @@ public enum DiskProbe {
             ownFolders: { OwnFolderList.load() },
             offeredElsewhere: { OwnFolderList.offeredElsewhere(home: $0) },
             holdsProject: { OwnFolderList.holdsProject($0) },
-            bootedSimulators: {
-                BackgroundProbe.run("/usr/bin/xcrun", ["simctl", "list", "devices", "-j"]).flatMap { DiskRules.simulators(json: Data($0.utf8)) }
-                    .map { Set($0.filter(\.booted).map(\.udid)) }
-            },
+            bootedSimulators: { DiskProbe.simulatorList().map { Set($0.filter(\.booted).map(\.udid)) } },
             snapshots: { BackgroundProbe.run("/usr/bin/tmutil", ["listlocalsnapshots", "/"]).map(DiskRules.snapshotDates) },
             openFile: { ProcessProbe.hasOpenFile(under: $0) },
             claudeTemp: { DiskProbe.claudeNow(home: $0) },
@@ -607,6 +602,13 @@ public enum DiskProbe {
             var aiStores: AIModels.Stores?
             /// What holds the row now although the scan saw nothing.
             func heldSince() -> DiskProblem? {
+                // A simulator that runs writes there now, whatever he was asked: only one that is shut down makes its store anew (T310).
+                if item.category == .devCaches, let udid = DiskRules.simulator(ofLeftover: item.target, home: home) {
+                    if !askedBooted { askedBooted = true; booted = actions.bootedSimulators() }
+                    guard let booted else { return .refused(.processesUnread) }
+                    if booted.contains(udid) { return .refused(.appRunning("Simulator")) }  // not words: the app's name
+                    if item.target.hasSuffix("/tmp"), containerOwner((item.target as NSString).deletingLastPathComponent).map(DiskRules.isTestRunner) != true { return .touchedSinceTheScan(item.target) }
+                }
                 // The scan saw it run and he answered the question that said so. "Last started three days ago" is no yes to deleting a
                 // simulator that runs by now (T206).
                 if item.use.fact?.saysItRuns == true { return nil }
@@ -653,18 +655,18 @@ public enum DiskProbe {
                 let r = removeChats(item, home: home, now: now, actions: actions)
                 (problems, went, gone) = (r.problems, r.went, r.gone)
             case .crashSymbols:
-                // What went is what the tool says before less what it says after: entries macOS has replaced stay, and the row had counted them.
+                // What went is what the tool says before less what it says after: compacting gives back more than the row had counted. Where it did not say one of them, the row's own.
                 func size() -> UInt64? { actions.symbolStatus().flatMap(SymbolStore.init(status:))?.bytes }
-                let before = size() ?? item.bytes
+                let before = size()
                 let (code, err) = actions.run(SymbolStore.tool, SymbolStore.emptying)
                 if code != 0 { problems.append(.refused(err ?? .exitedSilently(tool: "symbolscache", code: code))) }
-                else if let before, var after = size() {
+                else if var after = size() {
                     if SymbolStore.mayCompact(left: after, free: actions.diskFree()) {
                         // Refused or not, what the delete freed counts.
                         _ = actions.run(SymbolStore.tool, SymbolStore.compacting)
                         after = size() ?? after
                     }
-                    there = before > after ? before - after : 0
+                    if let before { there = before > after ? before - after : 0 }
                 }
             case .snapshots:
                 if !DiskRules.isSnapshotDate(item.target) { problems.append(.notASnapshot) }

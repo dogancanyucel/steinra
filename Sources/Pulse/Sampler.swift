@@ -14,6 +14,10 @@ struct Sample: Sendable {
     /// The disk while it fills up (T299), and who writes; both nil at any other time, and the second while nobody can say.
     var filling: DiskFall.Filling?
     var writer: DiskWriter?
+    /// macOS clears old files after a restart, so the free space still rises (T311).
+    var isClearing = false
+    /// How much memory macOS moves to the SSD (T316).
+    var swap = SwapWatch()
     var thermal: ProcessInfo.ThermalState
     var temperatures: TemperatureSummary
     var battery: BatterySnapshot?
@@ -54,9 +58,10 @@ actor Sampler {
     /// sensors 21.6 ms wall / 1.6 ms CPU for 31 sensors, most of it in the system's HID service; battery
     /// 0.8 ms; memory, CPU and GPU together < 0.03 ms, and the disk's free space — those are read every time.
     private var fall = DiskFall()
-    /// What each process had written, half a minute ago or more once there are two reads of the list: against it `DiskWriters` tells who writes.
-    private var written: DiskWriters.Before?
-    private static let writtenAge: TimeInterval = 30
+    private var swap = SwapWatch()
+    /// What each process had written at two earlier reads of the list (`EarlierLooks`): against them `DiskWriters` tells who writes. Held against one alone, made anew every half
+    /// minute, the look right after it compared over two seconds and could name another program.
+    private var written: [DiskWriters.Before] = []
     private var battery = Cached<(read: BatterySnapshot?, none: Bool)>(every: 30)
     private var temps = Cached<TemperatureSummary>(every: 15)
     /// lock.json + one reservation (+ ledger.csv while a job runs): a few small files, for the job alerts.
@@ -66,14 +71,15 @@ actor Sampler {
     private var renders = Cached<[LongJob]>(every: 30)
 
     private func keepWritten(_ rows: [ProcessRow], at now: Date) {
-        if written.map({ !$0.at.isWithin(Self.writtenAge, of: now) }) ?? true { written = .init(rows, at: now) }
+        written = EarlierLooks.with(written, at: now, time: \.at) { .init(rows, at: now) }
     }
 
     /// Who writes while the disk fills up: the process list is read for it then, at each look.
     private func writer(_ filling: DiskFall.Filling, now: Date) -> DiskWriter? {
         guard let rows = processes.read(includeUnreadable: true) else { return nil }
         defer { keepWritten(rows, at: now) }
-        return DiskWriters.biggest(rows, before: written, now: now, filling: filling,
+        let kept = EarlierLooks.pair(written, now: now, time: \.at)
+        return DiskWriters.biggest(rows, before: kept?.before, older: kept?.older, now: now, filling: filling,
                                    name: { self.groupMemo.kind(of: $0, myUID: self.myUID, isElectron: { self.processes.isElectron(appPath: $0) }).1 }) { pids in
             let whose = owners(of: pids, rows)
             return Dictionary(uniqueKeysWithValues: pids.compactMap { pid in whose.found(pid).flatMap { f in f.owner.map { _ in (pid, f.name) } } })
@@ -96,7 +102,9 @@ actor Sampler {
         let gpu = system.gpu()
         let d = system.disk()
         fall.take(d?.free, at: now)
-        let whoWrites = fall.filling.flatMap { writer($0, now: now) }
+        swap.take(memory?.swapUsed, at: now)
+        // What macOS moves out of the memory shows with no program (T304).
+        let whoWrites = fall.filling.flatMap { f in DiskWriter.swap(swap.grown, filling: f) ?? writer(f, now: now) }
         let b = battery.value(now) { (BatteryProbe.read(), BatteryProbe.isAbsent) }
         let t = temps.value(now, every: visible ? 4 : 15) { TemperatureSummary(sensors: sensors.read()) }
         let j = job.value(now) { () -> RunningJob? in
@@ -149,7 +157,7 @@ actor Sampler {
             keepWritten(rows, at: now)
         }
         return Sample(time: now, memory: memory, cpu: system.cpuPercent(), gpu: gpu.utilization, gpuMemory: gpu.memoryInUse,
-                      disk: d, filling: fall.filling, writer: whoWrites, thermal: system.thermalState(), temperatures: t, battery: b.read, hasNoBattery: b.none, groups: groups, job: j,
+                      disk: d, filling: fall.filling, writer: whoWrites, isClearing: system.isClearing(now: now), swap: swap, thermal: system.thermalState(), temperatures: t, battery: b.read, hasNoBattery: b.none, groups: groups, job: j,
                       longJobs: LongJobs.current(heavy: j, renders: r, now: now), cpuUse: cpuUse, leaks: leaks, stuck: stuck)
     }
 }

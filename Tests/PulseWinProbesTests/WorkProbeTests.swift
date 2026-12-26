@@ -132,6 +132,28 @@ import WinSDK
         #expect(WorkProbe.inMemory([]) == 0 && WorkProbe.inMemory([(own: 9, all: 7)]) == 9, "read at two moments, the part may pass the whole")
     }
 
+    /// T318: a gate job's whole tree by the job's own process, as its `steinra run` counts it, for what Steinra keeps for it.
+    @Test func aGateJobsMemoryIsReadByItsOwnProcess() throws {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "C:\\Windows\\System32\\cmd.exe")
+        p.arguments = ["/c", "ping -n 30 127.0.0.1 >nul"]
+        p.standardOutput = FileHandle.nullDevice
+        try p.run()
+        defer { p.terminate() }
+        let pid = p.processIdentifier, key = WorkProbe.key(pid)
+        defer { _ = WorkProbe.endTree(key) }
+        #expect(WorkProbe.inMemory(gateJobs: [pid]).isEmpty, "no job object of the gate's")
+        let job = try #require(withWide(GateJobObject.name(pid: pid)) { CreateJobObjectW(nil, $0) })
+        defer { CloseHandle(job) }
+        let process = try #require(OpenProcess(DWORD(PROCESS_SET_QUOTA | PROCESS_TERMINATE), false, DWORD(bitPattern: pid)))
+        defer { CloseHandle(process) }
+        try #require(AssignProcessToJobObject(job, process))
+        let all = WorkProbe.inMemory(gateJobs: [pid, 4]), one = try #require(all[pid]), own = try #require(WorkProbe.inMemory(job: job))
+        #expect(all.count == 1 && one > 256 << 10 && one < 64 << 20, "\(all)")
+        #expect(one > own / 2 && one < own * 2, "\(one) here, \(own) as its client counts")
+        #expect(WorkProbe.inMemory(gateJobs: []).isEmpty)
+    }
+
     /// T229: a process's own word of who started it, of a 64-bit program and a 32-bit one, and of this very process against what it knows of itself.
     @Test func aProcessSaysWhichChatStartedIt() throws {
         let mine = try #require(WorkProbe.environment(Int32(GetCurrentProcessId())))

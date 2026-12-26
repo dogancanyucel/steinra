@@ -348,6 +348,29 @@ public enum DiskRules {
     /// The name it goes to the Trash by: the Finder shows none that begins with a dot, and takes a Trash with nothing else in it for empty.
     public static func gradleTempInTrash(home: String) -> String { home + "/.gradle/gradle-temporary-files" }
 
+    // MARK: T310 - what simulators pile up
+
+    public static func simulatorDevices(home: String) -> String { home + "/Library/Developer/CoreSimulator/Devices" }
+    /// Where a simulator keeps pictures of its wallpapers and lock screens: 32.1 GB in 3 of 22 simulators (2026-12-25). Taken away while the simulator is shut down it is made anew
+    /// within 90 s of its next start, one set of 167 MB on an iPhone and twice that on an iPhone Duo (tried on a clone, T309).
+    public static let posterStore = "/data/Library/Application Support/PRBPosterExtensionDataStore"
+    /// The folder of an app's own folders; a test runner's `tmp` in one of them had grown to 17.0 GB.
+    public static let simulatorApps = "/data/Containers/Data/Application/"
+    public static func isTestRunner(_ bundleID: String) -> Bool { bundleID.hasSuffix(".xctrunner") }  // not words: Xcode's name for one
+    /// Smaller, the store is little more than what the next start makes again; and a runner's folder what one test run leaves.
+    public static let posterStoreMinimumBytes: UInt64 = 500_000_000, testRunnerMinimumBytes: UInt64 = 100_000_000
+
+    /// The simulator a leftover of these two kinds lies in, by its path alone: exactly its wallpaper store, or `tmp` of an app in it, or a thing right in that; nil for anything else.
+    public static func simulator(ofLeftover path: String, home: String) -> String? {
+        let base = simulatorDevices(home: home) + "/"
+        guard path.hasPrefix(base), let udid = path.dropFirst(base.count).split(separator: "/").first.map(String.init), UUID(uuidString: udid) != nil else { return nil }
+        let rest = String(path.dropFirst(base.count + udid.count))
+        if rest == posterStore { return udid }
+        guard rest.hasPrefix(simulatorApps) else { return nil }
+        let parts = rest.dropFirst(simulatorApps.count).split(separator: "/", omittingEmptySubsequences: false)
+        return (2...3).contains(parts.count) && UUID(uuidString: String(parts[0])) != nil && parts[1] == "tmp" && parts.last != "" ? udid : nil
+    }
+
     // MARK: T135 - other apps' caches
 
     public static func libraryCaches(home: String) -> String { home + "/Library/Caches" }
@@ -438,6 +461,8 @@ public enum DiskRules {
         let real = resolve(path)
         // As one thing, and never where a link leads.
         if [gradleTemp(home: home), gradleTempInTrash(home: home)].contains(path) { return real == resolve(home) + path.dropFirst(home.count) }
+        // T310: a simulator's leftover, never `tmp` itself, which its app expects to find; and never where a link leads.
+        if simulator(ofLeftover: path, home: home) != nil { return !path.hasSuffix("/tmp") && real == resolve(home) + path.dropFirst(home.count) }
         // T135: ~/Library/Caches is a root for other apps' caches; Apple's folders in it, written as named or reached
         // through a link, never pass.
         let caches = libraryCaches(home: home) + "/"
@@ -569,6 +594,9 @@ public enum DiskRules {
         return Set(root.values.compactMap { $0["runtimeIdentifier"] as? String })
     }
 
+    /// simctl's word for what a simulator does: one that starts or shuts down writes to its folder like one that runs, and counted as shut down (T310).
+    static func isAtWork(_ state: String) -> Bool { ["Booted", "Booting", "Shutting Down"].contains(state) }  // not words: simctl's own
+
     /// `xcrun simctl list devices -j`; nil when it is not that list, which is not the same as no simulator.
     public static func simulators(json: Data) -> [Simulator]? {
         guard let root = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
@@ -579,7 +607,7 @@ public enum DiskRules {
                 let rt = runtimeName(runtime)
                 return Simulator(udid: udid, runtimeID: runtime, name: d["name"] as? String ?? "?", runtime: rt,
                                  available: d["isAvailable"] as? Bool ?? false, dataPath: d["dataPath"] as? String ?? "",
-                                 lastBooted: d["lastBootedAt"] as? String, booted: d["state"] as? String == "Booted")
+                                 lastBooted: d["lastBootedAt"] as? String, booted: (d["state"] as? String).map(isAtWork) ?? false)
             }
         }
         .sorted { ($0.runtime, $0.name) < ($1.runtime, $1.name) }

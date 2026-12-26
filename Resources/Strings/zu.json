@@ -496,6 +496,8 @@
   "settingsGraphite": "Graphite (emnyama)",
   "settingsGlass": "Ingilazi (Apple)",
   "settingsAppearance": "Ukubukeka",
+  "settingsGlassWindows": "Ingilazi",
+  "settingsThemeNoteWindows": "Ingilazi ibonisa ngokufiphele okungemuva kwaleli windi. IGraphite iyakufihla.",
   "settingsThemeNote": "Iwindi le-{app}: Graphite ayibonisi ngaphakathi futhi ihlala imnyama; Ingilazi isebenzisa into ka-Apple ebonisa ngaphakathi futhi ilandela imodi ekhanyayo noma emnyama. Ukubuka kuqala kwebha yemenyu kuhlala kusebenzisa Ingilazi.",
   "settingsMenuBar": "Ibha yemenyu",
   "settingsMenuBarNow": "Ibha yemenyu manje: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Izinguqulo ze-Unreal Engine ezifakwe yi-Epic Games Launcher, ngayinye ingamashumi ama-GB.",
   "diskCostUnrealEngines": "Amaphrojekthi enziwe ngaleyo nguqulo awasavuleki kuze kube yilapho i-Launcher iyifaka futhi. I-app {app} iyayisusa nasohlwini lwe-Launcher.",
   "diskTitleDevCaches": "Ama-cache amathuluzi onjiniyela",
-  "diskWhatDevCaches": "Amaphakheji namafayela okwakha agcinwa yi-Gradle, i-Cargo, i-Go, i-uv, amaphakheji e-Swift ne-Epic Games Launcher ukuze asebenze ngokushesha.",
+  "diskWhatDevCaches": "Amaphakheji namafayela okwakha agcinwa yi-Gradle, i-Cargo, i-Go, i-uv, Simulator, amaphakheji e-Swift ne-Epic Games Launcher ukuze asebenze ngokushesha.",
   "diskCostDevCaches": "Ithuluzi ngalinye liyalanda noma lakhe futhi lokho elikudingayo ngokuzayo; akukho okufakiwe okuphukayo.",
   "diskTitleLibraryCaches": "Ama-cache amanye ama-app",
   "diskWhatLibraryCaches": "Amafayela agcinwa yi-app ngayinye kufolda yayo ye-cache ukuze iqale futhi ilayishe ngokushesha — iziphequluli, izitolo zemidlalo, abahleli bekhodi. Awe-Apple uqobo awathintwa.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "kusele cishe {time}",
   "jobEndUnknown": "isiphelo asikaziwa",
   "jobThenAbout": "bese kuba cishe {time}",
+  "jobStartsAbout": "iqala cishe ngemva kuka-{time}",
   "jobsOtherNote": "ayikho ingxoxo eqale lezi",
   "jobsIdleChats": "Izingxoxo ezingasebenzi: {names}",
   "firstPut": "Beka kuqala",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Idiski izogcwala cishe ngo-{time}",
   "alertDiskFillingWriter": "Uhlelo olubhala kakhulu yi-{program}: {size} emzuzwini odlule.",
   "alertDiskFillingNobody": "Alukho uhlelo olusebenzayo manje olubhale okungaka, ngakho ukumisa imisebenzi isikhashana kungenzeka kungakumisi. I-{system} ayikhombisi ukuthi izinsizakalo zayo zibhalani.",
+  "alertDiskFillingPageFile": "Imemori ayanele: i-Windows yandise ifayela layo lamakhasi kule diski ngo-{size} kumzuzu odlule. Ukuqeda umsebenzi kulivimbela ekukhuleni; ukuwumisa isikhashana akulivimbeli.",
+  "alertDiskFillingMemory": "Imemori ayanele: i-{system} ihambise i-{size} yayo kule diski kumzuzu odlule. Ukuqeda umsebenzi kubuyisela isikhala; ukuwumisa isikhashana akusibuyiseli.",
   "workPausedHolds": "imiswe isikhashana; imemori yayo engu-{size} ihlala isetshenziswa ize iphele",
   "diskTitleCrashSymbols": "Izimpawu zokuphahlazeka ze-macOS",
   "diskWhatCrashSymbols": "Amagama emisebenzi yohlelo agcinwa yi-macOS ukuze imibiko yokuphahlazeka ifundeke. Uma lesi sitoreji sigcwele, ukuphahlazeka ngakunye okusha kusikopisha sonke futhi kungagcwalisa idiski imizuzu embalwa.",
-  "diskCostCrashSymbols": "Kususwa unomphela. I-macOS iphinda yenze ekudingayo; imibiko emidala yokuphahlazeka ingase ihlale ingenawo amagama emisebenzi."
+  "diskCostCrashSymbols": "Kususwa unomphela. I-macOS iphinda yenze ekudingayo; imibiko emidala yokuphahlazeka ingase ihlale ingenawo amagama emisebenzi.",
+  "cardDiskClearing": "Isakhuphuka: i-macOS isula amafayela esikhashana amadala."
 }

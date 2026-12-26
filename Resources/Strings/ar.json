@@ -496,6 +496,8 @@
   "settingsGraphite": "غرافيت (داكن)",
   "settingsGlass": "زجاج (Apple)",
   "settingsAppearance": "المظهر",
+  "settingsGlassWindows": "زجاج",
+  "settingsThemeNoteWindows": "يُظهر الزجاج ما خلف هذه النافذة بشكل ضبابي. ويخفيه الغرافيت.",
   "settingsThemeNote": "نافذة {app}: غرافيت معتم وداكن دائمًا؛ زجاج يستخدم مادة Apple الشفافة ويتبع الوضع الفاتح أو الداكن. معاينة شريط القائمة زجاج دائمًا.",
   "settingsMenuBar": "شريط القائمة",
   "settingsMenuBarNow": "شريط القائمة الآن: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "إصدارات Unreal Engine التي ثبّتها Epic Games Launcher، كلٌّ منها عشرات غيغابايت.",
   "diskCostUnrealEngines": "لن تُفتح المشاريع المصنوعة بهذا الإصدار حتى يثبّته Launcher من جديد. ويزيله {app} أيضًا من قائمة Launcher.",
   "diskTitleDevCaches": "الذاكرة المؤقتة لأدوات المطورين",
-  "diskWhatDevCaches": "حزم وملفات بناء تحتفظ بها Gradle وCargo وGo وuv وحزم Swift وEpic Games Launcher لتعمل أسرع.",
+  "diskWhatDevCaches": "حزم وملفات بناء تحتفظ بها Gradle وCargo وGo وuv وSimulator وحزم Swift وEpic Games Launcher لتعمل أسرع.",
   "diskCostDevCaches": "تُنزّل كل أداة أو تبني من جديد ما تحتاجه في المرة القادمة؛ لا يتعطل أي شيء مثبت.",
   "diskTitleLibraryCaches": "الذاكرة المؤقتة للتطبيقات الأخرى",
   "diskWhatLibraryCaches": "ملفات يحتفظ بها كل تطبيق في مجلد ذاكرته المؤقتة ليبدأ ويحمّل أسرع — المتصفحات ومتاجر الألعاب ومحررات الشيفرة. لا تُمسّ ملفات Apple نفسها.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "متبقٍ نحو {time}",
   "jobEndUnknown": "وقت الانتهاء غير معروف بعد",
   "jobThenAbout": "ثم نحو {time}",
+  "jobStartsAbout": "يبدأ بعد نحو {time}",
   "jobsOtherNote": "لم تبدأها أي محادثة",
   "jobsIdleChats": "محادثات بلا نشاط: {names}",
   "firstPut": "تقديم",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "يمتلئ القرص خلال {time} تقريبًا",
   "alertDiskFillingWriter": "الأكثر كتابة هو {program}: {size} في الدقيقة الأخيرة.",
   "alertDiskFillingNobody": "لم يكتب أي برنامج قيد التشغيل الآن هذا القدر، لذا قد لا يوقفه إيقاف المهام مؤقتًا. لا يعرض {system} ما تكتبه خدماته الخاصة.",
+  "alertDiskFillingPageFile": "الذاكرة لا تكفي: زاد Windows حجم ملف ترحيل الصفحات على هذا القرص بمقدار {size} في الدقيقة الأخيرة. إنهاء مهمة يمنع نموه أكثر، أما إيقافها مؤقتًا فلا.",
+  "alertDiskFillingMemory": "الذاكرة لا تكفي: نقل {system} منها {size} إلى هذا القرص في الدقيقة الأخيرة. إنهاء مهمة يعيد المساحة، أما إيقافها مؤقتًا فلا.",
   "workPausedHolds": "متوقفة مؤقتًا؛ تبقى ذاكرتها البالغة {size} محجوزة حتى تنتهي",
   "diskTitleCrashSymbols": "رموز أعطال macOS",
   "diskWhatCrashSymbols": "أسماء الدوال التي يحتفظ بها macOS لتكون تقارير الأعطال مقروءة. عندما يمتلئ هذا المخزن، ينسخه كل عطل جديد بأكمله وقد يملأ القرص لبضع دقائق.",
-  "diskCostCrashSymbols": "تُحذف نهائيًا. يُنشئ macOS ما يحتاج إليه من جديد؛ وقد تبقى تقارير الأعطال القديمة بلا أسماء دوال."
+  "diskCostCrashSymbols": "تُحذف نهائيًا. يُنشئ macOS ما يحتاج إليه من جديد؛ وقد تبقى تقارير الأعطال القديمة بلا أسماء دوال.",
+  "cardDiskClearing": "ما زالت تزداد: يحذف macOS الملفات المؤقتة القديمة."
 }

@@ -595,10 +595,12 @@ public enum GateDesk {
     ///   it changes a decision.
     /// - nearLine: the first's approach as the last look left it (T133); nil before the first look.
     /// - cpuOf: the percent of a core each running job's programs use, by the job's own process, nil for one nobody has read yet; without it no job is held for
-    ///   the processor (T269). - typical: how long the earlier runs of a job took. Both are asked only while the processor is full and a job could be held.
+    ///   the processor (T269): asked only while it is full and a job could be held. - typical: how long the earlier runs of a job took, for that and for when a waiting one starts (T315).
     /// - held: the most memory the earlier runs of a job held: it is counted with that where its agent asked for less (T271). - mostOf: what a running one has held, for the state.
-    /// - took: the same of any job, for whether it is a small one (T286); asked only while `GateReading.takesSmall`.
+    /// - took: the same of any job: for whether it is a small one (T286), while `GateReading.takesSmall`, and for what a running one is still to take (T316), where `mostOf` counts it.
     /// - placed, behind, pressed: the jobs with a place in his run order, those that wait for one before them, and when he last changed it (`Gate.First`, T290).
+    /// - spilled: how much memory the system moved to the SSD in the last minute, told while `GateReading.isSpilling` (T316).
+    /// - holds: the jobs Steinra makes stand still or run slowed, for the state (T314).
     /// - stopped: whether a waiting job's `steinra run` stands still (Ctrl-Z in its tab). Let run now, it would begin whenever `fg` wakes it, on the word
     ///   of a look long past, and its memory would count as taken meanwhile (T231).
     public static func look(files: GateFiles, reading: GateReading, now: Date, paused: Set<String>, cancelled: Set<String> = [],
@@ -607,7 +609,7 @@ public enum GateDesk {
                             place: (GateRequest) -> String = { $0.folder }, gpuUse: ([String: Int32]) -> Set<String> = { _ in [] },
                             cpuOf: ((Int32) -> Double?)? = nil, typical: (GateRequest) -> TimeInterval? = { _ in nil },
                             held: (GateRequest) -> UInt64? = { _ in nil }, mostOf: (Int32) -> UInt64? = { _ in nil }, took: (GateRequest) -> UInt64? = { _ in nil },
-                            placed: [String] = [], behind: [String: String] = [:], pressed: Date = .distantPast,
+                            placed: [String] = [], behind: [String: String] = [:], pressed: Date = .distantPast, spilled: UInt64 = 0, holds: [GateState.Hold] = [],
                             stopped: (JobKey) -> Bool = { _ in false }, alive: (JobKey) -> Bool) -> Look {
         var requests = files.requests()
         // Less only where its agent asked for nothing (T303).
@@ -640,6 +642,12 @@ public enum GateDesk {
             if !jobs.isEmpty { seen.formUnion(gpuUse(jobs).intersection(jobs.keys)) }
         }
         for i in running.indices where seen.contains(running[i].request.id) { running[i].gpuSeen = true }
+        for i in running.indices {
+            // Asked only for one whose memory is counted: the past runs are read for nobody else.
+            let r = running[i].request
+            guard let held = r.child.flatMap({ mostOf($0.pid) }) else { continue }
+            (running[i].held, running[i].expected) = (held, Gate.expected(past: took(r), asked: r.needRAM))
+        }
         var granted: [String] = []
         let first = first.flatMap { $0.isOn(at: now) ? $0 : nil }
         // The press is the start of the hold for what it placed here: one on a job that is not at the gate began the first project's ten minutes anew.
@@ -683,12 +691,17 @@ public enum GateDesk {
                 GateState.Job(id: $0.request.id, name: $0.request.name, pid: $0.request.child?.pid, gpu: $0.request.gpu,
                               needRAM: $0.request.need, grantedAt: $0.grantedAt, paused: $0.paused,
                               gpuSeen: $0.gpuSeen ? true : nil, folder: $0.request.folder, client: $0.request.client.pid,
-                              mostMemory: $0.request.child.flatMap { mostOf($0.pid) })
+                              mostMemory: $0.held, stillGrows: $0.grantedAt.isWithin(Gate.warmup, of: now) || $0.stillGrows(at: now) == 0 ? nil : $0.stillGrows(at: now))
             },
             cancelled: requests.map(\.id).filter { cancelled.contains($0) && grants[$0] == nil }.sorted(),
             gpuHolders: GPUHolders.wanted(waiting: still, reasons: why, now: now) ? gpuHolders() : nil,
             hottestSoC: reading.hottestSoC, heatMakers: HeatMakers.wanted(why) ? heatMakers() : nil)
         (state.firstProject, state.firstUntil, state.commitFree, state.cpuBusy) = (first?.folder, first?.until, reading.commitFree, reading.cpuBusy)
+        state.spilling = reading.isSpilling ? spilled : nil
+        state.holds = holds.isEmpty ? nil : holds
+        let starts = GateForecast.starts(waiting: still.filter { !stands.contains($0.id) }, running: running, reading: reading, why: why, now: now, nearLine: near, owners: owners,
+                                         turns: turns, typical: typical)
+        for i in state.waiting.indices { (state.waiting[i].expectedAt, state.waiting[i].expectedAfter) = (starts[state.waiting[i].id]?.at, starts[state.waiting[i].id]?.after) }
         do { try files.publish(state) } catch {
             GateFiles.logError("gate: state not written: \(error.localizedDescription)")
         }

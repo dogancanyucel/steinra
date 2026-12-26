@@ -198,7 +198,7 @@ func drawGameCard(_ p: Painter, pad: Double, inner: Double, y top: Double, parts
     p.eyebrow(t(.gamerTitle), x: pad + 14, y: y, room: titleRoom)
     parts.append(Drawn(box: off, target: .gameModeOff) { t(.gameModeOff) + ", " + t(.gamerTitle) })
     y += titleHeight + 8
-    p.wrapped(t(.gameModeHelp), x: pad + 14, y: y, w: inner - 28, 12, FW_NORMAL, Ink.dim)
+    p.wrapped(t(.gameModeHelp), x: pad + 14, y: y, w: inner - 28, 12, FW_NORMAL, Graphite.dim)
     y += helpHeight + 10
     p.wrapped(lowered, x: pad + 14, y: y, w: inner - 28, 13, FW_SEMIBOLD, Ink.white)
     parts.append(Drawn(box: p.box(pad + 14, y, inner - 28, loweredH), target: .message) { lowered })
@@ -213,7 +213,7 @@ func drawGameCard(_ p: Painter, pad: Double, inner: Double, y top: Double, parts
     }
     if let news = gameNews {
         y += 8
-        p.wrapped(news, x: pad + 14, y: y, w: inner - 28, 12, FW_SEMIBOLD, Rog.charge)
+        p.wrapped(news, x: pad + 14, y: y, w: inner - 28, 12, FW_SEMIBOLD, Graphite.accent)
         parts.append(Drawn(box: p.box(pad + 14, y, inner - 28, newsH), target: .message) { news })
         y += newsH
     }

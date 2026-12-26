@@ -1,12 +1,12 @@
 // Uninstall apps' search field (owner 2026-11-29: there was no way to search; the Mac's page has a SearchField).
 // Windows' own EDIT control does the typing - input methods, paste, selection, undo and the screen reader's Edit role -
-// with no border, inside the cut box UninstallPage draws, so the field reads as the page's own (ROG look, T88).
+// with no border, inside the box UninstallPage draws, so the field reads as the page's own.
 import PulseText
 import PulseWinProbes
 import WinSDK
 
 /// The field's fill, opaque, the same colour the EDIT paints its own background with, so the two read as one field.
-let searchFieldFill: UInt32 = Rog.raised
+let searchFieldFill: UInt32 = Graphite.top
 /// `searchFieldFill` as GDI's COLORREF, which holds blue in its low byte where Steinra's colours hold red.
 let searchFieldBGR = COLORREF((searchFieldFill & 0xFF) << 16 | searchFieldFill & 0xFF00 | searchFieldFill >> 16 & 0xFF)
 let searchFieldID = MainTarget.searchField.id

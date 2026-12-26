@@ -25,6 +25,21 @@ import Testing
         for file in ["JobsControl.swift", "GateKeeper.swift", "GameMode.swift"] { #expect(try !Self.source(file).contains("diskFilling"), "\(file)") }
     }
 
+    /// T318 (the Mac's T316 and T304): what Windows moves to the page file holds new jobs back, the gate's and the order's; what makes that file bigger is who fills the disk.
+    @Test func memoryThatRunsOverHoldsNewJobsAndIsNamed() throws {
+        let file = try Self.source("DiskFilling.swift"), look = try MeasuringCopyTests.window(file, from: "func lookAtDisk(", to: "\n}\n")
+        #expect(MeasuringCopyTests.before("    pageFileWatch.take(r.pageFileUsed, at: now)\n    pageFileGrowth.take(r.pageFileSize, at: now)\n", "guard let fall", in: look), "at each look, not only in a fall")
+        #expect(look.contains("DiskWriter.swap(pageFileGrowth.grown, filling: fall)\n    var writer = pageFile ?? diskFilling?.writer\n") && look.contains("if pageFile == nil, !(writerAskedAt"))
+        #expect(try Self.source("JobsControl.swift").contains("    room.isSpilling = pageFileWatch.isSpilling\n    return room\n"))
+        let keeper = try MeasuringCopyTests.window(try Self.source("GateKeeper.swift"), from: "func lookAtGate(", to: "\n}\n")
+        #expect(keeper.contains("pressed: order.pressed, spilled: pageFileWatch.grown, holds: jobControl.holds(),") && keeper.contains("mostOf: { gateMost[$0] }, took: { gateBook.took($0) },"))
+        #expect(MeasuringCopyTests.before("    countGateMemory()\n", "GateDesk.look(", in: keeper) && keeper.contains("jobControl.gateLoading = Gate.loading(look.running, now: now)\n"))
+        #expect(try Self.source("GateKeeper.swift").contains("let pids = ((gateState ?? gateFiles.state())?.running ?? [])"), "the first look too")
+        // Read with every window closed: the strip's own reading has both.
+        let meter = try MeasuringCopyTests.window(try MeasuringCopyTests.source("../PulseWinProbes/SystemReadings.swift"), from: "public func read(detailed: Bool)", to: "if detailed {")
+        #expect(meter.contains("r.pageFileSize = ") && meter.contains("r.pageFileUsed = "))
+    }
+
     @Test func thePreviewHasRoomForItsRow() throws {
         let preview = try Self.source("Preview.swift")
         #expect(preview.contains("let warning = (warnings.isEmpty ? 0.0 : 50) + (fillingWords == nil ? 0 : 50)"))

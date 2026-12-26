@@ -84,10 +84,10 @@ func drawCompression(_ p: Painter, pad: Double, inner: Double, y: Double, parts:
     var lines: [(String, UInt32)] = []
     var buttons = offered && !compressionWorking
     switch compressionOutcome {
-    case .refused(let refusal): lines = [(tf(.bgNotDone, ["label": t(.compressionTurnOn), "reason": refusal.text]), Ink.amber), (t(.compressionWhy), Ink.dim)]
-    case .afterRestart: (lines, buttons) = ([(t(.compressionAfterRestart), Ink.dim)], false)
+    case .refused(let refusal): lines = [(tf(.bgNotDone, ["label": t(.compressionTurnOn), "reason": refusal.text]), Ink.amber), (t(.compressionWhy), Graphite.dim)]
+    case .afterRestart: (lines, buttons) = ([(t(.compressionAfterRestart), Graphite.dim)], false)
     case .on: break
-    case nil: lines = [(t(.compressionWhy), Ink.dim)]
+    case nil: lines = [(t(.compressionWhy), Graphite.dim)]
     }
     let title = t(offered ? .compressionOff : .compressionOn), textW = inner - 28
     let heights = lines.map { wrappedHeight(p.context, $0.0, p.f(12, FW_NORMAL), width: textW * p.k) / p.k }

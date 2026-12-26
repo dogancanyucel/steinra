@@ -13,7 +13,7 @@ public struct JobTimes {
     /// Seconds a job has stood paused; a render's by render-run's pid.
     var pausedFor: (JobKey) -> TimeInterval
     var renderPausedFor: (Int32) -> TimeInterval
-    var now: Date
+    public private(set) var now: Date
 
     public init(past: PastRuns = PastRuns(), heavyRuns: [String: [Double]] = [:], renderHolds: [Int32: HeavyHold] = [:], granted: [GateState.Job] = [],
                 gateWorked: @escaping (Int32) -> TimeInterval? = { _ in nil }, pausedFor: @escaping (JobKey) -> TimeInterval = { _ in 0 },

@@ -39,7 +39,7 @@ nonisolated(unsafe) var quitName: String? {
 nonisolated(unsafe) var quitPIDs: Set<UInt32> = []
 
 /// The answer's words and colour beside a row that carries it: amber while the program stays open.
-func quitAnswerInk() -> UInt32 { forceOffer == nil ? Rog.charge : Ink.amber }
+func quitAnswerInk() -> UInt32 { forceOffer == nil ? Graphite.accent : Ink.amber }
 
 /// A confirmed normal quit whose answer is not in yet. One at a time: Quit waits while one is out.
 struct AskedQuit { var program: WinProgram; var askedAt: DWORD }
@@ -233,8 +233,8 @@ func drawFreeUp(_ p: Painter, width: Double) -> (Double, [Drawn]) {
 
     // The Mac's PageHeader: the title and what the page does.
     p.pageTitle(t(.sectionOptimize), p.box(pad, y, inner, 34))
-    y += 38 + Painter.titleSlash
-    y += p.wrapped(tf(.optSubtitleWindows, ["app": ThisApp.name]), x: pad, y: y, w: inner, 12, FW_NORMAL, Ink.dim) + 18
+    y += 38
+    y += p.wrapped(tf(.optSubtitleWindows, ["app": ThisApp.name]), x: pad, y: y, w: inner, 12, FW_NORMAL, Graphite.dim) + 18
 
     // Four tiles, the Mac's StatTiles: used, free now, the page file (Windows' swap) and what the suggestions free.
     // `--fit-check` measures the widest a size gets, not what this PC happens to use: a cut in Georgian showed only when 1,000 MB were in
@@ -244,7 +244,7 @@ func drawFreeUp(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         (r.total > 0 ? size(r.used) : dash, t(.optTileUsed), Ink.red),
         (r.total > 0 ? size(r.free) : dash, t(.optTileFree), Ink.green),
         (r.pageFileUsed.map(size) ?? dash, t(.panelPageFile), Ink.amber),
-        (rows.isEmpty || jobItems == nil ? dash : size(WinFreeUp.freedBytes(rows)), t(.optTileCouldFree), Rog.warm),
+        (rows.isEmpty || jobItems == nil ? dash : size(WinFreeUp.freedBytes(rows)), t(.optTileCouldFree), Graphite.accent),
     ]
     y += p.tiles(tiles, x: pad, y: y, w: inner, parts: &parts) + 18
     y += drawCompression(p, pad: pad, inner: inner, y: y, parts: &parts)
@@ -299,11 +299,11 @@ func drawFreeUp(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         let said = answerHeight(index, width: textW)
         let h = said == 0 ? 48.0 : 30 + said + 10
         p.card(p.box(pad, y, inner, h))
-        drawText(p.context, "\u{E737}", p.f(18, FW_NORMAL, Face.icons), p.box(pad + 12, y, 28, said == 0 ? h : 40), DT_CENTER | DT_VCENTER, Rog.warm)
+        drawText(p.context, "\u{E737}", p.f(18, FW_NORMAL, Face.icons), p.box(pad + 12, y, 28, said == 0 ? h : 40), DT_CENTER | DT_VCENTER, Graphite.accent)
         let button = p.pill(buttonTitle, x: pad + inner - 12, y: y + 10, fromRight: true, kind: .destructive)
         let size = Format.bytes(row.program.bytes)
         let sizeX = button.x / p.k - p.originX - 12 - 90
-        p.fitted(size, p.box(sizeX, y, 90, said == 0 ? h : 48), 12, FW_SEMIBOLD, Rog.warm, DT_RIGHT | DT_VCENTER)
+        p.fitted(size, p.box(sizeX, y, 90, said == 0 ? h : 48), 12, FW_SEMIBOLD, Graphite.accent, DT_RIGHT | DT_VCENTER)
         p.text(row.program.name, p.box(textX, y, sizeX - textX - 8, said == 0 ? h : 48), 13, FW_SEMIBOLD, Ink.white, mayCut: true)
         if said > 0, let answer {
             drawWrapped(p.context, answer, p.f(11, FW_SEMIBOLD), p.box(textX, y + 30, textW, said + 2), quitAnswerInk(), centred: false)
@@ -320,7 +320,7 @@ func drawFreeUp(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         y += h + 8
     }
     y += 4
-    y += p.wrapped(tf(.optNeverSuggestedWindows, ["app": ThisApp.name]), x: pad, y: y, w: inner, 11, FW_NORMAL, Ink.dim) + 22
+    y += p.wrapped(tf(.optNeverSuggestedWindows, ["app": ThisApp.name]), x: pad, y: y, w: inner, 11, FW_NORMAL, Graphite.dim) + 22
 
     /// The widest a size gets, four digits of either unit: Georgian's "1000 მეგაბაიტი" is wider than the 80 pt that do for every other language.
     let sizeRoom = [UInt64(1000) << 20, 107_266_808_217].map { p.width(Format.bytes($0), 12, FW_SEMIBOLD).rounded(.up) }.reduce(80, max)
@@ -356,14 +356,14 @@ func drawFreeUp(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         if shows { p.fitted(size, p.box(edge - sizeRoom, y, sizeRoom, line), 12, FW_SEMIBOLD, ink, DT_RIGHT | DT_VCENTER) }
         edge -= sizeRoom + 12
         if !processes.isEmpty, shows {
-            p.fitted(processes, p.box(edge - 110, y, 110, line), 11, FW_NORMAL, Ink.dim, DT_RIGHT | DT_VCENTER)
+            p.fitted(processes, p.box(edge - 110, y, 110, line), 11, FW_NORMAL, Graphite.dim, DT_RIGHT | DT_VCENTER)
         }
         if shows, carries, let note {
             p.text(row.program.name, p.box(pad + 14, y + 8, nameW, 20), 13, FW_SEMIBOLD, Ink.white, mayCut: true)
             drawWrapped(p.context, note, p.f(11, FW_SEMIBOLD), p.box(pad + 14, y + 30, nameW, said + 2), quitAnswerInk(), centred: false)
         } else if shows, let note {
             p.text(row.program.name, p.box(pad + 14, y + 8, nameW, 20), 13, FW_SEMIBOLD, Ink.white, mayCut: true)
-            p.wrapped(note, x: pad + 14, y: y + 28, w: nameW, 11, FW_NORMAL, row.note == .suggested ? Rog.warm : Ink.dim)
+            p.wrapped(note, x: pad + 14, y: y + 28, w: nameW, 11, FW_NORMAL, row.note == .suggested ? Graphite.accent : Graphite.dim)
         } else if shows {
             p.text(row.program.name, p.box(pad + 14, y, nameW, h), 13, FW_SEMIBOLD, Ink.white, mayCut: true)
         }
@@ -384,7 +384,7 @@ func drawFreeUp(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     drawnPaged = pagedPlaces.rows
     if !paged.isEmpty {
         y += p.eyebrow(t(.swapTitle), x: pad, y: y, room: inner) + 6
-        y += p.wrapped(t(.swapNoteWindows), x: pad, y: y, w: inner, 11, FW_NORMAL, Ink.dim) + 10
+        y += p.wrapped(t(.swapNoteWindows), x: pad, y: y, w: inner, 11, FW_NORMAL, Graphite.dim) + 10
     }
     for (index, one) in paged.enumerated() {
         let slot = pagedPlaces.places[rowKey(one.row)] ?? noPlace, part = Format.bytes(one.bytes)
@@ -399,7 +399,7 @@ func drawFreeUp(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     drawnRows = listed.rows
     for (index, row) in shown.enumerated() {
         let slot = listed.places[rowKey(row)] ?? noPlace
-        programRow(row, place: suggestions.count + paged.count + index, size: Format.bytes(row.program.bytes), ink: Rog.warm,
+        programRow(row, place: suggestions.count + paged.count + index, size: Format.bytes(row.program.bytes), ink: Graphite.accent,
                    processes: row.program.pids.count > 1 ? tf(.runningProcesses, ["count": numberText(row.program.pids.count)]) : "", target: .row(slot), quit: .quit(slot))
     }
     if !small.isEmpty {

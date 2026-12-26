@@ -496,6 +496,8 @@
   "settingsGraphite": "ગ્રેફાઇટ (ઘેરું)",
   "settingsGlass": "કાચ (Apple)",
   "settingsAppearance": "દેખાવ",
+  "settingsGlassWindows": "કાચ",
+  "settingsThemeNoteWindows": "કાચ આ વિન્ડોની પાછળ જે છે તે ઝાંખું બતાવે છે. ગ્રેફાઇટ તેને છુપાવે છે.",
   "settingsThemeNote": "{app} વિન્ડો: ગ્રેફાઇટ અપારદર્શક અને હંમેશાં ઘેરું છે; કાચ Apple ની અર્ધપારદર્શક સામગ્રી વાપરે છે અને આછા કે ઘેરા મોડને અનુસરે છે. મેનુ બારનું પ્રિવ્યૂ હંમેશાં કાચ છે.",
   "settingsMenuBar": "મેનુ બાર",
   "settingsMenuBarNow": "હાલ મેનુ બાર: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Epic Games Launcherએ ઇન્સ્ટૉલ કરેલાં Unreal Engine વર્ઝન, દરેક દસેક GB.",
   "diskCostUnrealEngines": "તે વર્ઝનથી બનેલા પ્રોજેક્ટ Launcher તેને ફરી ઇન્સ્ટૉલ ન કરે ત્યાં સુધી ખૂલશે નહીં. {app} તેને Launcherની યાદીમાંથી પણ કાઢી નાખે છે.",
   "diskTitleDevCaches": "ડેવલપર ટૂલની કૅશ",
-  "diskWhatDevCaches": "Gradle, Cargo, Go, uv, Swift પૅકેજ અને Epic Games Launcher ઝડપથી કામ કરવા માટે રાખે છે તે પૅકેજ અને બિલ્ડ ફાઇલો.",
+  "diskWhatDevCaches": "Gradle, Cargo, Go, uv, Simulator, Swift પૅકેજ અને Epic Games Launcher ઝડપથી કામ કરવા માટે રાખે છે તે પૅકેજ અને બિલ્ડ ફાઇલો.",
   "diskCostDevCaches": "દરેક ટૂલ આગલી વખતે જરૂરી હોય તે ફરી ડાઉનલોડ કે બિલ્ડ કરે છે; ઇન્સ્ટૉલ કરેલું કંઈ તૂટતું નથી.",
   "diskTitleLibraryCaches": "અન્ય એપની કૅશ",
   "diskWhatLibraryCaches": "ઝડપથી શરૂ અને લોડ થવા માટે દરેક એપ પોતાના કૅશ ફોલ્ડરમાં રાખે છે તે ફાઇલો — બ્રાઉઝર, ગેમ સ્ટોર, કોડ એડિટર. Appleની પોતાની કૅશને અડવામાં આવતું નથી.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "આશરે {time} બાકી",
   "jobEndUnknown": "અંત હજી ખબર નથી",
   "jobThenAbout": "પછી આશરે {time}",
+  "jobStartsAbout": "લગભગ {time} માં શરૂ થશે",
   "jobsOtherNote": "કોઈ ચેટે આ શરૂ કર્યા નથી",
   "jobsIdleChats": "નિષ્ક્રિય ચેટ: {names}",
   "firstPut": "પહેલાં રાખો",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "ડિસ્ક લગભગ {time} માં ભરાઈ જશે",
   "alertDiskFillingWriter": "સૌથી વધુ {program} લખે છે: છેલ્લી મિનિટમાં {size}.",
   "alertDiskFillingNobody": "અત્યારે ચાલતા કોઈ પ્રોગ્રામે આટલું લખ્યું નથી, તેથી કાર્યો થોભાવવાથી તે કદાચ અટકશે નહીં. {system} તેની પોતાની સેવાઓ શું લખે છે તે બતાવતું નથી.",
+  "alertDiskFillingPageFile": "મેમરી ઓછી છે: Windows એ છેલ્લી મિનિટમાં આ ડિસ્ક પરની તેની પેજિંગ ફાઇલ {size} મોટી કરી. કામ પૂરું કરવાથી તે વધુ વધતી અટકે છે; થોભાવવાથી નહીં.",
+  "alertDiskFillingMemory": "મેમરી ઓછી છે: {system} એ છેલ્લી મિનિટમાં તેમાંથી {size} આ ડિસ્ક પર ખસેડી. કામ પૂરું કરવાથી જગ્યા પાછી મળે છે; થોભાવવાથી નહીં.",
   "workPausedHolds": "થોભાવેલું; તેની {size} મેમરી તે પૂરું થાય ત્યાં સુધી રોકાયેલી રહે છે",
   "diskTitleCrashSymbols": "macOS ક્રૅશ સિમ્બોલ",
   "diskWhatCrashSymbols": "ક્રૅશ રિપોર્ટ વાંચી શકાય તે માટે macOS જે ફંક્શનનાં નામ રાખે છે તે. આ ભંડાર ભરાઈ જાય ત્યારે દરેક નવો ક્રૅશ તેની આખી નકલ કરે છે અને થોડી મિનિટો માટે ડિસ્ક ભરી શકે છે.",
-  "diskCostCrashSymbols": "કાયમ માટે ડિલીટ થાય છે. macOS ને જે જોઈએ તે ફરી બનાવે છે; જૂના ક્રૅશ રિપોર્ટ ફંક્શનનાં નામ વગર રહી શકે છે."
+  "diskCostCrashSymbols": "કાયમ માટે ડિલીટ થાય છે. macOS ને જે જોઈએ તે ફરી બનાવે છે; જૂના ક્રૅશ રિપોર્ટ ફંક્શનનાં નામ વગર રહી શકે છે.",
+  "cardDiskClearing": "હજી વધી રહ્યું છે: macOS જૂની કામચલાઉ ફાઇલો કાઢી રહ્યું છે."
 }

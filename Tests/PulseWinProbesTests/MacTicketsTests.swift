@@ -38,7 +38,7 @@ import Testing
         #expect(signed.isEmpty, "\(signed)")
         let gate = try MeasuringCopyTests.source("GateKeeper.swift")
         #expect(gate.components(separatedBy: "guard !gateLookedAt.isWithin(gatePace, of: now) else { return }").count == 3)
-        #expect(gate.contains("$0.grantedAt.isWithin(Gate.warmup, of: now)"))
+        #expect(gate.contains("Gate.loading(look.running, now: now)"), "by the shared rule, which judges the time so")
     }
 
     /// Add to order and its up and down pause the jobs that wait: read first, or a render started since runs on. The key is

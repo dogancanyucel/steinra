@@ -496,6 +496,8 @@
   "settingsGraphite": "石墨（深色）",
   "settingsGlass": "玻璃（Apple）",
   "settingsAppearance": "外观",
+  "settingsGlassWindows": "玻璃",
+  "settingsThemeNoteWindows": "玻璃会模糊地透出此窗口后面的内容，石墨则会遮住。",
   "settingsThemeNote": "{app} 窗口：石墨不透明且始终为深色；玻璃使用 Apple 的半透明材质，并跟随浅色或深色模式。菜单栏预览始终为玻璃。",
   "settingsMenuBar": "菜单栏",
   "settingsMenuBarNow": "当前菜单栏：{label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Epic Games Launcher 安装的 Unreal Engine 版本，每个数十 GB。",
   "diskCostUnrealEngines": "用该版本制作的项目将无法打开，直到 Launcher 重新安装它。{app} 还会将其从 Launcher 的列表中移除。",
   "diskTitleDevCaches": "开发者工具缓存",
-  "diskWhatDevCaches": "Gradle、Cargo、Go、uv、Swift 软件包和 Epic Games Launcher 为加快工作而保留的软件包和构建文件。",
+  "diskWhatDevCaches": "Gradle、Cargo、Go、uv、Simulator、Swift 软件包和 Epic Games Launcher 为加快工作而保留的软件包和构建文件。",
   "diskCostDevCaches": "下次各工具会重新下载或构建所需内容；已安装的内容不会损坏。",
   "diskTitleLibraryCaches": "其他 App 的缓存",
   "diskWhatLibraryCaches": "各 App 保存在自己缓存文件夹中、用于加快启动和加载的文件——浏览器、游戏商店、代码编辑器。Apple 自己的缓存不受影响。",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "约剩余 {time}",
   "jobEndUnknown": "结束时间尚未知",
   "jobThenAbout": "之后约 {time}",
+  "jobStartsAbout": "约 {time} 后开始",
   "jobsOtherNote": "不是由任何聊天启动",
   "jobsIdleChats": "空闲的聊天：{names}",
   "firstPut": "优先",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "磁盘约 {time}后写满",
   "alertDiskFillingWriter": "写入最多的是 {program}：最近一分钟写入 {size}。",
   "alertDiskFillingNobody": "目前运行的程序都没有写入这么多，因此暂停任务可能无法阻止。{system} 不会显示其自身服务写入了什么。",
+  "alertDiskFillingPageFile": "内存不足：Windows 在过去一分钟内将此磁盘上的页面文件增大了 {size}。结束任务可防止它继续增大，暂停则不能。",
+  "alertDiskFillingMemory": "内存不足：{system} 在过去一分钟内将 {size} 移到了此磁盘。结束任务会归还空间，暂停则不会。",
   "workPausedHolds": "已暂停；在结束之前仍占用 {size} 内存",
   "diskTitleCrashSymbols": "macOS 崩溃符号",
   "diskWhatCrashSymbols": "macOS 保留的函数名称，用来让崩溃报告可以读懂。这个存储已满时，每次新的崩溃都会把它整个复制一遍，可能在几分钟内占满磁盘。",
-  "diskCostCrashSymbols": "永久删除。macOS 会重新生成所需的内容；旧的崩溃报告可能会一直没有函数名称。"
+  "diskCostCrashSymbols": "永久删除。macOS 会重新生成所需的内容；旧的崩溃报告可能会一直没有函数名称。",
+  "cardDiskClearing": "仍在增加：macOS 正在清理旧的临时文件。"
 }

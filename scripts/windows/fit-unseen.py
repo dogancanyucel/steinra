@@ -47,7 +47,7 @@ MAC = {
 }
 # Single words of a type both systems have.
 MAC_KEYS = {
-    "alertLeakBodyPage": "a page of Safari's", "alertPressureBody": "macOS compresses", "alertDiskTitle": "alertDiskTitleWindows here", "alertTestBody": "--alert-selftest",
+    "alertLeakBodyPage": "a page of Safari's", "alertPressureBody": "macOS compresses", "alertDiskTitle": "alertDiskTitleWindows here", "alertDiskFillingMemory": "alertDiskFillingPageFile here", "alertTestBody": "--alert-selftest",
     "alertTestTitle": "--alert-selftest", "crashesPartWidget": "the widget", "warningHeat": "Windows tells no app of heat", "gateWaitHeat": "gateWaitHot here", "groupElectron": "WinGroups",
     "groupXcode": "Xcode", "ideaCloseCounter": "swap", "ideaCloseSwap": "swap", "ideaCachesWhat": "ideaCachesWhatWindows here", "ideaScanWhat": "ideaScanWhatWindows here",
     "cardSoC": "cardTemperature here", "groupKernelAndRoot": "RunningList's", "appWebContent": "Safari's", "languageMac": "languageWindows here", "loginDisabled": "launchd",

@@ -496,6 +496,8 @@
   "settingsGraphite": "Grafit (temno)",
   "settingsGlass": "Steklo (Apple)",
   "settingsAppearance": "Videz",
+  "settingsGlassWindows": "Steklo",
+  "settingsThemeNoteWindows": "Steklo zamegljeno pokaže, kar je za tem oknom. Grafit to skrije.",
   "settingsThemeNote": "Okno aplikacije {app}: Grafit je neprosojen in vedno temen; Steklo uporablja Applov prosojni material in sledi svetlemu ali temnemu načinu. Predogled v menijski vrstici je vedno Steklo.",
   "settingsMenuBar": "Menijska vrstica",
   "settingsMenuBarNow": "Menijska vrstica zdaj: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Različice Unreal Engine, ki jih je namestil Epic Games Launcher, vsaka po več deset GB.",
   "diskCostUnrealEngines": "Projekti, ustvarjeni s to različico, se ne odprejo več, dokler je Launcher znova ne namesti. Aplikacija {app} jo odstrani tudi s seznama v Launcherju.",
   "diskTitleDevCaches": "Predpomnilniki razvijalskih orodij",
-  "diskWhatDevCaches": "Paketi in datoteke gradnje, ki jih Gradle, Cargo, Go, uv, paketi Swift in Epic Games Launcher hranijo za hitrejše delo.",
+  "diskWhatDevCaches": "Paketi in datoteke gradnje, ki jih Gradle, Cargo, Go, uv, Simulator, paketi Swift in Epic Games Launcher hranijo za hitrejše delo.",
   "diskCostDevCaches": "Vsako orodje naslednjič znova prenese ali zgradi, kar potrebuje; nič nameščenega se ne pokvari.",
   "diskTitleLibraryCaches": "Predpomnilniki drugih aplikacij",
   "diskWhatLibraryCaches": "Datoteke, ki jih vsaka aplikacija hrani v svoji mapi predpomnilnika za hitrejši zagon in nalaganje — brskalniki, trgovine z igrami, urejevalniki kode. Applovi lastni ostanejo nedotaknjeni.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "še približno {time}",
   "jobEndUnknown": "konec še ni znan",
   "jobThenAbout": "nato približno {time}",
+  "jobStartsAbout": "začne se čez približno {time}",
   "jobsOtherNote": "ni jih zagnal noben klepet",
   "jobsIdleChats": "Nedejavni klepeti: {names}",
   "firstPut": "Daj naprej",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Disk bo poln čez približno {time}",
   "alertDiskFillingWriter": "Največ piše {program}: {size} v zadnji minuti.",
   "alertDiskFillingNobody": "Noben program, ki zdaj teče, ni zapisal toliko, zato začasna ustavitev opravil morda ne bo pomagala. {system} ne pokaže, kaj pišejo njegove lastne storitve.",
+  "alertDiskFillingPageFile": "Pomnilnika primanjkuje: Windows je v zadnji minuti povečal svojo ostranjevalno datoteko na tem disku za {size}. Končanje opravila prepreči njeno nadaljnjo rast, začasna zaustavitev pa ne.",
+  "alertDiskFillingMemory": "Pomnilnika primanjkuje: {system} ga je v zadnji minuti prestavil {size} na ta disk. Končanje opravila vrne prostor, začasna zaustavitev pa ne.",
   "workPausedHolds": "začasno ustavljeno; {size} pomnilnika ostane zasedenega, dokler se ne konča",
   "diskTitleCrashSymbols": "Simboli sesutij macOS",
   "diskWhatCrashSymbols": "Imena funkcij, ki jih macOS hrani, da je mogoče brati poročila o sesutju. Ko je ta shramba polna, jo vsako novo sesutje v celoti kopira in lahko za nekaj minut zapolni disk.",
-  "diskCostCrashSymbols": "Izbriše se za vedno. macOS znova ustvari, kar potrebuje; stara poročila o sesutju lahko ostanejo brez imen funkcij."
+  "diskCostCrashSymbols": "Izbriše se za vedno. macOS znova ustvari, kar potrebuje; stara poročila o sesutju lahko ostanejo brez imen funkcij.",
+  "cardDiskClearing": "Še narašča: macOS briše stare začasne datoteke."
 }

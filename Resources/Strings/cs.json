@@ -496,6 +496,8 @@
   "settingsGraphite": "Grafit (tmavý)",
   "settingsGlass": "Sklo (Apple)",
   "settingsAppearance": "Vzhled",
+  "settingsGlassWindows": "Sklo",
+  "settingsThemeNoteWindows": "Sklo nechává rozmazaně prosvítat, co je za tímto oknem. Grafit to skryje.",
   "settingsThemeNote": "Okno aplikace {app}: Grafit je neprůhledný a vždy tmavý; Sklo používá průsvitný materiál Applu a řídí se světlým nebo tmavým režimem. Náhled řádku nabídek je vždy Sklo.",
   "settingsMenuBar": "Řádek nabídek",
   "settingsMenuBarNow": "Řádek nabídek teď: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Verze Unreal Engine nainstalované přes Epic Games Launcher, každá desítky GB.",
   "diskCostUnrealEngines": "Projekty vytvořené v této verzi se neotevřou, dokud ji Launcher znovu nenainstaluje. {app} ji také odebere ze seznamu Launcheru.",
   "diskTitleDevCaches": "Mezipaměti vývojářských nástrojů",
-  "diskWhatDevCaches": "Balíčky a soubory sestavení, které si Gradle, Cargo, Go, uv, balíčky Swift a Epic Games Launcher drží, aby pracovaly rychleji.",
+  "diskWhatDevCaches": "Balíčky a soubory sestavení, které si Gradle, Cargo, Go, uv, Simulator, balíčky Swift a Epic Games Launcher drží, aby pracovaly rychleji.",
   "diskCostDevCaches": "Každý nástroj si příště znovu stáhne nebo sestaví, co potřebuje; nic nainstalovaného se nerozbije.",
   "diskTitleLibraryCaches": "Mezipaměti ostatních aplikací",
   "diskWhatLibraryCaches": "Soubory, které si každá aplikace drží ve vlastní složce mezipaměti, aby se rychleji spouštěla a načítala — prohlížeče, obchody s hrami, editory kódu. Vlastní mezipaměti Applu zůstávají nedotčené.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "zbývá asi {time}",
   "jobEndUnknown": "konec zatím není znám",
   "jobThenAbout": "pak asi {time}",
+  "jobStartsAbout": "začne asi za {time}",
   "jobsOtherNote": "nespustil je žádný chat",
   "jobsIdleChats": "Nečinné chaty: {names}",
   "firstPut": "Dát napřed",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Disk se zaplní asi za {time}",
   "alertDiskFillingWriter": "Nejvíc zapisuje {program}: {size} za poslední minutu.",
   "alertDiskFillingNobody": "Žádný z teď spuštěných programů tolik nezapsal, takže pozastavení úloh to nemusí zastavit. {system} neukazuje, co zapisují jeho vlastní služby.",
+  "alertDiskFillingPageFile": "Paměti je málo: Windows za poslední minutu zvětšil stránkovací soubor na tomto disku o {size}. Ukončení úlohy zabrání jeho dalšímu růstu, její pozastavení ne.",
+  "alertDiskFillingMemory": "Paměti je málo: {system} jí za poslední minutu přesunul {size} na tento disk. Ukončení úlohy místo vrátí, její pozastavení ne.",
   "workPausedHolds": "pozastaveno; paměť {size} zůstane obsazená, dokud neskončí",
   "diskTitleCrashSymbols": "Symboly pádů macOS",
   "diskWhatCrashSymbols": "Názvy funkcí, které si macOS uchovává, aby šlo číst hlášení o pádech. Když je toto úložiště plné, každý nový pád ho celé zkopíruje a může na několik minut zaplnit disk.",
-  "diskCostCrashSymbols": "Smaže se natrvalo. macOS si znovu vytvoří, co potřebuje; stará hlášení o pádech mohou zůstat bez názvů funkcí."
+  "diskCostCrashSymbols": "Smaže se natrvalo. macOS si znovu vytvoří, co potřebuje; stará hlášení o pádech mohou zůstat bez názvů funkcí.",
+  "cardDiskClearing": "Stále přibývá: macOS maže staré dočasné soubory."
 }

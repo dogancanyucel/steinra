@@ -78,6 +78,9 @@ public struct Conductor: Sendable, Equatable {
             && a.steps.map(\.key) == b.steps.map(\.key) && a.steps.map(\.to) == b.steps.map(\.to)
     }
 
+    /// Whether it was eased off for heat, not for memory.
+    public func isForHeat(_ key: JobKey) -> Bool { forHeat.contains(key) }
+
     public var isActing: Bool { !levels.isEmpty }
 
     /// Least needed first: jobs outside the order, newest started first; then the order from its bottom. The last one

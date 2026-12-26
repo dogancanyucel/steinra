@@ -496,6 +496,8 @@
   "settingsGraphite": "ਗ੍ਰੇਫ਼ਾਈਟ (ਗੂੜ੍ਹਾ)",
   "settingsGlass": "ਗਲਾਸ (Apple)",
   "settingsAppearance": "ਦਿੱਖ",
+  "settingsGlassWindows": "ਗਲਾਸ",
+  "settingsThemeNoteWindows": "ਗਲਾਸ ਇਸ ਵਿੰਡੋ ਦੇ ਪਿੱਛੇ ਜੋ ਹੈ ਉਸਨੂੰ ਧੁੰਦਲਾ ਦਿਖਾਉਂਦਾ ਹੈ। ਗ੍ਰੇਫਾਈਟ ਉਸਨੂੰ ਲੁਕਾਉਂਦਾ ਹੈ।",
   "settingsThemeNote": "ਐਪ {app} ਦੀ ਵਿੰਡੋ: ਗ੍ਰੇਫ਼ਾਈਟ ਅਪਾਰਦਰਸ਼ੀ ਅਤੇ ਹਮੇਸ਼ਾ ਗੂੜ੍ਹਾ ਹੈ; ਗਲਾਸ Apple ਦਾ ਪਾਰਦਰਸ਼ੀ ਮਟੀਰੀਅਲ ਵਰਤਦਾ ਹੈ ਅਤੇ ਲਾਈਟ ਜਾਂ ਡਾਰਕ ਮੋਡ ਮੁਤਾਬਕ ਬਦਲਦਾ ਹੈ। ਮੀਨੂ ਬਾਰ ਪ੍ਰੀਵਿਊ ਹਮੇਸ਼ਾ ਗਲਾਸ ਹੁੰਦਾ ਹੈ।",
   "settingsMenuBar": "ਮੀਨੂ ਬਾਰ",
   "settingsMenuBarNow": "ਮੀਨੂ ਬਾਰ ਹੁਣ: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Epic Games Launcher ਵੱਲੋਂ ਇੰਸਟਾਲ ਕੀਤੇ Unreal Engine ਵਰਜਨ, ਹਰੇਕ ਦਸ GB ਤੋਂ ਵੱਧ।",
   "diskCostUnrealEngines": "ਉਸ ਵਰਜਨ ਨਾਲ ਬਣੇ ਪ੍ਰੋਜੈਕਟ ਤਦ ਤੱਕ ਨਹੀਂ ਖੁੱਲ੍ਹਦੇ ਜਦ ਤੱਕ Launcher ਇਸਨੂੰ ਦੁਬਾਰਾ ਇੰਸਟਾਲ ਨਹੀਂ ਕਰਦਾ। {app} ਇਸਨੂੰ Launcher ਦੀ ਸੂਚੀ ਵਿੱਚੋਂ ਵੀ ਹਟਾ ਦਿੰਦੀ ਹੈ।",
   "diskTitleDevCaches": "ਡਿਵੈਲਪਰ ਟੂਲ ਕੈਸ਼",
-  "diskWhatDevCaches": "ਪੈਕੇਜ ਅਤੇ ਬਿਲਡ ਫ਼ਾਈਲਾਂ ਜੋ Gradle, Cargo, Go, uv, Swift ਪੈਕੇਜ ਅਤੇ Epic Games Launcher ਤੇਜ਼ ਕੰਮ ਕਰਨ ਲਈ ਰੱਖਦੇ ਹਨ।",
+  "diskWhatDevCaches": "ਪੈਕੇਜ ਅਤੇ ਬਿਲਡ ਫ਼ਾਈਲਾਂ ਜੋ Gradle, Cargo, Go, uv, Simulator, Swift ਪੈਕੇਜ ਅਤੇ Epic Games Launcher ਤੇਜ਼ ਕੰਮ ਕਰਨ ਲਈ ਰੱਖਦੇ ਹਨ।",
   "diskCostDevCaches": "ਅਗਲੀ ਵਾਰ ਹਰੇਕ ਟੂਲ ਲੋੜੀਂਦੀ ਚੀਜ਼ ਦੁਬਾਰਾ ਡਾਊਨਲੋਡ ਜਾਂ ਬਿਲਡ ਕਰਦਾ ਹੈ; ਕੋਈ ਇੰਸਟਾਲ ਚੀਜ਼ ਨਹੀਂ ਟੁੱਟਦੀ।",
   "diskTitleLibraryCaches": "ਹੋਰ ਐਪਾਂ ਦੇ ਕੈਸ਼",
   "diskWhatLibraryCaches": "ਫ਼ਾਈਲਾਂ ਜੋ ਹਰੇਕ ਐਪ ਤੇਜ਼ੀ ਨਾਲ ਸ਼ੁਰੂ ਅਤੇ ਲੋਡ ਹੋਣ ਲਈ ਆਪਣੇ ਕੈਸ਼ ਫੋਲਡਰ ਵਿੱਚ ਰੱਖਦੀ ਹੈ — ਬ੍ਰਾਊਜ਼ਰ, ਗੇਮ ਸਟੋਰ, ਕੋਡ ਐਡੀਟਰ। Apple ਦੇ ਆਪਣੇ ਕੈਸ਼ ਨੂੰ ਛੇੜਿਆ ਨਹੀਂ ਜਾਂਦਾ।",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "ਲਗਭਗ {time} ਬਾਕੀ",
   "jobEndUnknown": "ਅੰਤ ਅਜੇ ਪਤਾ ਨਹੀਂ",
   "jobThenAbout": "ਫਿਰ ਲਗਭਗ {time}",
+  "jobStartsAbout": "ਲਗਭਗ {time} ਵਿੱਚ ਸ਼ੁਰੂ ਹੋਵੇਗਾ",
   "jobsOtherNote": "ਕਿਸੇ ਚੈਟ ਨੇ ਇਹ ਸ਼ੁਰੂ ਨਹੀਂ ਕੀਤੇ",
   "jobsIdleChats": "ਵਿਹਲੀਆਂ ਚੈਟਾਂ: {names}",
   "firstPut": "ਪਹਿਲਾਂ ਰੱਖੋ",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "ਡਿਸਕ ਲਗਭਗ {time} ਵਿੱਚ ਭਰ ਜਾਵੇਗੀ",
   "alertDiskFillingWriter": "ਸਭ ਤੋਂ ਵੱਧ {program} ਲਿਖ ਰਿਹਾ ਹੈ: ਪਿਛਲੇ ਮਿੰਟ ਵਿੱਚ {size}।",
   "alertDiskFillingNobody": "ਹੁਣ ਚੱਲ ਰਹੇ ਕਿਸੇ ਪ੍ਰੋਗਰਾਮ ਨੇ ਇੰਨਾ ਨਹੀਂ ਲਿਖਿਆ, ਇਸ ਲਈ ਕੰਮ ਠਹਿਰਾਉਣ ਨਾਲ ਸ਼ਾਇਦ ਇਹ ਨਾ ਰੁਕੇ। {system} ਨਹੀਂ ਦਿਖਾਉਂਦਾ ਕਿ ਉਸਦੀਆਂ ਆਪਣੀਆਂ ਸੇਵਾਵਾਂ ਕੀ ਲਿਖਦੀਆਂ ਹਨ।",
+  "alertDiskFillingPageFile": "ਮੈਮੋਰੀ ਘੱਟ ਹੈ: Windows ਨੇ ਪਿਛਲੇ ਮਿੰਟ ਵਿੱਚ ਇਸ ਡਿਸਕ ’ਤੇ ਆਪਣੀ ਪੇਜਿੰਗ ਫ਼ਾਈਲ {size} ਵੱਡੀ ਕੀਤੀ। ਕੰਮ ਖ਼ਤਮ ਕਰਨ ਨਾਲ ਇਹ ਹੋਰ ਨਹੀਂ ਵਧਦੀ; ਰੋਕਣ ਨਾਲ ਵਧ ਸਕਦੀ ਹੈ।",
+  "alertDiskFillingMemory": "ਮੈਮੋਰੀ ਘੱਟ ਹੈ: {system} ਨੇ ਪਿਛਲੇ ਮਿੰਟ ਵਿੱਚ ਇਸ ਦੀ {size} ਇਸ ਡਿਸਕ ’ਤੇ ਭੇਜੀ। ਕੰਮ ਖ਼ਤਮ ਕਰਨ ਨਾਲ ਥਾਂ ਵਾਪਸ ਮਿਲਦੀ ਹੈ; ਰੋਕਣ ਨਾਲ ਨਹੀਂ।",
   "workPausedHolds": "ਠਹਿਰਿਆ; ਇਸਦੀ {size} ਮੈਮਰੀ ਕੰਮ ਮੁੱਕਣ ਤੱਕ ਘਿਰੀ ਰਹਿੰਦੀ ਹੈ",
   "diskTitleCrashSymbols": "macOS ਕ੍ਰੈਸ਼ ਸਿੰਬਲ",
   "diskWhatCrashSymbols": "ਫੰਕਸ਼ਨਾਂ ਦੇ ਨਾਮ ਜੋ macOS ਰੱਖਦਾ ਹੈ ਤਾਂ ਜੋ ਕ੍ਰੈਸ਼ ਰਿਪੋਰਟਾਂ ਪੜ੍ਹੀਆਂ ਜਾ ਸਕਣ। ਜਦੋਂ ਇਹ ਭੰਡਾਰ ਭਰ ਜਾਂਦਾ ਹੈ, ਹਰ ਨਵਾਂ ਕ੍ਰੈਸ਼ ਇਸ ਸਾਰੇ ਦੀ ਕਾਪੀ ਕਰਦਾ ਹੈ ਅਤੇ ਕੁਝ ਮਿੰਟਾਂ ਲਈ ਡਿਸਕ ਭਰ ਸਕਦਾ ਹੈ।",
-  "diskCostCrashSymbols": "ਪੱਕੇ ਤੌਰ ’ਤੇ ਮਿਟਾਇਆ ਜਾਂਦਾ ਹੈ। macOS ਆਪਣੀ ਲੋੜ ਦੀ ਚੀਜ਼ ਦੁਬਾਰਾ ਬਣਾ ਲੈਂਦਾ ਹੈ; ਪੁਰਾਣੀਆਂ ਕ੍ਰੈਸ਼ ਰਿਪੋਰਟਾਂ ਫੰਕਸ਼ਨਾਂ ਦੇ ਨਾਮਾਂ ਤੋਂ ਬਿਨਾਂ ਰਹਿ ਸਕਦੀਆਂ ਹਨ।"
+  "diskCostCrashSymbols": "ਪੱਕੇ ਤੌਰ ’ਤੇ ਮਿਟਾਇਆ ਜਾਂਦਾ ਹੈ। macOS ਆਪਣੀ ਲੋੜ ਦੀ ਚੀਜ਼ ਦੁਬਾਰਾ ਬਣਾ ਲੈਂਦਾ ਹੈ; ਪੁਰਾਣੀਆਂ ਕ੍ਰੈਸ਼ ਰਿਪੋਰਟਾਂ ਫੰਕਸ਼ਨਾਂ ਦੇ ਨਾਮਾਂ ਤੋਂ ਬਿਨਾਂ ਰਹਿ ਸਕਦੀਆਂ ਹਨ।",
+  "cardDiskClearing": "ਅਜੇ ਵਧ ਰਿਹਾ ਹੈ: macOS ਪੁਰਾਣੀਆਂ ਆਰਜ਼ੀ ਫ਼ਾਈਲਾਂ ਹਟਾ ਰਿਹਾ ਹੈ।"
 }

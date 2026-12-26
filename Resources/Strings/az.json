@@ -496,6 +496,8 @@
   "settingsGraphite": "Qrafit (tünd)",
   "settingsGlass": "Şüşə (Apple)",
   "settingsAppearance": "Görünüş",
+  "settingsGlassWindows": "Şüşə",
+  "settingsThemeNoteWindows": "Şüşə bu pəncərənin arxasındakıları bulanıq göstərir. Qrafit onları gizlədir.",
   "settingsThemeNote": "{app} pəncərəsi: Qrafit qeyri-şəffafdır və həmişə tündür; Şüşə Apple-ın yarımşəffaf materialından istifadə edir və açıq və ya tünd rejimə uyğunlaşır. Menyu zolağı önizləməsi həmişə Şüşədir.",
   "settingsMenuBar": "Menyu zolağı",
   "settingsMenuBarNow": "Menyu zolağı indi: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Epic Games Launcher-in quraşdırdığı Unreal Engine versiyaları, hər biri onlarla GB.",
   "diskCostUnrealEngines": "Bu versiya ilə yaradılmış layihələr Launcher onu yenidən quraşdırana qədər açılmır. {app} onu Launcher-in siyahısından da çıxarır.",
   "diskTitleDevCaches": "Tərtibatçı alətlərinin keşləri",
-  "diskWhatDevCaches": "Gradle, Cargo, Go, uv, Swift paketləri və Epic Games Launcher-in daha sürətli işləmək üçün saxladığı paketlər və qurma faylları.",
+  "diskWhatDevCaches": "Gradle, Cargo, Go, uv, Simulator, Swift paketləri və Epic Games Launcher-in daha sürətli işləmək üçün saxladığı paketlər və qurma faylları.",
   "diskCostDevCaches": "Hər alət növbəti dəfə lazım olanı yenidən endirir və ya qurur; quraşdırılmış heç nə pozulmur.",
   "diskTitleLibraryCaches": "Digər tətbiqlərin keşləri",
   "diskWhatLibraryCaches": "Hər tətbiqin daha sürətli açılmaq və yüklənmək üçün öz keş qovluğunda saxladığı fayllar — brauzerlər, oyun mağazaları, kod redaktorları. Apple-ın özününkülərə toxunulmur.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "təxminən {time} qaldı",
   "jobEndUnknown": "bitmə vaxtı hələ məlum deyil",
   "jobThenAbout": "sonra təxminən {time}",
+  "jobStartsAbout": "təxminən {time} sonra başlayır",
   "jobsOtherNote": "bunları heç bir söhbət başlatmayıb",
   "jobsIdleChats": "Boş söhbətlər: {names}",
   "firstPut": "Önə al",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Disk təxminən {time} sonra dolur",
   "alertDiskFillingWriter": "Ən çox yazan proqram: {program}, son dəqiqədə {size}.",
   "alertDiskFillingNobody": "İndi işləyən heç bir proqram bu qədər yazmayıb, ona görə işlərə fasilə vermək bunu dayandırmaya bilər. {system} öz xidmətlərinin nə yazdığını göstərmir.",
+  "alertDiskFillingPageFile": "Yaddaş çatmır: Windows son dəqiqədə bu diskdəki səhifələmə faylını {size} böyütdü. İşi bitirmək onun daha da böyüməsinin qarşısını alır, dayandırmaq isə yox.",
+  "alertDiskFillingMemory": "Yaddaş çatmır: {system} son dəqiqədə onun {size} hissəsini bu diskə köçürdü. İşi bitirmək yeri geri qaytarır, dayandırmaq isə yox.",
   "workPausedHolds": "fasilədə; {size} yaddaş iş bitənə qədər tutulu qalır",
   "diskTitleCrashSymbols": "macOS qəza simvolları",
   "diskWhatCrashSymbols": "Qəza hesabatları oxuna bilsin deyə macOS-un saxladığı funksiya adları. Bu anbar dolanda hər yeni qəza onu bütövlükdə köçürür və diski bir neçə dəqiqəlik doldura bilər.",
-  "diskCostCrashSymbols": "Həmişəlik silinir. macOS lazım olanı yenidən yaradır; köhnə qəza hesabatları funksiya adları olmadan qala bilər."
+  "diskCostCrashSymbols": "Həmişəlik silinir. macOS lazım olanı yenidən yaradır; köhnə qəza hesabatları funksiya adları olmadan qala bilər.",
+  "cardDiskClearing": "Hələ artır: macOS köhnə müvəqqəti faylları silir."
 }

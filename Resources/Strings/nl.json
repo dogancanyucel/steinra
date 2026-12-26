@@ -496,6 +496,8 @@
   "settingsGraphite": "Grafiet (donker)",
   "settingsGlass": "Glas (Apple)",
   "settingsAppearance": "Weergave",
+  "settingsGlassWindows": "Glas",
+  "settingsThemeNoteWindows": "Glas laat wazig zien wat er achter dit venster is. Grafiet verbergt het.",
   "settingsThemeNote": "Het venster van {app}: Grafiet is ondoorzichtig en altijd donker; Glas gebruikt het doorschijnende materiaal van Apple en volgt de lichte of donkere modus. Het voorbeeld in de menubalk is altijd Glas.",
   "settingsMenuBar": "Menubalk",
   "settingsMenuBarNow": "Menubalk nu: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Unreal Engine-versies die de Epic Games Launcher heeft geïnstalleerd, elk tientallen GB.",
   "diskCostUnrealEngines": "Projecten die met die versie zijn gemaakt, openen pas weer als de Launcher hem opnieuw installeert. {app} haalt hem ook van de lijst van de Launcher.",
   "diskTitleDevCaches": "Caches van ontwikkelaarstools",
-  "diskWhatDevCaches": "Pakketten en buildbestanden die Gradle, Cargo, Go, uv, Swift-pakketten en de Epic Games Launcher bewaren om sneller te werken.",
+  "diskWhatDevCaches": "Pakketten en buildbestanden die Gradle, Cargo, Go, uv, Simulator, Swift-pakketten en de Epic Games Launcher bewaren om sneller te werken.",
   "diskCostDevCaches": "Elke tool downloadt of bouwt de volgende keer opnieuw wat hij nodig heeft; niets wat is geïnstalleerd, gaat stuk.",
   "diskTitleLibraryCaches": "Caches van andere apps",
   "diskWhatLibraryCaches": "Bestanden die elke app in zijn eigen cachemap bewaart om sneller te starten en te laden — browsers, gamewinkels, code-editors. Die van Apple zelf blijven onaangeroerd.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "nog ongeveer {time}",
   "jobEndUnknown": "einde nog niet bekend",
   "jobThenAbout": "daarna ongeveer {time}",
+  "jobStartsAbout": "begint over ongeveer {time}",
   "jobsOtherNote": "door geen enkele chat gestart",
   "jobsIdleChats": "Inactieve chats: {names}",
   "firstPut": "Voorrang geven",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Schijf vol over ongeveer {time}",
   "alertDiskFillingWriter": "{program} schrijft het meest: {size} in de laatste minuut.",
   "alertDiskFillingNobody": "Geen programma dat nu draait, heeft zoveel geschreven, dus taken pauzeren houdt het misschien niet tegen. {system} toont niet wat de eigen diensten schrijven.",
+  "alertDiskFillingPageFile": "Er is te weinig geheugen: Windows heeft zijn wisselbestand op deze schijf in de laatste minuut {size} groter gemaakt. Een taak beëindigen voorkomt dat het verder groeit; pauzeren niet.",
+  "alertDiskFillingMemory": "Er is te weinig geheugen: {system} heeft in de laatste minuut {size} ervan naar deze schijf verplaatst. Een taak beëindigen geeft de ruimte terug; pauzeren niet.",
   "workPausedHolds": "gepauzeerd; {size} geheugen blijft bezet tot de taak klaar is",
   "diskTitleCrashSymbols": "Crashsymbolen van macOS",
   "diskWhatCrashSymbols": "De functienamen die macOS bewaart zodat crashrapporten leesbaar zijn. Als deze opslag vol is, kopieert elke nieuwe crash hem helemaal en kan die de schijf een paar minuten vullen.",
-  "diskCostCrashSymbols": "Definitief verwijderd. macOS maakt opnieuw wat het nodig heeft; oude crashrapporten kunnen zonder functienamen blijven."
+  "diskCostCrashSymbols": "Definitief verwijderd. macOS maakt opnieuw wat het nodig heeft; oude crashrapporten kunnen zonder functienamen blijven.",
+  "cardDiskClearing": "Neemt nog toe: macOS verwijdert oude tijdelijke bestanden."
 }

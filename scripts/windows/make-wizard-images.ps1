@@ -1,7 +1,7 @@
 # Draws the installer wizard's two pictures from Steinra's own icon (owner 2026-12-06: Inno Setup's stock box-and-disc
 # art stood where Steinra's mark belongs), at 100 %, 150 % and 200 % so Inno picks the one for the screen's scale:
-# - the welcome and finish pages' left panel: the Windows app's ROG ground (RogKit `Rog.ground` 0B0B0E), a red-orange
-#   accent line (`Rog.accent` FF3D1F) and the icon;
+# - the welcome and finish pages' left panel: the Windows app's own ground (`Graphite.ground` 0A0C10), an
+#   accent line (`Graphite.accent` 00E5FF) and the icon;
 # - the other pages' top-right corner: the icon on the header's white.
 # Written into the installer's staging folder by make-installer.ps1 (never committed: drawn from Resources\AppIcon.ico,
 # the one source of the icon). Bitmaps, the format every Inno Setup 6 reads.
@@ -48,8 +48,8 @@ foreach ($scale in 100, 150, 200) {
     $k = $scale / 100
     Save-Picture ([int](164 * $k)) ([int](314 * $k)) "wizard-large-$scale.bmp" {
         param($g, $w, $h)
-        $g.Clear([System.Drawing.Color]::FromArgb(0x0B, 0x0B, 0x0E))
-        $accent = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(0xFF, 0x3D, 0x1F))
+        $g.Clear([System.Drawing.Color]::FromArgb(0x0A, 0x0C, 0x10))
+        $accent = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(0x00, 0xE5, 0xFF))
         $g.FillRectangle($accent, 0, 0, $w, [int][Math]::Max(3, 4 * $k))
         $side = [int]($w * 0.62)
         $g.DrawImage($icon, [int](($w - $side) / 2), [int]($h * 0.30), $side, $side)

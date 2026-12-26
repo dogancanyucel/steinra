@@ -496,6 +496,8 @@
   "settingsGraphite": "Grafiti (giza)",
   "settingsGlass": "Kioo (Apple)",
   "settingsAppearance": "Mwonekano",
+  "settingsGlassWindows": "Kioo",
+  "settingsThemeNoteWindows": "Kioo huonyesha kwa ukungu kilicho nyuma ya dirisha hili. Grafiti hukificha.",
   "settingsThemeNote": "Dirisha la {app}: Grafiti haipitishi mwanga na daima ni giza; Kioo hutumia nyenzo angavu ya Apple na hufuata hali ya mwanga au giza. Onyesho la awali la upau wa menyu daima ni Kioo.",
   "settingsMenuBar": "Upau wa menyu",
   "settingsMenuBarNow": "Upau wa menyu sasa: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Matoleo ya Unreal Engine ambayo Epic Games Launcher ilisakinisha, kila moja makumi ya GB.",
   "diskCostUnrealEngines": "Miradi iliyotengenezwa kwa toleo hilo haitafunguka hadi Launcher ilisakinishe upya. Programu {app} pia inaliondoa kwenye orodha ya Launcher.",
   "diskTitleDevCaches": "Akiba za zana za wasanidi programu",
-  "diskWhatDevCaches": "Vifurushi na faili za ujenzi ambazo Gradle, Cargo, Go, uv, vifurushi vya Swift na Epic Games Launcher huhifadhi ili kufanya kazi haraka zaidi.",
+  "diskWhatDevCaches": "Vifurushi na faili za ujenzi ambazo Gradle, Cargo, Go, uv, Simulator, vifurushi vya Swift na Epic Games Launcher huhifadhi ili kufanya kazi haraka zaidi.",
   "diskCostDevCaches": "Kila zana hupakua au kujenga upya inachohitaji wakati ujao; hakuna kilichosakinishwa kinachoharibika.",
   "diskTitleLibraryCaches": "Akiba za programu nyingine",
   "diskWhatLibraryCaches": "Faili ambazo kila programu huhifadhi kwenye folda yake ya akiba ili kuanza na kupakia haraka zaidi — vivinjari, maduka ya michezo, vihariri vya msimbo. Akiba za Apple yenyewe haziguswi.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "takriban {time} imebaki",
   "jobEndUnknown": "mwisho bado haujulikani",
   "jobThenAbout": "kisha takriban {time}",
+  "jobStartsAbout": "itaanza baada ya takriban {time}",
   "jobsOtherNote": "hakuna gumzo lililoanzisha hizi",
   "jobsIdleChats": "Gumzo zisizo na shughuli: {names}",
   "firstPut": "Tanguliza",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Diski itajaa baada ya takriban {time}",
   "alertDiskFillingWriter": "Inayoandika zaidi ni {program}: {size} katika dakika iliyopita.",
   "alertDiskFillingNobody": "Hakuna programu inayoendeshwa sasa iliyoandika kiasi hicho, kwa hiyo kusitisha kazi huenda kusizuie. {system} haionyeshi kile ambacho huduma zake yenyewe huandika.",
+  "alertDiskFillingPageFile": "Kumbukumbu haitoshi: Windows imeongeza ukubwa wa faili yake ya kurasa kwenye diski hii kwa {size} katika dakika iliyopita. Kumaliza kazi huizuia isiendelee kukua; kuisitisha hakuizuii.",
+  "alertDiskFillingMemory": "Kumbukumbu haitoshi: {system} imehamisha {size} kwenda kwenye diski hii katika dakika iliyopita. Kumaliza kazi hurudisha nafasi; kuisitisha hakurudishi.",
   "workPausedHolds": "imesitishwa; kumbukumbu yake ya {size} hubaki ikitumika hadi imalizike",
   "diskTitleCrashSymbols": "Alama za hitilafu za macOS",
   "diskWhatCrashSymbols": "Majina ya vitendaji ambayo macOS huhifadhi ili ripoti za hitilafu ziweze kusomeka. Hifadhi hii ikijaa, kila hitilafu mpya huinakili yote na inaweza kujaza diski kwa dakika kadhaa.",
-  "diskCostCrashSymbols": "Inafutwa kabisa. macOS hutengeneza tena inachohitaji; ripoti za zamani za hitilafu zinaweza kubaki bila majina ya vitendaji."
+  "diskCostCrashSymbols": "Inafutwa kabisa. macOS hutengeneza tena inachohitaji; ripoti za zamani za hitilafu zinaweza kubaki bila majina ya vitendaji.",
+  "cardDiskClearing": "Bado inaongezeka: macOS inafuta faili za muda za zamani."
 }

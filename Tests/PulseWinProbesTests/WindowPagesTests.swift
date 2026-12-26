@@ -453,7 +453,7 @@ import Testing
 
     /// T223: "none offered" only over a whole answer of Windows Update, as the Health check's row.
     @Test func aPartlyReadDriverSearchIsNotNone() throws {
-        #expect(try MeasuringCopyTests.source("UpdatesPage.swift").contains("found.isEmpty ? (partly ? (t(.healthNotRead), Ink.amber) : (t(.updNoneWindows), Ink.dim)) : nil"))
+        #expect(try MeasuringCopyTests.source("UpdatesPage.swift").contains("found.isEmpty ? (partly ? (t(.healthNotRead), Ink.amber) : (t(.updNoneWindows), Graphite.dim)) : nil"))
         let search = try MeasuringCopyTests.source("../PulseWinProbes/DriverUpdates.swift")
         #expect(search.contains("partly = code == 3") && search.contains("partly: partly || count == nil || rows.contains { $0 == nil }"))
     }

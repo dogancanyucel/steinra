@@ -148,7 +148,7 @@ private struct CardLine {
     var size: Int32 = 13
     var isFaint = false
     var glyph: String
-    var tint: UInt32 = Ink.dim
+    var tint: UInt32 = Graphite.dim
     var facts: String
     var end: String?
     var isKnown = false
@@ -229,22 +229,22 @@ private struct LaidLine {
         guard shows else { return }
         drawText(p.context, line.glyph, p.f(14, FW_NORMAL, Face.icons), p.box(x + 12, top, 24, nameH), DT_CENTER | DT_VCENTER, line.tint)
         // A name may have any length and its end is cut; what follows it is never cut.
-        p.text(line.name, p.box(left, top, textW, nameH), line.size, FW_SEMIBOLD, line.isFaint ? Ink.dim : Ink.white, mayCut: true)
+        p.text(line.name, p.box(left, top, textW, nameH), line.size, FW_SEMIBOLD, line.isFaint ? Graphite.dim : Ink.white, mayCut: true)
         // Most are one line, and a wrapped text is measured three times over as it is drawn.
         if factsH == 16 {
-            p.text(line.facts, p.box(left, top + nameH, textW, factsH), 11, FW_NORMAL, Ink.dim)
+            p.text(line.facts, p.box(left, top + nameH, textW, factsH), 11, FW_NORMAL, Graphite.dim)
         } else if factsH > 0 {
-            p.wrapped(line.facts, x: left, y: top + nameH, w: textW, 11, FW_NORMAL, Ink.dim)
+            p.wrapped(line.facts, x: left, y: top + nameH, w: textW, 11, FW_NORMAL, Graphite.dim)
         }
         if let end = line.end {
-            let colour = line.isKnown ? Rog.warm : Ink.dim
+            let colour = line.isKnown ? Graphite.accent : Graphite.dim
             if endBeside {
                 drawText(p.context, end, p.f(12, FW_SEMIBOLD), p.box(left + textW + 16, top, endW, bodyH), DT_RIGHT | DT_VCENTER, colour)
             } else {
                 p.wrapped(end, x: left, y: top + nameH + factsH + 2, w: textW, 12, FW_SEMIBOLD, colour)
             }
         }
-        if let done = line.done { p.bar(p.box(left, y + height - Self.edge - 4, x + w - 14 - left, 4), fraction: done, Rog.warm) }
+        if let done = line.done { p.bar(p.box(left, y + height - Self.edge - 4, x + w - 14 - left, 4), fraction: done, Graphite.accent) }
     }
 }
 
@@ -260,12 +260,12 @@ func drawChatCards(_ p: Painter, _ cards: JobCards, times: JobTimes, places: Row
         let laid = lines.map { LaidLine(p, $0, x: x, w: w) }, h = laid.reduce(0) { $0 + $1.height }, b = p.box(x, y, w, h)
         if p.isVisible(b) {
             p.card(b)
-            if card.isFirst { p.canvas.strokeCutBlend(b, cut: Rog.cut * p.k, lineWidth: 1.5 * p.k) }
+            if card.isFirst { p.canvas.strokeRounded(b, radius: min(Graphite.corner * p.k, b.h / 2), Graphite.accent, alpha: 0.6, lineWidth: 1.5 * p.k) }
         }
         var top = y
         for (i, one) in laid.enumerated() {
             let rule = p.box(x + 14, top, w - 28, 1)
-            if i > 0, p.isVisible(rule) { p.canvas.fillRounded(rule, radius: 0, Rog.line, alpha: 1) }
+            if i > 0, p.isVisible(rule) { p.canvas.fillRounded(rule, radius: 0, Graphite.line, alpha: 1) }
             one.draw(p, x: x, y: top, w: w, parts: &parts)
             top += one.height
         }
@@ -282,7 +282,7 @@ private func head(of card: JobCards.Card, at n: Int, places: RowPlaces, now: Dat
     case .project: "\u{E8B7}"
     case .other: "\u{E712}"
     }
-    var line = CardLine(name: card.id == .other ? t(.unKindOther) : card.name, size: 15, isFaint: paused, glyph: glyph, tint: card.isFirst ? Rog.accent : Ink.dim,
+    var line = CardLine(name: card.id == .other ? t(.unKindOther) : card.name, size: 15, isFaint: paused, glyph: glyph, tint: card.isFirst ? Graphite.accent : Graphite.dim,
                         facts: JobCardWords(card, isPaused: paused).facts, target: .group(n))
     if card.isFirst { line.alsoSaid = [t(.firstTitle)] }
     if let chat = card.chat {
@@ -329,7 +329,7 @@ private func line(of row: JobCards.Row, times: JobTimes, places: RowPlaces, orde
     case .starting(let j): (line.name, line.glyph) = (j.name, "\u{E768}")
     // render-run's (T306): a render with its frames and their bar, any other job by the name it was given; its buttons are the job's it is.
     case .render(let r, let step):
-        (line.name, line.glyph, line.tint) = (r.state.name, r.state.isRender ? "\u{E8B2}" : "\u{E768}", r.state.isRender ? Ink.violet : Ink.dim)
+        (line.name, line.glyph, line.tint) = (r.state.name, r.state.isRender ? "\u{E8B2}" : "\u{E768}", r.state.isRender ? Ink.violet : Graphite.dim)
         if let step {
             let place = places.jobs[step.id] ?? noPlace
             (line.isFaint, line.target) = (jobIsPaused(step.key), .jobRow(place))
@@ -398,7 +398,7 @@ func drawIdleChats(_ p: Painter, _ cards: JobCards, isFirst: Bool, places: RowPl
     if shows { p.card(b) }
     var top = y + 14
     if let idle {
-        if shows { p.wrapped(idle, x: left, y: top, w: room, 12, FW_NORMAL, Ink.dim) }
+        if shows { p.wrapped(idle, x: left, y: top, w: room, 12, FW_NORMAL, Graphite.dim) }
         parts.append(Drawn(box: p.box(x, top, w, idleH), target: .message) { [chats = cards.idle] in tf(.jobsIdleChats, ["names": Format.list(chats)]) })
         top += idleH + 10
     }
@@ -412,7 +412,7 @@ func drawIdleChats(_ p: Painter, _ cards: JobCards, isFirst: Bool, places: RowPl
         top += restH + 10
     }
     if let note {
-        if shows { p.wrapped(note, x: left, y: top, w: room, 11, FW_NORMAL, Ink.dim) }
+        if shows { p.wrapped(note, x: left, y: top, w: room, 11, FW_NORMAL, Graphite.dim) }
         parts.append(Drawn(box: p.box(x, top, w, noteH), target: .message) { note })
     }
     return y + h + 18
@@ -432,10 +432,10 @@ func drawFirstBand(_ p: Painter, _ first: FirstProject, x: Double, y: Double, w:
     let h = 10 + wordsH + 6 + noteH + 14, b = p.box(x, y, w, h), shows = p.isVisible(b)
     if shows {
         p.card(b)
-        p.canvas.strokeCutBlend(b, cut: Rog.cut * p.k, lineWidth: 1.5 * p.k)
-        drawText(p.context, "\u{E74A}", p.f(14, FW_NORMAL, Face.icons), p.box(x + 12, y + 10, 24, wordsH), DT_CENTER | DT_VCENTER, Rog.accent)
+        p.canvas.strokeRounded(b, radius: min(Graphite.corner * p.k, b.h / 2), Graphite.accent, alpha: 0.6, lineWidth: 1.5 * p.k)
+        drawText(p.context, "\u{E74A}", p.f(14, FW_NORMAL, Face.icons), p.box(x + 12, y + 10, 24, wordsH), DT_CENTER | DT_VCENTER, Graphite.accent)
         drawWrapped(p.context, words, p.f(13, FW_SEMIBOLD), p.box(left, y + 10, room, wordsH), Ink.white, centred: true)
-        p.wrapped(note, x: left, y: y + 10 + wordsH + 6, w: w - 60, 11, FW_NORMAL, Ink.dim)
+        p.wrapped(note, x: left, y: y + 10 + wordsH + 6, w: w - 60, 11, FW_NORMAL, Graphite.dim)
     }
     parts.append(Drawn(box: p.box(x, y, left + room - x, h), target: .message) { says(name) + ". " + note })
     let button = p.pill(off, x: x + w - 14, y: y + 10, fromRight: true, kind: .plain, draw: shows)

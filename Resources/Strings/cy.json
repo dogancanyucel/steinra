@@ -496,6 +496,8 @@
   "settingsGraphite": "Graffit (tywyll)",
   "settingsGlass": "Gwydr (Apple)",
   "settingsAppearance": "Golwg",
+  "settingsGlassWindows": "Gwydr",
+  "settingsThemeNoteWindows": "Mae Gwydr yn dangos yn aneglur yr hyn sydd y tu ôl i’r ffenestr hon. Mae Graffit yn ei guddio.",
   "settingsThemeNote": "Ffenestr {app}: mae Graffit yn afloyw ac yn dywyll bob amser; mae Gwydr yn defnyddio deunydd tryloyw Apple ac yn dilyn y modd golau neu dywyll. Mae rhagolwg y bar dewislen bob amser yn defnyddio Gwydr.",
   "settingsMenuBar": "Bar dewislen",
   "settingsMenuBarNow": "Bar dewislen nawr: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Fersiynau Unreal Engine a osododd Epic Games Launcher, pob un yn ddegau o GB.",
   "diskCostUnrealEngines": "Ni fydd prosiectau a wnaed gyda'r fersiwn honno'n agor nes i'r Launcher ei gosod eto. Mae {app} hefyd yn ei thynnu oddi ar restr y Launcher.",
   "diskTitleDevCaches": "Storfeydd offer datblygwyr",
-  "diskWhatDevCaches": "Pecynnau a ffeiliau adeiladu y mae Gradle, Cargo, Go, uv, pecynnau Swift ac Epic Games Launcher yn eu cadw i weithio'n gyflymach.",
+  "diskWhatDevCaches": "Pecynnau a ffeiliau adeiladu y mae Gradle, Cargo, Go, uv, Simulator, pecynnau Swift ac Epic Games Launcher yn eu cadw i weithio'n gyflymach.",
   "diskCostDevCaches": "Mae pob offeryn yn llwytho i lawr neu'n adeiladu eto'r hyn sydd ei angen arno y tro nesaf; does dim byd sydd wedi'i osod yn torri.",
   "diskTitleLibraryCaches": "Storfeydd apiau eraill",
   "diskWhatLibraryCaches": "Ffeiliau y mae pob ap yn eu cadw yn ei ffolder storfa ei hun i gychwyn a llwytho'n gyflymach — porwyr, siopau gemau, golygyddion cod. Caiff rhai Apple ei hun eu gadael.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "tua {time} ar ôl",
   "jobEndUnknown": "diwedd ddim yn hysbys eto",
   "jobThenAbout": "wedyn tua {time}",
+  "jobStartsAbout": "yn dechrau ymhen tua {time}",
   "jobsOtherNote": "ni chychwynnodd unrhyw sgwrs y rhain",
   "jobsIdleChats": "Sgyrsiau segur: {names}",
   "firstPut": "Rhoi’n gyntaf",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Disg yn llawn mewn tua {time}",
   "alertDiskFillingWriter": "{program} sy'n ysgrifennu fwyaf: {size} yn y funud ddiwethaf.",
   "alertDiskFillingNobody": "Nid oes rhaglen sy'n rhedeg nawr wedi ysgrifennu cymaint, felly efallai na fydd seibio tasgau yn ei atal. Nid yw {system} yn dangos beth mae ei wasanaethau ei hun yn ei ysgrifennu.",
+  "alertDiskFillingPageFile": "Mae’r cof yn brin: gwnaeth Windows ei ffeil dudalennu ar y ddisg hon {size} yn fwy yn y funud ddiwethaf. Mae gorffen tasg yn ei hatal rhag tyfu ymhellach; nid yw ei seibio.",
+  "alertDiskFillingMemory": "Mae’r cof yn brin: symudodd {system} {size} ohono i’r ddisg hon yn y funud ddiwethaf. Mae gorffen tasg yn rhoi’r lle yn ôl; nid yw ei seibio.",
   "workPausedHolds": "wedi'i seibio; mae ei chof o {size} yn dal wedi'i gymryd nes iddi orffen",
   "diskTitleCrashSymbols": "Symbolau chwalu macOS",
   "diskWhatCrashSymbols": "Enwau'r ffwythiannau mae macOS yn eu cadw er mwyn gallu darllen adroddiadau chwalu. Pan fydd y storfa hon yn llawn, mae pob chwalfa newydd yn copïo'r cyfan ohoni ac yn gallu llenwi'r disg am rai munudau.",
-  "diskCostCrashSymbols": "Wedi'i ddileu am byth. Mae macOS yn ail-greu'r hyn sydd ei angen arno; gall hen adroddiadau chwalu aros heb enwau ffwythiannau."
+  "diskCostCrashSymbols": "Wedi'i ddileu am byth. Mae macOS yn ail-greu'r hyn sydd ei angen arno; gall hen adroddiadau chwalu aros heb enwau ffwythiannau.",
+  "cardDiskClearing": "Yn dal i godi: mae macOS yn clirio hen ffeiliau dros dro."
 }

@@ -590,6 +590,24 @@ public enum WorkProbe {
         return answered && !parts.isEmpty ? inMemory(parts) : nil
     }
 
+    /// The same for each of these gate jobs, by the job's own process, in one look at Windows' list (T318): what one still has to take is kept for it (`Gate.Running.stillGrows`).
+    /// Left out: one whose job object is not there, or of which nothing runs any more.
+    public static func inMemory(gateJobs pids: [Int32]) -> [Int32: UInt64] {
+        let members = Dictionary(pids.compactMap { pid in gateJobMembers(pid).map { (pid, $0) } }, uniquingKeysWith: { a, _ in a })
+        guard !members.isEmpty else { return [:] }
+        let all = members.values.reduce(into: Set<Int32>()) { $0.formUnion($1) }
+        var parts: [Int32: (own: UInt64, all: UInt64)] = [:]
+        let answered = walk { pid, _, field in
+            if all.contains(pid) { parts[pid] = (UInt64(field(Layout.ownInMemory)), UInt64(field(Layout.inMemory))) }
+            return true
+        }
+        guard answered else { return [:] }
+        return members.compactMapValues { m in
+            let own = m.compactMap { parts[$0] }
+            return own.isEmpty ? nil : inMemory(own)
+        }
+    }
+
     static func inMemory(_ parts: [(own: UInt64, all: UInt64)]) -> UInt64 {
         parts.reduce(0) { $0 + $1.own } + (parts.map { $0.all > $0.own ? $0.all - $0.own : 0 }.max() ?? 0)
     }

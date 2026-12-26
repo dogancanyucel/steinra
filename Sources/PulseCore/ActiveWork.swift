@@ -883,7 +883,8 @@ public enum ActiveWork {
             // `bash run.sh | tail -1`: the script is a shell, never a row, and its tail is no job: paused by the order, it
             // would have stalled the script.
             // One that works (`bash gen.sh | sort`) is listed like any command.
-            if !line.commands.allSatisfy({ Self.filters.contains(Self.exe($0.row.path)) && line.ends[$0.row.pid]?.input != nil
+            // A `tail` that reads no pipe waits for its file's next line as `sleep` waits for the clock, and never ends: a job behind it in the order had no end to wait for (T319).
+            if !line.commands.allSatisfy({ Self.filters.contains(Self.exe($0.row.path)) && (Self.exe($0.row.path) == "tail" || line.ends[$0.row.pid]?.input != nil)
                 && ($0.item.cpuPercent ?? 0) < 10 && $0.item.bytes < 100 << 20 }) {
                 items.append(Self.onePipelineRow(line.commands, heavy: heavyNames, last: lastKinds))
             }

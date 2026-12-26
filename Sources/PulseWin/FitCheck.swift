@@ -120,7 +120,10 @@ private func fitGateSample(now: Date, asker: (Int) -> Int32) -> [GateState.Waiti
                              .memory(need: 12 * gb, available: 6 * gb, startsAt: 14 * gb, promised: true), .gpuBusy(percent: 88), .gpuJobStarting, .pressure(.critical),
                              .timed(at: now + 86_400), .unread, .gamerMode, .cpuBusy(percent: 97, behind: "blender-shot-12")]  // not words: a sample's name
     return waits.enumerated().map { n, wait in
-        GateState.Waiting(id: "fit-\(n)", name: "gnomando-suite", place: n + 1, wait: wait, need: 4 * gb, startsAt: 6 * gb, client: asker(n))  // not words: a sample's name
+        var w = GateState.Waiting(id: "fit-\(n)", name: "gnomando-suite", place: n + 1, wait: wait, need: 4 * gb, startsAt: 6 * gb, client: asker(n))  // not words: a sample's name
+        // As wide as it is said: hours and minutes.
+        if wait != nil { w.expectedAt = now + 6_480 }
+        return w
     }
 }
 

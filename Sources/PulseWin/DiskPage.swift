@@ -364,8 +364,8 @@ func drawDisk(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     let pad = 24.0, inner = width - 2 * pad
     var y = pad
     p.pageTitle(RailPage.disk.title, p.box(pad, y, inner, 34))
-    y += 38 + Painter.titleSlash
-    y += p.wrapped(tf(.diskPageSubtitleWindows, ["app": ThisApp.name]), x: pad, y: y, w: inner, 12, FW_NORMAL, Ink.dim) + 14
+    y += 38
+    y += p.wrapped(tf(.diskPageSubtitleWindows, ["app": ThisApp.name]), x: pad, y: y, w: inner, 12, FW_NORMAL, Graphite.dim) + 14
 
     // The Mac's header buttons (T75, T137): Add folder…, Deep scan and Scan (Scan again once scanned), always there.
     var x = pad
@@ -383,7 +383,7 @@ func drawDisk(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         : diskScanning.map { tf(.diskScanning, ["category": $0.title]) } ?? diskMessage
     if let status {
         let top = y
-        y += p.wrapped(status, x: pad, y: y, w: inner, 12, FW_NORMAL, busy ? Rog.warm : Ink.white)
+        y += p.wrapped(status, x: pad, y: y, w: inner, 12, FW_NORMAL, busy ? Graphite.accent : Ink.white)
         parts.append(Drawn(box: p.box(pad, top, inner, y - top), target: .message) { status })
         y += 12
     }
@@ -443,7 +443,7 @@ func drawDisk(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         let top = columnsBottom + 12
         p.card(p.box(pad, top, inner, barHeight))
         p.fittedOrWrapped(headline, x: pad + 14, y: top + 12, w: barText, h: 24, 17, FW_BOLD, Ink.white)
-        drawWrapped(p.context, note, p.f(11, FW_NORMAL), p.box(pad + 14, top + 12 + headlineHeight + 2, barText, noteHeight + 2), Ink.dim,
+        drawWrapped(p.context, note, p.f(11, FW_NORMAL), p.box(pad + 14, top + 12 + headlineHeight + 2, barText, noteHeight + 2), Graphite.dim,
                     centred: false)
         parts.append(Drawn(box: p.box(pad, top, inner - cleanWidth - 14, barHeight), target: .message) { headline + ". " + note })
         let clean = p.pill(cleanTitle, x: pad + inner - 14, y: top + (barHeight - 28) / 2, fromRight: true,
@@ -463,7 +463,7 @@ func drawDiskSide(_ p: Painter, _ rows: [DiskSideRow], shown: WinDiskPane, x: Do
     for (index, row) in rows.enumerated() {
         if index > 0, rows[index - 1].pane == .selected || (rows[index - 1].pane == .wholeSSD && row.pane != .selected) {
             // A hairline between the drive's rows and the categories, as the Mac's.
-            if p.isVisible(p.box(x, y + 6, w, 1)) { p.canvas.fillRounded(p.box(x + 10, y + 6, w - 20, 1), radius: 0, Rog.line, alpha: 1) }
+            if p.isVisible(p.box(x, y + 6, w, 1)) { p.canvas.fillRounded(p.box(x + 10, y + 6, w - 20, 1), radius: 0, Graphite.line, alpha: 1) }
             y += 13
         }
         let on = shown == row.pane
@@ -480,20 +480,20 @@ func drawDiskSide(_ p: Painter, _ rows: [DiskSideRow], shown: WinDiskPane, x: Do
         let h = 8 + nameHeight + (isBeside ? 0 : 14) + 8
         let b = p.box(x, y, w, h)
         if p.isVisible(b) {
-            if on { p.canvas.fillCut(b, cut: Rog.smallCut * p.k, Rog.accent) { _ in 0.14 } }
+            if on { p.canvas.fillRounded(b, radius: Graphite.control * p.k, Graphite.accent, alpha: 0.14) }
             drawWrapped(p.context, row.title, p.f(12, weight), p.box(x + 10, y + 8, nameRoom, nameHeight + 2),
-                        unscanned ? Ink.dim : Ink.white, centred: false)
+                        unscanned ? Graphite.dim : Ink.white, centred: false)
             if let count {
                 let chipBox = p.box(x + w - 10 - (isBeside ? sizeWidth + 8 : 0) - countWidth, y + 8, countWidth, 16)
-                p.canvas.fillCut(chipBox, cut: 3 * p.k, Rog.accent) { _ in 0.18 }
-                drawText(p.context, count, p.f(10, FW_SEMIBOLD), chipBox, DT_CENTER | DT_VCENTER, Rog.warm)
+                p.canvas.fillRounded(chipBox, radius: chipBox.h / 2, Graphite.accent, alpha: 0.18)
+                drawText(p.context, count, p.f(10, FW_SEMIBOLD), chipBox, DT_CENTER | DT_VCENTER, Graphite.accent)
             }
             if let fraction = row.fraction {
                 let barY = y + 8 + nameHeight + 6
-                p.bar(p.box(x + 10, barY + 2, w - 20 - sizeWidth - 8, 3), fraction: fraction, on ? Rog.accent : Ink.dim)
-                p.text(size, p.box(x + w - 10 - sizeWidth, barY - 3, sizeWidth, 14), 11, FW_SEMIBOLD, Ink.dim, DT_RIGHT | DT_VCENTER)
+                p.bar(p.box(x + 10, barY + 2, w - 20 - sizeWidth - 8, 3), fraction: fraction, on ? Graphite.accent : Graphite.dim)
+                p.text(size, p.box(x + w - 10 - sizeWidth, barY - 3, sizeWidth, 14), 11, FW_SEMIBOLD, Graphite.dim, DT_RIGHT | DT_VCENTER)
             } else {
-                p.text(size, p.box(x + w - 10 - sizeWidth, y + 8 + (isBeside ? 0 : nameHeight), sizeWidth, 16), 11, FW_SEMIBOLD, Ink.dim, DT_RIGHT | DT_VCENTER)
+                p.text(size, p.box(x + w - 10 - sizeWidth, y + 8 + (isBeside ? 0 : nameHeight), sizeWidth, 16), 11, FW_SEMIBOLD, Graphite.dim, DT_RIGHT | DT_VCENTER)
             }
         }
         let spoken = [row.title, row.busy ? nil : size, row.ticks > 0 ? labelledText(t(.diskSelected), numberText(row.ticks)) : nil]
@@ -522,7 +522,7 @@ func drawDiskDetail(_ p: Painter, _ shown: WinDiskPane, groups: [WinDiskCategory
             p.card(b)
             p.eyebrow(t(.cardDisk), x: x + 14, y: y + 14, room: textW)
             p.fittedOrWrapped(usage, x: x + 14, y: y + 34, w: textW, h: 26, 18, FW_BOLD, Ink.white)
-            p.bar(p.box(x + 14, y + 34 + usageHeight + 10, textW, 4), fraction: Double(volume.used) / Double(max(total, 1)), Rog.accent)
+            p.bar(p.box(x + 14, y + 34 + usageHeight + 10, textW, 4), fraction: Double(volume.used) / Double(max(total, 1)), Graphite.accent)
             parts.append(Drawn(box: b, target: .message, region: diskDetailRegion) { labelledText(t(.cardDisk), usage) })
             y += h + 12
         }
@@ -536,7 +536,7 @@ func drawDiskDetail(_ p: Painter, _ shown: WinDiskPane, groups: [WinDiskCategory
             let h = 24 + titleH + 8 + bodyH + 24
             p.card(p.box(x, y, w, h))
             drawWrapped(p.context, t(.diskIntroTitle), p.f(15, FW_SEMIBOLD), p.box(x + 24, y + 24, textW, titleH + 2), Ink.white, centred: false)
-            drawWrapped(p.context, t(.diskIntroBody), p.f(12, FW_NORMAL), p.box(x + 24, y + 24 + titleH + 8, textW, bodyH + 2), Ink.dim, centred: false)
+            drawWrapped(p.context, t(.diskIntroBody), p.f(12, FW_NORMAL), p.box(x + 24, y + 24 + titleH + 8, textW, bodyH + 2), Graphite.dim, centred: false)
             parts.append(Drawn(box: p.box(x, y, w, h), target: .message, region: diskDetailRegion) { t(.diskIntroTitle) + ". " + t(.diskIntroBody) })
             y += h + 12
         }
@@ -551,7 +551,7 @@ func drawDiskDetail(_ p: Painter, _ shown: WinDiskPane, groups: [WinDiskCategory
             let right = p.width(total, 11, FW_SEMIBOLD) + (permanent.map { p.width($0, 11, FW_SEMIBOLD) + 18 + 8 } ?? 0)
             let headTop = y
             let titleHeight = p.eyebrow(c.title, x: x + 4, y: y, room: w - 8 - right - 12)
-            p.text(total, p.box(x, y - 2, w - 4, 18), 11, FW_SEMIBOLD, Ink.dim, DT_RIGHT | DT_VCENTER)
+            p.text(total, p.box(x, y - 2, w - 4, 18), 11, FW_SEMIBOLD, Graphite.dim, DT_RIGHT | DT_VCENTER)
             if let permanent {
                 _ = chip(p, permanent, right: x + w - 4 - p.width(total, 11, FW_SEMIBOLD) - 8, y: y - 4, Ink.amber, draw: p.isVisible(p.box(x, y - 4, w, 22)))
             }
@@ -570,12 +570,12 @@ func drawDiskDetail(_ p: Painter, _ shown: WinDiskPane, groups: [WinDiskCategory
             let size = g.note?.unread == true ? t(.diskSizeUnknown) : DiskWords.total(g.items.map(\.bytes))
             let headerY = y
             let titleHeight = p.eyebrow(g.category.title, x: x + 4, y: y, room: w - 8 - p.width(size, 12, FW_SEMIBOLD) - 12)
-            p.text(size, p.box(x, y - 2, w - 4, 18), 12, FW_SEMIBOLD, Rog.warm, DT_RIGHT | DT_VCENTER)
+            p.text(size, p.box(x, y - 2, w - 4, 18), 12, FW_SEMIBOLD, Graphite.accent, DT_RIGHT | DT_VCENTER)
             y += titleHeight + 6
-            y += p.wrapped(g.category.what + " " + g.category.consequence, x: x + 4, y: y, w: w - 8, 11, FW_NORMAL, Ink.dim) + 6
+            y += p.wrapped(g.category.what + " " + g.category.consequence, x: x + 4, y: y, w: w - 8, 11, FW_NORMAL, Graphite.dim) + 6
             if let note = g.note {
                 // Amber only for what to know before ticking (a program open, a folder unread); "nothing cached" is calm.
-                y += p.wrapped(note.text, x: x + 4, y: y, w: w - 8, 11, FW_SEMIBOLD, note.isWarning ? Ink.amber : Ink.dim) + 6
+                y += p.wrapped(note.text, x: x + 4, y: y, w: w - 8, 11, FW_SEMIBOLD, note.isWarning ? Ink.amber : Graphite.dim) + 6
             }
             parts.append(Drawn(box: p.box(x, headerY, w, y - headerY), target: .group(index), region: diskDetailRegion) {
                 [labelledText(g.category.title, size), g.category.what, g.category.consequence, g.note?.text].compactMap { $0 }.joined(separator: " ")
@@ -637,22 +637,22 @@ func drawDiskRows(_ p: Painter, _ rows: [WinDiskItem], x: Double, y top: Double,
         // T103 (the Mac's T73): the state on a chip, the fact behind it beside or under it.
         let stateWord = item.use.state.text, fact = WinDiskWords.useLine(item)
         let stateInk: UInt32 = switch DiskUseRules.side(item.use.state) {
-        case .notInUse: Rog.charge
+        case .notInUse: Graphite.accent
         case .inUse: Ink.amber
-        case .unknown: Ink.dim
+        case .unknown: Graphite.dim
         }
         if p.isVisible(b) {
-            if n > 0 { p.canvas.fillRounded(p.box(x + 44, y, w - 44 - 14, 1), radius: 0, Rog.line, alpha: 1) }
+            if n > 0 { p.canvas.fillRounded(p.box(x + 44, y, w - 44 - 14, 1), radius: 0, Graphite.line, alpha: 1) }
             let tick = p.box(x + 14, y + 10, 18, 18)
             if on {
-                p.canvas.fillCut(tick, cut: 4 * p.k, Rog.accent) { _ in 0.9 }
+                p.canvas.fillRounded(tick, radius: Graphite.tick * p.k, Graphite.accent, alpha: 0.9)
                 drawText(p.context, "\u{E73E}", p.f(12, FW_NORMAL, Face.icons), tick, DT_CENTER | DT_VCENTER, 0x000000)
             } else {
-                p.canvas.strokeCut(tick, cut: 4 * p.k, Ink.white, alpha: 0.45, lineWidth: 1.5 * p.k)
+                p.canvas.strokeRounded(tick, radius: Graphite.tick * p.k, Ink.white, alpha: 0.45, lineWidth: 1.5 * p.k)
             }
             let rowSize = item.bytes.map { Format.diskBytes($0) } ?? t(.diskSizeUnknown)
             let sizeWidth = max(64, p.width(rowSize, 12, FW_SEMIBOLD))
-            p.text(rowSize, p.box(x + w - 14 - sizeWidth - minus, y + 9, sizeWidth, 20), 12, FW_SEMIBOLD, Rog.warm, DT_RIGHT | DT_VCENTER)
+            p.text(rowSize, p.box(x + w - 14 - sizeWidth - minus, y + 9, sizeWidth, 20), 12, FW_SEMIBOLD, Graphite.accent, DT_RIGHT | DT_VCENTER)
             let label = WinDiskWords.label(item), labelBox = p.box(x + 44, y + 9, w - 44 - 14 - sizeWidth - 8 - minus, 20)
             if label.contains("\\") {
                 // A folder ends the label - a moved model store's (T109), a tool cache's after its tool's name (T176:
@@ -669,7 +669,7 @@ func drawDiskRows(_ p: Painter, _ rows: [WinDiskItem], x: Double, y top: Double,
             _ = chip(p, stateWord, right: x + 44 + l.chipWidth, y: y + 33, stateInk, draw: true)
             if !fact.isEmpty {
                 let factY = l.factX == 44 ? y + 33 + 22 + 4 : y + 33 + 3
-                drawWrapped(p.context, fact, p.f(l.factSize, FW_NORMAL), p.box(x + l.factX, factY, l.factWidth, h - (factY - y) - 6), Ink.dim,
+                drawWrapped(p.context, fact, p.f(l.factSize, FW_NORMAL), p.box(x + l.factX, factY, l.factWidth, h - (factY - y) - 6), Graphite.dim,
                             centred: false)
             }
         }
@@ -681,14 +681,14 @@ func drawDiskRows(_ p: Painter, _ rows: [WinDiskItem], x: Double, y top: Double,
         if let folder = item.folder {
             let box = p.box(x + w - 14 - 26, y + 6, 26, 26)
             if p.isVisible(b) {
-                drawText(p.context, "\u{E738}", p.f(12, FW_NORMAL, Face.icons), box, DT_CENTER | DT_VCENTER, Ink.dim)  // minus
+                drawText(p.context, "\u{E738}", p.f(12, FW_NORMAL, Face.icons), box, DT_CENTER | DT_VCENTER, Graphite.dim)  // minus
             }
             let help = tf(.diskRemoveFromList, ["item": WinDiskWords.label(item)])
             parts.append(Drawn(box: box, target: .diskRemoveFromList(folders.count), region: diskDetailRegion) { help })
             folders.append(folder)
         } else if item.category == .claudeChats {
             let box = p.box(x + w - 14 - 26, y + 6, 26, 26)
-            if p.isVisible(b) { drawText(p.context, "\u{E838}", p.f(12, FW_NORMAL, Face.icons), box, DT_CENTER | DT_VCENTER, Ink.dim) }  // an open folder
+            if p.isVisible(b) { drawText(p.context, "\u{E838}", p.f(12, FW_NORMAL, Face.icons), box, DT_CENTER | DT_VCENTER, Graphite.dim) }  // an open folder
             let help = t(.commonShowInExplorerWindows) + ", " + WinDiskWords.label(item)
             parts.append(Drawn(box: box, target: .diskShowFiles(row), region: diskDetailRegion) { help })
         }
@@ -713,7 +713,7 @@ func drawLargeRows(_ p: Painter, _ items: [WinDiskItem], x pad: Double, y top: D
             let line = WinDiskWords.largeInUse(count: rows.count, bytes: rows.compactMap(\.bytes).reduce(0, +))
             let showWidth = p.width(t(.bgShow), 12, FW_SEMIBOLD) + 28
             let textW = inner - 8 - showWidth - 12
-            let h = p.wrapped(line, x: pad + 4, y: y, w: textW, 11, FW_NORMAL, Ink.dim)
+            let h = p.wrapped(line, x: pad + 4, y: y, w: textW, 11, FW_NORMAL, Graphite.dim)
             parts.append(Drawn(box: p.box(pad, y, textW, h), target: .message, region: diskDetailRegion) { line })
             let show = p.pill(t(.bgShow), x: pad + inner, y: y - 4, fromRight: true, kind: .plain)
             parts.append(Drawn(box: show, target: .diskShowInUse, region: diskDetailRegion) { t(.bgShow) })
@@ -741,23 +741,23 @@ func drawLargeRows(_ p: Painter, _ items: [WinDiskItem], x pad: Double, y top: D
             let b = p.box(pad, y, inner, h)
             let reason = WinDiskWords.largeReason(file)
             if p.isVisible(b) {
-                if n > 0 { p.canvas.fillRounded(p.box(pad + 44, y, inner - 44 - 14, 1), radius: 0, Rog.line, alpha: 1) }
+                if n > 0 { p.canvas.fillRounded(p.box(pad + 44, y, inner - 44 - 14, 1), radius: 0, Graphite.line, alpha: 1) }
                 let tick = p.box(pad + 14, y + 12, 18, 18)
                 if on {
-                    p.canvas.fillCut(tick, cut: 4 * p.k, Rog.accent) { _ in 0.9 }
+                    p.canvas.fillRounded(tick, radius: Graphite.tick * p.k, Graphite.accent, alpha: 0.9)
                     drawText(p.context, "\u{E73E}", p.f(12, FW_NORMAL, Face.icons), tick, DT_CENTER | DT_VCENTER, 0x000000)
                 } else if canTick {
-                    p.canvas.strokeCut(tick, cut: 4 * p.k, Ink.white, alpha: 0.45, lineWidth: 1.5 * p.k)
+                    p.canvas.strokeRounded(tick, radius: Graphite.tick * p.k, Ink.white, alpha: 0.45, lineWidth: 1.5 * p.k)
                 } else {
-                    drawText(p.context, "\u{E72E}", p.f(12, FW_NORMAL, Face.icons), tick, DT_CENTER | DT_VCENTER, Ink.dim)  // lock
+                    drawText(p.context, "\u{E72E}", p.f(12, FW_NORMAL, Face.icons), tick, DT_CENTER | DT_VCENTER, Graphite.dim)  // lock
                 }
                 let size = Format.diskBytes(file.bytes)
                 let sizeWidth = max(64, p.width(size, 12, FW_SEMIBOLD))
-                p.text(size, p.box(pad + inner - 14 - sizeWidth, y + 6, sizeWidth, 24), 12, FW_SEMIBOLD, Rog.warm, DT_RIGHT | DT_VCENTER)
+                p.text(size, p.box(pad + inner - 14 - sizeWidth, y + 6, sizeWidth, 24), 12, FW_SEMIBOLD, Graphite.accent, DT_RIGHT | DT_VCENTER)
                 // A machine's path: cut in its middle, so the file's own name stays whole.
                 p.pathText(file.path, p.box(pad + 44, y + 6, inner - 44 - 14 - sizeWidth - 8, 24), 13, FW_SEMIBOLD, Ink.white)
                 drawWrapped(p.context, reason, p.f(reasons[n].size, FW_NORMAL), p.box(pad + 44, y + 30, reasons[n].width, reasons[n].height + 2),
-                            section == .inUse ? Ink.amber : Ink.dim, centred: false)
+                            section == .inUse ? Ink.amber : Graphite.dim, centred: false)
             }
             parts.append(Drawn(box: b, target: .diskRow(row), region: diskDetailRegion) {
                 let spoken = file.path + ", " + Format.diskBytes(file.bytes) + ", " + reason

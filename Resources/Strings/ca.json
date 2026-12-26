@@ -496,6 +496,8 @@
   "settingsGraphite": "Grafit (fosc)",
   "settingsGlass": "Vidre (Apple)",
   "settingsAppearance": "Aparença",
+  "settingsGlassWindows": "Vidre",
+  "settingsThemeNoteWindows": "El vidre deixa veure, difuminat, el que hi ha darrere d’aquesta finestra. El grafit ho amaga.",
   "settingsThemeNote": "La finestra de l’app {app}: Grafit és opac i sempre fosc; Vidre fa servir el material translúcid d’Apple i segueix el mode clar o fosc. La previsualització de la barra de menús sempre és Vidre.",
   "settingsMenuBar": "Barra de menús",
   "settingsMenuBarNow": "Barra de menús ara: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Versions d’Unreal Engine que Epic Games Launcher ha instal·lat, cadascuna de desenes de GB.",
   "diskCostUnrealEngines": "Els projectes fets amb aquesta versió no s’obren fins que el Launcher la torna a instal·lar. {app} també la treu de la llista del Launcher.",
   "diskTitleDevCaches": "Memòries cau d’eines de desenvolupament",
-  "diskWhatDevCaches": "Paquets i fitxers de compilació que Gradle, Cargo, Go, uv, els paquets de Swift i Epic Games Launcher guarden per treballar més de pressa.",
+  "diskWhatDevCaches": "Paquets i fitxers de compilació que Gradle, Cargo, Go, uv, Simulator, els paquets de Swift i Epic Games Launcher guarden per treballar més de pressa.",
   "diskCostDevCaches": "Cada eina torna a baixar o compilar el que necessita la propera vegada; no s’espatlla res del que hi ha instal·lat.",
   "diskTitleLibraryCaches": "Memòries cau d’altres apps",
   "diskWhatLibraryCaches": "Fitxers que cada app guarda a la seva carpeta de memòria cau per obrir-se i carregar més de pressa — navegadors, botigues de jocs, editors de codi. Les d’Apple no es toquen.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "queden uns {time}",
   "jobEndUnknown": "encara no se sap quan acabarà",
   "jobThenAbout": "després uns {time}",
+  "jobStartsAbout": "comença d’aquí a uns {time}",
   "jobsOtherNote": "cap xat no els ha iniciat",
   "jobsIdleChats": "Xats inactius: {names}",
   "firstPut": "Posa primer",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Disc ple d’aquí a uns {time}",
   "alertDiskFillingWriter": "El que més escriu és {program}: {size} en l’últim minut.",
   "alertDiskFillingNobody": "Cap programa en marxa ara no ha escrit tant, així que posar tasques en pausa potser no ho aturarà. {system} no mostra què escriuen els seus propis serveis.",
+  "alertDiskFillingPageFile": "Falta memòria: Windows ha ampliat {size} el fitxer de paginació d’aquest disc durant l’últim minut. Acabar una tasca evita que creixi més; posar-la en pausa, no.",
+  "alertDiskFillingMemory": "Falta memòria: {system} n’ha mogut {size} a aquest disc durant l’últim minut. Acabar una tasca allibera l’espai; posar-la en pausa, no.",
   "workPausedHolds": "en pausa; la seva memòria ({size}) queda ocupada fins que acabi",
   "diskTitleCrashSymbols": "Símbols d’errors de macOS",
   "diskWhatCrashSymbols": "Els noms de funcions que macOS guarda perquè es puguin llegir els informes d’errors. Quan aquest magatzem és ple, cada error nou el copia sencer i pot omplir el disc durant uns minuts.",
-  "diskCostCrashSymbols": "S’elimina definitivament. macOS torna a crear el que necessita; els informes d’errors antics poden quedar sense noms de funcions."
+  "diskCostCrashSymbols": "S’elimina definitivament. macOS torna a crear el que necessita; els informes d’errors antics poden quedar sense noms de funcions.",
+  "cardDiskClearing": "Encara augmenta: el macOS esborra fitxers temporals antics."
 }

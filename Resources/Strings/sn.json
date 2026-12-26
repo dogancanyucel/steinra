@@ -496,6 +496,8 @@
   "settingsGraphite": "Graphite (rima)",
   "settingsGlass": "Glass (Apple)",
   "settingsAppearance": "Chitarisiko",
+  "settingsGlassWindows": "Glass",
+  "settingsThemeNoteWindows": "Girazi rinoratidza zvisina kujeka zviri kuseri kwewindo iri. Graphite inozvivanza.",
   "settingsThemeNote": "Hwindo re{app}: Graphite haionekere mukati uye inogara iri rima; Glass inoshandisa chinhu chaApple chinoonekera uye inotevera mamiriro echiedza kana erima. Kuona kwebhawa remenyu kunogara kuri Glass.",
   "settingsMenuBar": "Bhawa remenyu",
   "settingsMenuBarNow": "Bhawa remenyu parizvino: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Mavhezheni eUnreal Engine akaiswa neEpic Games Launcher, rimwe nerimwe makumi eGB.",
   "diskCostUnrealEngines": "Mapurojekiti akagadzirwa nevhezheni iyoyo haachavhurike kusvikira Launcher yaiisa zvakare. App {app} inoibvisawo pane rondedzero yeLauncher.",
   "diskTitleDevCaches": "Macache ezvishandiso zvevagadziri",
-  "diskWhatDevCaches": "Mapakeji nemafaira ekuvaka ayo Gradle, Cargo, Go, uv, mapakeji eSwift neEpic Games Launcher zvinochengeta kuti zvishande nekukurumidza.",
+  "diskWhatDevCaches": "Mapakeji nemafaira ekuvaka ayo Gradle, Cargo, Go, uv, Simulator, mapakeji eSwift neEpic Games Launcher zvinochengeta kuti zvishande nekukurumidza.",
   "diskCostDevCaches": "Chishandiso chimwe nechimwe chinodhawunirodha kana kuvaka zvakare zvachinoda nguva inotevera; hapana chakaiswa chinotyoka.",
   "diskTitleLibraryCaches": "Macache emamwe maapp",
   "diskWhatLibraryCaches": "Mafaira ayo app imwe neimwe inochengeta mufoda yayo yecache kuti itange uye irodhe nekukurumidza — mabrowser, zvitoro zvemitambo, zvinyori zvekodhi. Macache aApple pachayo haabatwe.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "anenge {time} asara",
   "jobEndUnknown": "kupera hakusati kwazivikanwa",
   "jobThenAbout": "kozoti anenge {time}",
+  "jobStartsAbout": "inotanga mukati memaminitsi angangoita {time}",
   "jobsOtherNote": "hapana hurukuro yakatanga izvi",
   "jobsIdleChats": "Hurukuro dzakanyarara: {names}",
   "firstPut": "Isa pekutanga",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Dhisiki richazara mumaminitsi anenge {time}",
   "alertDiskFillingWriter": "Purogiramu iri kunyora zvakanyanya ndi {program}: {size} muminiti yapfuura.",
   "alertDiskFillingNobody": "Hapana purogiramu iri kushanda izvozvi yanyora zvakawanda kudaro, saka kumisa mabasa kwechinguva kungasazvimisa. {system} hairatidzi zvinonyorwa nemasevhisi ayo.",
+  "alertDiskFillingPageFile": "Ndangariro ishoma: Windows yakakudza faira rayo remapeji padhisiki rino ne{size} muminiti yapfuura. Kupedza basa kunodzivirira kuti risakurezve; kurimisa hakudziviriri.",
+  "alertDiskFillingMemory": "Ndangariro ishoma: {system} yatamisa {size} yayo kudhisiki rino muminiti yapfuura. Kupedza basa kunodzosa nzvimbo; kurimisa hakudzosi.",
   "workPausedHolds": "rakamiswa; memori yaro ye{size} inoramba yakabatwa kusvikira rapera",
   "diskTitleCrashSymbols": "Zviratidzo zvekupunzika zve-macOS",
   "diskWhatCrashSymbols": "Mazita emabasa epurogiramu anochengetwa ne-macOS kuti mishumo yekupunzika iverengeke. Kana dura iri rakazara, kupunzika kutsva kwoga kwoga kunorikopa rose uye kunogona kuzadza dhisiki kwemaminitsi mashoma.",
-  "diskCostCrashSymbols": "Zvinodzimwa zvachose. macOS inogadzira zvakare zvainoda; mishumo yekare yekupunzika inogona kusara isina mazita emabasa."
+  "diskCostCrashSymbols": "Zvinodzimwa zvachose. macOS inogadzira zvakare zvainoda; mishumo yekare yekupunzika inogona kusara isina mazita emabasa.",
+  "cardDiskClearing": "Ichiri kukwira: macOS iri kudzima mafaira ekare enguva pfupi."
 }

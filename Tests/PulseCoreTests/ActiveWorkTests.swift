@@ -52,6 +52,17 @@ import Testing
         #expect(Self.find().filter { $0.kind == .render }.count == 1, "the idle Blender at 20 % is not a render")
     }
 
+    /// T319: a gate job asked inside another job was offered places behind that very job, where each would have waited for the other's end.
+    @Test func aStepAskedInsideAJobIsThatJobs() throws {
+        let gate = "/Users/o/.local/bin/steinra"
+        let rows = Self.tree + [Self.row(700, 87768, "/opt/homebrew/bin/node", cpu: 9), Self.row(701, 700, "/bin/bash"), Self.row(702, 701, gate),
+                                Self.row(703, 702, "/opt/homebrew/bin/python3", cpu: 4), Self.row(704, 703, "/bin/zsh"), Self.row(705, 704, gate), Self.row(710, 87768, gate)]
+        let work = Self.find(rows)
+        #expect(Set(work.map(\.pid)).isSuperset(of: [700, 703]) && work.first { $0.pid == 703 }?.viaGate == true, "set up: the suite and the step the gate runs in it have rows")
+        #expect([700, 702, 703, 705].map { ProcessTree.around($0, in: work, rows: rows)?.pid } == [700, 700, 700, 700], "the outermost")
+        #expect(ProcessTree.around(710, in: work, rows: rows) == nil && ProcessTree.around(11211, in: work, rows: rows) == nil, "one asked by a chat is its own")
+    }
+
     /// T150, seen live 2026-12-19: an agent's `while …; do …; sleep 30; done` was a running job named "sleep", with Pause
     /// and Start an order, and the newest one: the first red memory eases off.
     @Test func aScriptsSleepIsNoJobAndItsWorkIs() {
@@ -838,7 +849,16 @@ import Testing
                                        33152: .init(input: 4, output: nil), 33153: .init(input: nil, output: nil)]
         let pids = ActiveWork.find(Self.tree + rows, previous: [:], interval: 0, myUID: Self.me, now: Self.now,
                                    pipes: { ends[$0] }, cwd: { _ in nil }).map(\.pid)
-        #expect(pids.filter { (33150...33153).contains($0) } == [33153], "`tail -f log` reads no pipe: a command like any other")
+        #expect(!pids.contains { (33150...33153).contains($0) }, "`tail -f log` reads no pipe and waits")
+        // `tail -f log | grep x` waits as well; a `grep` over a folder reads no pipe and is work, and so is a `tail` that keeps a core busy.
+        let follow = [Self.old(Self.row(33154, 87768, "/usr/bin/tail", mb: 1), pgid: 87768), Self.old(Self.row(33155, 87768, "/usr/bin/grep", mb: 1), pgid: 87768)]
+        func listed(_ rows: [ProcessRow], _ ends: [Int32: PipeEnds], before: [Int32: UInt64] = [:]) -> [Int32] {
+            ActiveWork.find(Self.tree + rows, previous: before, interval: before.isEmpty ? 0 : 5, myUID: Self.me, now: Self.now, pipes: { ends[$0] }, cwd: { _ in nil })
+                .map(\.pid).filter { (33154...33156).contains($0) }
+        }
+        #expect(listed(follow, [33154: .init(input: nil, output: 3), 33155: .init(input: 3, output: nil)]).isEmpty)
+        #expect(listed([follow[1]], [33155: .init(input: nil, output: nil)]) == [33155])
+        #expect(listed([Self.old(Self.row(33156, 87768, "/usr/bin/tail", cpu: 50, mb: 1), pgid: 87768)], [33156: .init(input: nil, output: nil)], before: [33156: 45 * Self.s]) == [33156])
         // `bash gen.sh | sort`: the sort is the work.
         let sort = Self.old(Self.row(33160, 87768, "/usr/bin/sort", cpu: 50, mb: 3000), pgid: 87768)
         #expect(ActiveWork.find(Self.tree + [sort], previous: [33160: 45 * Self.s], interval: 5, myUID: Self.me, now: Self.now,

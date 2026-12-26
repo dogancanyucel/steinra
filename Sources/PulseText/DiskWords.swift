@@ -111,6 +111,7 @@ extension DiskLabel {
         case .huggingFaceUnused(let count): tf(.diskLabelHuggingFaceUnused, ["count": numberText(count)])
         case .oldFile(let path): path
         case .symbolStore(let used, let max): SymbolStore.service + " · " + numberText(used) + " / " + numberText(max)
+            + " · " + Format.percent(Double(SymbolStore.percentFull(used: used, max: max)))
         case .simRuntime(let runtime): tf(.diskLabelSimRuntime, ["runtime": runtime])
         case .brokenSimRuntime(let runtime): tf(.diskLabelBrokenSimRuntime, ["runtime": runtime])
         }

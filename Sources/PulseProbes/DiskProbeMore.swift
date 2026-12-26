@@ -236,9 +236,63 @@ extension DiskProbe {
         }
         if let left = gradleTemp(home: home, now: now, runs: gradleRuns()) {
             group.items.insert(left, at: group.items.firstIndex { names[$0.target] != "Gradle" } ?? group.items.endIndex)  // not words: a product's name
-            if group.note == .nothingCached { group.note = nil }
         }
+        let left = simulatorLeftovers(home: home)
+        group.items += simulatorRows(left.found, listed: left.found.isEmpty ? nil : simulatorList(), now: now)
+        if left.unread { group.note = .folderUnread } else if !group.items.isEmpty, group.note == .nothingCached { group.note = nil }
         return DiskRules.untickAskedFirst(group, home: home)
+    }
+
+    /// What piles up in a simulator (T310): its wallpaper store, or a test runner's temporary folder.
+    struct SimulatorLeftover: Equatable {
+        var udid: String, target: String, paths: [String], bytes: UInt64
+        /// What it is, as it is named on the disk.
+        var name: String
+    }
+
+    /// The simulators as simctl lists them now; nil when it gave no answer.
+    static func simulatorList() -> [DiskRules.Simulator]? {
+        BackgroundProbe.run("/usr/bin/xcrun", ["simctl", "list", "devices", "-j"]).flatMap { DiskRules.simulators(json: Data($0.utf8)) }
+    }
+
+    /// The bundle id a container of a simulator's was made for: its folder has a new name after each install, so it is never told by its path.
+    static func containerOwner(_ container: String) -> String? {
+        NSDictionary(contentsOfFile: container + "/.com.apple.mobile_container_manager.metadata.plist")?["MCMMetadataIdentifier"] as? String  // not words: a file and its key
+    }
+
+    /// - unread: a folder there could not be listed. - store, runner: the least of each that is told of.
+    static func simulatorLeftovers(home: String, store: UInt64 = DiskRules.posterStoreMinimumBytes, runner: UInt64 = DiskRules.testRunnerMinimumBytes) -> (found: [SimulatorLeftover], unread: Bool) {
+        guard let devices = children(DiskRules.simulatorDevices(home: home)) else { return ([], true) }
+        var found: [SimulatorLeftover] = [], unread = false
+        for device in devices where UUID(uuidString: (device as NSString).lastPathComponent) != nil {
+            let udid = (device as NSString).lastPathComponent
+            func add(_ target: String, _ paths: [String], _ name: String, least: UInt64) {
+                // Never a link, whose far end is somebody else's.
+                guard !paths.isEmpty, realPath(target) == realPath(home) + target.dropFirst(home.count) else { return }
+                let bytes = paths.reduce(UInt64(0)) { $0 + Uninstaller.size(of: $1) }
+                if bytes >= least { found.append(SimulatorLeftover(udid: udid, target: target, paths: paths, bytes: bytes, name: name)) }
+            }
+            let posters = device + DiskRules.posterStore
+            if isFolder(posters) { add(posters, [posters], (posters as NSString).lastPathComponent, least: store) }
+            guard let apps = children(device + DiskRules.simulatorApps.dropLast()) else { unread = true; continue }
+            for app in apps {
+                guard let owner = containerOwner(app), DiskRules.isTestRunner(owner) else { continue }
+                guard let kids = children(app + "/tmp") else { unread = true; continue }
+                add(app + "/tmp", kids, owner + "/tmp", least: runner)
+            }
+        }
+        return (found, unread)
+    }
+
+    /// Each as a row that names its simulator, in use while that one runs. - listed: nil when simctl said nothing: whether it runs is unknown then.
+    static func simulatorRows(_ found: [SimulatorLeftover], listed: [DiskRules.Simulator]?, now: Date) -> [DiskItem] {
+        found.map { left in
+            let device = listed?.first { $0.udid == left.udid }
+            let fact: DiskUseFact? = listed == nil ? nil : device?.booted == true ? .simulatorRunning : newestChange(left.target, depth: 2, now: now).map(DiskUseFact.used)
+            let use = DiskUse(fact, now: now), named = device.map { $0.name + " · " + $0.runtime } ?? left.udid
+            return DiskItem(category: .devCaches, target: left.target, label: .plain("Simulator · " + named + " · " + left.name), paths: left.paths, bytes: left.bytes,  // not words: the app's name
+                            ticked: DiskUseRules.ticked(.devCaches, use), use: use)
+        }
     }
 
     /// Whether a daemon of Gradle's runs now; nil when macOS gave no list.

@@ -32,7 +32,7 @@ struct DashboardView: View {
                            fraction: soc.map { ($0 - 30) / 75 }, color: Neon.color(Levels.soc(soc)),
                            metric: .soc, scaleMax: 105)
                 batteryCard(s?.battery, none: s?.hasNoBattery == true)
-                diskCard(s?.disk)
+                diskCard(s?.disk, isClearing: s?.isClearing == true)
             }
             groupsCard
         }
@@ -99,11 +99,12 @@ struct DashboardView: View {
                           fraction: pct, color: color, metric: nil, scaleMax: nil, action: settings)
     }
 
-    private func diskCard(_ d: SystemProbe.Disk?) -> some View {
+    private func diskCard(_ d: SystemProbe.Disk?, isClearing: Bool) -> some View {
         let usedFraction = d.map { 1 - Double($0.free) / Double(max($0.total, 1)) }
         let freePct = d.map { Double($0.free) / Double(max($0.total, 1)) * 100 }
         return metricCard(t(.cardDisk), value: d.map { Format.diskBytes($0.free) } ?? "—",
-                          detail: tf(.cardDiskDetail, ["percent": Format.percent(freePct), "total": d.map { Format.diskBytes($0.total) } ?? "—"]),
+                          detail: tf(.cardDiskDetail, ["percent": Format.percent(freePct), "total": d.map { Format.diskBytes($0.total) } ?? "—"])
+                            + (isClearing ? "\n" + t(.cardDiskClearing) : ""),
                           fraction: usedFraction, color: Neon.color(d.flatMap { Levels.disk(free: $0.free, total: $0.total) }),
                           metric: nil, scaleMax: nil)
     }

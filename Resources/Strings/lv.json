@@ -496,6 +496,8 @@
   "settingsGraphite": "Grafīts (tumšs)",
   "settingsGlass": "Stikls (Apple)",
   "settingsAppearance": "Izskats",
+  "settingsGlassWindows": "Stikls",
+  "settingsThemeNoteWindows": "Stikls izplūduši parāda to, kas ir aiz šī loga. Grafīts to paslēpj.",
   "settingsThemeNote": "{app} logs: Grafīts ir necaurspīdīgs un vienmēr tumšs; Stikls izmanto Apple caurspīdīgo materiālu un seko gaišajam vai tumšajam režīmam. Izvēļņu joslas priekšskatījums vienmēr ir Stikls.",
   "settingsMenuBar": "Izvēļņu josla",
   "settingsMenuBarNow": "Izvēļņu josla tagad: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Unreal Engine versijas, ko instalēja Epic Games Launcher, katra vairākus desmitus GB.",
   "diskCostUnrealEngines": "Ar šo versiju veidotie projekti vairs neatvērsies, līdz Launcher to instalēs vēlreiz. {app} to arī izņem no Launcher saraksta.",
   "diskTitleDevCaches": "Izstrādātāju rīku kešatmiņas",
-  "diskWhatDevCaches": "Pakotnes un būvēšanas faili, ko Gradle, Cargo, Go, uv, Swift pakotnes un Epic Games Launcher glabā, lai strādātu ātrāk.",
+  "diskWhatDevCaches": "Pakotnes un būvēšanas faili, ko Gradle, Cargo, Go, uv, Simulator, Swift pakotnes un Epic Games Launcher glabā, lai strādātu ātrāk.",
   "diskCostDevCaches": "Katrs rīks nākamreiz vēlreiz lejupielādēs vai uzbūvēs vajadzīgo; nekas instalēts nesabojājas.",
   "diskTitleLibraryCaches": "Citu lietotņu kešatmiņas",
   "diskWhatLibraryCaches": "Faili, ko katra lietotne glabā savā kešatmiņas mapē, lai ātrāk startētu un ielādētu — pārlūki, spēļu veikali, koda redaktori. Pašas Apple kešatmiņas netiek aiztiktas.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "atlicis aptuveni {time}",
   "jobEndUnknown": "beigas vēl nav zināmas",
   "jobThenAbout": "pēc tam aptuveni {time}",
+  "jobStartsAbout": "sāksies aptuveni pēc {time}",
   "jobsOtherNote": "tos nesāka neviena tērzēšana",
   "jobsIdleChats": "Neaktīvas tērzēšanas: {names}",
   "firstPut": "Likt pirmo",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Disks būs pilns pēc aptuveni {time}",
   "alertDiskFillingWriter": "Visvairāk raksta {program}: {size} pēdējā minūtē.",
   "alertDiskFillingNobody": "Neviena pašlaik strādājoša programma tik daudz nav ierakstījusi, tāpēc uzdevumu pauzēšana var nepalīdzēt. {system} nerāda, ko raksta tās pašas pakalpojumi.",
+  "alertDiskFillingPageFile": "Nepietiek atmiņas: Windows pēdējā minūtē palielināja savu lapošanas failu šajā diskā par {size}. Uzdevuma pabeigšana neļauj tam augt tālāk, apturēšana — ļauj.",
+  "alertDiskFillingMemory": "Nepietiek atmiņas: {system} pēdējā minūtē pārvietoja {size} no tās uz šo disku. Uzdevuma pabeigšana vietu atdod, apturēšana — ne.",
   "workPausedHolds": "pauzēts; tā {size} atmiņas paliek aizņemta, līdz tas beidzas",
   "diskTitleCrashSymbols": "macOS avāriju simboli",
   "diskWhatCrashSymbols": "Funkciju nosaukumi, ko macOS glabā, lai avāriju pārskatus varētu izlasīt. Kad šī krātuve ir pilna, katra jauna avārija to nokopē visu un var uz dažām minūtēm aizpildīt disku.",
-  "diskCostCrashSymbols": "Tiek izdzēsts neatgriezeniski. macOS no jauna izveido to, kas tai vajadzīgs; veci avāriju pārskati var palikt bez funkciju nosaukumiem."
+  "diskCostCrashSymbols": "Tiek izdzēsts neatgriezeniski. macOS no jauna izveido to, kas tai vajadzīgs; veci avāriju pārskati var palikt bez funkciju nosaukumiem.",
+  "cardDiskClearing": "Vēl pieaug: macOS dzēš vecus pagaidu failus."
 }

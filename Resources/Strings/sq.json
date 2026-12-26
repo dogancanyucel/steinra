@@ -496,6 +496,8 @@
   "settingsGraphite": "Grafit (e errët)",
   "settingsGlass": "Xham (Apple)",
   "settingsAppearance": "Pamja",
+  "settingsGlassWindows": "Xham",
+  "settingsThemeNoteWindows": "Xhami e lë të duket turbull atë që është pas kësaj dritareje. Grafiti e fsheh.",
   "settingsThemeNote": "Dritarja e {app}: Grafit është e patejdukshme dhe gjithmonë e errët; Xham përdor materialin e tejdukshëm të Apple dhe ndjek modalitetin e çelët ose të errët. Pamja paraprake e shiritit të menysë është gjithmonë Xham.",
   "settingsMenuBar": "Shiriti i menysë",
   "settingsMenuBarNow": "Shiriti i menysë tani: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Versionet e Unreal Engine që instaloi Epic Games Launcher, secili me dhjetëra GB.",
   "diskCostUnrealEngines": "Projektet e bëra me atë version nuk hapen më derisa Launcher ta instalojë sërish. Aplikacioni {app} e heq gjithashtu nga lista e Launcher.",
   "diskTitleDevCaches": "Cache-t e veglave të zhvilluesve",
-  "diskWhatDevCaches": "Paketa dhe skedarë ndërtimi që Gradle, Cargo, Go, uv, paketat Swift dhe Epic Games Launcher i mbajnë për të punuar më shpejt.",
+  "diskWhatDevCaches": "Paketa dhe skedarë ndërtimi që Gradle, Cargo, Go, uv, Simulator, paketat Swift dhe Epic Games Launcher i mbajnë për të punuar më shpejt.",
   "diskCostDevCaches": "Herën tjetër çdo vegël shkarkon ose ndërton sërish atë që i duhet; asgjë e instaluar nuk prishet.",
   "diskTitleLibraryCaches": "Cache-t e aplikacioneve të tjera",
   "diskWhatLibraryCaches": "Skedarë që çdo aplikacion i mban në dosjen e vet të cache-it për t'u nisur dhe ngarkuar më shpejt — shfletues, dyqane lojërash, redaktues kodi. Ato të vetë Apple nuk preken.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "edhe rreth {time}",
   "jobEndUnknown": "fundi ende i panjohur",
   "jobThenAbout": "pastaj rreth {time}",
+  "jobStartsAbout": "nis pas rreth {time}",
   "jobsOtherNote": "nuk i nisi asnjë bisedë",
   "jobsIdleChats": "Biseda joaktive: {names}",
   "firstPut": "Vëre të parin",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Disku mbushet për rreth {time}",
   "alertDiskFillingWriter": "Më së shumti shkruan {program}: {size} në minutën e fundit.",
   "alertDiskFillingNobody": "Asnjë program që po punon tani nuk ka shkruar kaq shumë, prandaj pezullimi i punëve mund të mos e ndalë. {system} nuk tregon se çfarë shkruajnë shërbimet e veta.",
+  "alertDiskFillingPageFile": "Kujtesa nuk mjafton: Windows e zmadhoi skedarin e tij të faqosjes në këtë disk me {size} në minutën e fundit. Përfundimi i një pune e pengon të rritet më tej; pauza jo.",
+  "alertDiskFillingMemory": "Kujtesa nuk mjafton: {system} zhvendosi {size} prej saj në këtë disk në minutën e fundit. Përfundimi i një pune e kthen vendin; pauza jo.",
   "workPausedHolds": "e pezulluar; {size} e memories së saj mbetet e zënë derisa të mbarojë",
   "diskTitleCrashSymbols": "Simbolet e rrëzimeve të macOS",
   "diskWhatCrashSymbols": "Emrat e funksioneve që macOS mban që raportet e rrëzimeve të mund të lexohen. Kur kjo depo është plot, çdo rrëzim i ri e kopjon të gjithën dhe mund ta mbushë diskun për disa minuta.",
-  "diskCostCrashSymbols": "Fshihet përgjithmonë. macOS krijon përsëri atë që i duhet; raportet e vjetra të rrëzimeve mund të mbeten pa emra funksionesh."
+  "diskCostCrashSymbols": "Fshihet përgjithmonë. macOS krijon përsëri atë që i duhet; raportet e vjetra të rrëzimeve mund të mbeten pa emra funksionesh.",
+  "cardDiskClearing": "Ende në rritje: macOS po fshin skedarë të vjetër të përkohshëm."
 }

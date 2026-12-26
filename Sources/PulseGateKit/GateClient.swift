@@ -154,7 +154,7 @@ public enum GateClient {
                     host.say(GateWaitEnd.dropped.note)
                     return .dropped
                 }
-                let line = wait.map { GateText.describe($0.wait, in: state) } ?? "asked"
+                let line = wait.map { GateText.describe($0, in: state, now: now) } ?? "asked"
                 // T82-Mac: the line naming who holds the GPU, or makes the heat, is said at once, not at the next minute — it is what
                 // the agent waits to tell the owner.
                 let kind = (wait.map { ($0.wait.map { String(describing: $0) } ?? "next").prefix { $0 != "(" } } ?? "asked")

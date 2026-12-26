@@ -496,6 +496,8 @@
   "settingsGraphite": "Graphite (sombre)",
   "settingsGlass": "Verre (Apple)",
   "settingsAppearance": "Apparence",
+  "settingsGlassWindows": "Verre",
+  "settingsThemeNoteWindows": "Le verre laisse voir, en flou, ce qui se trouve derrière cette fenêtre. Le graphite le cache.",
   "settingsThemeNote": "La fenêtre de {app} : Graphite est opaque et toujours sombre ; Verre utilise la matière translucide d’Apple et suit le mode clair ou sombre. L’aperçu de la barre des menus est toujours en Verre.",
   "settingsMenuBar": "Barre des menus",
   "settingsMenuBarNow": "Barre des menus actuellement : {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Versions d’Unreal Engine installées par Epic Games Launcher, chacune de plusieurs dizaines de Go.",
   "diskCostUnrealEngines": "Les projets créés avec cette version ne s’ouvrent plus tant que le Launcher ne l’a pas réinstallée. {app} la retire aussi de la liste du Launcher.",
   "diskTitleDevCaches": "Caches des outils de développement",
-  "diskWhatDevCaches": "Paquets et fichiers de compilation que Gradle, Cargo, Go, uv, les paquets Swift et Epic Games Launcher gardent pour travailler plus vite.",
+  "diskWhatDevCaches": "Paquets et fichiers de compilation que Gradle, Cargo, Go, uv, Simulator, les paquets Swift et Epic Games Launcher gardent pour travailler plus vite.",
   "diskCostDevCaches": "Chaque outil retélécharge ou recompile ce dont il a besoin la fois suivante ; rien d’installé ne casse.",
   "diskTitleLibraryCaches": "Caches des autres apps",
   "diskWhatLibraryCaches": "Fichiers que chaque app garde dans son propre dossier de cache pour démarrer et charger plus vite — navigateurs, boutiques de jeux, éditeurs de code. Ceux d’Apple ne sont pas touchés.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "environ {time} restant",
   "jobEndUnknown": "fin pas encore connue",
   "jobThenAbout": "puis environ {time}",
+  "jobStartsAbout": "démarre dans environ {time}",
   "jobsOtherNote": "aucune discussion ne les a lancés",
   "jobsIdleChats": "Discussions inactives : {names}",
   "firstPut": "Passer en premier",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Disque plein dans environ {time}",
   "alertDiskFillingWriter": "C’est {program} qui écrit le plus : {size} pendant la dernière minute.",
   "alertDiskFillingNobody": "Aucun programme en cours n’a autant écrit, donc mettre des tâches en pause pourrait ne rien arrêter. {system} ne montre pas ce qu’écrivent ses propres services.",
+  "alertDiskFillingPageFile": "La mémoire manque : Windows a agrandi de {size} son fichier d’échange sur ce disque durant la dernière minute. Terminer une tâche l’empêche de grandir encore ; la mettre en pause, non.",
+  "alertDiskFillingMemory": "La mémoire manque : {system} en a déplacé {size} sur ce disque durant la dernière minute. Terminer une tâche rend la place ; la mettre en pause, non.",
   "workPausedHolds": "en pause ; ses {size} de mémoire restent pris jusqu’à la fin de la tâche",
   "diskTitleCrashSymbols": "Symboles de plantage de macOS",
   "diskWhatCrashSymbols": "Les noms de fonctions que macOS conserve pour que les rapports de plantage soient lisibles. Quand cette réserve est pleine, chaque nouveau plantage la copie en entier et peut remplir le disque pendant quelques minutes.",
-  "diskCostCrashSymbols": "Supprimé définitivement. macOS recrée ce dont il a besoin ; d’anciens rapports de plantage peuvent rester sans noms de fonctions."
+  "diskCostCrashSymbols": "Supprimé définitivement. macOS recrée ce dont il a besoin ; d’anciens rapports de plantage peuvent rester sans noms de fonctions.",
+  "cardDiskClearing": "Augmente encore : macOS efface d’anciens fichiers temporaires."
 }

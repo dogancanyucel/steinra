@@ -176,8 +176,8 @@ func healthGlyph(_ s: HealthCheck.Status) -> (String, UInt32) {
     switch s {
     case .good: ("\u{EC61}", Ink.green)
     case .attention: ("\u{E7BA}", Ink.amber)
-    case .unknown: ("\u{E9CE}", Ink.dim)
-    case .info: ("\u{E946}", Rog.warm)
+    case .unknown: ("\u{E9CE}", Graphite.dim)
+    case .info: ("\u{E946}", Graphite.accent)
     }
 }
 
@@ -191,15 +191,15 @@ func drawHealth(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     let refresh = p.pill(refreshTitle, x: pad + inner, y: y + 3, fromRight: true, kind: .plain)
     parts.append(Drawn(box: refresh, target: .healthRefresh) { refreshTitle })
     p.pageTitle(RailPage.health.title, p.box(pad, y, refresh.x / p.k - p.originX - pad - 12, 34))
-    y += 38 + Painter.titleSlash
-    y += p.wrapped(t(.healthSubtitleWindows), x: pad, y: y, w: inner, 12, FW_NORMAL, Ink.dim) + 18
+    y += 38
+    y += p.wrapped(t(.healthSubtitleWindows), x: pad, y: y, w: inner, 12, FW_NORMAL, Graphite.dim) + 18
 
     // The summary waits for every row that could need attention; Open at login is information only.
     let statuses = rows.filter { healthFacts.read.contains($0) }.map(healthStatus)
     let waiting = rows.filter { !healthFacts.read.contains($0) && $0 != .login }.count
     let summary: (String, UInt32, String)? = switch HealthCheck.summary(statuses, waiting: waiting) {
     case .reading: nil
-    case .clear(let allKnown): (allKnown ? "\u{EC61}" : "\u{E9CE}", allKnown ? Ink.green : Ink.dim, HealthWords.summary(attention: 0))
+    case .clear(let allKnown): (allKnown ? "\u{EC61}" : "\u{E9CE}", allKnown ? Ink.green : Graphite.dim, HealthWords.summary(attention: 0))
     case .attention(let n): ("\u{E7BA}", Ink.amber, HealthWords.summary(attention: n))
     }
     if let (glyph, colour, text) = summary {
@@ -219,7 +219,7 @@ func drawHealth(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         let detailH = wrappedHeight(p.context, detail, p.f(12, FW_NORMAL), width: textW * p.k) / p.k
         let h = max(60, 12 + 20 + 3 + detailH + 14)
         let shows = p.isVisible(p.box(pad, y, inner, h))
-        // The card first: since the ROG look (T88) it is opaque and would hide a button drawn before it.
+        // The card first: it is opaque and would hide a button drawn before it.
         if shows { p.card(p.box(pad, y, inner, h)) }
         let action = p.pill(button, x: pad + inner - 14, y: y + 12, fromRight: true,
                             kind: state == .attention && loaded ? .prominent : .plain, draw: shows)
@@ -230,10 +230,10 @@ func drawHealth(_ p: Painter, width: Double) -> (Double, [Drawn]) {
                 drawText(p.context, glyph, p.f(16, FW_NORMAL, Face.icons), icon, DT_CENTER | DT_VCENTER, colour)
             } else {
                 // Still reading: the Mac's small spinner, as a still ring.
-                p.canvas.strokeRounded(icon.inset(4 * p.k), radius: 7 * p.k, Ink.dim, alpha: 0.6, lineWidth: 2 * p.k)
+                p.canvas.strokeRounded(icon.inset(4 * p.k), radius: 7 * p.k, Graphite.dim, alpha: 0.6, lineWidth: 2 * p.k)
             }
             p.text(title, p.box(textX, y + 12, textW, 20), 13, FW_SEMIBOLD, Ink.white)
-            drawWrapped(p.context, detail, p.f(12, FW_NORMAL), p.box(textX, y + 35, textW, detailH + 2), Ink.dim, centred: false)
+            drawWrapped(p.context, detail, p.f(12, FW_NORMAL), p.box(textX, y + 35, textW, detailH + 2), Graphite.dim, centred: false)
         }
         let said = [title, loaded ? HealthWords.status(state) : nil, detail.replacingOccurrences(of: "\n", with: " ")]
             .compactMap { $0 }.joined(separator: ", ")

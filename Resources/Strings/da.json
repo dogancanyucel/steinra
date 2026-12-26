@@ -496,6 +496,8 @@
   "settingsGraphite": "Grafit (mørk)",
   "settingsGlass": "Glas (Apple)",
   "settingsAppearance": "Udseende",
+  "settingsGlassWindows": "Glas",
+  "settingsThemeNoteWindows": "Glas lader det, der er bag dette vindue, skinne sløret igennem. Grafit skjuler det.",
   "settingsThemeNote": "Vinduet i {app}: Grafit er uigennemsigtigt og altid mørkt; Glas bruger Apples gennemskinnelige materiale og følger lys eller mørk tilstand. Forhåndsvisningen af menulinjen er altid Glas.",
   "settingsMenuBar": "Menulinje",
   "settingsMenuBarNow": "Menulinje nu: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Unreal Engine-versioner, som Epic Games Launcher har installeret, hver på flere titals GB.",
   "diskCostUnrealEngines": "Projekter lavet med den version åbner ikke, før Launcher installerer den igen. {app} fjerner den også fra Launchers liste.",
   "diskTitleDevCaches": "Caches til udviklerværktøjer",
-  "diskWhatDevCaches": "Pakker og build-filer, som Gradle, Cargo, Go, uv, Swift-pakker og Epic Games Launcher gemmer for at arbejde hurtigere.",
+  "diskWhatDevCaches": "Pakker og build-filer, som Gradle, Cargo, Go, uv, Simulator, Swift-pakker og Epic Games Launcher gemmer for at arbejde hurtigere.",
   "diskCostDevCaches": "Hvert værktøj henter eller bygger igen det, det skal bruge, næste gang; intet installeret går i stykker.",
   "diskTitleLibraryCaches": "Caches fra andre apps",
   "diskWhatLibraryCaches": "Filer, som hver app gemmer i sin egen cachemappe for at starte og indlæse hurtigere — browsere, spilbutikker, kodeeditorer. Apples egne røres ikke.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "ca. {time} tilbage",
   "jobEndUnknown": "sluttidspunkt kendes ikke endnu",
   "jobThenAbout": "derefter ca. {time}",
+  "jobStartsAbout": "starter om cirka {time}",
   "jobsOtherNote": "ingen chat har startet disse",
   "jobsIdleChats": "Inaktive chats: {names}",
   "firstPut": "Sæt først",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Disken er fuld om ca. {time}",
   "alertDiskFillingWriter": "{program} skriver mest: {size} i det seneste minut.",
   "alertDiskFillingNobody": "Intet program, der kører nu, har skrevet så meget, så det hjælper måske ikke at sætte job på pause. {system} viser ikke, hvad dets egne tjenester skriver.",
+  "alertDiskFillingPageFile": "Der mangler hukommelse: Windows gjorde sin sidefil på denne disk {size} større i det seneste minut. At afslutte et job forhindrer den i at vokse mere; at sætte det på pause gør ikke.",
+  "alertDiskFillingMemory": "Der mangler hukommelse: {system} flyttede {size} af den til denne disk i det seneste minut. At afslutte et job giver pladsen tilbage; at sætte det på pause gør ikke.",
   "workPausedHolds": "på pause; dets {size} hukommelse forbliver optaget, til det er færdigt",
   "diskTitleCrashSymbols": "Nedbrudssymboler i macOS",
   "diskWhatCrashSymbols": "De funktionsnavne, macOS gemmer, så nedbrudsrapporter kan læses. Når dette lager er fuldt, kopierer hvert nyt nedbrud det hele og kan fylde disken i nogle minutter.",
-  "diskCostCrashSymbols": "Slettes for altid. macOS danner det, den har brug for, igen; gamle nedbrudsrapporter kan forblive uden funktionsnavne."
+  "diskCostCrashSymbols": "Slettes for altid. macOS danner det, den har brug for, igen; gamle nedbrudsrapporter kan forblive uden funktionsnavne.",
+  "cardDiskClearing": "Stiger stadig: macOS sletter gamle midlertidige filer."
 }

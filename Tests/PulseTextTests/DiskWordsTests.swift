@@ -80,7 +80,7 @@ import Testing
     /// T306: the service's name and its entries in the language's own digits; no word in it.
     @Test func theSymbolStoresRowNamesItsEntries() {
         English.use()
-        #expect(DiskLabel.symbolStore(used: 4964, max: 16384).text == "coresymbolicationd · 4,964 / 16,384")
+        #expect(DiskLabel.symbolStore(used: 4964, max: 16384).text == "coresymbolicationd · 4,964 / 16,384 · 30%")
         #expect(DiskCategory.crashSymbols.title == "macOS crash symbols" && DiskCategory.crashSymbols.what.contains("copies all of it"))
         #expect(DiskCategory.crashSymbols.consequence.hasPrefix("Deleted for good"))
     }

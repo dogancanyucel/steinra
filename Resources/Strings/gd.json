@@ -496,6 +496,8 @@
   "settingsGraphite": "Graifit (dorcha)",
   "settingsGlass": "Glainne (Apple)",
   "settingsAppearance": "Coltas",
+  "settingsGlassWindows": "Glainne",
+  "settingsThemeNoteWindows": "Seallaidh Glainne gu doilleir na tha air cùl na h-uinneige seo. Cuiridh Graifit am falach e.",
   "settingsThemeNote": "An uinneag {app}: tha Graifit neo-thrìd-shoilleir agus an-còmhnaidh dorcha; cleachdaidh Glainne stuth trìd-shoilleir Apple agus leanaidh i am modh soilleir no dorcha. Bidh ro-shealladh bàr a' chlàir-thaice an-còmhnaidh ann an Glainne.",
   "settingsMenuBar": "Bàr a' chlàir-thaice",
   "settingsMenuBarNow": "Bàr a' chlàir-thaice an-dràsta: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Tionndaidhean Unreal Engine a stàlaich Epic Games Launcher, deichean de GB an t-aon.",
   "diskCostUnrealEngines": "Chan fhosgail pròiseactan a chaidh a dhèanamh leis an tionndadh sin gus an stàlaich an Launcher a-rithist e. Bheir {app} far liosta an Launcher e cuideachd.",
   "diskTitleDevCaches": "Tasgadain innealan luchd-leasachaidh",
-  "diskWhatDevCaches": "Pacaidean is faidhlichean togail a chumas Gradle, Cargo, Go, uv, pacaidean Swift is Epic Games Launcher airson obrachadh nas luaithe.",
+  "diskWhatDevCaches": "Pacaidean is faidhlichean togail a chumas Gradle, Cargo, Go, uv, Simulator, pacaidean Swift is Epic Games Launcher airson obrachadh nas luaithe.",
   "diskCostDevCaches": "Luchdaichidh no togaidh gach inneal a-rithist na tha a dhìth air an ath thuras; cha bhris dad a tha stàlaichte.",
   "diskTitleLibraryCaches": "Tasgadain aplacaidean eile",
   "diskWhatLibraryCaches": "Faidhlichean a chumas gach aplacaid na pasgan tasgadain fhèin airson tòiseachadh is luchdadh nas luaithe — brabhsairean, bùthan gheamannan, deasaichearan còd. Thèid an fheadhainn aig Apple fhèin fhàgail.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "mu {time} air fhàgail",
   "jobEndUnknown": "chan eil fios air a’ chrìoch fhathast",
   "jobThenAbout": "an uair sin mu {time}",
+  "jobStartsAbout": "tòisichidh e an ceann mu {time}",
   "jobsOtherNote": "cha do thòisich còmhradh sam bith iad seo",
   "jobsIdleChats": "Còmhraidhean nan tàmh: {names}",
   "firstPut": "Cuir an toiseach",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Bidh an diosg làn ann an mu {time}",
   "alertDiskFillingWriter": "Is e {program} as motha a tha a' sgrìobhadh: {size} sa mhionaid mu dheireadh.",
   "alertDiskFillingNobody": "Cha do sgrìobh prògram sam bith a tha a' ruith an-dràsta uiread, agus mar sin 's dòcha nach stad cur na h-obrach na stad e. Cha sheall {system} dè tha na seirbheisean aige fhèin a' sgrìobhadh.",
+  "alertDiskFillingPageFile": "Tha an cuimhne gann: rinn Windows am faidhle duilleagachaidh aige air an diosg seo {size} nas motha sa mhionaid mu dheireadh. Cumaidh crìochnachadh obrach e o fhàs a bharrachd; cha chùm cur na stad.",
+  "alertDiskFillingMemory": "Tha an cuimhne gann: ghluais {system} {size} dheth dhan diosg seo sa mhionaid mu dheireadh. Bheir crìochnachadh obrach an t-àite air ais; cha toir cur na stad.",
   "workPausedHolds": "na stad; fuirichidh {size} de chuimhne air a chleachdadh gus an crìochnaich i",
   "diskTitleCrashSymbols": "Samhlaidhean tuislidh macOS",
   "diskWhatCrashSymbols": "Ainmean nam foincseanan a ghlèidheas macOS gus an gabh aithisgean tuislidh a leughadh. Nuair a bhios an stòras seo làn, nì gach tuisleadh ùr lethbhreac dheth air fad agus faodaidh e an diosg a lìonadh fad beagan mhionaidean.",
-  "diskCostCrashSymbols": "Sguabar às gu buan. Cruthaichidh macOS a-rithist na tha a dhìth air; dh'fhaoidte gum fuirich seann aithisgean tuislidh gun ainmean fhoincseanan."
+  "diskCostCrashSymbols": "Sguabar às gu buan. Cruthaichidh macOS a-rithist na tha a dhìth air; dh'fhaoidte gum fuirich seann aithisgean tuislidh gun ainmean fhoincseanan.",
+  "cardDiskClearing": "A’ dol suas fhathast: tha macOS a’ glanadh seann fhaidhlichean sealach."
 }

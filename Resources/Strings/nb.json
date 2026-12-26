@@ -496,6 +496,8 @@
   "settingsGraphite": "Grafitt (mørk)",
   "settingsGlass": "Glass (Apple)",
   "settingsAppearance": "Utseende",
+  "settingsGlassWindows": "Glass",
+  "settingsThemeNoteWindows": "Glass lar det som er bak dette vinduet, skinne uskarpt gjennom. Grafitt skjuler det.",
   "settingsThemeNote": "{app}-vinduet: Grafitt er ugjennomsiktig og alltid mørkt; Glass bruker Apples gjennomskinnelige materiale og følger lys eller mørk modus. Forhåndsvisningen i menylinjen er alltid Glass.",
   "settingsMenuBar": "Menylinje",
   "settingsMenuBarNow": "Menylinjen nå: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Unreal Engine-versjoner som Epic Games Launcher installerte, hver på flere titalls GB.",
   "diskCostUnrealEngines": "Prosjekter laget med den versjonen åpnes ikke før Launcher installerer den igjen. {app} fjerner den også fra listen i Launcher.",
   "diskTitleDevCaches": "Buffere for utviklerverktøy",
-  "diskWhatDevCaches": "Pakker og byggefiler som Gradle, Cargo, Go, uv, Swift-pakker og Epic Games Launcher beholder for å jobbe raskere.",
+  "diskWhatDevCaches": "Pakker og byggefiler som Gradle, Cargo, Go, uv, Simulator, Swift-pakker og Epic Games Launcher beholder for å jobbe raskere.",
   "diskCostDevCaches": "Hvert verktøy laster ned eller bygger det det trenger igjen neste gang; ingenting som er installert, slutter å virke.",
   "diskTitleLibraryCaches": "Buffere for andre apper",
   "diskWhatLibraryCaches": "Filer hver app beholder i sin egen buffermappe for å starte og laste raskere – nettlesere, spillbutikker, koderedigerere. Apples egne blir ikke rørt.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "omtrent {time} igjen",
   "jobEndUnknown": "slutt ikke kjent ennå",
   "jobThenAbout": "deretter omtrent {time}",
+  "jobStartsAbout": "starter om omtrent {time}",
   "jobsOtherNote": "ingen chat startet disse",
   "jobsIdleChats": "Inaktive chatter: {names}",
   "firstPut": "Sett først",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Disken er full om ca. {time}",
   "alertDiskFillingWriter": "{program} skriver mest: {size} det siste minuttet.",
   "alertDiskFillingNobody": "Ingen programmer som kjører nå, har skrevet så mye, så det hjelper kanskje ikke å sette jobber på pause. {system} viser ikke hva dets egne tjenester skriver.",
+  "alertDiskFillingPageFile": "Det mangler minne: Windows gjorde sidevekslingsfilen sin på denne disken {size} større det siste minuttet. Å avslutte en jobb hindrer den i å vokse mer; å sette den på pause gjør det ikke.",
+  "alertDiskFillingMemory": "Det mangler minne: {system} flyttet {size} av det til denne disken det siste minuttet. Å avslutte en jobb gir plassen tilbake; å sette den på pause gjør det ikke.",
   "workPausedHolds": "på pause; {size} minne forblir i bruk til den er ferdig",
   "diskTitleCrashSymbols": "Krasjsymboler for macOS",
   "diskWhatCrashSymbols": "Funksjonsnavnene macOS beholder for at krasjrapporter skal kunne leses. Når dette lageret er fullt, kopierer hvert nytt krasj hele lageret og kan fylle disken i noen minutter.",
-  "diskCostCrashSymbols": "Slettes for godt. macOS lager det den trenger på nytt; gamle krasjrapporter kan bli stående uten funksjonsnavn."
+  "diskCostCrashSymbols": "Slettes for godt. macOS lager det den trenger på nytt; gamle krasjrapporter kan bli stående uten funksjonsnavn.",
+  "cardDiskClearing": "Øker fortsatt: macOS sletter gamle midlertidige filer."
 }

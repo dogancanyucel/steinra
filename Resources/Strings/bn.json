@@ -496,6 +496,8 @@
   "settingsGraphite": "গ্রাফাইট (গাঢ়)",
   "settingsGlass": "কাচ (Apple)",
   "settingsAppearance": "চেহারা",
+  "settingsGlassWindows": "কাচ",
+  "settingsThemeNoteWindows": "কাচ এই উইন্ডোর পেছনে যা আছে তা ঝাপসা করে দেখায়। গ্রাফাইট তা ঢেকে রাখে।",
   "settingsThemeNote": "{app} উইন্ডো: গ্রাফাইট অস্বচ্ছ এবং সবসময় গাঢ়; কাচ Apple-এর আধা-স্বচ্ছ উপাদান ব্যবহার করে এবং হালকা বা গাঢ় মোড অনুসরণ করে। মেনু বারের প্রিভিউ সবসময় কাচ।",
   "settingsMenuBar": "মেনু বার",
   "settingsMenuBarNow": "মেনু বার এখন: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Epic Games Launcher যে Unreal Engine সংস্করণগুলো ইনস্টল করেছে, প্রতিটি কয়েক দশ GB।",
   "diskCostUnrealEngines": "ওই সংস্করণে তৈরি প্রজেক্ট আর খুলবে না, যতক্ষণ না Launcher এটি আবার ইনস্টল করে। {app} অ্যাপ এটিকে Launcher তালিকা থেকেও সরিয়ে দেয়।",
   "diskTitleDevCaches": "ডেভেলপার টুলের ক্যাশ",
-  "diskWhatDevCaches": "Gradle, Cargo, Go, uv, Swift প্যাকেজ ও Epic Games Launcher দ্রুত কাজ করতে যে প্যাকেজ ও বিল্ড ফাইল রাখে।",
+  "diskWhatDevCaches": "Gradle, Cargo, Go, uv, Simulator, Swift প্যাকেজ ও Epic Games Launcher দ্রুত কাজ করতে যে প্যাকেজ ও বিল্ড ফাইল রাখে।",
   "diskCostDevCaches": "প্রতিটি টুল পরের বার যা দরকার তা আবার ডাউনলোড বা বিল্ড করে; ইনস্টল করা কিছুই ভাঙে না।",
   "diskTitleLibraryCaches": "অন্যান্য অ্যাপের ক্যাশ",
   "diskWhatLibraryCaches": "দ্রুত চালু ও লোড হতে প্রতিটি অ্যাপ নিজের ক্যাশ ফোল্ডারে যে ফাইল রাখে — ব্রাউজার, গেম স্টোর, কোড এডিটর। Apple-এর নিজের ক্যাশে হাত দেওয়া হয় না।",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "প্রায় {time} বাকি",
   "jobEndUnknown": "শেষ কখন এখনও জানা নেই",
   "jobThenAbout": "তারপর প্রায় {time}",
+  "jobStartsAbout": "প্রায় {time} পরে শুরু হবে",
   "jobsOtherNote": "কোনো চ্যাট এগুলো শুরু করেনি",
   "jobsIdleChats": "নিষ্ক্রিয় চ্যাট: {names}",
   "firstPut": "আগে রাখুন",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "ডিস্ক প্রায় {time} পরে ভরে যাবে",
   "alertDiskFillingWriter": "সবচেয়ে বেশি লিখছে {program}: শেষ মিনিটে {size}।",
   "alertDiskFillingNobody": "এখন চালু কোনো প্রোগ্রাম এতটা লেখেনি, তাই কাজে বিরতি দিলেও এটি না-ও থামতে পারে। {system} তার নিজের পরিষেবাগুলো কী লেখে তা দেখায় না।",
+  "alertDiskFillingPageFile": "মেমরি কম: Windows গত এক মিনিটে এই ডিস্কে তার পেজিং ফাইল {size} বড় করেছে। কোনো কাজ শেষ করলে এটি আর বাড়ে না; থামিয়ে রাখলে বাড়তে পারে।",
+  "alertDiskFillingMemory": "মেমরি কম: {system} গত এক মিনিটে এর {size} এই ডিস্কে সরিয়েছে। কোনো কাজ শেষ করলে জায়গা ফেরত আসে; থামিয়ে রাখলে আসে না।",
   "workPausedHolds": "বিরতিতে; কাজ শেষ না হওয়া পর্যন্ত এর {size} মেমরি আটকে থাকে",
   "diskTitleCrashSymbols": "macOS ক্র্যাশ সিম্বল",
   "diskWhatCrashSymbols": "ক্র্যাশ রিপোর্ট যাতে পড়া যায়, সেজন্য macOS যেসব ফাংশনের নাম রাখে। এই ভাণ্ডার ভরে গেলে প্রতিটি নতুন ক্র্যাশ এর পুরোটা কপি করে এবং কয়েক মিনিটের জন্য ডিস্ক ভরে দিতে পারে।",
-  "diskCostCrashSymbols": "স্থায়ীভাবে মুছে যায়। macOS যা দরকার তা আবার তৈরি করে; পুরোনো ক্র্যাশ রিপোর্ট ফাংশনের নাম ছাড়াই থেকে যেতে পারে।"
+  "diskCostCrashSymbols": "স্থায়ীভাবে মুছে যায়। macOS যা দরকার তা আবার তৈরি করে; পুরোনো ক্র্যাশ রিপোর্ট ফাংশনের নাম ছাড়াই থেকে যেতে পারে।",
+  "cardDiskClearing": "এখনও বাড়ছে: macOS পুরোনো অস্থায়ী ফাইল মুছছে।"
 }

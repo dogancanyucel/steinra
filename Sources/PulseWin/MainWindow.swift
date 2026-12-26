@@ -123,7 +123,7 @@ enum MainTarget: Equatable {
              .updRow, .updAppRow, .updMakerRow, .histRange, .histSpan, .crashesRefresh, .crashRow, .crashShow, .crashReport, .reportRefresh, .reportShowFile,
              .reportNotifySettings, .reportShowEarlier, .reportAllAlerts, .languageMenu, .languageChoice, .labelChip, .text, .row, .pagedRow: true
         case .whySlowAction, .force, .compressionOn, .compressionKeep, .diskClean, .diskAddFolder, .diskRemoveFromList, .loginOff, .loginOn, .loginQuit, .jobPause, .jobStop, .jobForce, .jobAdd, .jobLeave, .jobPlace,
-             .orderUp, .orderDown, .orderOut, .orderResumeAll, .conductorSwitch, .jobSound, .newVersionSwitch, .updateLook, .updateInstall, .gateCancel, .firstChoice, .firstOff,
+             .orderUp, .orderDown, .orderOut, .orderResumeAll, .conductorSwitch, .jobSound, .windowLook, .newVersionSwitch, .updateLook, .updateInstall, .gateCancel, .firstChoice, .firstOff,
              .unUninstall, .unMove, .unRowUninstall, .goneMove, .bgAction, .bgQuit, .bgDisableTicked, .updInstall, .updAppInstall, .updAppQuit, .updMakerAct, .reportSave,
              .reportIdea, .laptopMode, .laptopGPU, .laptopScreen, .laptopKeyboard, .chargeDown, .chargeUp, .dimmingDown, .dimmingUp, .lightingEffect, .lightingColour,
              .lightingSpeed, .lightingColour2, .lightState, .visualMode, .visualTemperature, .visualGamut, .quit, .suggestedQuit, .pagedQuit, .gameMode, .gameModeOff, .gameGPUFix: false
@@ -190,6 +190,7 @@ enum MainTarget: Equatable {
     case languageMenu, languageChoice(Int), labelChip(Int)
     /// Settings' choice of the sound at a job's end, by its place in `JobSound.allCases`.
     case jobSound(Int)
+    case windowLook(Int)
     /// Laptop's mode, GPU, refresh rate and keyboard light cards by their place in `LaptopMode.allCases` /
     /// `LaptopGPU.allCases` / `LaptopScreen.allCases` / `LaptopKeyboard.allCases`, the charge limit's lower and raise, and
     /// the OLED dimming's dim and brighten.
@@ -318,6 +319,7 @@ enum MainTarget: Equatable {
         case .reportIdea(let index): MainIDBand.reportIdea.id(index)
         case .jobSound(let index): 346 + Int32(index)
         case .languageMenu: 390
+        case .windowLook(let index): 391 + Int32(index)
         case .labelChip(let index): 395 + Int32(index)
         case .languageChoice(let index): MainIDBand.languageChoice.id(index)
         case .laptopMode(let index): 400 + Int32(index)
@@ -415,9 +417,9 @@ let railMovingPace: UINT = 15, railOpenPace: UINT = 100
 /// page title sits in its middle and Windows' own minimise, maximise and close buttons at its right (drawn by DWM).
 let titleBand = 40.0
 
-/// No DWM backdrop (DWMSBT_NONE): since T88 every pixel of the window is painted opaque (`drawRogGround`), so the
-/// Acrylic blur it had (3) would be worked out by DWM and never seen.
-let mainBackdrop: Int32 = 1
+/// Graphite has no DWM backdrop (DWMSBT_NONE): every pixel of the window is painted opaque (`drawPageGround`), and a blur would be worked out by DWM and never seen. Glass has
+/// Acrylic, which blurs what is behind the window as the Mac's glass window does.
+var mainBackdrop: Int32 { windowLook == .glass ? 3 : 1 }
 
 /// Points on a page, offset by the page's place and scroll, turned into client pixels.
 struct Painter {
@@ -461,19 +463,14 @@ struct Painter {
     /// A text's width in points.
     func width(_ text: String, _ size: Int32, _ weight: Int32) -> Double { textWidth(context, text, f(size, weight)) / k }
 
-    /// The Mac's card surface (`pulseSurface`) in the ROG look: the panel colour, cut at two corners (`cut`, points).
-    func card(_ b: Box, cut: Double = Rog.cut) {
-        canvas.fillCut(b, cut: cut * k, Rog.panel) { _ in 1 }
-    }
+    /// The Mac's card surface (`pulseSurface`). - corner: in points.
+    func card(_ b: Box, corner: Double = Graphite.corner) { canvas.surface(b, corner: corner, k: k) }
 
-    /// A page's title in the ROG look (the Laptop page's, T87): capitals, heavy, the accent's slash 4 pt under the
-    /// 34 pt title box `b`; a page leaves `titleSlash` more points under its title for the slash.
+    /// A page's title, the Mac's 26 pt bold, in the 34 pt box `b`.
     func pageTitle(_ words: String, _ b: Box) {
         // Smaller, down to 14 pt, before its end is cut: a long language's title beside its buttons.
-        fitted(capitals(words), b, 26, FW_HEAVY, Ink.white, smallest: 14)
-        canvas.slash(Box(x: b.x, y: b.bottom + 4 * k, w: 110 * k, h: 3 * k), slant: 3 * k, Rog.accent)
+        fitted(words, b, 26, FW_BOLD, Ink.white, smallest: 14)
     }
-    static let titleSlash = 13.0
 
     /// The Mac's `Eyebrow`: capitals, 10 pt semibold, tracked 1.6, dim, in `room` points: untracked when the tracking
     /// alone does not fit, wrapped when the words do not (`CaptionFit`). Returns its height in points, 14 a line.
@@ -483,14 +480,14 @@ struct Painter {
         let at = box(x, y, room, 14)
         switch eyebrowFit(caps, room: room) {
         case .tracked:
-            drawTracked(context, caps, chosen, x: at.x, y: at.y, h: at.h, tracking: 1.6 * k, room: at.w, Rog.dim)
+            drawTracked(context, caps, chosen, x: at.x, y: at.y, h: at.h, tracking: 1.6 * k, room: at.w, Graphite.dim)
             return 14
         case .plain:
-            drawText(context, caps, chosen, at, DT_LEFT | DT_VCENTER, Rog.dim)
+            drawText(context, caps, chosen, at, DT_LEFT | DT_VCENTER, Graphite.dim)
             return 14
         case .wrapped:
             let height = wrappedHeight(context, caps, chosen, width: at.w) / k
-            drawWrapped(context, caps, chosen, box(x, y, room, height), Rog.dim, centred: false)
+            drawWrapped(context, caps, chosen, box(x, y, room, height), Graphite.dim, centred: false)
             return height
         }
     }
@@ -605,16 +602,15 @@ struct Painter {
     /// state, which the fit check meets only when the machine is in it (Tamil's nothing-to-close ran 42 pt past its room
     /// at 820 pt, T186). Returns its height, at least the one line the rows below it were laid out for.
     func state(_ words: String, x: Double, y: Double, w: Double) -> Double {
-        max(20, wrapped(words, x: x, y: y, w: w, 12, FW_NORMAL, Ink.dim))
+        max(20, wrapped(words, x: x, y: y, w: w, 12, FW_NORMAL, Graphite.dim))
     }
 
     /// `filledDestructive`: solid red with white words, for the one step a page is for (Uninstall…, owner 2026-11-29:
     /// the tinted red pill did not stand out).
     enum PillKind { case prominent, destructive, filledDestructive, plain }
 
-    /// The Mac's `PillButton` in the ROG look: a small cut box with its title; returns its box. `x` is its left edge, or
-    /// its right edge when `fromRight`. With `draw` false only the box is worked out (a pill scrolled out of view). The
-    /// prominent pill's words are the warm orange: the accent itself on its own wash read 4.2 : 1, under 4.5.
+    /// The Mac's `PillButton`: a capsule with its title; returns its box. `x` is its left edge, or its right edge when `fromRight`. With `draw` false only the box is worked out (a pill
+    /// scrolled out of view).
     /// - atMost: for a title that is a name, of any length: the box is no wider, and the name's end is cut inside it.
     /// - isOpen: whether the list under it stands open; nil for a pill that opens none (`pillArrow` more room where it does).
     func pill(_ title: String, x: Double, y: Double, fromRight: Bool = false, kind: PillKind, height: Double = 28,
@@ -622,20 +618,18 @@ struct Painter {
         let whole = width(title, 12, FW_SEMIBOLD) + 28 + (isOpen == nil ? 0 : Self.pillArrow), w = min(whole, atMost)
         let b = box(fromRight ? x - w : x, y, w, height)
         guard draw else { return b }
-        let cut = Rog.smallCut * k
         if kind == .filledDestructive {
-            canvas.fillCut(b, cut: cut, Rog.dangerFill) { _ in 1 }
+            canvas.fillRounded(b, radius: b.h / 2, Graphite.dangerFill, alpha: 1)
             drawText(context, title, f(12, FW_SEMIBOLD), b, DT_CENTER | DT_VCENTER, Ink.white)
             return b
         }
-        canvas.fillCut(b, cut: cut, Rog.raised) { _ in 1 }
-        let (edge, words): (UInt32, UInt32) = switch kind {
-        case .prominent: (Rog.accent, Rog.warm)
-        case .destructive, .filledDestructive: (Ink.red, Rog.dangerWords)
-        case .plain: (Rog.line, Ink.white)
+        let (body, words): (UInt32, UInt32) = switch kind {
+        case .prominent: (Graphite.accent, Graphite.accent)
+        case .destructive, .filledDestructive: (Ink.red, Graphite.dangerWords)
+        case .plain: (Ink.white, Ink.white)
         }
-        if kind != .plain { canvas.fillCut(b, cut: cut, edge) { _ in 0.16 } }
-        canvas.strokeCut(b, cut: cut, edge, alpha: kind == .plain ? 1 : 0.7, lineWidth: 1 * k)
+        canvas.fillRounded(b, radius: b.h / 2, body, alpha: kind == .plain ? 0.08 : 0.16)
+        canvas.strokeRounded(b, radius: b.h / 2, body, alpha: kind == .plain ? 0.18 : 0.40, lineWidth: 1 * k)
         if let isOpen {
             let left = b.x / k - originX
             drawText(context, title, f(12, FW_SEMIBOLD), box(left, y, w - Self.pillArrow + 4, height), DT_CENTER | DT_VCENTER, words)
@@ -653,15 +647,14 @@ struct Painter {
     /// A line of a list that a button opened in its card, the Mac's menu: the one in force on the accent's wash.
     /// - mayCut: its words end in a name of any length.
     func choice(_ words: String, _ b: Box, on: Bool, mayCut: Bool = false) {
-        canvas.fillCut(b, cut: Rog.smallCut * k, on ? Rog.accent : Ink.white) { _ in on ? 0.16 : 0.04 }
-        canvas.strokeCut(b, cut: Rog.smallCut * k, on ? Rog.accent : Ink.white, alpha: on ? 0.45 : 0.12, lineWidth: 1 * k)
-        text(words, Box(x: b.x + 12 * k, y: b.y, w: b.w - 24 * k, h: b.h), 12, on ? FW_SEMIBOLD : FW_NORMAL, on ? Rog.warm : Ink.white, mayCut: mayCut)
+        if on { canvas.picked(b, corner: Graphite.control, k: k) } else { canvas.plain(b, corner: Graphite.control, k: k) }
+        text(words, Box(x: b.x + 12 * k, y: b.y, w: b.w - 24 * k, h: b.h), 12, on ? FW_SEMIBOLD : FW_NORMAL, on ? Graphite.accent : Ink.white, mayCut: mayCut)
     }
 
     /// The Mac's `RingGauge` with its glow, as the preview draws it.
     func ring(cx: Double, cy: Double, diameter: Double, lineWidth: Double, fraction: Double?, _ colour: UInt32) {
         let x = (originX + cx) * k, y = (originY + cy) * k, radius = (diameter - lineWidth) / 2 * k
-        canvas.arc(cx: x, cy: y, radius: radius, lineWidth: lineWidth * k, fraction: 1, Rog.line, startAlpha: 1, endAlpha: 1)
+        canvas.arc(cx: x, cy: y, radius: radius, lineWidth: lineWidth * k, fraction: 1, Graphite.line, startAlpha: 1, endAlpha: 1)
         guard let fraction else { return }
         canvas.arc(cx: x, cy: y, radius: radius, lineWidth: lineWidth * 2.2 * k, fraction: min(max(fraction, 0), 1), colour,
                    startAlpha: 0.18, endAlpha: 0.18)
@@ -669,12 +662,8 @@ struct Painter {
                    startAlpha: 0.35, endAlpha: 1)
     }
 
-    /// A 4 pt square bar, as the still's: the track and `fraction` of it in `colour`.
-    func bar(_ b: Box, fraction: Double, _ colour: UInt32) {
-        canvas.fillRounded(b, radius: 0, Rog.line, alpha: 1)
-        let filled = Box(x: b.x, y: b.y, w: max(b.h, b.w * min(max(fraction, 0), 1)), h: b.h)
-        canvas.fillRounded(filled, radius: 0, colour, alpha: 1)
-    }
+    /// The Mac's 4 pt capsule bar: the track and `fraction` of it in `colour`.
+    func bar(_ b: Box, fraction: Double, _ colour: UInt32) { canvas.capsuleBar(b, fraction: max(fraction, 0.0001), colour) }
 }
 
 /// What the battery is doing in words, when it is doing more than running the machine: nil on battery power.
@@ -698,7 +687,7 @@ func numberMessages(_ parts: [Drawn]) -> [Drawn] {
 /// The ground under the page, right of the rail and under the title band: one place for the whole paint and the
 /// Laptop page's part paints, which must draw the same pixels.
 func drawPageGround(_ canvas: GlassPixels, width: Double, k: Double) {
-    drawRogGround(canvas, Box(x: railWidth * k, y: titleBand * k, w: (width - railWidth) * k, h: Double(canvas.bottom) + 1), k: k)
+    canvas.ground(Box(x: railWidth * k, y: titleBand * k, w: (width - railWidth) * k, h: Double(canvas.bottom) + 1))
 }
 
 func paintMain(_ window: HWND) {
@@ -740,14 +729,17 @@ func paintMain(_ window: HWND) {
         drawn = drawRail(page, height: height) + numberMessages(parts)
         // Content scrolled up goes under the title band, which shows the ground, a hairline and the page's title (the
         // Mac's centred window title).
-        canvas.fillRounded(page.box(0, 0, width, titleBand), radius: 0, Rog.ground, alpha: 1)
-        canvas.fillRounded(page.box(0, titleBand - 1, width, 1), radius: 0, Rog.line, alpha: 1)
+        canvas.ground(page.box(0, 0, width, titleBand), side: true)
+        canvas.fillRounded(page.box(0, titleBand - 1, width, 1), radius: 0, Graphite.line, alpha: 1)
         // Windows draws its minimize, maximize and close buttons under the page (the frame reaches over the whole
         // window, makeMainGlass): where they sit the band stays clear, or the opaque ground hides them (T99).
-        if let buttons = captionButtonsBox(window, clientWidth: Double(area.right)) { canvas.clear(buttons) }
+        // On glass a clear place is a patch lighter than the band: the wash goes over it, and the three marks are drawn on it. Windows' own buttons take the clicks as ever.
+        if let buttons = captionButtons(window).map({ Box(x: $0.x, y: $0.y, w: $0.w, h: $0.h) }) {
+            if windowLook == .graphite { canvas.clear(buttons) } else { drawCaptionMarks(page, buttons, zoomed: IsZoomed(window)) }
+        }
         page.text(currentPage.title, page.box(0, 0, width, titleBand), 13, FW_SEMIBOLD, Ink.white, DT_CENTER | DT_VCENTER)
         if keyboardCues, let id = focusedReachable(in: window), let focused = drawn.first(where: { $0.target.id == id }) {
-            canvas.strokeCut(focused.box.inset(-2 * k), cut: Rog.smallCut * k, Rog.accent, alpha: 0.95, lineWidth: 2 * k)
+            canvas.strokeRounded(focused.box.inset(-2 * k), radius: min(Graphite.control * k, focused.box.h / 2), Graphite.accent, alpha: 0.95, lineWidth: 2 * k)
         }
     }
     mainDrawn = drawn
@@ -813,22 +805,23 @@ private func railOpens(_ p: Painter) -> Double {
     return width
 }
 
-/// The Mac's rail in the ROG look: the pages' icons in a fixed column on the panel colour, the selected one on an
-/// accent wash with the accent's stripe, a hairline at its edge. Open (RailMotion), it lies over the page and throws a
+/// The Mac's rail: the pages' icons in a fixed column, the selected one on the accent's wash, a hairline at its edge. Open (RailMotion), it lies over the page and throws a
 /// soft shadow on it (the Mac's `railBackground`), and once fully open each icon has its page's title beside it.
 func drawRail(_ p: Painter, height: Double) -> [Drawn] {
     if rail.isActive { rail.opensTo = railOpens(p) }
     let width = rail.width
     let open = (width - RailMotion.closedWidth) / (rail.opensTo - RailMotion.closedWidth)
     let surface = p.box(0, titleBand, width, height - titleBand)
-    p.canvas.fillRounded(surface, radius: 0, Rog.panel, alpha: 1)
+    p.canvas.ground(surface, side: true)
+    // Open it lies over the page's own words: darker, as the Mac's.
+    if open > 0, windowLook == .glass { p.canvas.fillRounded(surface, radius: 0, 0x000000, alpha: 0.30 * open) }
     if open > 0 {
         for column in 0..<12 {
             let alpha = 0.30 * open * (1 - Double(column) / 12)
             p.canvas.fillRounded(p.box(width + Double(column), titleBand, 1, height - titleBand), radius: 0, 0x000000, alpha: alpha)
         }
     }
-    p.canvas.fillRounded(p.box(width - 1, titleBand, 1, height - titleBand), radius: 0, Rog.line, alpha: 1)
+    p.canvas.fillRounded(p.box(width - 1, titleBand, 1, height - titleBand), radius: 0, Graphite.line, alpha: 1)
     // The Mac's column: the ten pages from the top; Settings, Sponsor, Updates and Report a bug from the bottom, over
     // the version line. A window too short for the Mac's 40 pt step draws the rows closer (RailMotion.rowStep).
     let links = RailLink.allCases
@@ -841,13 +834,10 @@ func drawRail(_ p: Painter, height: Double) -> [Drawn] {
              name: @escaping () -> String) {
         let y = fromBottom ? versionTop - index * step - rowHeight : titleBand + RailMotion.topInset + index * step
         let b = p.box(8, y, width - 16, rowHeight)
-        if selected {
-            p.canvas.fillCut(b, cut: Rog.smallCut * p.k, Rog.accent) { _ in 0.16 }
-            p.canvas.fillRounded(p.box(8, y + Rog.smallCut, 3, rowHeight - Rog.smallCut), radius: 0, Rog.accent, alpha: 1)
-        }
+        if selected { p.canvas.fillRounded(b, radius: Graphite.control * p.k, Graphite.accent, alpha: 0.14) }
         // The Mac's row: 12 pt in, a 24 pt icon column (an 18 pt symbol in it), 12 pt, then the title.
         let symbol = p.box(8 + 12 + 3, y + (rowHeight - 18) / 2, 18, 18)
-        p.canvas.icon(icon, x: symbol.x, y: symbol.y, size: symbol.w, selected ? Rog.warm : Rog.dim)
+        p.canvas.icon(icon, x: symbol.x, y: symbol.y, size: symbol.w, selected ? Graphite.accent : Graphite.dim)
         // Crashes' dot until the page is opened (the Mac's sidebar badge, T81): at the icon's upper right.
         if target == .page(.crashes), unseenCrashes > 0 {
             let dot = p.box(8 + 12 + 3 + 13, y + (rowHeight - 18) / 2 - 2, 8, 8)
@@ -856,7 +846,7 @@ func drawRail(_ p: Painter, height: Double) -> [Drawn] {
         // Updates' dot while a newer Steinra is out (T204): no fault, so the accent and not the red.
         if target == .link(.updates), newerVersion != nil {
             let dot = p.box(8 + 12 + 3 + 13, y + (rowHeight - 18) / 2 - 2, 8, 8)
-            p.canvas.fillRounded(dot, radius: 4 * p.k, Rog.accent, alpha: 1)
+            p.canvas.fillRounded(dot, radius: 4 * p.k, Graphite.accent, alpha: 1)
         }
         if rail.showsTitles {
             p.text(title, p.box(RailMotion.closedWidth - 8, y, width - RailMotion.closedWidth - 12, rowHeight), 13,
@@ -883,7 +873,7 @@ func drawRail(_ p: Painter, height: Double) -> [Drawn] {
         let sentence = tf(.sidebarVersion, ["version": version.full])
         let b = rail.showsTitles ? p.box(20, versionTop + 6, width - 28, 14) : p.box(0, versionTop + 6, width, 14)
         drawText(p.context, rail.showsTitles ? sentence : version.short, p.f(10, FW_NORMAL), b,
-                 (rail.showsTitles ? DT_LEFT : DT_CENTER) | DT_VCENTER | DT_END_ELLIPSIS, Rog.dim)
+                 (rail.showsTitles ? DT_LEFT : DT_CENTER) | DT_VCENTER | DT_END_ELLIPSIS, Graphite.dim)
         parts.append(Drawn(box: b, target: .version) { sentence })
     }
     return parts
@@ -1029,6 +1019,7 @@ func activateMain(_ target: MainTarget) {
     case .languageChoice(let index): pickLanguage(index)
     case .labelChip(let index): toggleLabelItem(LabelItem.allCases[index])
     case .jobSound(let index): pickJobSound(index)
+    case .windowLook(let index): pickWindowLook(index)
     case .laptopMode(let index): pickLaptopMode(LaptopMode.allCases[index])
     case .laptopGPU(let index): pickLaptopGPU(LaptopGPU.allCases[index])
     case .laptopScreen(let index): pickLaptopScreen(LaptopScreen.allCases[index])
@@ -1145,8 +1136,8 @@ func scroll(by points: Double) {
     InvalidateRect(mainWindow, nil, false)
 }
 
-/// The window's frame: dark mode, the frame over the whole client area (so the title band is the page's own) and no
-/// backdrop (`mainBackdrop`).
+/// The window's frame: dark mode, the frame over the whole client area (so the title band is the page's own) and the
+/// look's backdrop (`mainBackdrop`).
 func makeMainGlass(_ window: HWND) {
     var margins = MARGINS(cxLeftWidth: -1, cxRightWidth: -1, cyTopHeight: -1, cyBottomHeight: -1)
     DwmExtendFrameIntoClientArea(window, &margins)
@@ -1155,27 +1146,51 @@ func makeMainGlass(_ window: HWND) {
     var backdrop = mainBackdrop
     DwmSetWindowAttribute(window, 38, &backdrop, 4)   // DWMWA_SYSTEMBACKDROP_TYPE
     // DWM paints the caption's place, which shows only behind its buttons (the band is clear there, paintMain), in the
-    // accent colour when "accent colour on title bars" is on; the page's own ground keeps the band one colour (T99).
-    // DWMWA_CAPTION_COLOR takes a COLORREF (0x00BBGGRR).
-    var ground = (Rog.ground & 0xFF) << 16 | (Rog.ground & 0xFF00) | (Rog.ground >> 16) & 0xFF
-    DwmSetWindowAttribute(window, 35, &ground, 4)
+    // accent colour when "accent colour on title bars" is on; the band's own colour keeps it one (T99).
+    // DWMWA_CAPTION_COLOR takes a COLORREF (0x00BBGGRR), or DWMWA_COLOR_NONE: the glass goes on behind them.
+    var band = windowLook == .glass ? 0xFFFF_FFFE : (Graphite.side & 0xFF) << 16 | (Graphite.side & 0xFF00) | (Graphite.side >> 16) & 0xFF
+    DwmSetWindowAttribute(window, 35, &band, 4)
 }
 
-/// Where DWM draws the caption buttons, in client pixels as the page lays them out; nil when DWM does not say. The
-/// bounds are window-relative: the client area starts one side edge in, and its top is the window's own unless
-/// maximised (WM_NCCALCSIZE).
-func captionButtonsBox(_ window: HWND, clientWidth: Double) -> Box? {
-    var bounds = RECT()
-    guard DwmGetWindowAttribute(window, 5, &bounds, DWORD(MemoryLayout<RECT>.size)) >= 0,  // DWMWA_CAPTION_BUTTON_BOUNDS
-          bounds.right > bounds.left, bounds.bottom > bounds.top else { return nil }
-    var frame = RECT()
-    GetWindowRect(window, &frame)
-    var origin = POINT()
-    ClientToScreen(window, &origin)
-    let side = (Double(frame.right - frame.left) - clientWidth) / 2
-    return Box(x: Double(bounds.left) - side, y: Double(bounds.top - (origin.y - frame.top)),
-               w: Double(bounds.right - bounds.left), h: Double(bounds.bottom - bounds.top))
+/// Minimize, maximize or restore, and close, where Windows draws them under the wash: 45 points from one to the next, the close in the last third of `b` (measured 2026-12-26).
+private func drawCaptionMarks(_ p: Painter, _ b: Box, zoomed: Bool) {
+    for (index, mark) in ["\u{E921}", zoomed ? "\u{E923}" : "\u{E922}", "\u{E8BB}"].enumerated() {
+        drawText(p.context, mark, p.f(10, FW_NORMAL, Face.icons), Box(x: b.right - b.w / 3 - 45 * p.k * Double(2 - index), y: b.y, w: b.w / 3, h: b.h), DT_CENTER | DT_VCENTER, Ink.white)
+    }
 }
+
+/// Where Windows draws the caption buttons; nil when DWM does not say.
+func captionButtons(_ window: HWND) -> CaptionButtons? {
+    var bounds = RECT(), frame = RECT(), area = RECT(), origin = POINT()
+    guard DwmGetWindowAttribute(window, 5, &bounds, DWORD(MemoryLayout<RECT>.size)) >= 0 else { return nil }  // DWMWA_CAPTION_BUTTON_BOUNDS
+    GetWindowRect(window, &frame)
+    GetClientRect(window, &area)
+    ClientToScreen(window, &origin)
+    return CaptionButtons(left: bounds.left, top: bounds.top, right: bounds.right, bottom: bounds.bottom, side: Double(frame.right - frame.left - area.right) / 2,
+                          clientTop: Double(origin.y - frame.top), isMaximized: IsZoomed(window), isMirrored: GetWindowLongPtrW(window, GWL_EXSTYLE) & LONG_PTR(WS_EX_LAYOUTRTL) != 0,
+                          scale: windowScale(window))
+}
+
+extension CaptionButtons.Button {
+    /// What a maximized window's button does.
+    var command: Int32 {
+        switch self {
+        case .minimize: SC_MINIMIZE
+        case .maximize: SC_RESTORE
+        case .close: SC_CLOSE
+        }
+    }
+    var hit: LRESULT {
+        switch self {
+        case .minimize: LRESULT(HTMINBUTTON)
+        case .maximize: LRESULT(HTMAXBUTTON)
+        case .close: LRESULT(HTCLOSE)
+        }
+    }
+}
+
+/// The maximized window's button the mouse went down on: only a release on the same one does it.
+nonisolated(unsafe) var pressedCaptionButton: CaptionButtons.Button?
 
 /// The resize edge kept at the top of the client area once the title bar is gone, in points.
 let topResizeEdge = 6.0
@@ -1208,10 +1223,22 @@ let mainProcedure: WNDPROC = { window, message, wParam, lParam in
         var point = POINT(x: Int32(Int16(truncatingIfNeeded: lParam & 0xFFFF)),
                           y: Int32(Int16(truncatingIfNeeded: (lParam >> 16) & 0xFFFF)))
         ScreenToClient(window, &point)
+        // Maximized, DwmDefWindowProc above knows none of the three buttons, and they would be the band (T325).
+        if IsZoomed(window), let button = captionButtons(window)?.button(x: Double(point.x), y: Double(point.y)) { return button.hit }
         let k = windowScale(window)
         if !IsZoomed(window), Double(point.y) < topResizeEdge * k { return LRESULT(HTTOP) }
         if Double(point.y) < titleBand * k { return LRESULT(HTCAPTION) }
         return hit
+    case UINT(WM_NCLBUTTONDOWN) where IsZoomed(window), UINT(WM_NCLBUTTONDBLCLK) where IsZoomed(window):
+        // Not Windows' own way for a button pressed: it draws the three marks of a classic title bar over the page.
+        pressedCaptionButton = CaptionButtons.Button.allCases.first { $0.hit == LRESULT(wParam) }
+        return pressedCaptionButton != nil ? 0 : DefWindowProcW(window, message, wParam, lParam)
+    case UINT(WM_NCLBUTTONUP):
+        let pressed = pressedCaptionButton
+        pressedCaptionButton = nil
+        guard let pressed, pressed.hit == LRESULT(wParam) else { return DefWindowProcW(window, message, wParam, lParam) }
+        PostMessageW(window, UINT(WM_SYSCOMMAND), WPARAM(pressed.command), lParam)
+        return 0
     case UINT(WM_SHOWWINDOW):
         // Shown: read at once (after the show completes), then every 5 s, and each second while a quit settles; hidden:
         // nothing is read and no timer runs (a settling quit's timer woke the machine each second for nothing).

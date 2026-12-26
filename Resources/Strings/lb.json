@@ -496,6 +496,8 @@
   "settingsGraphite": "Graphite (donkel)",
   "settingsGlass": "Glas (Apple)",
   "settingsAppearance": "Ausgesinn",
+  "settingsGlassWindows": "Glas",
+  "settingsThemeNoteWindows": "Glas léisst onschaarf duerchschéngen, wat hannert dëser Fënster ass. Graphit verstoppt et.",
   "settingsThemeNote": "D'Fënster vun {app}: Graphite ass net duerchsichteg an ëmmer donkel; Glas benotzt dem Apple säin duerchsichtegt Material a follegt dem hellen oder donkele Modus. D'Virschau an der Menüleescht ass ëmmer Glas.",
   "settingsMenuBar": "Menüleescht",
   "settingsMenuBarNow": "Menüleescht elo: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Unreal Engine-Versiounen, déi den Epic Games Launcher installéiert huet, all eenzel e puer Dosen GB.",
   "diskCostUnrealEngines": "Projeten, déi mat där Versioun gemaach goufen, ginn eréischt erëm op, wann de Launcher se nei installéiert. {app} hëlt se och vun der Lëscht vum Launcher.",
   "diskTitleDevCaches": "Caches vun Entwécklerwierkzeuger",
-  "diskWhatDevCaches": "Paketen a Build-Dateien, déi Gradle, Cargo, Go, uv, Swift-Paketen an den Epic Games Launcher halen, fir méi séier ze schaffen.",
+  "diskWhatDevCaches": "Paketen a Build-Dateien, déi Gradle, Cargo, Go, uv, Simulator, Swift-Paketen an den Epic Games Launcher halen, fir méi séier ze schaffen.",
   "diskCostDevCaches": "All Wierkzeug luet oder baut dat, wat et brauch, déi nächste Kéier nei; näischt Installéiertes geet futti.",
   "diskTitleLibraryCaches": "Caches vun aneren Appen",
   "diskWhatLibraryCaches": "Dateien, déi all App an hirem eegene Cache-Dossier hält, fir méi séier ze starten an ze lueden — Browseren, Spillbutteker, Code-Editoren. Déi vun Apple selwer bleiwen onberéiert.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "nach ongeféier {time}",
   "jobEndUnknown": "Enn nach net bekannt",
   "jobThenAbout": "duerno ongeféier {time}",
+  "jobStartsAbout": "fänkt an ongeféier {time} un",
   "jobsOtherNote": "vu kengem Chat gestart",
   "jobsIdleChats": "Inaktiv Chatten: {names}",
   "firstPut": "Virzéien",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Disk voll an ongeféier {time}",
   "alertDiskFillingWriter": "Am meeschte schreift {program}: {size} an der leschter Minutt.",
   "alertDiskFillingNobody": "Kee Programm, dat elo leeft, huet sou vill geschriwwen, dofir hëlleft et vläicht net, Aufgaben ze pauséieren. {system} weist net, wat seng eege Servicer schreiwen.",
+  "alertDiskFillingPageFile": "De Späicher geet net duer: Windows huet seng Auslagerungsdatei op dësem Disk an der leschter Minutt ëm {size} vergréissert. Eng Aufgab ofschléissen verhënnert, datt si weider wiisst, se pauséieren net.",
+  "alertDiskFillingMemory": "De Späicher geet net duer: {system} huet an der leschter Minutt {size} dovun op dës Disk verlagert. Eng Aufgab ofschléissen gëtt d’Plaz zréck, se pauséieren net.",
   "workPausedHolds": "pauséiert; seng {size} Späicher bleiwe besat, bis et fäerdeg ass",
   "diskTitleCrashSymbols": "Crashsymboler vu macOS",
   "diskWhatCrashSymbols": "D'Funktiounsnimm, déi macOS behält, fir datt Crashberichter liesbar sinn. Wann dëse Späicher voll ass, kopéiert all neie Crash en ganz a kann d'Disk e puer Minutte laang fëllen.",
-  "diskCostCrashSymbols": "Definitiv geläscht. macOS mécht nei, wat et brauch; al Crashberichter kënnen ouni Funktiounsnimm bleiwen."
+  "diskCostCrashSymbols": "Definitiv geläscht. macOS mécht nei, wat et brauch; al Crashberichter kënnen ouni Funktiounsnimm bleiwen.",
+  "cardDiskClearing": "Klëmmt nach: macOS läscht al temporär Fichieren."
 }

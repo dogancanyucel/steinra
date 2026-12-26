@@ -9,21 +9,26 @@ import Testing
     private static func status(_ used: Int, _ bytes: String) -> String {
         "Target Status\n    version:           1\n    max entries:       16384\n    used entries:      \(used)\n    bytes total:       \(bytes)\n\n"
     }
-    private static let some = "    UUID   UID      TAG  FILE-OFFSET       SIZE\n  0057BC75-7C77-3752-AE22-28A8143DDA03   501   system  49295294464   16.00 KB\n"
+    /// What the tool lists as deletable: one entry of this size.
+    private static func list(_ size: String) -> String {
+        "    UUID   UID      TAG  FILE-OFFSET       SIZE\n  0057BC75-7C77-3752-AE22-28A8143DDA03   501   system  49295294464   \(size)\n  1 matching entries\n"
+    }
+    private static let some = list("40.00 GB")
     private static func gb(_ n: Double) -> UInt64 { UInt64(n * 1_073_741_824) }
 
     @Test func theStoreIsOneRowNeverTicked() throws {
         let g = DiskProbe.crashSymbols(list: Self.some, status: Self.status(16384, "45.45 GB"))
         let row = try #require(g.items.first)
         #expect(g.items.count == 1 && g.note == nil && g.category == .crashSymbols)
-        #expect(row.label == .symbolStore(used: 16384, max: 16384) && row.bytes == Self.gb(45.45))
+        #expect(row.label == .symbolStore(used: 16384, max: 16384) && row.bytes == Self.gb(40), "what can go, not the whole store")
         #expect(!row.ticked && row.use.state == .unknown && row.paths.isEmpty)
     }
 
     @Test func aSmallStoreIsNoRowAndAnUnreadOneIsNotEmpty() {
-        let small = DiskProbe.crashSymbols(list: Self.some, status: Self.status(40, "95.00 MB"))
+        // 4.51 GB stood on the row while 234 MB of them could go (T308).
+        let small = DiskProbe.crashSymbols(list: Self.list("95.00 MB"), status: Self.status(3211, "4.51 GB"))
         #expect(small.items.isEmpty && small.note == .nothingCached && small.bytes == 0)
-        #expect(DiskProbe.crashSymbols(list: Self.some, status: Self.status(40, "96.00 MB")).items.count == 1, "100 MB and more")
+        #expect(DiskProbe.crashSymbols(list: Self.list("96.00 MB"), status: Self.status(3211, "4.51 GB")).items.count == 1, "100 MB and more")
         for status in [nil, "", "Unable to communicate with target"] as [String?] {
             let unread = DiskProbe.crashSymbols(list: Self.some, status: status)
             #expect(unread.items.isEmpty && unread.note == .folderUnread && unread.bytes == nil, "unknown, never nothing")
@@ -83,8 +88,8 @@ import Testing
 
     @Test func withoutTheSecondAnswerTheRowsSizeIsSaid() throws {
         let unknown = try removed([Self.status(16384, "45.00 GB"), nil], free: Self.gb(500))
-        #expect(unknown.out.erased == Self.gb(45.45) && !unknown.calls.contains(Self.compact), "nobody says how much a compact would write")
-        #expect(try removed([nil, Self.status(4964, "6.45 GB")]).out.erased == Self.gb(45.45) - Self.gb(6.45), "without the first the row's size stands for it")
+        #expect(unknown.out.erased == Self.gb(40) && !unknown.calls.contains(Self.compact), "nobody says how much a compact would write")
+        #expect(try removed([nil, Self.status(4964, "6.45 GB")]).out.erased == Self.gb(40), "nor is the rest taken off what could go when nobody said what stood before")
         #expect(try removed([Self.status(1, "1.00 GB"), Self.status(2, "2.00 GB")]).out.erased == 0, "a store that grew meanwhile freed nothing")
     }
 

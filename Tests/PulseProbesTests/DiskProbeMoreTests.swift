@@ -192,6 +192,62 @@ import Testing
         #expect(!DiskRules.isRemovable(root, home: home, hasFinishedFile: { _ in false }) && DiskProbe.gradleTemp(home: home, now: Date(), runs: false) == nil)
     }
 
+    /// T310: 32.1 GB of wallpaper pictures in three simulators and 17.0 GB in the test runners' temporary folders stood on no row.
+    @Test func whatPilesUpInASimulatorIsARowAndGoesOnlyWhileItIsShutDown() throws {
+        defer { try? fm.removeItem(atPath: home) }
+        let udid = "169D5469-E019-4C3A-BF88-A6AF70ECF74C", app = "0B7D5A6C-1111-4222-8333-444455556666", other = "0B7D5A6C-1111-4222-8333-444455557777"
+        let device = "/Library/Developer/CoreSimulator/Devices/" + udid, posters = device + "/data/Library/Application Support/PRBPosterExtensionDataStore"
+        let apps = device + "/data/Containers/Data/Application/"
+        func owner(_ container: String, _ id: String) throws {
+            try file(apps + container + "/tmp/x", bytes: 300_000)
+            try #require(NSDictionary(dictionary: ["MCMMetadataIdentifier": id]).write(toFile: home + apps + container + "/.com.apple.mobile_container_manager.metadata.plist", atomically: true))
+        }
+        try file(posters + "/61/scratch/SnapshotCache.cachedb/a", bytes: 200_000)
+        try owner(app, "com.x.uitests.xctrunner")
+        try owner(other, "com.x.app")
+        #expect(DiskProbe.simulatorLeftovers(home: home).found.isEmpty, "little of it is no row")
+        let left = DiskProbe.simulatorLeftovers(home: home, store: 100_000, runner: 100_000)
+        #expect(!left.unread && left.found.map(\.target) == [home + posters, home + apps + app + "/tmp"], "never an app's own folder")
+        #expect(left.found.map(\.paths) == [[home + posters], [home + apps + app + "/tmp/x"]] && left.found.allSatisfy { $0.bytes >= 200_000 })
+
+        let phone = DiskRules.Simulator(udid: udid, name: "iPhone 18", runtime: "iOS 27.2", available: true, dataPath: "")
+        var booted = phone; booted.booted = true
+        let later = Date(timeIntervalSinceNow: 40 * 86_400), rows = DiskProbe.simulatorRows(left.found, listed: [phone], now: later)
+        #expect(rows.map(\.label) == [.plain("Simulator · iPhone 18 · iOS 27.2 · PRBPosterExtensionDataStore"), .plain("Simulator · iPhone 18 · iOS 27.2 · com.x.uitests.xctrunner/tmp")])
+        #expect(rows.allSatisfy { $0.ticked && $0.category == .devCaches } && DiskProbe.simulatorRows(left.found, listed: [phone], now: Date()).allSatisfy { !$0.ticked })
+        #expect(DiskProbe.simulatorRows(left.found, listed: [booted], now: later).allSatisfy { !$0.ticked && $0.use.fact == .simulatorRunning })
+        #expect(DiskProbe.simulatorRows(left.found, listed: nil, now: later).allSatisfy { !$0.ticked && $0.use.state == .unknown }, "simctl said nothing")
+
+        let moved = Mutex<[String]>([])
+        func remove(_ rows: [DiskItem], running: Set<String>?) -> DiskProbe.Outcome {
+            let a = DiskProbe.Actions(moveToTrash: { p in try FileManager.default.removeItem(atPath: p); moved.withLock { $0.append(p) } }, erase: { _ in }, run: { _, _ in (0, nil) }, admin: { _ in },
+                                      hasFinishedFile: { _ in false }, bootedSimulators: { running })
+            return DiskProbe.remove(rows, home: home, actions: a)
+        }
+        let said = DiskProbe.simulatorRows(left.found, listed: [booted], now: later)
+        #expect(remove(said, running: [udid]).failed.map(\.problems) == [[.refused(.appRunning("Simulator"))], [.refused(.appRunning("Simulator"))]], "his yes to a running one too")
+        #expect(remove(rows, running: nil).failed.map(\.problems) == [[.refused(.processesUnread)], [.refused(.processesUnread)]])
+        // The runner was deleted since and its folder's name stands for an app of his.
+        let stranger = DiskItem(category: .devCaches, target: home + apps + other + "/tmp", label: "x", paths: [home + apps + other + "/tmp/x"], bytes: 1, ticked: true)
+        #expect(remove([stranger], running: []).failed.map(\.problems) == [[.touchedSinceTheScan(home + apps + other + "/tmp")]] && moved.withLock { $0 }.isEmpty)
+        #expect(remove(rows, running: []).done == rows.map(\.id) && moved.withLock { $0 } == [home + posters, home + apps + app + "/tmp/x"])
+        #expect(fm.fileExists(atPath: home + apps + app + "/tmp") && fm.fileExists(atPath: home + apps + other + "/tmp/x"))
+        // A link in its place leads somewhere else.
+        try file("/mine/a", bytes: 300_000)
+        try fm.createSymbolicLink(atPath: home + posters, withDestinationPath: home + "/mine")
+        #expect(DiskProbe.simulatorLeftovers(home: home, store: 1, runner: 1).found.isEmpty && !DiskRules.isRemovable(home + posters, home: home, hasFinishedFile: { _ in true }))
+    }
+
+    /// The guard goes by the path alone: nothing else of a simulator ever passes it.
+    @Test func ofASimulatorOnlyTheseTwoPlacesMayGo() {
+        let home = "/Users/x", udid = "169D5469-E019-4C3A-BF88-A6AF70ECF74C", app = "0B7D5A6C-1111-4222-8333-444455556666"
+        let device = DiskRules.simulatorDevices(home: home) + "/" + udid, box = device + "/data/Containers/Data/Application/" + app
+        func may(_ p: String) -> Bool { DiskRules.isRemovable(p, home: home, hasFinishedFile: { _ in true }, resolve: { $0 }) }
+        #expect(may(device + DiskRules.posterStore) && may(box + "/tmp/a"))
+        for p in [device, device + "/data", device + DiskRules.posterStore + "/61", device + "/data/Library/Application Support", box, box + "/tmp", box + "/Documents", box + "/Documents/a", box + "/tmp/a/b",
+                  DiskRules.simulatorDevices(home: home) + "/x" + DiskRules.posterStore, device + "/data/Containers/Data/Application/x/tmp/a"] { #expect(!may(p), "\(p)") }
+    }
+
     /// Each tool's cache is one row naming the tool; the Launcher's vault moved here (T135) and is never ticked.
     @Test func developerCachesNameTheirToolAndTheVaultStaysUnticked() throws {
         defer { try? fm.removeItem(atPath: home) }

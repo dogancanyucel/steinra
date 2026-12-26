@@ -92,6 +92,8 @@ public struct AlertInput: Sendable {
     /// The disk on its way to full (`DiskFall`), and who writes.
     public var filling: DiskFall.Filling?
     public var writer: DiskWriter?
+    /// macOS clears old files after a restart (`RestartClearing`): a low disk is not told of before it is done, for the number still rises. One that fills up is.
+    public var isClearing = false
     public var job: RunningJob?
     /// The biggest app group right now, named in the pressure alert when known.
     public var biggestGroup: GroupMemory?
@@ -149,6 +151,8 @@ public struct AlertEngine: Sendable {
     /// Since when the disk is back over a line it was told of; whether it has had twice the line free since the last notice.
     private var overLine: [String: Date] = [:]
     private var hadRoom = false
+    /// The first look that judged the disk's lines: not one while macOS clears after a restart.
+    private var firstLines: Date?
     /// The kinds whose condition holds at the last evaluation, fired or not (a cooldown silences the notification, not
     /// the condition). The menu bar warning reads this, so it and the alerts share one rule (T24). A disk that fills up is not among them: over its lines
     /// "under 15 % free" would be wrong, and `DiskFall` says how soon.
@@ -187,7 +191,7 @@ public struct AlertEngine: Sendable {
             if let f = input.filling {
                 conditions.append((Self.fillingKey, .disk, .diskFilling(free: f.free, total: total, leftSeconds: Int(min(f.left, DiskFall.calm)), writer: input.writer)))
             }
-            for line in Self.diskLines where fraction < line.under { conditions.append((line.key, .disk, facts)) }
+            for line in Self.diskLines where fraction < line.under && !input.isClearing { conditions.append((line.key, .disk, facts)) }
         }
 
         if let job = input.job {
@@ -206,6 +210,7 @@ public struct AlertEngine: Sendable {
 
         let holds = Set(conditions.map(\.key)), first = firstLook ?? now
         firstLook = first
+        if !input.isClearing, firstLines == nil { firstLines = now }
         began = began.filter { holds.contains($0.key) }
         // A moment later than now: the clock was set back, and the wait begins again.
         overLine = overLine.filter { !holds.contains($0.key) }.mapValues { min($0, now) }
@@ -226,7 +231,7 @@ public struct AlertEngine: Sendable {
             if let last = lastFired[c.key], last.timeIntervalSince(now) < Self.cooldown,
                now.timeIntervalSince(last) < (isLine && !hadRoom ? Self.diskClear : c.key == Self.fillingKey ? Self.fillingCooldown : Self.cooldown) {
                 // It held at the first look already and the log has its alert: the Steinra before this one told of it.
-                if since <= first { told.insert(c.key) }
+                if since <= (isLine ? firstLines ?? first : first) { told.insert(c.key) }
                 continue
             }
             lastFired[c.key] = now

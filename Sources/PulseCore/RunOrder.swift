@@ -88,6 +88,17 @@ public enum ProcessTree {
 }
 
 extension ProcessTree {
+    /// The outermost job of the page that this process runs in, or that it is; nil when it runs in none. By the processes above it: a job's own members end at a `steinra run`.
+    public static func around(_ pid: Int32, in work: [WorkItem], rows: [ProcessRow]) -> WorkItem? {
+        let parents = Dictionary(rows.map { ($0.pid, $0.ppid) }, uniquingKeysWith: { a, _ in a }), jobs = work.filter(\.canBePlaced)
+        var found: WorkItem?, at = pid, seen: Set<Int32> = []
+        while at > 1, seen.insert(at).inserted {
+            if let job = jobs.first(where: { $0.pid == at || $0.pipeline.contains(at) }) { found = job }
+            at = parents[at] ?? 0
+        }
+        return found
+    }
+
     /// Each process's children. Built once for several questions: it goes over the whole list (T205).
     public static func children(_ rows: [ProcessRow]) -> [Int32: [ProcessRow]] {
         Dictionary(grouping: rows.filter { $0.pid != $0.ppid }, by: \.ppid)
@@ -375,9 +386,10 @@ public struct RunOrder: Sendable, Equatable {
     /// - gamerMode: the owner's switch itself, known while no reading is fresh; nil = as the reading says.
     /// - stuck: entries that cannot use the Mac now: at the gate, and short of memory or before their time. Nobody stands still for one of them: the one behind may hold the very
     ///   memory it waits for, and the two would wait for each other (T290).
+    /// - agents: the listed jobs a Claude Code session started. A command of theirs that joined by itself is not the order's to stop (`letRun`, T313).
     public mutating func step(living: Set<JobKey>, work: [(key: JobKey, name: String, gpu: Bool)], now: Date,
                               reading: GateReading?, others: [Gate.Loading] = [], paused: Set<JobKey> = [],
-                              gamerMode: Bool? = nil, stuck: Set<JobKey> = []) -> Step {
+                              gamerMode: Bool? = nil, stuck: Set<JobKey> = [], agents: Set<JobKey> = []) -> Step {
         let ended = entries.filter { !living.contains($0.key) }.map(\.key)
         entries.removeAll { !living.contains($0.key) }
         guard isOn else {
@@ -412,7 +424,8 @@ public struct RunOrder: Sendable, Equatable {
         // #1 always runs, except one gamer mode holds (it did not run yet) and one that waits at the gate, which lets it run itself.
         let first = entries.first.flatMap { $0.request == nil ? $0.key : nil }
         heldFirst = first.flatMap { gamer && !ranLast.contains($0) ? $0 : nil }
-        letRun(now: now, reading: reading, others: others)
+        // While he plays nothing new takes the Mac, an agent's command neither (T101).
+        letRun(now: now, reading: reading, others: others, agents: gamer ? [] : agents)
         takeTurns(gamer: gamer, stuck: stuck)
         if heldFirst != nil { waitReason = .gamerMode }
         let rest = entries.dropFirst().filter { $0.request == nil }
@@ -453,8 +466,15 @@ public struct RunOrder: Sendable, Equatable {
     /// when both fit. A job let run is not paused again here when room runs out: red pressure is the conductor's
     /// (`Conductor`), the one place that answers it. On a full processor there is no room for a command (T269): an order let all of its jobs run at once
     /// beside a processor at 100 %, since only the memory was asked.
-    private mutating func letRun(now: Date, reading: GateReading?, others: [Gate.Loading]) {
+    /// - agents: an agent's command that joined by itself runs on, whatever room there is (T313): it was at work for ten seconds already, so a stop frees no memory and
+    ///   only keeps what it holds for longer; and its agent waits for it in the foreground, where a process that stands still reads as one that hangs, and is started
+    ///   a second time. With an order on since 16:15, a 45 s test stood still from its tenth second for four minutes beside a full processor, a second chat's
+    ///   script with it (2026-12-25). What asks for a turn asks the gate before it starts; red memory and a hot chip are the conductor's. A render keeps the GPU's
+    ///   rule, and what he places himself stands still at his word.
+    private mutating func letRun(now: Date, reading: GateReading?, others: [Gate.Loading], agents: Set<JobKey> = []) {
         waitReason = nil
+        // Its load is in the reading already: no room is kept for it as for one just let run. One he gave a place or added himself is his (`byItself`).
+        for entry in entries.dropFirst() where entry.byItself && !entry.gpu && agents.contains(entry.key) { roomy[entry.key] = .distantPast }
         let waiting = entries.dropFirst().filter { !$0.isBehind && $0.request == nil && roomy[$0.key] == nil }
         guard let reading else {
             if !waiting.isEmpty { waitReason = .unread }

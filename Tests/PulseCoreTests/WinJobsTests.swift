@@ -167,6 +167,21 @@ import Testing
         #expect(j.isPaused(w.key(40)))
     }
 
+    /// T313 (the Mac's fault report of 2026-12-25): the same late job under a Claude Code session joins and runs on: its agent waits for it in the foreground, and a
+    /// process that stands still reads there as one that hangs. From a terminal tab it waits as above.
+    @Test func anAgentsCommandThatJoinedTheOrderByItselfRunsOn() {
+        let w = World(Self.laptop().processes + [Self.p(3, 0, "C:\\Users\\me\\.local\\bin\\claude.exe", age: 9000), Self.p(4, 3, Self.bash, age: 8000)])
+        var j = Self.jobs(w)
+        _ = Self.look(&j, w, at: 0, Self.room(1))
+        j.add(w.key(10), now: Self.t0, reading: Self.room(1))
+        w.processes.append(Self.p(40, 4, "C:\\tools\\late.exe", age: -1))
+        #expect(w.rows(at: Self.t0 + 12).first { $0.pid == 40 }?.session == 3, "set up: the session's own")
+        #expect(Self.look(&j, w, at: 12, Self.room(1)) == 0)
+        #expect(Self.look(&j, w, at: 22, Self.room(1)) == 1)
+        #expect(j.order.entries.map(\.key.pid) == [10, 40])
+        #expect(!j.isPaused(w.key(40)) && w.processes.first { $0.pid == 40 }?.isSuspended == false, "\(w.log)")
+    }
+
     /// T243 (the Mac's T235, T240): an agent that had joined the order by itself, before anybody could tell, stood still with it in the middle of the talk.
     @Test func anAgentThatJoinedTheOrderByItselfLeavesItAwake() {
         let w = Self.laptop()
@@ -1142,6 +1157,34 @@ import Testing
         j.add(w.key(10), now: t0, reading: room(1))
         j.add(w.key(20), now: t0, reading: room(1))
         return (w, j)
+    }
+
+    /// T314 (the Mac's): `steinra status` names each job Steinra holds or slows, why and since when, or an agent whose suite waits for one takes it for hung.
+    @Test func whatSteinraHoldsIsNamedWithWhy() {
+        let (w, j) = Self.twoKindsOfHold()
+        #expect(j.holds() == [.init(name: "build", pid: 20, isPaused: true, why: .order, since: Self.t0), .init(name: "test", pid: 30, isPaused: true, why: .owner, since: Self.t0)])
+        // By the name the gate knows it by, and behind which job he put it.
+        var his = Self.jobs(w)
+        _ = Self.look(&his, w, at: 0, Self.room(8))
+        #expect(his.holds().isEmpty)
+        let film = RunOrder.Entry(key: w.key(10), name: "film", gpu: false), build = RunOrder.Entry(key: w.key(20), name: "build", gpu: false)
+        _ = his.place(film, at: 0, now: Self.t0, reading: Self.room(8))
+        _ = his.place(build, at: 1, now: Self.t0, reading: Self.room(8))
+        his.gate = GateState(time: Self.t0, availableRAM: nil, pressure: .normal, gpuBusy: nil, waiting: [],
+                             running: [.init(id: "a", name: "nightly-build", pid: 20, gpu: false, needRAM: 1, grantedAt: Self.t0, paused: true)])
+        #expect(his.holds() == [.init(name: "nightly-build", pid: 20, isPaused: true, why: .behind, since: Self.t0, behind: "film")])
+        // The conductor's: slowed for memory, then paused; slowed for heat.
+        let red = Self.laptop(), hot = Self.laptop()
+        var short = Self.jobs(red), warm = Self.jobs(hot)
+        _ = Self.look(&short, red, at: 0, Self.room(1))
+        short.conduct(pressure: .critical, on: true, now: Self.t0)
+        #expect(short.holds() == [.init(name: "test", pid: 30, isPaused: false, why: .memory)])
+        // Heat is laid only to one that uses the processor.
+        var busy = hot.rows(at: Self.t0)
+        for i in busy.indices { busy[i].cpuPercent = [10: 100, 20: 60, 30: 300][busy[i].pid] }
+        _ = warm.observe(processes: hot.processes, work: busy, readAt: Self.t0, reading: nil)
+        warm.conduct(pressure: .normal, heat: Heat.hotAt, on: true, now: Self.t0)
+        #expect(warm.holds().map(\.why) == [.heat] && warm.holds().first?.isPaused == false)
     }
 
     @Test func aBackSoonCloseKeepsOnlyTheJobsTheOwnerPausedHimself() {

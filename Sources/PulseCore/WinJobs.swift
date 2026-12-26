@@ -236,8 +236,10 @@ public struct WinJobs {
         let work = arrivals
         // One the conductor paused is its own business: it keeps its ten seconds, and calm wakes it.
         let paused = Set(work.map(\.key).filter { conductor.levels[$0] != .paused && isPaused($0) })
+        // What a Claude Code session started: its command that joined by itself is not held (`RunOrder.letRun`, T313).
+        let sessionJobs = Set(self.work.filter { $0.session != nil }.map(\.key))
         let step = order.step(living: living, work: work, now: now, reading: reading, others: gateLoading, paused: paused,
-                              gamerMode: gamerMode || reading?.gamerMode == true, stuck: gateOrder?.stuck(gateStuck) ?? [])
+                              gamerMode: gamerMode || reading?.gamerMode == true, stuck: gateOrder?.stuck(gateStuck) ?? [], agents: sessionJobs)
         for key in step.ended { release(key) }
         // A job the conductor paused for red stays paused until calm: the order's room rule is not the one to wake it.
         for key in [step.run].compactMap({ $0 }) + step.alsoRun where conductor.levels[key] != .paused { release(key) }
@@ -281,6 +283,19 @@ public struct WinJobs {
     public func isQueued(_ key: JobKey) -> Bool { placed(key).map { !order.isRunning($0) } ?? false }
     /// The job it stands behind in his order and waits for, by name.
     public func waitsFor(_ key: JobKey) -> String? { placed(key).flatMap { order.waitsFor[$0] } }
+
+    /// What Steinra makes stand still or run slowed now, for `steinra status` (T314, the Mac's `WorkControl.holds`); the longest held first.
+    public func holds() -> [GateState.Hold] {
+        let names = Dictionary(work.map { ($0.key, $0.called) } + order.entries.map { ($0.key, $0.name) }, uniquingKeysWith: { a, _ in a })
+        let atGate = Dictionary((gate?.running ?? []).compactMap { j in j.pid.map { ($0, j.name) } }, uniquingKeysWith: { a, _ in a })
+        return Set(held.keys).union(slowed.keys).compactMap { key in
+            let behind = order.waitsFor[key], stands = held[key] != nil
+            return GateState.Hold.why(isPaused: stands, level: conductor.levels[key], forHeat: conductor.isForHeat(key), behind: behind, inOrder: order.position(of: key) != nil,
+                                      yields: behindFirst.contains(key)).map {
+                GateState.Hold(name: atGate[key.pid] ?? names[key] ?? "a job", pid: key.pid, isPaused: stands, why: $0, since: heldAt[key], behind: behind)  // not words: for the agents
+            }
+        }.sorted { ($0.since ?? .distantFuture, $0.pid) < ($1.since ?? .distantFuture, $1.pid) }
+    }
 
     /// An agent gives up on a job that says nothing for half an hour (bg-guard's limit); its row says so ten minutes before, as on the Mac.
     public static let standsLong: TimeInterval = 1_200

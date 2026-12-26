@@ -118,6 +118,7 @@ import Testing
         j.putFirst(FirstProject(folder: Self.a, now: Self.t0))
         Self.look(&j, w, at: 4, cpu: [10: 300])
         #expect(w.log.filter { $0 == "slow 30" }.count == 1 && j.behindFirst.contains(w.key(30)))
+        #expect(j.holds().first { $0.pid == 30 }?.why == .memory && j.holds().first { $0.pid == 20 }?.why == .first, "\(j.holds())")
         j.putFirst(nil)
         #expect(w.slowedNow == [30], "memory is red still: the conductor's own")
         j.conduct(pressure: .normal, on: false, now: Self.t0 + 5)

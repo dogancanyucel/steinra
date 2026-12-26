@@ -140,6 +140,14 @@ import Testing
         #expect(step.components(separatedBy: "paused: paused").count == 3, "both looks tell the order what is paused")
     }
 
+    /// T313: the order is told at both looks which jobs a Claude Code session started, or an agent's command that joined by itself is stopped as his own later work
+    /// is; `ProcessorTurnTests` runs the rule.
+    @Test func theOrderIsToldWhichJobsASessionStarted() throws {
+        let step = try Self.body("private func stepOrder(now: Date)", to: "return step")
+        #expect(step.contains("let sessionJobs = Set(self.work.filter { $0.session != nil }.map(\\.key))\n"))
+        #expect(step.components(separatedBy: "stuck: stuck, agents: sessionJobs)").count == 3, "both looks")
+    }
+
     /// T235: an agent he talks to that stood in the order, or eased off, before anybody could tell is awake and at full speed at once; `RunOrderTests` runs the rule.
     @Test func aTalkIsLetGoBeforeTheOrderLooks() throws {
         #expect(try Self.body("func observe(rows:", to: "forgetGone(readAt: readAt)").contains("        followSlowed()\n        letTalksGo()\n        followGate()\n        apply(stepOrder(now: now))"))
@@ -411,6 +419,25 @@ import Testing
         #expect(try JobsRedrawTests.source("Sources/Pulse/PulseApp.swift").contains("            WorkControl.shared.recoverAfterCrash()\n            WorkControl.shared.listen()\n"))
         let bell = try JobsRedrawTests.source("Sources/Pulse/JobBell.swift")
         #expect(bell.contains("self.watched[key] != nil, !ProcessProbe.alive(key) else { return }"), "one that cannot be watched is told as ended at once")
-        #expect(bell.contains("eventMask: .exit") && bell.contains("guard !wasStopped else { ends.hush(at: now); return }"))
+        #expect(bell.contains("eventMask: .exit") && bell.contains("isTold: { job in waitsNoMore || job.request.map { files.done($0) != nil || files.request($0) == nil } ?? true },"))
+        #expect(bell.contains("isStopped: { key in isStopped(key) || known[key].flatMap(files.done).map { $0.stopped == true || $0.byOwner == true || $0.waitEnd != nil } ?? false })")
+                && bell.contains("if owedSince != nil { again() }"), "a record that comes late is looked for again, by itself")
+    }
+
+    /// T319: a job inside another one has that one's place, at the gate as well; a job that has nothing at work but a step that cannot start holds nobody back.
+    @Test func aStepOfAJobGoesByThatJobsPlace() throws {
+        let entry = try Self.body("func entry(_ row: JobCards.Row)", to: "\n    }\n\n")
+        #expect(entry.contains("w.canBePlaced ? entry(of: (w.viaGate ? around(w.pid) : nil) ?? w) : nil") && entry.contains("if let outer = w.client.flatMap(around) { return entry(of: outer) }"))
+        #expect(try Self.body("private func asker(", to: "\n").contains("renderRuns.clients[client] ?? around(client)?.pid"))
+        #expect(try Self.body("private func asked(by job: Int32", to: "\n    }\n").contains("$0.client.flatMap(asker) == job"))
+        #expect(try Self.body("private var stuck: Set<JobKey> {", to: "\n    }\n").contains("return !work.contains { $0.viaGate && $0.key != e.key && around($0.pid)?.key == e.key }"))
+    }
+
+    /// T319: macOS drew its questions and menus from the left in every language written from the right. Its key is read as the app starts, so it is set before the first window.
+    @Test func macOSIsToldTheDirectionAtEachStartAndAtHisPick() throws {
+        let choice = try JobsRedrawTests.source("Sources/Pulse/LanguageChoice.swift")
+        #expect(choice.components(separatedBy: "Self.tellDirection(language)\n").count == 3 && choice.contains("static let directionKey = \"AppleTextDirection\""))
+        #expect(choice.contains("if language.writesRightToLeft { UserDefaults.standard.set(true, forKey: directionKey) } else if isSet { UserDefaults.standard.removeObject(forKey: directionKey) }"))
+        #expect(try JobsRedrawTests.source("Sources/Pulse/PulseApp.swift").contains("_ = MainActor.assumeIsolated { LanguageChoice.shared }"))
     }
 }

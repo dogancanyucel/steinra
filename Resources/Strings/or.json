@@ -496,6 +496,8 @@
   "settingsGraphite": "ଗ୍ରାଫାଇଟ୍ (ଗାଢ଼)",
   "settingsGlass": "କାଚ (Apple)",
   "settingsAppearance": "ରୂପ",
+  "settingsGlassWindows": "କାଚ",
+  "settingsThemeNoteWindows": "ଗ୍ଲାସ୍ ଏହି ୱିଣ୍ଡୋ ପଛରେ ଥିବା ଜିନିଷକୁ ଅସ୍ପଷ୍ଟ ଭାବେ ଦେଖାଏ। ଗ୍ରାଫାଇଟ୍ ତାହା ଲୁଚାଏ।",
   "settingsThemeNote": "{app} ୱିଣ୍ଡୋ: ଗ୍ରାଫାଇଟ୍ ଅସ୍ୱଚ୍ଛ ଓ ସର୍ବଦା ଗାଢ଼; କାଚ Apple ର ଅର୍ଦ୍ଧସ୍ୱଚ୍ଛ ସାମଗ୍ରୀ ବ୍ୟବହାର କରେ ଓ ଆଲୋକ କିମ୍ବା ଗାଢ଼ ମୋଡ୍ ଅନୁସରଣ କରେ। ମେନୁ ବାର ପୂର୍ବାବଲୋକନ ସର୍ବଦା କାଚ।",
   "settingsMenuBar": "ମେନୁ ବାର",
   "settingsMenuBarNow": "ବର୍ତ୍ତମାନ ମେନୁ ବାର: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Epic Games Launcher ଇନଷ୍ଟଲ୍ କରିଥିବା Unreal Engine ସଂସ୍କରଣ, ପ୍ରତ୍ୟେକ ଦଶରୁ ଅଧିକ GB।",
   "diskCostUnrealEngines": "ସେହି ସଂସ୍କରଣରେ ତିଆରି ପ୍ରୋଜେକ୍ଟ Launcher ଏହାକୁ ପୁଣି ଇନଷ୍ଟଲ୍ ନକରିବା ପର୍ଯ୍ୟନ୍ତ ଖୋଲେ ନାହିଁ। ଆପ୍ {app} ଏହାକୁ Launcher ର ତାଲିକାରୁ ମଧ୍ୟ ହଟାଏ।",
   "diskTitleDevCaches": "ଡେଭେଲପର ଟୁଲ୍ କ୍ୟାଶ୍",
-  "diskWhatDevCaches": "ଶୀଘ୍ର କାମ କରିବା ପାଇଁ Gradle, Cargo, Go, uv, Swift ପ୍ୟାକେଜ୍ ଓ Epic Games Launcher ରଖୁଥିବା ପ୍ୟାକେଜ୍ ଓ ବିଲ୍ଡ ଫାଇଲ୍।",
+  "diskWhatDevCaches": "ଶୀଘ୍ର କାମ କରିବା ପାଇଁ Gradle, Cargo, Go, uv, Simulator, Swift ପ୍ୟାକେଜ୍ ଓ Epic Games Launcher ରଖୁଥିବା ପ୍ୟାକେଜ୍ ଓ ବିଲ୍ଡ ଫାଇଲ୍।",
   "diskCostDevCaches": "ପରଥର ପ୍ରତ୍ୟେକ ଟୁଲ୍ ଦରକାରୀ ଜିନିଷ ପୁଣି ଡାଉନଲୋଡ୍ କିମ୍ବା ବିଲ୍ଡ କରେ; ଇନଷ୍ଟଲ୍ ଥିବା କିଛି ଭାଙ୍ଗେ ନାହିଁ।",
   "diskTitleLibraryCaches": "ଅନ୍ୟ ଆପ୍ ଗୁଡ଼ିକର କ୍ୟାଶ୍",
   "diskWhatLibraryCaches": "ଶୀଘ୍ର ଆରମ୍ଭ ଓ ଲୋଡ୍ ହେବା ପାଇଁ ପ୍ରତ୍ୟେକ ଆପ୍ ନିଜ କ୍ୟାଶ୍ ଫୋଲ୍ଡରରେ ରଖୁଥିବା ଫାଇଲ୍ — ବ୍ରାଉଜର, ଗେମ୍ ଷ୍ଟୋର, କୋଡ୍ ଏଡିଟର। Apple ର ନିଜ କ୍ୟାଶ୍ ଛୁଆଁଯାଏ ନାହିଁ।",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "ପ୍ରାୟ {time} ବାକି",
   "jobEndUnknown": "ଶେଷ ଏପର୍ଯ୍ୟନ୍ତ ଜଣାନାହିଁ",
   "jobThenAbout": "ତା’ପରେ ପ୍ରାୟ {time}",
+  "jobStartsAbout": "ପ୍ରାୟ {time} ରେ ଆରମ୍ଭ ହେବ",
   "jobsOtherNote": "କୌଣସି ଚାଟ୍ ଏଗୁଡ଼ିକ ଆରମ୍ଭ କରିନାହିଁ",
   "jobsIdleChats": "ନିଷ୍କ୍ରିୟ ଚାଟ୍: {names}",
   "firstPut": "ପ୍ରଥମେ ରଖନ୍ତୁ",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "ଡିସ୍କ ପ୍ରାୟ {time} ମଧ୍ୟରେ ପୂର୍ଣ୍ଣ ହେବ",
   "alertDiskFillingWriter": "ସବୁଠାରୁ ଅଧିକ ଲେଖୁଛି {program}: ଗତ ମିନିଟରେ {size}।",
   "alertDiskFillingNobody": "ଏବେ ଚାଲୁଥିବା କୌଣସି ପ୍ରୋଗ୍ରାମ ଏତେ ଲେଖିନାହିଁ, ତେଣୁ କାମକୁ ବିରତ କଲେ ମଧ୍ୟ ଏହା ବନ୍ଦ ନ ହୋଇପାରେ। {system} ନିଜ ସେବାଗୁଡ଼ିକ କ'ଣ ଲେଖେ ତାହା ଦେଖାଏ ନାହିଁ।",
+  "alertDiskFillingPageFile": "ମେମୋରୀ କମ୍ ଅଛି: Windows ଗତ ମିନିଟରେ ଏହି ଡିସ୍କରେ ଥିବା ନିଜ ପେଜିଂ ଫାଇଲ୍‌କୁ {size} ବଡ଼ କରିଛି। କାମ ଶେଷ କଲେ ଏହା ଆଉ ବଢ଼େ ନାହିଁ; ବିରତି ଦେଲେ ବଢ଼ିପାରେ।",
+  "alertDiskFillingMemory": "ମେମୋରୀ କମ୍ ଅଛି: {system} ଗତ ମିନିଟରେ ସେଥିରୁ {size} ଏହି ଡିସ୍କକୁ ନେଇଛି। କାମ ଶେଷ କଲେ ସ୍ଥାନ ଫେରେ; ବିରତି ଦେଲେ ଫେରେ ନାହିଁ।",
   "workPausedHolds": "ବିରତ; ଏହାର {size} ମେମୋରୀ କାମ ଶେଷ ହେବା ପର୍ଯ୍ୟନ୍ତ ବ୍ୟବହାରରେ ରହେ",
   "diskTitleCrashSymbols": "macOS କ୍ରାସ୍ ସିମ୍ବୋଲ୍",
   "diskWhatCrashSymbols": "କ୍ରାସ୍ ରିପୋର୍ଟ ପଢ଼ିହେବା ପାଇଁ macOS ରଖୁଥିବା ଫଙ୍କସନ୍ ନାମଗୁଡ଼ିକ। ଏହି ଭଣ୍ଡାର ଭରିଗଲେ ପ୍ରତ୍ୟେକ ନୂଆ କ୍ରାସ୍ ଏହାକୁ ସମ୍ପୂର୍ଣ୍ଣ କପି କରେ ଏବଂ କିଛି ମିନିଟ୍ ପାଇଁ ଡିସ୍କ ଭରିଦେଇପାରେ।",
-  "diskCostCrashSymbols": "ସ୍ଥାୟୀ ଭାବେ ଡିଲିଟ୍ ହୁଏ। macOS ନିଜର ଯାହା ଦରକାର ତାହା ପୁଣି ତିଆରି କରେ; ପୁରୁଣା କ୍ରାସ୍ ରିପୋର୍ଟ ଫଙ୍କସନ୍ ନାମ ବିନା ରହିପାରେ।"
+  "diskCostCrashSymbols": "ସ୍ଥାୟୀ ଭାବେ ଡିଲିଟ୍ ହୁଏ। macOS ନିଜର ଯାହା ଦରକାର ତାହା ପୁଣି ତିଆରି କରେ; ପୁରୁଣା କ୍ରାସ୍ ରିପୋର୍ଟ ଫଙ୍କସନ୍ ନାମ ବିନା ରହିପାରେ।",
+  "cardDiskClearing": "ଏବେ ବି ବଢ଼ୁଛି: macOS ପୁରୁଣା ଅସ୍ଥାୟୀ ଫାଇଲ୍ ହଟାଉଛି।"
 }

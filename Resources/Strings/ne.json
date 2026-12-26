@@ -496,6 +496,8 @@
   "settingsGraphite": "ग्राफाइट (गाढा)",
   "settingsGlass": "ग्लास (Apple)",
   "settingsAppearance": "रूप",
+  "settingsGlassWindows": "ग्लास",
+  "settingsThemeNoteWindows": "ग्लासले यो विन्डोपछाडि भएको कुरा धमिलो देखाउँछ। ग्रेफाइटले त्यसलाई लुकाउँछ।",
   "settingsThemeNote": "{app} विन्डो: ग्राफाइट अपारदर्शी र सधैँ गाढा हुन्छ; ग्लासले Apple को पारभासी सामग्री प्रयोग गर्छ र उज्यालो वा गाढा मोड पछ्याउँछ। मेनु बार पूर्वावलोकन सधैँ ग्लास हुन्छ।",
   "settingsMenuBar": "मेनु बार",
   "settingsMenuBarNow": "अहिले मेनु बार: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Epic Games Launcher ले स्थापना गरेका Unreal Engine संस्करणहरू, प्रत्येक दशौँ GB।",
   "diskCostUnrealEngines": "त्यो संस्करणले बनाइएका प्रोजेक्टहरू Launcher ले फेरि स्थापना नगरेसम्म खुल्दैनन्। एप {app} ले यसलाई Launcher को सूचीबाट पनि हटाउँछ।",
   "diskTitleDevCaches": "विकासकर्ता उपकरण क्यासहरू",
-  "diskWhatDevCaches": "छिटो काम गर्न Gradle, Cargo, Go, uv, Swift प्याकेजहरू र Epic Games Launcher ले राख्ने प्याकेज र बिल्ड फाइलहरू।",
+  "diskWhatDevCaches": "छिटो काम गर्न Gradle, Cargo, Go, uv, Simulator, Swift प्याकेजहरू र Epic Games Launcher ले राख्ने प्याकेज र बिल्ड फाइलहरू।",
   "diskCostDevCaches": "अर्को पटक प्रत्येक उपकरणले चाहिने कुरा फेरि डाउनलोड वा बिल्ड गर्छ; स्थापना गरिएको केही पनि बिग्रँदैन।",
   "diskTitleLibraryCaches": "अन्य एपहरूका क्यासहरू",
   "diskWhatLibraryCaches": "छिटो सुरु र लोड हुन प्रत्येक एपले आफ्नै क्यास फोल्डरमा राख्ने फाइलहरू — ब्राउजर, गेम स्टोर, कोड सम्पादक। Apple का आफ्नै क्यासहरू छोइँदैनन्।",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "करिब {time} बाँकी",
   "jobEndUnknown": "अन्त्य अझै थाहा छैन",
   "jobThenAbout": "त्यसपछि करिब {time}",
+  "jobStartsAbout": "करिब {time} मा सुरु हुन्छ",
   "jobsOtherNote": "यी कुनै च्याटले सुरु गरेको होइन",
   "jobsIdleChats": "निष्क्रिय च्याटहरू: {names}",
   "firstPut": "पहिले राख्नुहोस्",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "डिस्क करिब {time} मा भरिन्छ",
   "alertDiskFillingWriter": "सबैभन्दा बढी {program} ले लेख्दैछ: पछिल्लो मिनेटमा {size}।",
   "alertDiskFillingNobody": "अहिले चलिरहेको कुनै पनि प्रोग्रामले यति धेरै लेखेको छैन, त्यसैले काम पज गर्दा पनि यो नरोकिन सक्छ। {system} ले आफ्नै सेवाहरूले के लेख्छन् भन्ने देखाउँदैन।",
+  "alertDiskFillingPageFile": "मेमोरी कम छ: Windows ले पछिल्लो मिनेटमा यो डिस्कमा रहेको आफ्नो पेजिङ फाइल {size} ठूलो बनायो। काम सकाउँदा त्यो थप बढ्दैन; रोक्दा बढ्न सक्छ।",
+  "alertDiskFillingMemory": "मेमोरी कम छ: {system} ले पछिल्लो मिनेटमा त्यसको {size} यो डिस्कमा सारेको छ। काम सकाउँदा ठाउँ फिर्ता आउँछ; रोक्दा आउँदैन।",
   "workPausedHolds": "पज गरिएको; यसको {size} मेमोरी काम नसकिएसम्म ओगटिएकै रहन्छ",
   "diskTitleCrashSymbols": "macOS क्र्यास सिम्बोलहरू",
   "diskWhatCrashSymbols": "क्र्यास रिपोर्टहरू पढ्न सकियोस् भनेर macOS ले राख्ने फङ्सनका नामहरू। यो भण्डार भरिँदा हरेक नयाँ क्र्यासले यसलाई पूरै प्रतिलिपि गर्छ र केही मिनेट डिस्क भर्न सक्छ।",
-  "diskCostCrashSymbols": "स्थायी रूपमा मेटाइन्छ। macOS ले आफूलाई चाहिने कुरा फेरि बनाउँछ; पुराना क्र्यास रिपोर्टहरू फङ्सनका नामविना रहन सक्छन्।"
+  "diskCostCrashSymbols": "स्थायी रूपमा मेटाइन्छ। macOS ले आफूलाई चाहिने कुरा फेरि बनाउँछ; पुराना क्र्यास रिपोर्टहरू फङ्सनका नामविना रहन सक्छन्।",
+  "cardDiskClearing": "अझै बढ्दै छ: macOS ले पुराना अस्थायी फाइलहरू मेटाउँदै छ।"
 }

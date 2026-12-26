@@ -37,7 +37,9 @@ public struct JobRowWords: Equatable, Sendable {
             // One that stands still waits for nothing but its time, when it has one (T235).
             let stands = w.isStopped == true
             facts = factLine([row.from, stands ? t(.workPaused) : nil, stands && w.wait == nil ? nil : GateWords.reason(w.wait)])
-            end = factLine([tf(.orderPlace, ["place": numberText(place)]), Self.then(times.typical(row))])
+            // T315: how soon it starts, whole minutes and never none.
+            let soon = w.expectedAt.map { at in tf(.jobStartsAbout, ["time": Format.minutes(max(1, Int((at.timeIntervalSince(times.now) / 60).rounded(.up))))]) }
+            end = factLine([tf(.orderPlace, ["place": numberText(place)]), soon, Self.then(times.typical(row))])
             isKnown = false
             return
         case .starting:

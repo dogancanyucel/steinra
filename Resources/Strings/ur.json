@@ -496,6 +496,8 @@
   "settingsGraphite": "گریفائٹ (گہرا)",
   "settingsGlass": "شیشہ (Apple)",
   "settingsAppearance": "ظاہری شکل",
+  "settingsGlassWindows": "شیشہ",
+  "settingsThemeNoteWindows": "گلاس اس ونڈو کے پیچھے جو ہے اسے دھندلا دکھاتا ہے۔ گریفائٹ اسے چھپاتا ہے۔",
   "settingsThemeNote": "ایپ {app} کی ونڈو: گریفائٹ غیر شفاف اور ہمیشہ گہرا ہے؛ شیشہ Apple کا نیم شفاف مٹیریل استعمال کرتا ہے اور روشن یا گہرے موڈ کے مطابق چلتا ہے۔ مینیو بار کا پیش منظر ہمیشہ شیشہ ہوتا ہے۔",
   "settingsMenuBar": "مینیو بار",
   "settingsMenuBarNow": "مینیو بار ابھی: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Epic Games Launcher کے انسٹال کردہ Unreal Engine ورژنز، ہر ایک دسیوں GB۔",
   "diskCostUnrealEngines": "اس ورژن سے بنے پروجیکٹ تب تک نہیں کھلیں گے جب تک Launcher اسے دوبارہ انسٹال نہ کرے۔ ایپ {app} اسے Launcher کی فہرست سے بھی ہٹا دیتی ہے۔",
   "diskTitleDevCaches": "ڈیولپر ٹولز کے کیشے",
-  "diskWhatDevCaches": "پیکجز اور بلڈ فائلیں جو Gradle، Cargo، Go، uv، Swift پیکجز اور Epic Games Launcher تیزی سے کام کرنے کے لیے رکھتے ہیں۔",
+  "diskWhatDevCaches": "پیکجز اور بلڈ فائلیں جو Gradle، Cargo، Go، uv، Simulator، Swift پیکجز اور Epic Games Launcher تیزی سے کام کرنے کے لیے رکھتے ہیں۔",
   "diskCostDevCaches": "اگلی بار ہر ٹول جو چاہیے وہ دوبارہ ڈاؤن لوڈ یا بلڈ کرتا ہے؛ انسٹال شدہ کچھ نہیں ٹوٹتا۔",
   "diskTitleLibraryCaches": "دوسری ایپس کے کیشے",
   "diskWhatLibraryCaches": "فائلیں جو ہر ایپ تیزی سے شروع اور لوڈ ہونے کے لیے اپنے کیشے فولڈر میں رکھتی ہے — براؤزرز، گیم اسٹورز، کوڈ ایڈیٹرز۔ Apple کے اپنے کیشے کو نہیں چھیڑا جاتا۔",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "تقریباً باقی: {time}",
   "jobEndUnknown": "اختتام ابھی معلوم نہیں",
   "jobThenAbout": "پھر تقریباً {time}",
+  "jobStartsAbout": "تقریباً {time} میں شروع ہوگا",
   "jobsOtherNote": "انہیں کسی چیٹ نے شروع نہیں کیا",
   "jobsIdleChats": "بے کار چیٹس: {names}",
   "firstPut": "پہلے رکھیں",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "ڈسک تقریباً {time} میں بھر جائے گی",
   "alertDiskFillingWriter": "سب سے زیادہ {program} لکھ رہا ہے: پچھلے منٹ میں {size}۔",
   "alertDiskFillingNobody": "اس وقت چلنے والے کسی پروگرام نے اتنا نہیں لکھا، اس لیے کام موقوف کرنے سے شاید یہ نہ رکے۔ {system} یہ نہیں دکھاتا کہ اس کی اپنی سروسیں کیا لکھتی ہیں۔",
+  "alertDiskFillingPageFile": "میموری کم ہے: Windows نے پچھلے منٹ میں اس ڈسک پر اپنی پیجنگ فائل {size} بڑی کی۔ کام ختم کرنے سے یہ مزید نہیں بڑھتی؛ روکنے سے بڑھ سکتی ہے۔",
+  "alertDiskFillingMemory": "میموری کم ہے: {system} نے پچھلے منٹ میں اس کا {size} اس ڈسک پر منتقل کیا۔ کام ختم کرنے سے جگہ واپس ملتی ہے؛ روکنے سے نہیں۔",
   "workPausedHolds": "موقوف؛ اس کی {size} میموری کام ختم ہونے تک مصروف رہتی ہے",
   "diskTitleCrashSymbols": "macOS کریش کی علامات",
   "diskWhatCrashSymbols": "فنکشنز کے نام جو macOS رکھتا ہے تاکہ کریش رپورٹس پڑھی جا سکیں۔ جب یہ ذخیرہ بھر جائے تو ہر نیا کریش اسے پورا کاپی کرتا ہے اور چند منٹ کے لیے ڈسک بھر سکتا ہے۔",
-  "diskCostCrashSymbols": "مستقل طور پر حذف ہوتا ہے۔ macOS کو جو چاہیے وہ دوبارہ بنا لیتا ہے؛ پرانی کریش رپورٹس فنکشنز کے ناموں کے بغیر رہ سکتی ہیں۔"
+  "diskCostCrashSymbols": "مستقل طور پر حذف ہوتا ہے۔ macOS کو جو چاہیے وہ دوبارہ بنا لیتا ہے؛ پرانی کریش رپورٹس فنکشنز کے ناموں کے بغیر رہ سکتی ہیں۔",
+  "cardDiskClearing": "ابھی بڑھ رہی ہے: macOS پرانی عارضی فائلیں ہٹا رہا ہے۔"
 }

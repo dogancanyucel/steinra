@@ -496,6 +496,8 @@
   "settingsGraphite": "Graphite (e lefifi)",
   "settingsGlass": "Glass (Apple)",
   "settingsAppearance": "Ponahalo",
+  "settingsGlassWindows": "Glass",
+  "settingsThemeNoteWindows": "Khalase e bontsha ka lerootho se ka mora fensetere ena. Graphite ya se pata.",
   "settingsThemeNote": "Fensetere ya {app}: Graphite ha e bonaletse mme e dula e le lefifi; Glass e sebedisa thepa e bonaletsang ya Apple mme e latela mokgwa wa lesedi kapa wa lefifi. Ponelopele ya bara ya menyu e dula e le Glass.",
   "settingsMenuBar": "Bara ya menyu",
   "settingsMenuBarNow": "Bara ya menyu jwale: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Diphetolelo tsa Unreal Engine tseo Epic Games Launcher e di kentseng, e nngwe le e nngwe e le mashome a di-GB.",
   "diskCostUnrealEngines": "Diprojeke tse entsweng ka phetolelo eo ha di sa bulehe ho fihlela Launcher e e kenya hape. App {app} e boetse e e tlosa lenaneng la Launcher.",
   "diskTitleDevCaches": "Di-cache tsa disebediswa tsa bahlahisi",
-  "diskWhatDevCaches": "Diphakeje le difaele tsa ho aha tseo Gradle, Cargo, Go, uv, diphakeje tsa Swift le Epic Games Launcher di di bolokang ho sebetsa kapele.",
+  "diskWhatDevCaches": "Diphakeje le difaele tsa ho aha tseo Gradle, Cargo, Go, uv, Simulator, diphakeje tsa Swift le Epic Games Launcher di di bolokang ho sebetsa kapele.",
   "diskCostDevCaches": "Sesebediswa ka seng se jarolla kapa se aha hape seo se se hlokang nakong e tlang; ha ho letho le kentsweng le senyehang.",
   "diskTitleLibraryCaches": "Di-cache tsa di-app tse ding",
   "diskWhatLibraryCaches": "Difaele tseo app ka nngwe e di bolokang foldareng ya yona ya cache ho qala le ho jarolla kapele — di-browser, mabenkele a dipapadi, dihlophisi tsa khoutu. Tsa Apple ka boyona ha di amehe.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "ho setse hoo e ka bang {time}",
   "jobEndUnknown": "qetello ha e so tsejwe",
   "jobThenAbout": "ebe hoo e ka bang {time}",
+  "jobStartsAbout": "e qala ka mora hoo e ka bang {time}",
   "jobsOtherNote": "ha ho puisano e qadileng tsena",
   "jobsIdleChats": "Dipuisano tse sa sebetseng: {names}",
   "firstPut": "Beha pele",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Disiki e tla tlala ka mora hoo e ka bang {time}",
   "alertDiskFillingWriter": "Lenaneo le ngolang haholo ke {program}: {size} motsotsong o fetileng.",
   "alertDiskFillingNobody": "Ha ho lenaneo le sebetsang jwale le ngotseng ho hokana, ka hoo ho emisa mesebetsi nakwana ho ka nna ha se emise. {system} ha e bontshe seo ditshebeletso tsa yona di se ngolang.",
+  "alertDiskFillingPageFile": "Mohopolo ha o a lekana: Windows e hodisitse faele ya yona ya maqephe disking ena ka {size} motsotsong o fetileng. Ho qeta mosebetsi ho e thibela ho hola ho feta; ho o emisa hanyane ha ho e thibele.",
+  "alertDiskFillingMemory": "Mohopolo ha o a lekana: {system} e isitse {size} ya wona disking ena motsotsong o fetileng. Ho qeta mosebetsi ho kgutlisa sebaka; ho o emisa hanyane ha ho se kgutlise.",
   "workPausedHolds": "e emisitswe; memori ya yona ya {size} e dula e sebediswa ho fihlela o qetile",
   "diskTitleCrashSymbols": "Matshwao a crash a macOS",
   "diskWhatCrashSymbols": "Mabitso a mesebetsi ya lenaneo ao macOS e a bolokang hore ditlaleho tsa crash di balehe. Ha polokelo ena e tletse, crash e nngwe le e nngwe e ntjha e e kopitsa kaofela mme e ka tlatsa disiki metsotso e mmalwa.",
-  "diskCostCrashSymbols": "E hlakolwa ka ho sa feleng. macOS e etsa hape seo e se hlokang; ditlaleho tsa kgale tsa crash di ka sala di se na mabitso a mesebetsi."
+  "diskCostCrashSymbols": "E hlakolwa ka ho sa feleng. macOS e etsa hape seo e se hlokang; ditlaleho tsa kgale tsa crash di ka sala di se na mabitso a mesebetsi.",
+  "cardDiskClearing": "E ntse e eketseha: macOS e hlakola difaele tsa kgale tsa nakwana."
 }

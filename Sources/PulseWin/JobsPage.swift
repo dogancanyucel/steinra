@@ -26,7 +26,7 @@ let demoJobsShown = DemoJobs.isOn(CommandLine.arguments)
 func symbolButton(_ p: Painter, _ glyph: String, right: Double, y: Double, enabled: Bool = true, draw: Bool) -> Box {
     let b = p.box(right - 26, y, 26, 26)
     if draw {
-        p.canvas.fillCut(b, cut: Rog.smallCut * p.k, Ink.white) { _ in enabled ? 0.08 : 0.03 }
+        p.canvas.fillRounded(b, radius: min(b.w, b.h) / 2, Ink.white, alpha: enabled ? 0.08 : 0.03)
         drawText(p.context, glyph, p.f(10, FW_NORMAL, Face.icons), b, DT_CENTER | DT_VCENTER, enabled ? Ink.white : 0x5A_5A5A)
     }
     return b
@@ -39,18 +39,18 @@ func drawJobs(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     let pad = 24.0, inner = width - 2 * pad
     var y = pad
     p.pageTitle(RailPage.jobs.title, p.box(pad, y, inner, 34))
-    y += 38 + Painter.titleSlash
-    y += p.wrapped(t(.jobsSubtitleWindows), x: pad, y: y, w: inner, 12, FW_NORMAL, Ink.dim) + 18
+    y += 38
+    y += p.wrapped(t(.jobsSubtitleWindows), x: pad, y: y, w: inner, 12, FW_NORMAL, Graphite.dim) + 18
 
     let demo = demoJobsShown, sample = jobsSample, now = Date()
     let (cards, times) = demo ? DemoJobs.page(now: now) : sample.map { ($0.cards, $0.times) } ?? readCards(now: now)
     let made = demo || sample != nil, isRead = made || jobItems != nil
     let numbers = JobTileWords(cards, times: times, jobsRead: isRead, gateRead: made || gateState != nil)
     func tile(_ value: String?, _ label: StringKey, _ colour: UInt32, isNone: Bool) -> (String, String, UInt32) {
-        (value ?? "\u{2014}", t(label), value == nil || isNone ? Ink.dim : colour)
+        (value ?? "\u{2014}", t(label), value == nil || isNone ? Graphite.dim : colour)
     }
-    y += p.tiles([tile(numbers.running, .jobsTileRunning, Rog.charge, isNone: cards.running == 0), tile(numbers.waiting, .orderWaiting, Ink.amber, isNone: cards.waiting == 0),
-                  tile(numbers.paused, .workPaused, Ink.red, isNone: cards.paused == 0), tile(numbers.free, .jobsPCFreeInWindows, Rog.warm, isNone: false)],
+    y += p.tiles([tile(numbers.running, .jobsTileRunning, Graphite.accent, isNone: cards.running == 0), tile(numbers.waiting, .orderWaiting, Ink.amber, isNone: cards.waiting == 0),
+                  tile(numbers.paused, .workPaused, Ink.red, isNone: cards.paused == 0), tile(numbers.free, .jobsPCFreeInWindows, Graphite.accent, isNone: false)],
                  x: pad, y: y, w: inner, parts: &parts) + 18
 
     if !demo, let fillingWords { y = drawFillingBand(p, fillingWords, x: pad, y: y, w: inner, parts: &parts) }
@@ -152,23 +152,23 @@ func drawOrderCard(_ p: Painter, x: Double, y: Double, w: Double, parts: inout [
         let state = t(runs ? .orderRunning : .orderWaiting), why = reasons[i], beside = underH[i] == 0
         if let why, beside {
             let whyW = p.width(why, 12, FW_NORMAL) + 4
-            if visible { p.text(why, p.box(right - whyW, rowY, whyW, rowH), 12, FW_NORMAL, Ink.dim) }
+            if visible { p.text(why, p.box(right - whyW, rowY, whyW, rowH), 12, FW_NORMAL, Graphite.dim) }
             right -= whyW + 8
         }
-        right = chip(p, state, right: right, y: rowY + (rowH - 22) / 2, runs ? Rog.charge : Ink.amber, draw: visible) - 8
+        right = chip(p, state, right: right, y: rowY + (rowH - 22) / 2, runs ? Graphite.accent : Ink.amber, draw: visible) - 8
         if visible {
-            p.text(numberText(i + 1), p.box(x + 14, rowY, 20, rowH), 13, FW_BOLD, i == 0 ? Rog.accent : Ink.dim)
+            p.text(numberText(i + 1), p.box(x + 14, rowY, 20, rowH), 13, FW_BOLD, i == 0 ? Graphite.accent : Graphite.dim)
             p.text(shown, p.box(x + 40, rowY, right - x - 40, rowH), 13, i == 0 ? FW_SEMIBOLD : FW_NORMAL, Ink.white)
         }
         let said = [numberText(i + 1), shown, state, why].compactMap { $0 }.joined(separator: ", ")
         parts.append(Drawn(box: p.box(x, rowY, right - x, rowH), target: .orderEntry(place)) { said })
         rowY += rowH
         if let why, !beside {
-            if shows { p.wrapped(why, x: x + 40, y: rowY - 4, w: w - 54, 12, FW_NORMAL, Ink.dim) }
+            if shows { p.wrapped(why, x: x + 40, y: rowY - 4, w: w - 54, 12, FW_NORMAL, Graphite.dim) }
             rowY += underH[i]
         }
     }
-    if shows { p.wrapped(note, x: x + 14, y: rowY + 6, w: w - 28, 11, FW_NORMAL, Ink.dim) }
+    if shows { p.wrapped(note, x: x + 14, y: rowY + 6, w: w - 28, 11, FW_NORMAL, Graphite.dim) }
     return y + h
 }
 
@@ -194,13 +194,13 @@ func drawSwitchCard(_ p: Painter, x: Double, y: Double, w: Double, on: Bool, tit
         p.card(b)
         let tick = p.box(x + 14, y + 15, 18, 18)
         if on {
-            p.canvas.fillCut(tick, cut: 4 * p.k, Rog.accent) { _ in 0.9 }
+            p.canvas.fillRounded(tick, radius: Graphite.tick * p.k, Graphite.accent, alpha: 0.9)
             drawText(p.context, "\u{E73E}", p.f(12, FW_NORMAL, Face.icons), tick, DT_CENTER | DT_VCENTER, 0x000000)
         } else {
-            p.canvas.strokeCut(tick, cut: 4 * p.k, Ink.white, alpha: 0.45, lineWidth: 1.5 * p.k)
+            p.canvas.strokeRounded(tick, radius: Graphite.tick * p.k, Ink.white, alpha: 0.45, lineWidth: 1.5 * p.k)
         }
         drawWrapped(p.context, title, p.f(13, FW_SEMIBOLD), p.box(x + 46, y + 14, w - 60, titleH), Ink.white)
-        p.wrapped(note, x: x + 46, y: y + 14 + titleH + 4, w: w - 60, 11, FW_NORMAL, Ink.dim)
+        p.wrapped(note, x: x + 46, y: y + 14 + titleH + 4, w: w - 60, 11, FW_NORMAL, Graphite.dim)
     }
     parts.append(Drawn(box: b, target: target) {
         [title, t(on ? .commonSelected : .commonNotSelected), note].joined(separator: ", ")

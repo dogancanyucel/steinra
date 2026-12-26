@@ -496,6 +496,8 @@
   "settingsGraphite": "Graphite (dark)",
   "settingsGlass": "Glass (Apple)",
   "settingsAppearance": "Appearance",
+  "settingsGlassWindows": "Glass",
+  "settingsThemeNoteWindows": "Glass lets what is behind this window show through, blurred. Graphite hides it.",
   "settingsThemeNote": "The {app} window: Graphite is opaque and always dark; Glass uses Apple's translucent material and follows light or dark mode. The menu bar preview is always Glass.",
   "settingsMenuBar": "Menu bar",
   "settingsMenuBarNow": "Menu bar now: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Unreal Engine versions the Epic Games Launcher installed, each tens of GB.",
   "diskCostUnrealEngines": "Projects made with that version no longer open until the Launcher installs it again. {app} also takes it off the Launcher's list.",
   "diskTitleDevCaches": "Developer tool caches",
-  "diskWhatDevCaches": "Packages and build files that Gradle, Cargo, Go, uv, Swift packages and the Epic Games Launcher keep to work faster.",
+  "diskWhatDevCaches": "Packages and build files that Gradle, Cargo, Go, uv, Simulator, Swift packages and the Epic Games Launcher keep to work faster.",
   "diskCostDevCaches": "Each tool downloads or builds again what it needs next time; nothing installed breaks.",
   "diskTitleLibraryCaches": "Other apps' caches",
   "diskWhatLibraryCaches": "Files each app keeps in its own cache folder to start and load faster — browsers, game stores, code editors. Apple's own are left alone.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "about {time} left",
   "jobEndUnknown": "end not known yet",
   "jobThenAbout": "then about {time}",
+  "jobStartsAbout": "starts in about {time}",
   "jobsOtherNote": "no chat started these",
   "jobsIdleChats": "Idle chats: {names}",
   "firstPut": "Put first",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Disk full in about {time}",
   "alertDiskFillingWriter": "{program} writes the most: {size} in the last minute.",
   "alertDiskFillingNobody": "No program running now wrote that much, so pausing jobs may not stop it. {system} does not show what its own services write.",
+  "alertDiskFillingPageFile": "Memory is short: Windows made its page file on this disk {size} larger in the last minute. Ending a job keeps it from growing further; pausing one does not.",
+  "alertDiskFillingMemory": "Memory is short: {system} moved {size} of it to this disk in the last minute. Ending a job gives the room back; pausing one does not.",
   "workPausedHolds": "paused; its {size} of memory stays taken until it ends",
   "diskTitleCrashSymbols": "macOS crash symbols",
   "diskWhatCrashSymbols": "The function names macOS keeps so that crash reports can be read. When this store is full, each new crash copies all of it and can fill the disk for some minutes.",
-  "diskCostCrashSymbols": "Deleted for good. macOS makes what it needs again; old crash reports may stay without function names."
+  "diskCostCrashSymbols": "Deleted for good. macOS makes what it needs again; old crash reports may stay without function names.",
+  "cardDiskClearing": "Still rising: macOS is clearing old temporary files."
 }

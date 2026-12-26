@@ -496,6 +496,8 @@
   "settingsGraphite": "Grafiit (tume)",
   "settingsGlass": "Klaas (Apple)",
   "settingsAppearance": "Välimus",
+  "settingsGlassWindows": "Klaas",
+  "settingsThemeNoteWindows": "Klaas laseb selle akna taga oleval hägusalt läbi paista. Grafiit peidab selle.",
   "settingsThemeNote": "Rakenduse {app} aken: Grafiit on läbipaistmatu ja alati tume; Klaas kasutab Apple'i poolläbipaistvat materjali ning järgib heledat või tumedat režiimi. Menüüriba eelvaade on alati Klaas.",
   "settingsMenuBar": "Menüüriba",
   "settingsMenuBarNow": "Menüüriba praegu: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Unreal Engine'i versioonid, mille Epic Games Launcher paigaldas, igaüks kümneid GB.",
   "diskCostUnrealEngines": "Selle versiooniga tehtud projektid ei avane enne, kui Launcher selle uuesti paigaldab. {app} eemaldab selle ka Launcheri loendist.",
   "diskTitleDevCaches": "Arendustööriistade vahemälud",
-  "diskWhatDevCaches": "Paketid ja ehitusfailid, mida Gradle, Cargo, Go, uv, Swifti paketid ja Epic Games Launcher kiiremaks tööks hoiavad.",
+  "diskWhatDevCaches": "Paketid ja ehitusfailid, mida Gradle, Cargo, Go, uv, Simulator, Swifti paketid ja Epic Games Launcher kiiremaks tööks hoiavad.",
   "diskCostDevCaches": "Iga tööriist laadib või ehitab järgmisel korral vajaliku uuesti; midagi installitut ei purune.",
   "diskTitleLibraryCaches": "Teiste rakenduste vahemälud",
   "diskWhatLibraryCaches": "Failid, mida iga rakendus hoiab oma vahemälukaustas, et kiiremini käivituda ja laadida — brauserid, mängupoed, koodiredaktorid. Apple'i enda omasid ei puudutata.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "jäänud umbes {time}",
   "jobEndUnknown": "lõpp pole veel teada",
   "jobThenAbout": "seejärel umbes {time}",
+  "jobStartsAbout": "algab umbes {time} pärast",
   "jobsOtherNote": "neid ei käivitanud ükski vestlus",
   "jobsIdleChats": "Jõude vestlused: {names}",
   "firstPut": "Sea esimeseks",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Ketas saab täis umbes {time} pärast",
   "alertDiskFillingWriter": "Kõige rohkem kirjutab {program}: viimase minutiga {size}.",
   "alertDiskFillingNobody": "Ükski praegu töötav programm pole nii palju kirjutanud, seega ei pruugi tööde peatamine aidata. {system} ei näita, mida selle enda teenused kirjutavad.",
+  "alertDiskFillingPageFile": "Mälu on vähe: Windows suurendas viimase minuti jooksul selle ketta saalefaili {size} võrra. Töö lõpetamine hoiab ära selle edasise kasvu, peatamine mitte.",
+  "alertDiskFillingMemory": "Mälu on vähe: {system} viis viimase minuti jooksul sellest {size} sellele kettale. Töö lõpetamine annab ruumi tagasi, peatamine mitte.",
   "workPausedHolds": "peatatud; mälu {size} jääb hõivatuks, kuni töö lõpeb",
   "diskTitleCrashSymbols": "macOS-i krahhisümbolid",
   "diskWhatCrashSymbols": "Funktsioonide nimed, mida macOS hoiab, et krahhiaruandeid saaks lugeda. Kui see hoidla on täis, kopeerib iga uus krahh selle tervenisti ja võib ketta mõneks minutiks täita.",
-  "diskCostCrashSymbols": "Kustutatakse jäädavalt. macOS loob vajaliku uuesti; vanad krahhiaruanded võivad jääda funktsiooninimedeta."
+  "diskCostCrashSymbols": "Kustutatakse jäädavalt. macOS loob vajaliku uuesti; vanad krahhiaruanded võivad jääda funktsiooninimedeta.",
+  "cardDiskClearing": "Kasvab veel: macOS kustutab vanu ajutisi faile."
 }

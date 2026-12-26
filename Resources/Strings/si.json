@@ -496,6 +496,8 @@
   "settingsGraphite": "Graphite (අඳුරු)",
   "settingsGlass": "Glass (Apple)",
   "settingsAppearance": "පෙනුම",
+  "settingsGlassWindows": "Glass",
+  "settingsThemeNoteWindows": "වීදුරුව මෙම කවුළුව පිටුපස ඇති දේ බොඳව පෙන්වයි. ග්‍රැෆයිට් එය සඟවයි.",
   "settingsThemeNote": "{app} කවුළුව: Graphite පාරාන්ධ වන අතර සැමවිටම අඳුරුය; Glass, Apple හි පාරභාසක ද්‍රව්‍යය භාවිත කර ආලෝක හෝ අඳුරු ප්‍රකාරය අනුගමනය කරයි. මෙනු තීරු පෙරදසුන සැමවිටම Glass වේ.",
   "settingsMenuBar": "මෙනු තීරුව",
   "settingsMenuBarNow": "දැන් මෙනු තීරුව: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Epic Games Launcher ස්ථාපනය කළ Unreal Engine අනුවාද, එක් එකක් GB දස ගණනක්.",
   "diskCostUnrealEngines": "එම අනුවාදයෙන් සාදන ලද ව්‍යාපෘති Launcher එය නැවත ස්ථාපනය කරන තුරු විවෘත නොවේ. යෙදුම {app} එය Launcher ලැයිස්තුවෙන් ද ඉවත් කරයි.",
   "diskTitleDevCaches": "සංවර්ධක මෙවලම් හැඹිලි",
-  "diskWhatDevCaches": "වේගයෙන් වැඩ කිරීමට Gradle, Cargo, Go, uv, Swift පැකේජ සහ Epic Games Launcher තබා ගන්නා පැකේජ සහ build ගොනු.",
+  "diskWhatDevCaches": "වේගයෙන් වැඩ කිරීමට Gradle, Cargo, Go, uv, Simulator, Swift පැකේජ සහ Epic Games Launcher තබා ගන්නා පැකේජ සහ build ගොනු.",
   "diskCostDevCaches": "ඊළඟ වතාවේ සෑම මෙවලමක්ම අවශ්‍ය දේ නැවත බාගත කරයි හෝ build කරයි; ස්ථාපිත කිසිවක් කැඩෙන්නේ නැත.",
   "diskTitleLibraryCaches": "වෙනත් යෙදුම්වල හැඹිලි",
   "diskWhatLibraryCaches": "වේගයෙන් ආරම්භ වීමට සහ පූරණය වීමට සෑම යෙදුමක්ම තම හැඹිලි ෆෝල්ඩරයේ තබා ගන්නා ගොනු — බ්‍රව්සර, ක්‍රීඩා වෙළඳසැල්, කේත සංස්කාරක. Apple සතු හැඹිලි ස්පර්ශ නොකෙරේ.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "ආසන්න වශයෙන් {time} ඉතිරියි",
   "jobEndUnknown": "අවසානය තවම නොදනී",
   "jobThenAbout": "ඉන්පසු ආසන්න වශයෙන් {time}",
+  "jobStartsAbout": "{time} පමණකින් ආරම්භ වේ",
   "jobsOtherNote": "මේවා කිසිදු චැට් එකක් ආරම්භ කළේ නැත",
   "jobsIdleChats": "අක්‍රිය චැට්: {names}",
   "firstPut": "පළමුව තබන්න",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "තැටිය {time} පමණකින් පිරේ",
   "alertDiskFillingWriter": "වැඩියෙන්ම ලියන්නේ {program}: පසුගිය මිනිත්තුවේ {size}.",
   "alertDiskFillingNobody": "දැන් ක්‍රියාත්මක වන කිසිදු වැඩසටහනක් එතරම් ලියා නැත, එබැවින් කාර්යයන් විරාම කිරීමෙන් එය නොනැවතිය හැක. {system} එහිම සේවාවන් ලියන දේ පෙන්වන්නේ නැත.",
+  "alertDiskFillingPageFile": "මතකය මදි: Windows පසුගිය මිනිත්තුවේ මෙම තැටියේ ඇති එහි පිටුකරණ ගොනුව {size} කින් විශාල කළා. කාර්යයක් අවසන් කිරීමෙන් එය තවත් වැඩීම වැළකේ; විරාම කිරීමෙන් නොවැළකේ.",
+  "alertDiskFillingMemory": "මතකය මදි: {system} පසුගිය මිනිත්තුවේ එයින් {size} මෙම තැටියට ගෙන ගියා. කාර්යයක් අවසන් කිරීමෙන් ඉඩ ආපසු ලැබේ; විරාම කිරීමෙන් නොලැබේ.",
   "workPausedHolds": "විරාම කළ; අවසන් වන තුරු එහි {size} මතකය භාවිතයේම පවතී",
   "diskTitleCrashSymbols": "macOS බිඳවැටීම් සංකේත",
   "diskWhatCrashSymbols": "බිඳවැටීම් වාර්තා කියවිය හැකි වන පරිදි macOS තබා ගන්නා ශ්‍රිත නම්. මෙම ගබඩාව පිරුණු විට, සෑම නව බිඳවැටීමක්ම එය සම්පූර්ණයෙන් පිටපත් කරන අතර මිනිත්තු කිහිපයකට තැටිය පිරවිය හැක.",
-  "diskCostCrashSymbols": "සදහටම මකා දැමේ. macOS තමාට අවශ්‍ය දේ නැවත සාදයි; පැරණි බිඳවැටීම් වාර්තා ශ්‍රිත නම් නොමැතිව පැවතිය හැක."
+  "diskCostCrashSymbols": "සදහටම මකා දැමේ. macOS තමාට අවශ්‍ය දේ නැවත සාදයි; පැරණි බිඳවැටීම් වාර්තා ශ්‍රිත නම් නොමැතිව පැවතිය හැක.",
+  "cardDiskClearing": "තවමත් වැඩි වේ: macOS පැරණි තාවකාලික ගොනු මකමින් සිටී."
 }

@@ -14,8 +14,6 @@ public struct WinDiskWriters: Sendable, Equatable {
         }
     }
 
-    /// Kept half a minute apart, and compared with once this old: over two seconds one burst is everything.
-    static let apart: TimeInterval = 30, least: TimeInterval = 10
     /// How near what one wrote and another read must lie to be the same bytes; the app's were 0.3 % apart.
     static let same = 0.01
 
@@ -24,18 +22,16 @@ public struct WinDiskWriters: Sendable, Equatable {
 
     /// The list as it was read then, by whoever read it: the minute's walk, or a look while the disk fills up.
     public mutating func take(_ list: [WinProcess], at now: Date) {
-        guard !(looks.last?.at.isWithin(Self.apart, of: now) ?? false) else { return }
-        // One that lies ahead: the clock was set back.
-        looks = looks.filter { $0.at < now }.suffix(1) + [Look(list, at: now)]
+        looks = EarlierLooks.with(looks, at: now, time: \.at) { Look(list, at: now) }
     }
 
     /// - owner: the chat each of these works for, by pid.
     public func biggest(_ list: [WinProcess], now: Date, filling: DiskFall.Filling, owner: ([Int32]) -> [Int32: String]) -> DiskWriter? {
-        guard let before = looks.last(where: { now.timeIntervalSince($0.at) >= Self.least }) ?? looks.first else { return nil }
+        guard let (before, older) = EarlierLooks.pair(looks, now: now, time: \.at) else { return nil }
         let piped = Self.piped(list, since: before)
         func judged(without: Set<JobKey>) -> DiskWriter? {
             let rows = list.map { Self.row($0, written: without.contains(JobKey(pid: $0.pid, started: $0.started)) ? 0 : $0.written) }
-            return DiskWriters.biggest(rows, before: before.written, older: looks.first { $0.at < before.at }?.written, now: now, filling: filling, name: { WinWork.displayName($0.path) }, owner: owner)
+            return DiskWriters.biggest(rows, before: before.written, older: older?.written, now: now, filling: filling, name: { WinWork.displayName($0.path) }, owner: owner)
         }
         let said = judged(without: piped)
         // Files read again at once look like a pipe. "No program wrote that much" is said only where that holds with every one of them counted; else nobody can say.

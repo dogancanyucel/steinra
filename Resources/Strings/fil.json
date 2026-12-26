@@ -496,6 +496,8 @@
   "settingsGraphite": "Graphite (madilim)",
   "settingsGlass": "Salamin (Apple)",
   "settingsAppearance": "Hitsura",
+  "settingsGlassWindows": "Salamin",
+  "settingsThemeNoteWindows": "Ipinapakita ng Salamin nang malabo ang nasa likod ng window na ito. Itinatago ito ng Graphite.",
   "settingsThemeNote": "Ang window ng {app}: malabo at laging madilim ang Graphite; ginagamit ng Salamin ang translucent na materyal ng Apple at sumusunod sa light o dark mode. Laging Salamin ang preview ng menu bar.",
   "settingsMenuBar": "Menu bar",
   "settingsMenuBarNow": "Menu bar ngayon: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Mga bersyon ng Unreal Engine na in-install ng Epic Games Launcher, bawat isa ay ilang sampung GB.",
   "diskCostUnrealEngines": "Hindi na magbubukas ang mga proyektong ginawa sa bersyong iyon hangga't hindi ito muling ini-install ng Launcher. Inaalis din ito ng {app} sa listahan ng Launcher.",
   "diskTitleDevCaches": "Mga cache ng developer tool",
-  "diskWhatDevCaches": "Mga package at build file na itinatago ng Gradle, Cargo, Go, uv, mga Swift package at ng Epic Games Launcher para mas mabilis gumana.",
+  "diskWhatDevCaches": "Mga package at build file na itinatago ng Gradle, Cargo, Go, uv, Simulator, mga Swift package at ng Epic Games Launcher para mas mabilis gumana.",
   "diskCostDevCaches": "Sa susunod, muling dina-download o binubuo ng bawat tool ang kailangan nito; walang masisira sa mga naka-install.",
   "diskTitleLibraryCaches": "Mga cache ng iba pang app",
   "diskWhatLibraryCaches": "Mga file na itinatago ng bawat app sa sarili nitong cache folder para mas mabilis magsimula at mag-load — mga browser, game store, code editor. Hindi ginagalaw ang sa Apple mismo.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "mga {time} pa",
   "jobEndUnknown": "hindi pa alam kung kailan matatapos",
   "jobThenAbout": "pagkatapos, mga {time}",
+  "jobStartsAbout": "magsisimula sa loob ng mga {time}",
   "jobsOtherNote": "walang chat na nagsimula nito",
   "jobsIdleChats": "Mga chat na walang ginagawa: {names}",
   "firstPut": "Unahin",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Mapupuno ang disk sa loob ng mga {time}",
   "alertDiskFillingWriter": "Ang {program} ang pinakamaraming isinusulat: {size} sa huling minuto.",
   "alertDiskFillingNobody": "Walang programang tumatakbo ngayon ang nagsulat nang ganoon karami, kaya baka hindi ito mapahinto ng pag-pause ng mga trabaho. Hindi ipinapakita ng {system} kung ano ang isinusulat ng sarili nitong mga serbisyo.",
+  "alertDiskFillingPageFile": "Kulang ang memorya: pinalaki ng Windows nang {size} ang file ng paging nito sa disk na ito sa huling minuto. Pinipigilan ng pagtatapos ng trabaho ang lalo pang paglaki nito; hindi ng pag-pause.",
+  "alertDiskFillingMemory": "Kulang ang memorya: inilipat ng {system} ang {size} nito sa disk na ito sa huling minuto. Ibinabalik ng pagtatapos ng trabaho ang espasyo; hindi ng pag-pause.",
   "workPausedHolds": "naka-pause; nananatiling gamit ang {size} na memorya nito hanggang matapos",
   "diskTitleCrashSymbols": "Mga simbolo ng crash ng macOS",
   "diskWhatCrashSymbols": "Ang mga pangalan ng function na itinatago ng macOS para mabasa ang mga crash report. Kapag puno na ang imbakang ito, kinokopya ng bawat bagong crash ang lahat ng laman nito at maaaring mapuno ang disk nang ilang minuto.",
-  "diskCostCrashSymbols": "Permanenteng buburahin. Ginagawa ulit ng macOS ang kailangan nito; maaaring manatiling walang pangalan ng function ang mga lumang crash report."
+  "diskCostCrashSymbols": "Permanenteng buburahin. Ginagawa ulit ng macOS ang kailangan nito; maaaring manatiling walang pangalan ng function ang mga lumang crash report.",
+  "cardDiskClearing": "Tumataas pa: binubura ng macOS ang mga lumang pansamantalang file."
 }

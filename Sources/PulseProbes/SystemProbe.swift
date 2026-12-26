@@ -114,6 +114,19 @@ public final class SystemProbe {
         return Disk(free: UInt64(s.f_bavail) * UInt64(s.f_bsize), total: UInt64(s.f_blocks) * UInt64(s.f_bsize))
     }
 
+    /// Whether macOS still clears old files after the restart (T311): one `stat`, no root.
+    public func isClearing(folder: String = RestartClearing.folder, started: Date? = SystemProbe.started, now: Date) -> Bool {
+        var s = stat()
+        return RestartClearing.isOn(links: lstat(folder, &s) == 0 ? Int(s.st_nlink) : nil, started: started, now: now)
+    }
+
+    /// When this Mac was started. Asked anew each time: macOS moves it when the clock is set.
+    public static var started: Date? {
+        var time = timeval(), size = MemoryLayout<timeval>.size
+        guard sysctlbyname("kern.boottime", &time, &size, nil, 0) == 0, time.tv_sec > 0 else { return nil }  // not words: a kernel value's name
+        return Date(timeIntervalSince1970: Double(time.tv_sec))
+    }
+
     /// Free for important use as macOS answered it; nil where it does not say, which it does with a 0 (a sandboxed shell, 2026-12-15).
     /// Taken as read, that 0 rang "Startup disk is 0% free" at once (T206).
     static func importantFree(_ said: Int64?) -> UInt64? { said.flatMap { $0 > 0 ? UInt64($0) : nil } }

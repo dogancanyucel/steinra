@@ -207,8 +207,9 @@ final class Monitor {
 
     private func evaluateAlerts(_ s: Sample) {
         guard alertsReady else { return }
-        let input = AlertInput(pressure: s.memory?.pressure ?? .unknown, diskFree: s.disk?.free, diskTotal: s.disk?.total,
+        var input = AlertInput(pressure: s.memory?.pressure ?? .unknown, diskFree: s.disk?.free, diskTotal: s.disk?.total,
                                job: s.job, biggestGroup: biggestGroup, filling: s.filling, writer: s.writer)
+        input.isClearing = s.isClearing
         for a in engine.evaluate(input, now: s.time) { deliver(a) }
         for a in LeakWatch.toRing(s.leaks ?? [], rung: rungLeaks, now: s.time) {
             rungLeaks.insert(a.key)

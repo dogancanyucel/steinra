@@ -8,19 +8,19 @@ import TestSupport
 
 /// T149: a job left behind by its session and a login item both have launchd as parent.
 @Suite(.serialized) struct LaunchdProbeTests {
-    /// A `tail` whose shell ended, so launchd is its parent, as after `nohup x &` in a session that closed.
+    /// A quiet program whose shell ended, so launchd is its parent, as after `nohup x &` in a session that closed.
     /// - detached: in a login session of its own (perl's setsid), as `render-run.sh` starts its jobs.
     static func orphan(detached: Bool) throws -> Int32 {
         let shell = Process(), out = Pipe()
         shell.executableURL = URL(fileURLWithPath: "/bin/sh")
-        let job = detached ? "perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' /usr/bin/tail -f /dev/null" : "/usr/bin/tail -f /dev/null"
+        let job = detached ? "perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' /bin/wait4path /no-such-path" : "/bin/wait4path /no-such-path"
         shell.arguments = ["-c", "\(job) >/dev/null 2>&1 </dev/null & echo $!"]
         shell.standardOutput = out
         try shell.run()
         let text = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         Subprocess.waitForExit(shell, seconds: 60)
         let pid = try #require(Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)))
-        soon { ProcessProbe.parent(pid) == 1 && ProcessProbe.path(pid) == "/usr/bin/tail" }
+        soon { ProcessProbe.parent(pid) == 1 && ProcessProbe.path(pid) == "/bin/wait4path" }
         return pid
     }
 
@@ -44,7 +44,7 @@ import TestSupport
         let work = ActiveWork.find(rows, previous: [:], interval: 0, myUID: getuid(), now: Date().addingTimeInterval(60),
                                    underLaunchd: LaunchdProbe.shared.says, cwd: { _ in nil }, arguments: ProcessProbe.arguments)
         let job = try #require(work.first { $0.pid == pid })
-        #expect(job.isLeftBehind && job.name == "tail" && job.kind == .command)
+        #expect(job.isLeftBehind && job.name == "wait4path" && job.kind == .command)
     }
 
     /// T206: a daemon's state was guessed from the processes: "daemon" for most of them, and a bash launchd had started made another job

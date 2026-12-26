@@ -496,6 +496,8 @@
   "settingsGraphite": "Graphite (gbara ọchịchịrị)",
   "settingsGlass": "Iko (Apple)",
   "settingsAppearance": "Ọdịdị",
+  "settingsGlassWindows": "Iko",
+  "settingsThemeNoteWindows": "Iko na-egosi ihe dị n’azụ windo a n’ụzọ na-edoghị anya. Graphite na-ezo ya.",
   "settingsThemeNote": "Windo {app}: Graphite anaghị egosi ihe dị n'azụ ya ma na-agba ọchịchịrị mgbe niile; Iko na-eji ihe Apple na-egosi ọkara ma na-eso ọnọdụ ìhè ma ọ bụ ọchịchịrị. Nlele mbụ nke menu bar bụ Iko mgbe niile.",
   "settingsMenuBar": "Menu bar",
   "settingsMenuBarNow": "Menu bar ugbu a: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Ụdị Unreal Engine nke Epic Games Launcher tinyere, nke ọ bụla ọtụtụ iri GB.",
   "diskCostUnrealEngines": "Ọrụ e ji ụdị ahụ mee agaghị emeghe ruo mgbe Launcher tinyere ya ọzọ. {app} na-ewepụkwa ya na ndepụta Launcher.",
   "diskTitleDevCaches": "Cache nke ngwaọrụ ndị mmepe",
-  "diskWhatDevCaches": "Ngwugwu na faịlụ nrụpụta nke Gradle, Cargo, Go, uv, ngwugwu Swift na Epic Games Launcher na-edebe iji rụọ ọrụ ngwa ngwa.",
+  "diskWhatDevCaches": "Ngwugwu na faịlụ nrụpụta nke Gradle, Cargo, Go, uv, Simulator, ngwugwu Swift na Epic Games Launcher na-edebe iji rụọ ọrụ ngwa ngwa.",
   "diskCostDevCaches": "Ngwaọrụ ọ bụla ga-ebudata ma ọ bụ wughachi ihe ọ chọrọ n'oge ọzọ; ihe etinyere agaghị emebi.",
   "diskTitleLibraryCaches": "Cache nke ngwa ndị ọzọ",
   "diskWhatLibraryCaches": "Faịlụ nke ngwa ọ bụla na-edebe na folda cache nke ya iji malite ma bubata ngwa ngwa — ihe nchọgharị, ụlọ ahịa egwuregwu, ndị nchịkọta koodu. A naghị emetụ nke Apple n'onwe ya aka.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "ihe dị ka {time} fọdụrụ",
   "jobEndUnknown": "amaghị mgbe ọ ga-agwụ",
   "jobThenAbout": "mgbe ahụ ihe dị ka {time}",
+  "jobStartsAbout": "ga-amalite n’ihe dịka {time}",
   "jobsOtherNote": "ọ nweghị mkparịta ụka malitere ndị a",
   "jobsIdleChats": "Mkparịta ụka na-anaghị arụ ọrụ: {names}",
   "firstPut": "Buru ụzọ",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Diski ga-eju n'ihe dị ka {time}",
   "alertDiskFillingWriter": "{program} na-ede karịa: {size} n'ime nkeji gara aga.",
   "alertDiskFillingNobody": "Ọ nweghị mmemme na-agba ugbu a dere ihe ruru otu ahụ, ya mere ịkwụsịtụ ọrụ nwere ike ọ gaghị akwụsị ya. {system} anaghị egosi ihe ọrụ nke ya na-ede.",
+  "alertDiskFillingPageFile": "Ebe nchekwa adịghị ezu: Windows mere ka faịlụ peeji ya na diski a buo ibu karịa site na {size} n’ime nkeji ikpeazụ. Imecha ọrụ na-egbochi ya ito ọzọ; ịkwụsịtụ ya anaghị egbochi.",
+  "alertDiskFillingMemory": "Ebe nchekwa adịghị ezu: {system} bugara {size} ya na diski a n’ime nkeji ikpeazụ. Imecha ọrụ na-enyeghachi ohere; ịkwụsịtụ ya anaghị enye.",
   "workPausedHolds": "kwụsịtụrụ; ebe nchekwa ya {size} ka nọ n'aka ya ruo mgbe ọ gwụchara",
   "diskTitleCrashSymbols": "Akara ọdịda macOS",
   "diskWhatCrashSymbols": "Aha ọrụ mmemme macOS na-edebe ka e nwee ike ịgụ akụkọ ọdịda. Mgbe ebe nchekwa a juru, ọdịda ọhụrụ ọ bụla na-edepụtaghachi ya niile ma nwee ike imeju diski ruo nkeji ole na ole.",
-  "diskCostCrashSymbols": "A na-ehichapụ ya kpamkpam. macOS na-emeghachi ihe ọ chọrọ; akụkọ ọdịda ochie nwere ike ịnọ na-enweghị aha ọrụ."
+  "diskCostCrashSymbols": "A na-ehichapụ ya kpamkpam. macOS na-emeghachi ihe ọ chọrọ; akụkọ ọdịda ochie nwere ike ịnọ na-enweghị aha ọrụ.",
+  "cardDiskClearing": "Ọ ka na-arị elu: macOS na-ehichapụ faịlụ nwa oge ochie."
 }

@@ -496,6 +496,8 @@
   "settingsGraphite": "Graphite (pōuliuli)",
   "settingsGlass": "Aniani (Apple)",
   "settingsAppearance": "Helehelena",
+  "settingsGlassWindows": "Aniani",
+  "settingsThemeNoteWindows": "Hōʻike pōwehiwehi ke aniani i ka mea ma hope o kēia puka makani. Hūnā ka graphite iā ia.",
   "settingsThemeNote": "Ka puka aniani o {app}: ʻaʻole ʻike ʻia ka mea ma hope o Graphite a pōuliuli mau ia; hoʻohana ʻo Aniani i ka mea hoʻoheheʻe a Apple a hahai i ke ʻano mālamalama a pōuliuli paha. He Aniani mau ka hiʻohiʻona o ka pahu papa kuhikuhi.",
   "settingsMenuBar": "Pahu papa kuhikuhi",
   "settingsMenuBarNow": "Ka pahu papa kuhikuhi i kēia manawa: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Nā mana Unreal Engine a Epic Games Launcher i hoʻokomo ai, he mau ʻumi GB kēlā me kēia.",
   "diskCostUnrealEngines": "ʻAʻole e wehe ana nā papahana i hana ʻia me ia mana a hoʻokomo hou ka Launcher iā ia. Lawe pū ʻo {app} iā ia mai ka papa inoa o ka Launcher.",
   "diskTitleDevCaches": "Nā waihona pōkole o nā mea hana polokalamu",
-  "diskWhatDevCaches": "Nā pūʻolo a me nā faila kūkulu a Gradle, Cargo, Go, uv, nā pūʻolo Swift a me Epic Games Launcher e mālama ai e hana wikiwiki ai.",
+  "diskWhatDevCaches": "Nā pūʻolo a me nā faila kūkulu a Gradle, Cargo, Go, uv, Simulator, nā pūʻolo Swift a me Epic Games Launcher e mālama ai e hana wikiwiki ai.",
   "diskCostDevCaches": "Hoʻoiho a kūkulu hou kēlā me kēia mea hana i kāna mea e pono ai i ka manawa aʻe; ʻaʻohe mea i hoʻokomo ʻia e haki.",
   "diskTitleLibraryCaches": "Nā waihona pōkole o nā polokalamu ʻē aʻe",
   "diskWhatLibraryCaches": "Nā faila a kēlā me kēia polokalamu e mālama ai i loko o kona waihona pōkole ponoʻī e hoʻomaka a hoʻouka wikiwiki ai — nā polokalamu kele pūnaewele, nā hale kūʻai pāʻani, nā mea hoʻoponopono code. ʻAʻole hoʻopā ʻia ko Apple ponoʻī.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "koe ma kahi o {time}",
   "jobEndUnknown": "ʻaʻole i ʻike ʻia ka hopena",
   "jobThenAbout": "a laila ma kahi o {time}",
+  "jobStartsAbout": "e hoʻomaka ana ma kahi o {time}",
   "jobsOtherNote": "ʻaʻohe kamaʻilio i hoʻomaka i kēia mau mea",
   "jobsIdleChats": "Nā kamaʻilio hana ʻole: {names}",
   "firstPut": "Hoʻonoho mua",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Piha ka pā ma kahi o {time}",
   "alertDiskFillingWriter": "ʻO {program} ka mea kākau nui loa: {size} i ka minuke i hala.",
   "alertDiskFillingNobody": "ʻAʻohe polokalamu e holo nei i kākau i kēlā nui, no laila ʻaʻole paha e pau i ka hoʻomaha ʻana i nā hana. ʻAʻole hōʻike ʻo {system} i ka mea a kāna mau lawelawe ponoʻī e kākau ai.",
+  "alertDiskFillingPageFile": "Ua pōkole ka hoʻomanaʻo: ua hoʻonui ʻo Windows i kāna faila ʻaoʻao ma kēia pā i {size} i ka minuke i hala. Kāohi ka hoʻopau ʻana i kahi hana i kona ulu hou ʻana; ʻaʻole ka hoʻomaha ʻana.",
+  "alertDiskFillingMemory": "Ua pōkole ka hoʻomanaʻo: ua hoʻoneʻe ʻo {system} i {size} ona i kēia pā i ka minuke i hala. Hoʻihoʻi ka hoʻopau ʻana i kahi hana i ka hakahaka; ʻaʻole ka hoʻomaha ʻana.",
   "workPausedHolds": "hoʻomaha ʻia; paʻa nō kona hoʻomanaʻo he {size} a pau ka hana",
   "diskTitleCrashSymbols": "Nā hōʻailona hāʻule o macOS",
   "diskWhatCrashSymbols": "Nā inoa hana a macOS e mālama ai i hiki ke heluhelu i nā hōʻike hāʻule. Ke piha kēia waihona, hoʻopaʻa kope kēlā me kēia hāʻule hou i ka waihona holoʻokoʻa, a hiki ke piha ka pā no kekahi mau minuke.",
-  "diskCostCrashSymbols": "Holoi mau ʻia. Hana hou ʻo macOS i nā mea e pono ai; e noho paha nā hōʻike hāʻule kahiko me ka inoa hana ʻole."
+  "diskCostCrashSymbols": "Holoi mau ʻia. Hana hou ʻo macOS i nā mea e pono ai; e noho paha nā hōʻike hāʻule kahiko me ka inoa hana ʻole.",
+  "cardDiskClearing": "Ke piʻi mau nei: ke holoi nei ʻo macOS i nā faile kūikawā kahiko."
 }

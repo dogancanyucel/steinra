@@ -166,4 +166,65 @@ import Testing
         #expect(step(10 + Gate.nearLineHold - 1).wait == [later])
         #expect(step(10 + Gate.nearLineHold).alsoRun == [later])
     }
+
+    // MARK: - An agent's command that joined by itself (T313)
+
+    /// T313 (fault report of 2026-12-25): with an order on, a chat's 45 s test was stopped at its tenth second for four minutes beside a full processor, and its
+    /// agent took it for hung. What a Claude Code session started and the order took in by itself runs on, whatever room there is; the same job from his own
+    /// terminal waits for room and for its turn as before.
+    @Test func anAgentsCommandThatJoinedByItselfIsNotStopped() {
+        for (cpu, pressure) in [(97.0, PressureLevel.normal), (40, .warning), (97, .warning), (97, .critical)] {
+            var reading = Self.reading(cpu)
+            reading.pressure = pressure
+            var o = RunOrder()
+            o.add(one, name: "xcodebuild", gpu: false, present: [one])
+            _ = o.step(living: [one, later], work: work(one, later), now: Self.t0, reading: reading, agents: [later])
+            let s = o.step(living: [one, later], work: work(one, later), now: Self.t0 + 10, reading: reading, agents: [later])
+            #expect(s.joined == [later] && s.alsoRun == [later] && s.wait.isEmpty, "\(cpu) \(pressure): it runs on from the look that took it in")
+            #expect(o.isRunning(later) && o.waitReason == nil, "\(cpu) \(pressure)")
+            var his = RunOrder()
+            his.add(one, name: "xcodebuild", gpu: false, present: [one])
+            _ = his.step(living: [one, later], work: work(one, later), now: Self.t0, reading: reading)
+            #expect(his.step(living: [one, later], work: work(one, later), now: Self.t0 + 10, reading: reading).wait == [later], "\(cpu) \(pressure): no agent's")
+        }
+    }
+
+    /// While he plays nothing new takes the Mac (T101): an agent's command waits like any.
+    @Test func inGamerModeAnAgentsCommandWaitsLikeAny() {
+        var o = RunOrder()
+        o.add(one, name: "xcodebuild", gpu: false, present: [one])
+        _ = o.step(living: [one, later], work: work(one, later), now: Self.t0, reading: Self.reading(20), agents: [later])
+        let s = o.step(living: [one, later], work: work(one, later), now: Self.t0 + 10, reading: Self.reading(20), gamerMode: true, agents: [later])
+        #expect(s.joined == [later] && s.wait == [later] && o.waitReason == .gamerMode)
+    }
+
+    /// A render keeps the GPU's rule whoever started it: two at once slow both.
+    @Test func anAgentsRenderStillWaitsForTheGPU() {
+        let renders: [(key: JobKey, name: String, gpu: Bool)] = [(one, "Blender", true), (later, "ffmpeg", true)]
+        let busy = Self.reading(20, gpu: 99)
+        var o = RunOrder()
+        o.add(one, name: "Blender", gpu: true, present: [one])
+        _ = o.step(living: [one, later], work: renders, now: Self.t0, reading: busy, agents: [later])
+        #expect(o.step(living: [one, later], work: renders, now: Self.t0 + 10, reading: busy, agents: [later]).wait == [later])
+    }
+
+    /// His word makes it his, an agent's too: one he added himself waits for its turn as long as he wants.
+    @Test func anAgentsCommandHeAddedHimselfWaitsForItsTurn() {
+        var o = RunOrder()
+        o.add(one, name: "xcodebuild", gpu: false, present: [one, two])
+        o.add(two, name: "gradle", gpu: false, present: [one, two])
+        let s = o.step(living: [one, two], work: work(one, two), now: Self.t0, reading: Self.reading(97), agents: [two])
+        #expect(s.wait == [two] && o.waitReason == .cpuBusy(percent: 97, behind: "xcodebuild"))
+    }
+
+    /// And one that had joined by itself stands still from the moment he puts it behind another (T290).
+    @Test func anAgentsCommandHePutsBehindAnotherStandsStill() {
+        var o = RunOrder()
+        o.add(one, name: "xcodebuild", gpu: false, present: [one])
+        _ = o.step(living: [one, later], work: work(one, later), now: Self.t0, reading: Self.reading(97), agents: [later])
+        #expect(o.step(living: [one, later], work: work(one, later), now: Self.t0 + 10, reading: Self.reading(97), agents: [later]).alsoRun == [later])
+        o.place(RunOrder.Entry(key: later, name: "job 40", gpu: false), at: 1, present: [one, later])
+        let s = o.step(living: [one, later], work: work(one, later), now: Self.t0 + 12, reading: Self.reading(97), agents: [later])
+        #expect(s.wait == [later] && o.waitsFor[later] == "xcodebuild")
+    }
 }

@@ -496,6 +496,8 @@
   "settingsGraphite": "Grafit (tmavý)",
   "settingsGlass": "Sklo (Apple)",
   "settingsAppearance": "Vzhľad",
+  "settingsGlassWindows": "Sklo",
+  "settingsThemeNoteWindows": "Sklo necháva rozmazane presvitať, čo je za týmto oknom. Grafit to skryje.",
   "settingsThemeNote": "Okno aplikácie {app}: Grafit je nepriehľadný a vždy tmavý; Sklo používa priesvitný materiál Apple a riadi sa svetlým alebo tmavým režimom. Náhľad v lište ponúk je vždy Sklo.",
   "settingsMenuBar": "Lišta ponúk",
   "settingsMenuBarNow": "Lišta ponúk teraz: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Verzie Unreal Engine nainštalované cez Epic Games Launcher, každá po niekoľko desiatok GB.",
   "diskCostUnrealEngines": "Projekty vytvorené v tejto verzii sa neotvoria, kým ju Launcher znova nenainštaluje. Aplikácia {app} ju zároveň odstráni zo zoznamu v Launcheri.",
   "diskTitleDevCaches": "Vyrovnávacie pamäte vývojárskych nástrojov",
-  "diskWhatDevCaches": "Balíky a súbory zostavení, ktoré Gradle, Cargo, Go, uv, balíky Swift a Epic Games Launcher uchovávajú, aby pracovali rýchlejšie.",
+  "diskWhatDevCaches": "Balíky a súbory zostavení, ktoré Gradle, Cargo, Go, uv, Simulator, balíky Swift a Epic Games Launcher uchovávajú, aby pracovali rýchlejšie.",
   "diskCostDevCaches": "Každý nástroj nabudúce znova stiahne alebo zostaví, čo potrebuje; nič nainštalované sa nepokazí.",
   "diskTitleLibraryCaches": "Vyrovnávacie pamäte iných aplikácií",
   "diskWhatLibraryCaches": "Súbory, ktoré si každá aplikácia uchováva vo vlastnom priečinku vyrovnávacej pamäte, aby sa rýchlejšie spúšťala a načítavala — prehliadače, obchody s hrami, editory kódu. Tie od Apple zostanú nedotknuté.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "zostáva asi {time}",
   "jobEndUnknown": "koniec zatiaľ nie je známy",
   "jobThenAbout": "potom asi {time}",
+  "jobStartsAbout": "začne asi o {time}",
   "jobsOtherNote": "nespustil ich žiadny čet",
   "jobsIdleChats": "Nečinné čety: {names}",
   "firstPut": "Uprednostniť",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Disk sa zaplní asi o {time}",
   "alertDiskFillingWriter": "Najviac zapisuje {program}: {size} za poslednú minútu.",
   "alertDiskFillingNobody": "Žiadny z teraz spustených programov toľko nezapísal, takže pozastavenie úloh to nemusí zastaviť. {system} neukazuje, čo zapisujú jeho vlastné služby.",
+  "alertDiskFillingPageFile": "Pamäte je málo: Windows za poslednú minútu zväčšil stránkovací súbor na tomto disku o {size}. Ukončenie úlohy zabráni jeho ďalšiemu rastu, jej pozastavenie nie.",
+  "alertDiskFillingMemory": "Pamäte je málo: {system} jej za poslednú minútu presunul {size} na tento disk. Ukončenie úlohy miesto vráti, jej pozastavenie nie.",
   "workPausedHolds": "pozastavené; pamäť {size} zostane obsadená, kým sa neskončí",
   "diskTitleCrashSymbols": "Symboly pádov macOS",
   "diskWhatCrashSymbols": "Názvy funkcií, ktoré si macOS uchováva, aby sa dali čítať hlásenia o páde. Keď je toto úložisko plné, každý nový pád ho celé skopíruje a môže na niekoľko minút zaplniť disk.",
-  "diskCostCrashSymbols": "Vymaže sa natrvalo. macOS si znova vytvorí, čo potrebuje; staré hlásenia o páde môžu zostať bez názvov funkcií."
+  "diskCostCrashSymbols": "Vymaže sa natrvalo. macOS si znova vytvorí, čo potrebuje; staré hlásenia o páde môžu zostať bez názvov funkcií.",
+  "cardDiskClearing": "Ešte pribúda: macOS maže staré dočasné súbory."
 }

@@ -500,6 +500,8 @@ public enum StringKey: String, CaseIterable, Sendable {
     case settingsGraphite
     case settingsGlass
     case settingsAppearance
+    case settingsGlassWindows
+    case settingsThemeNoteWindows
     case settingsThemeNote
     case settingsMenuBar
     case settingsMenuBarNow
@@ -1254,6 +1256,7 @@ public enum StringKey: String, CaseIterable, Sendable {
     case jobLeftAbout
     case jobEndUnknown
     case jobThenAbout
+    case jobStartsAbout
     case jobsOtherNote
     case jobsIdleChats
     case firstPut
@@ -1303,8 +1306,11 @@ public enum StringKey: String, CaseIterable, Sendable {
     case alertDiskFillingTitle
     case alertDiskFillingWriter
     case alertDiskFillingNobody
+    case alertDiskFillingPageFile
+    case alertDiskFillingMemory
     case workPausedHolds
     case diskTitleCrashSymbols
     case diskWhatCrashSymbols
     case diskCostCrashSymbols
+    case cardDiskClearing
 }

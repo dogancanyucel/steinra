@@ -342,16 +342,16 @@ func drawBackground(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     let refresh = p.pill(refreshTitle, x: pad + inner, y: y + 3, fromRight: true, kind: .plain)
     parts.append(Drawn(box: refresh, target: .bgRefresh) { refreshTitle })
     p.pageTitle(RailPage.background.title, p.box(pad, y, refresh.x / p.k - p.originX - pad - 12, 34))
-    y += 38 + Painter.titleSlash
-    y += p.wrapped(t(.bgSubtitleWindows), x: pad, y: y, w: inner, 12, FW_NORMAL, Ink.dim) + 18
+    y += 38
+    y += p.wrapped(t(.bgSubtitleWindows), x: pad, y: y, w: inner, 12, FW_NORMAL, Graphite.dim) + 18
 
     // The Mac's four tiles ("—" until the list is read, or while one of the two lists could not be read).
     let all = bgRead?.items
     let whole = bgRead.map { $0.servicesUnread == nil && $0.tasksUnread == nil } ?? false
     func count(_ keep: (WinBackgroundItem) -> Bool) -> String { whole ? numberText(all!.filter(keep).count) : dash }
     let tiles: [(String, String, UInt32)] = [
-        (count { $0.running }, t(.bgTileRunning), Rog.charge),
-        (count { !$0.enabled }, t(.bgTileDisabled), Ink.dim),
+        (count { $0.running }, t(.bgTileRunning), Graphite.accent),
+        (count { !$0.enabled }, t(.bgTileDisabled), Graphite.dim),
         (count { !$0.isMicrosoft }, t(.bgFilterThirdParty), Ink.amber),
         (count { $0.isMicrosoft }, t(.bgFilterMicrosoftWindows), Ink.violet),
     ]
@@ -427,7 +427,7 @@ func drawBackground(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     if bgFilter != 0 {
         let note = t(.bgMicrosoftNoteWindows)
         let top = y
-        y += p.wrapped(note, x: pad, y: y, w: inner, 11, FW_NORMAL, Ink.dim) + 14
+        y += p.wrapped(note, x: pad, y: y, w: inner, 11, FW_NORMAL, Graphite.dim) + 14
         parts.append(Drawn(box: p.box(pad, top, inner, y - top), target: .message) { note })
     }
 
@@ -453,7 +453,7 @@ func drawBackground(_ p: Painter, width: Double) -> (Double, [Drawn]) {
             right = b.x / p.k - p.originX - 8
         }
         if actions.isEmpty, WinBackground.isProtected(item) {
-            right = chip(p, t(.bgProtected), right: right, y: buttonY + 3, Ink.dim, draw: shows) - 8
+            right = chip(p, t(.bgProtected), right: right, y: buttonY + 3, Graphite.dim, draw: shows) - 8
             spoken.append(t(.bgProtected))
         }
         let (stateWord, stateInk) = backgroundState(item)
@@ -470,15 +470,15 @@ func drawBackground(_ p: Painter, width: Double) -> (Double, [Drawn]) {
                 // The disk page's tick box (T103).
                 let tick = p.box(pad + 14, y + (rowHeight - 18) / 2, 18, 18)
                 if on {
-                    p.canvas.fillCut(tick, cut: 4 * p.k, Rog.accent) { _ in 0.9 }
+                    p.canvas.fillRounded(tick, radius: Graphite.tick * p.k, Graphite.accent, alpha: 0.9)
                     drawText(p.context, "\u{E73E}", p.f(12, FW_NORMAL, Face.icons), tick, DT_CENTER | DT_VCENTER, 0x000000)
                 } else {
-                    p.canvas.strokeCut(tick, cut: 4 * p.k, Ink.white, alpha: 0.45, lineWidth: 1.5 * p.k)
+                    p.canvas.strokeRounded(tick, radius: Graphite.tick * p.k, Ink.white, alpha: 0.45, lineWidth: 1.5 * p.k)
                 }
             }
             let textW = right - textX
-            p.text(item.name, p.box(textX, y + 8, textW, 20), 13, FW_SEMIBOLD, item.enabled ? Ink.white : Ink.dim, mayCut: true)
-            p.text(detail, p.box(textX, y + 28, textW, 16), 11, FW_NORMAL, Ink.dim, mayCut: true)
+            p.text(item.name, p.box(textX, y + 8, textW, 20), 13, FW_SEMIBOLD, item.enabled ? Ink.white : Graphite.dim, mayCut: true)
+            p.text(detail, p.box(textX, y + 28, textW, 16), 11, FW_NORMAL, Graphite.dim, mayCut: true)
         }
         let joined = spoken.joined(separator: ", ")
         let said = canTick ? tf(on ? .diskRowSelected : .diskRowNotSelected, ["item": joined]) : joined
@@ -496,7 +496,7 @@ func drawBackground(_ p: Painter, width: Double) -> (Double, [Drawn]) {
 func backgroundState(_ item: WinBackgroundItem) -> (String, UInt32) {
     // Windows counts one it is stopping as running: "Disabled, Running" stood over it in the colour of a running one (T223).
     if item.stopping, !item.enabled { return (factLine([t(.bgStateDisabled), t(.bgStateStoppingWindows)]), Ink.amber) }
-    if !item.enabled { return item.running ? (factLine([t(.bgStateDisabled), t(.commonRunning)]), Rog.charge) : (t(.bgStateDisabled), Ink.dim) }
+    if !item.enabled { return item.running ? (factLine([t(.bgStateDisabled), t(.commonRunning)]), Graphite.accent) : (t(.bgStateDisabled), Graphite.dim) }
     if item.stopping { return (t(.bgStateStoppingWindows), Ink.amber) }
-    return item.running ? (t(.commonRunning), Rog.charge) : (t(.bgStateStoppedWindows), Ink.dim)
+    return item.running ? (t(.commonRunning), Graphite.accent) : (t(.bgStateStoppedWindows), Graphite.dim)
 }

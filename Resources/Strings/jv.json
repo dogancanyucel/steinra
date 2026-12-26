@@ -496,6 +496,8 @@
   "settingsGraphite": "Grafit (peteng)",
   "settingsGlass": "Kaca (Apple)",
   "settingsAppearance": "Tampilan",
+  "settingsGlassWindows": "Kaca",
+  "settingsThemeNoteWindows": "Kaca nuduhake kanthi samar apa sing ana ing mburi jendhela iki. Grafit ndhelikake.",
   "settingsThemeNote": "Jendhela {app}: Grafit ora tembus pandang lan tansah peteng; Kaca nganggo bahan tembus cahya Apple lan manut mode padhang utawa peteng. Pratinjau bar menu tansah Kaca.",
   "settingsMenuBar": "Bar menu",
   "settingsMenuBarNow": "Bar menu saiki: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Versi Unreal Engine sing dipasang Epic Games Launcher, saben siji puluhan GB.",
   "diskCostUnrealEngines": "Proyèk sing digawé nganggo versi kuwi ora bisa dibukak nganti Launcher masang manèh. {app} uga mbusak saka dhaftar Launcher.",
   "diskTitleDevCaches": "Cache piranti developer",
-  "diskWhatDevCaches": "Paket lan file build sing disimpen Gradle, Cargo, Go, uv, paket Swift lan Epic Games Launcher supaya kerjané luwih cepet.",
+  "diskWhatDevCaches": "Paket lan file build sing disimpen Gradle, Cargo, Go, uv, Simulator, paket Swift lan Epic Games Launcher supaya kerjané luwih cepet.",
   "diskCostDevCaches": "Saben piranti ngundhuh utawa mbangun manèh apa sing dibutuhaké ing wektu sabanjuré; ora ana sing wis dipasang dadi rusak.",
   "diskTitleLibraryCaches": "Cache aplikasi liyané",
   "diskWhatLibraryCaches": "File sing disimpen saben aplikasi ing folder cache dhéwé supaya luwih cepet diwiwiti lan dimuat — browser, toko game, editor kode. Duwèké Apple dhéwé ora diganggu.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "kari udakara {time}",
   "jobEndUnknown": "pungkasané durung dingertèni",
   "jobThenAbout": "banjur udakara {time}",
+  "jobStartsAbout": "diwiwiti kira-kira {time} maneh",
   "jobsOtherNote": "ora diwiwiti déning obrolan apa waé",
   "jobsIdleChats": "Obrolan nganggur: {names}",
   "firstPut": "Dhisikaké",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Disk kebak kira-kira {time} maneh",
   "alertDiskFillingWriter": "Sing nulis paling akèh: {program}, {size} ing menit pungkasan.",
   "alertDiskFillingNobody": "Ora ana program sing mlaku saiki sing nulis semono akèhé, mula ngeleremaké tugas bokmenawa ora bisa ngendhegaké. {system} ora nuduhaké apa sing ditulis déning layanané dhéwé.",
+  "alertDiskFillingPageFile": "Memori kurang: Windows nggedhekake berkas paging ing disk iki {size} ing menit pungkasan. Ngrampungake gaweyan nyegah berkas iku saya gedhe; ngaso ora.",
+  "alertDiskFillingMemory": "Memori kurang: {system} mindhah {size} menyang disk iki ing menit pungkasan. Ngrampungake gaweyan mbalekake papane; ngaso ora.",
   "workPausedHolds": "dileremaké; memoriné {size} tetep kanggo nganti rampung",
   "diskTitleCrashSymbols": "Simbol crash macOS",
   "diskWhatCrashSymbols": "Jeneng fungsi sing disimpen macOS supaya laporan crash bisa diwaca. Yèn panyimpenan iki kebak, saben crash anyar nyalin kabèh isiné lan bisa ngebaki disk nganti pirang-pirang menit.",
-  "diskCostCrashSymbols": "Dibusak permanèn. macOS nggawé manèh apa sing dibutuhaké; laporan crash lawas bisa tetep tanpa jeneng fungsi."
+  "diskCostCrashSymbols": "Dibusak permanèn. macOS nggawé manèh apa sing dibutuhaké; laporan crash lawas bisa tetep tanpa jeneng fungsi.",
+  "cardDiskClearing": "Isih mundhak: macOS lagi mbusak berkas sementara lawas."
 }

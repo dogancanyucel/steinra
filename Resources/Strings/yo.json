@@ -496,6 +496,8 @@
   "settingsGraphite": "Graphite (dúdú)",
   "settingsGlass": "Gíláàsì (Apple)",
   "settingsAppearance": "Ìrísí",
+  "settingsGlassWindows": "Gíláàsì",
+  "settingsThemeNoteWindows": "Gíláàsì ń fi ohun tó wà lẹ́yìn fèrèsé yìí hàn fírífírí. Graphite ń fi í pamọ́.",
   "settingsThemeNote": "Fèrèsé {app}: Graphite kò jẹ́ kí a rí kọjá, ó sì máa ń dúdú nígbà gbogbo; Gíláàsì ń lo ohun èlò Apple tí a lè rí kọjá, ó sì ń tẹ̀lé ipò ìmọ́lẹ̀ tàbí òkùnkùn. Àwòtẹ́lẹ̀ ọ̀pá àkójọ jẹ́ Gíláàsì nígbà gbogbo.",
   "settingsMenuBar": "Ọ̀pá àkójọ",
   "settingsMenuBarNow": "Ọ̀pá àkójọ báyìí: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Àwọn ẹ̀yà Unreal Engine tí Epic Games Launcher fi sórí ẹ̀rọ, ọ̀kọ̀ọ̀kan ju GB mẹ́wàá lọ.",
   "diskCostUnrealEngines": "Àwọn iṣẹ́ àkànṣe tí a fi ẹ̀yà yẹn ṣe kò ní ṣí mọ́ títí Launcher yóò fi tún un fi sórí ẹ̀rọ. Ohun-èlò {app} tún yọ ọ́ kúrò nínú àkójọ Launcher.",
   "diskTitleDevCaches": "Àwọn káàṣì irinṣẹ́ olùgbéejáde",
-  "diskWhatDevCaches": "Àwọn àpò àti fáìlì kíkọ́ tí Gradle, Cargo, Go, uv, àwọn àpò Swift àti Epic Games Launcher ń tọ́jú láti ṣiṣẹ́ kíákíá.",
+  "diskWhatDevCaches": "Àwọn àpò àti fáìlì kíkọ́ tí Gradle, Cargo, Go, uv, Simulator, àwọn àpò Swift àti Epic Games Launcher ń tọ́jú láti ṣiṣẹ́ kíákíá.",
   "diskCostDevCaches": "Irinṣẹ́ kọ̀ọ̀kan yóò tún gba ohun tí ó nílò wọlé tàbí tún un kọ́ nígbà míì; kò sí ohun tí a fi sórí ẹ̀rọ tí yóò bàjẹ́.",
   "diskTitleLibraryCaches": "Àwọn káàṣì àwọn ohun-èlò mìíràn",
   "diskWhatLibraryCaches": "Àwọn fáìlì tí ohun-èlò kọ̀ọ̀kan ń tọ́jú sínú fódà káàṣì tirẹ̀ láti bẹ̀rẹ̀ àti ṣí kíákíá — àwọn aṣàwákiri, àwọn ilé ìtajà eré, àwọn olóòtú kóòdù. A kò fọwọ́ kan ti Apple fúnra rẹ̀.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "nǹkan bí {time} ló kù",
   "jobEndUnknown": "a kò tíì mọ ìparí rẹ̀",
   "jobThenAbout": "lẹ́yìn náà nǹkan bí {time}",
+  "jobStartsAbout": "yóò bẹ̀rẹ̀ ní bí {time}",
   "jobsOtherNote": "kò sí ìjíròrò tó bẹ̀rẹ̀ àwọn wọ̀nyí",
   "jobsIdleChats": "Àwọn ìjíròrò tí kò ṣiṣẹ́: {names}",
   "firstPut": "Fi ṣíwájú",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Dísìkì yóò kún ní nǹkan bí {time}",
   "alertDiskFillingWriter": "{program} ló ń kọ jù lọ: {size} ní ìṣẹ́jú tó kọjá.",
   "alertDiskFillingNobody": "Kò sí ètò tó ń ṣiṣẹ́ nísinsìnyí tó kọ tó bẹ́ẹ̀, nítorí náà dídánudúró àwọn iṣẹ́ lè má dá a dúró. {system} kì í fi ohun tí àwọn iṣẹ́ tirẹ̀ ń kọ hàn.",
+  "alertDiskFillingPageFile": "Ìrántí kò tó: Windows mú fáìlì ojú-ewé rẹ̀ lórí díìsìkì yìí tóbi sí i ní {size} ní ìṣẹ́jú tó kọjá. Píparí iṣẹ́ kan ń dènà kí ó má tún dàgbà sí i; dídá a dúró díẹ̀ kì í ṣe bẹ́ẹ̀.",
+  "alertDiskFillingMemory": "Ìrántí kò tó: {system} gbé {size} rẹ̀ lọ sí díìsìkì yìí ní ìṣẹ́jú tó kọjá. Píparí iṣẹ́ kan ń dá àyè padà; dídá a dúró díẹ̀ kì í ṣe bẹ́ẹ̀.",
   "workPausedHolds": "a dánudúró rẹ̀; ìrántí rẹ̀ {size} ṣì wà ní lílò títí yóò fi parí",
   "diskTitleCrashSymbols": "Àwọn àmì ìjàm̀bá macOS",
   "diskWhatCrashSymbols": "Orúkọ àwọn iṣẹ́ inú ètò tí macOS ń tọ́jú kí a lè ka àwọn ìròyìn ìjàm̀bá. Nígbà tí ibi ìpamọ́ yìí bá kún, ìjàm̀bá tuntun kọ̀ọ̀kan máa ń ṣe ẹ̀dà gbogbo rẹ̀, ó sì lè kún dísìkì fún ìṣẹ́jú díẹ̀.",
-  "diskCostCrashSymbols": "A pa á rẹ́ pátápátá. macOS máa ń tún ohun tí ó nílò ṣe; àwọn ìròyìn ìjàm̀bá àtijọ́ lè wà láìsí orúkọ iṣẹ́."
+  "diskCostCrashSymbols": "A pa á rẹ́ pátápátá. macOS máa ń tún ohun tí ó nílò ṣe; àwọn ìròyìn ìjàm̀bá àtijọ́ lè wà láìsí orúkọ iṣẹ́.",
+  "cardDiskClearing": "Ó ṣì ń pọ̀ sí i: macOS ń pa àwọn fáìlì ìgbà díẹ̀ àtijọ́ rẹ́."
 }

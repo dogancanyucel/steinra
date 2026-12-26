@@ -13,18 +13,30 @@ public struct SymbolStore: Sendable, Equatable {
     public static let emptying = ["delete", "--tag", "system"]
     /// T307: gives back a part of what was replaced (6.38 -> 4.27 GB, 2026-12-25); the rest stays with macOS.
     public static let compacting = ["compact"]
-    /// Smaller, it is not worth a row: macOS fills it again by itself.
+    /// With less than this to delete it is not worth a row: macOS fills it again by itself.
     public static let minimumBytes: UInt64 = 100_000_000
 
-    public var isFull: Bool { used >= max }
+    /// How much of its room is taken, in percent; 100 only when no entry is free: each new crash then writes the whole store anew.
+    public var percentFull: Int { Self.percentFull(used: used, max: max) }
+    public static func percentFull(used: Int, max: Int) -> Int { max > 0 ? Swift.min(100, Int(Double(used) / Double(max) * 100)) : 0 }
 
     /// Compacting writes what is left into a new file: only with twice its size free, or the clean-up itself would fill the disk.
     public static func mayCompact(left: UInt64, free: UInt64?) -> Bool { free.map { $0 / 2 >= left } ?? false }
 
-    /// Whether the store holds anything `emptying` takes, by the first lines of `symbolscache list --tag system`; nil when they are not the tool's list.
-    public static func holdsEntries(list: String) -> Bool? {
-        if list.contains("No matching entries") { return false }  // not words: the tool's own line
-        return list.split(whereSeparator: \.isNewline).first.map { $0.contains("UUID") && $0.contains("TAG") } == true ? true : nil
+    /// The bytes `emptying` takes, by the whole of `symbolscache list --tag system`: 0 when it says that there are none; nil when it is not that list, is cut off before its count, or
+    /// has a line whose size cannot be read. `status` counts what macOS has already replaced too, which stays: 6.30 GB on 2026-12-26, of which 1.84 could go (T308).
+    public static func deletable(list: String) -> UInt64? {
+        if list.contains("No matching entries") { return 0 }  // not words: the tool's own line
+        let lines = list.split(whereSeparator: \.isNewline).filter { !$0.allSatisfy(\.isWhitespace) }
+        guard let head = lines.first, head.contains("UUID"), head.contains("TAG"), let last = lines.last, last.contains("matching"),  // not words: the same
+              let count = last.split(separator: " ").first.flatMap({ Int($0) }), count == lines.count - 2 else { return nil }
+        var sum: UInt64 = 0
+        for line in lines.dropFirst().dropLast() {
+            let parts = line.split(separator: " ", maxSplits: 6)
+            guard parts.count >= 6, let size = bytes(parts[4] + " " + parts[5]) else { return nil }
+            sum += size
+        }
+        return sum
     }
 
     /// What `symbolscache status` says; nil when one of the three lines is missing or its number cannot be read: unknown, never empty.

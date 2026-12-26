@@ -496,6 +496,8 @@
   "settingsGraphite": "Graphite (mdima)",
   "settingsGlass": "Galasi (Apple)",
   "settingsAppearance": "Maonekedwe",
+  "settingsGlassWindows": "Galasi",
+  "settingsThemeNoteWindows": "Galasi limaonetsa mosaoneka bwino zomwe zili kuseri kwa zenera ili. Graphite imazibisa.",
   "settingsThemeNote": "Windo la {app}: Graphite ndi losaoneka kupyola ndipo nthawi zonse ndi lamdima; Galasi limagwiritsa ntchito zinthu zowonekera pang'ono za Apple ndipo limatsatira mawonekedwe owala kapena amdima. Chithunzithunzi cha menyu bala nthawi zonse ndi Galasi.",
   "settingsMenuBar": "Menyu bala",
   "settingsMenuBarNow": "Menyu bala tsopano: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Mitundu ya Unreal Engine imene Epic Games Launcher inayika, iliyonse ma GB makumi ambiri.",
   "diskCostUnrealEngines": "Mapulojekiti opangidwa ndi mtundu umenewo sakutsegukanso mpaka Launcher itauyikanso. Pulogalamu {app} imauchotsanso pa mndandanda wa Launcher.",
   "diskTitleDevCaches": "Ma cache a zida za opanga mapulogalamu",
-  "diskWhatDevCaches": "Maphukusi ndi mafayilo omanga omwe Gradle, Cargo, Go, uv, maphukusi a Swift ndi Epic Games Launcher amasunga kuti agwire ntchito mwachangu.",
+  "diskWhatDevCaches": "Maphukusi ndi mafayilo omanga omwe Gradle, Cargo, Go, uv, Simulator, maphukusi a Swift ndi Epic Games Launcher amasunga kuti agwire ntchito mwachangu.",
   "diskCostDevCaches": "Chida chilichonse chimatsitsanso kapena kumanganso chimene chikufuna nthawi ina; palibe choyikidwa chimene chimawonongeka.",
   "diskTitleLibraryCaches": "Ma cache a mapulogalamu ena",
   "diskWhatLibraryCaches": "Mafayilo omwe pulogalamu iliyonse imasunga mu foda yake ya cache kuti iyambe ndi kutsegula mwachangu — ma browser, masitolo a masewera, zosinthira khodi. Ma cache a Apple yokha sakhudzidwa.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "yatsala pafupifupi {time}",
   "jobEndUnknown": "mathero sanadziwikebe",
   "jobThenAbout": "kenako pafupifupi {time}",
+  "jobStartsAbout": "iyamba pakatha pafupifupi {time}",
   "jobsOtherNote": "palibe macheza amene anayambitsa izi",
   "jobsIdleChats": "Macheza osagwira ntchito: {names}",
   "firstPut": "Ika patsogolo",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Disiki idzadza pafupifupi {time}",
   "alertDiskFillingWriter": "Pulogalamu imene ikulemba kwambiri ndi {program}: {size} mu mphindi yapitayi.",
   "alertDiskFillingNobody": "Palibe pulogalamu imene ikuyenda tsopano yomwe yalemba zochuluka choncho, choncho kuimitsa ntchito kaye mwina sikungathandize. {system} siisonyeza zimene mautumiki ake amalemba.",
+  "alertDiskFillingPageFile": "Kukumbukira kukuchepa: Windows yakulitsa fayilo yake ya masamba pa disiki iyi ndi {size} mphindi yapitayi. Kumaliza ntchito kumailetsa kukulanso; kuiyimitsa kaye sikutero.",
+  "alertDiskFillingMemory": "Kukumbukira kukuchepa: {system} yasamutsa {size} kupita ku disiki iyi mphindi yapitayi. Kumaliza ntchito kumabweza malo; kuiyimitsa kaye sikutero.",
   "workPausedHolds": "yaimitsidwa kaye; memori yake ya {size} imakhalabe yogwiritsidwa ntchito mpaka itatha",
   "diskTitleCrashSymbols": "Zizindikiro za kuwonongeka za macOS",
   "diskWhatCrashSymbols": "Mayina a ntchito za pulogalamu amene macOS imasunga kuti malipoti a kuwonongeka awerengeke. Malo osungirawa akadzaza, kuwonongeka kulikonse kwatsopano kumakopera zonse ndipo kungadzaze disiki kwa mphindi zingapo.",
-  "diskCostCrashSymbols": "Zimachotsedwa kotheratu. macOS imapanganso zimene ikufuna; malipoti akale a kuwonongeka angakhale opanda mayina a ntchito."
+  "diskCostCrashSymbols": "Zimachotsedwa kotheratu. macOS imapanganso zimene ikufuna; malipoti akale a kuwonongeka angakhale opanda mayina a ntchito.",
+  "cardDiskClearing": "Akukwerabe: macOS ikuchotsa mafayilo akanthawi akale."
 }

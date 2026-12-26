@@ -80,7 +80,7 @@ extension WinHistoryMetric {
     /// The Mac's colours: memory cyan, CPU violet, GPU green, heat amber.
     var colour: UInt32 {
         switch self {
-        case .memory: Rog.accent
+        case .memory: Graphite.accent
         case .cpu: Ink.violet
         case .gpu: 0x40_D98C
         case .temperature: Ink.amber
@@ -139,8 +139,8 @@ func drawHistory(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     let subtitle = tf(.historySubtitle, ["interval": Format.duration(WinHistoryRecorder.step),
                                          "span": Format.duration(Double(WinHistoryRecorder.capacity) * WinHistoryRecorder.step),
                                          "app": ThisApp.name])
-    y += 34 + Painter.titleSlash
-    y += p.wrapped(subtitle, x: pad, y: y, w: pillX - pad - 12, 12, FW_NORMAL, Ink.dim) + 20
+    y += 34
+    y += p.wrapped(subtitle, x: pad, y: y, w: pillX - pad - 12, 12, FW_NORMAL, Graphite.dim) + 20
     parts.append(Drawn(box: p.box(pad, pad, inner, y - pad - 20), target: .message) { t(.sectionHistory) + ", " + subtitle })
     for (index, b) in pills {
         let title = Format.shortDuration(historyRanges[index] * 3600)
@@ -197,7 +197,7 @@ func drawHistory(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         for (caps, words, w) in stats.reversed() {
             let line = headTop + 22 + (numbersBeside ? 0 : 50)
             drawTracked(p.context, caps, p.f(9, FW_SEMIBOLD), x: (p.originX + statRight - w) * p.k, y: (p.originY + line) * p.k,
-                        h: 12 * p.k, tracking: 1.2 * p.k, room: w * p.k, Ink.dim)
+                        h: 12 * p.k, tracking: 1.2 * p.k, room: w * p.k, Graphite.dim)
             p.text(words, p.box(statRight - w, line + 14, w, 18), 12, FW_SEMIBOLD, Ink.white, DT_RIGHT | DT_VCENTER)
             statRight -= w + 14
         }
@@ -210,7 +210,7 @@ func drawHistory(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         if state != .chart {
             // Wrapped and centred in the chart's place: Georgian's sentence is 491 pt in 316 at 820 (T185).
             drawWrapped(p.context, state == .notRead ? t(.healthNotRead) : t(.historyCollecting), p.f(12, FW_NORMAL),
-                        p.box(x + 16, chartTop, cardWidth - 32, 120), Ink.dim, align: DT_CENTER)
+                        p.box(x + 16, chartTop, cardWidth - 32, 120), Graphite.dim, align: DT_CENTER)
             continue
         }
         // The scale starts at 0 and ends on the round tick above the highest reading; the axis is the chosen range.
@@ -274,7 +274,7 @@ func drawGroupHistory(_ p: Painter, x: Double, y top: Double, width: Double) -> 
     var y = top + 16 + 28 + 12
     guard let s = summary, !s.isEmpty else {
         let words = summary == nil ? t(.dashReading) : tf(.reportGroupsNotYet, ["app": ThisApp.name])
-        drawWrapped(p.context, words, p.f(12, FW_NORMAL), p.box(x + 16, y, width - 32, bodyHeight), Ink.dim, align: DT_CENTER)
+        drawWrapped(p.context, words, p.f(12, FW_NORMAL), p.box(x + 16, y, width - 32, bodyHeight), Graphite.dim, align: DT_CENTER)
         parts.append(Drawn(box: p.box(x + 16, y, width - 32, bodyHeight), target: .group(1)) { words })
         return (top + h, parts)
     }
@@ -283,7 +283,7 @@ func drawGroupHistory(_ p: Painter, x: Double, y top: Double, width: Double) -> 
     y += chartHeight + 12
     let total = s.span == .day ? Format.duration(86_400) : Format.days(s.span.days)
     let recorded = tf(.historyRecorded, ["recorded": Format.minutes(s.recordedMinutes), "total": total])
-    p.text(recorded, p.box(x + 16, y, width - 32, 16), 11, FW_NORMAL, Ink.dim)
+    p.text(recorded, p.box(x + 16, y, width - 32, 16), 11, FW_NORMAL, Graphite.dim)
     parts.append(Drawn(box: p.box(x + 16, y, width - 32, 16), target: .group(3)) { recorded })
     y += 16 + 12
     // The rows: swatch, symbol and name, then AVG and MAX in two columns at the right, 70 pt or the widest value's:
@@ -294,7 +294,7 @@ func drawGroupHistory(_ p: Painter, x: Double, y top: Double, width: Double) -> 
         let caps = capitals(label)
         let w = trackedWidth(p, caps) + 2
         drawTracked(p.context, caps, p.f(9, FW_SEMIBOLD), x: (p.originX + right - Double(i) * column - w) * p.k,
-                    y: (p.originY + y + 2) * p.k, h: 12 * p.k, tracking: 1.2 * p.k, Ink.dim)
+                    y: (p.originY + y + 2) * p.k, h: 12 * p.k, tracking: 1.2 * p.k, Graphite.dim)
     }
     y += 18
     for (index, row) in s.rows.enumerated() {
@@ -303,7 +303,7 @@ func drawGroupHistory(_ p: Painter, x: Double, y top: Double, width: Double) -> 
             let cy = (p.originY + y + rowHeight / 2) * p.k
             p.canvas.dot(cx: (p.originX + x + 16 + 4) * p.k, cy: cy, radius: 4 * p.k, row.group.chartColour)
             drawText(p.context, groupGlyph(row.group), p.f(12, FW_NORMAL, Face.icons), p.box(x + 16 + 16, y, 16, rowHeight),
-                     DT_CENTER | DT_VCENTER, Ink.dim)
+                     DT_CENTER | DT_VCENTER, Graphite.dim)
             p.text(row.group.title, p.box(x + 16 + 40, y, width - 32 - 40 - 2 * column, rowHeight), 13, FW_SEMIBOLD, Ink.white)
             p.text(mean, p.box(right - 2 * column, y, column, rowHeight), 12, FW_SEMIBOLD, Ink.white, DT_RIGHT | DT_VCENTER)
             p.text(peak, p.box(right - column, y, column, rowHeight), 12, FW_SEMIBOLD, Ink.white, DT_RIGHT | DT_VCENTER)

@@ -496,6 +496,8 @@
   "settingsGraphite": "Grafitas (tamsus)",
   "settingsGlass": "Stiklas (Apple)",
   "settingsAppearance": "Išvaizda",
+  "settingsGlassWindows": "Stiklas",
+  "settingsThemeNoteWindows": "Stiklas neryškiai rodo tai, kas yra už šio lango. Grafitas tai paslepia.",
   "settingsThemeNote": "{app} langas: Grafitas yra nepermatomas ir visada tamsus; Stiklas naudoja Apple permatomą medžiagą ir seka šviesų arba tamsų režimą. Meniu juostos peržiūra visada yra Stiklas.",
   "settingsMenuBar": "Meniu juosta",
   "settingsMenuBarNow": "Meniu juosta dabar: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Unreal Engine versijos, kurias įdiegė Epic Games Launcher, kiekviena po keliasdešimt GB.",
   "diskCostUnrealEngines": "Šia versija sukurti projektai nebeatsidarys, kol Launcher jos vėl neįdiegs. {app} taip pat pašalina ją iš Launcher sąrašo.",
   "diskTitleDevCaches": "Kūrėjo įrankių talpyklos",
-  "diskWhatDevCaches": "Paketai ir kompiliavimo failai, kuriuos Gradle, Cargo, Go, uv, Swift paketai ir Epic Games Launcher laiko, kad veiktų greičiau.",
+  "diskWhatDevCaches": "Paketai ir kompiliavimo failai, kuriuos Gradle, Cargo, Go, uv, Simulator, Swift paketai ir Epic Games Launcher laiko, kad veiktų greičiau.",
   "diskCostDevCaches": "Kitą kartą kiekvienas įrankis vėl atsisiųs ar sukompiliuos, ko reikia; niekas, kas įdiegta, nesugenda.",
   "diskTitleLibraryCaches": "Kitų programų talpyklos",
   "diskWhatLibraryCaches": "Failai, kuriuos kiekviena programa laiko savo talpyklos aplanke, kad greičiau pasileistų ir įkeltų – naršyklės, žaidimų parduotuvės, kodo redaktoriai. Pačios Apple talpyklos neliečiamos.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "liko apie {time}",
   "jobEndUnknown": "pabaiga dar nežinoma",
   "jobThenAbout": "tada apie {time}",
+  "jobStartsAbout": "prasidės maždaug po {time}",
   "jobsOtherNote": "jų nepaleido joks pokalbis",
   "jobsIdleChats": "Neveikiantys pokalbiai: {names}",
   "firstPut": "Iškelti pirmą",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Diskas prisipildys maždaug per {time}",
   "alertDiskFillingWriter": "Daugiausia rašo {program}: {size} per paskutinę minutę.",
   "alertDiskFillingNobody": "Nė viena dabar veikianti programa tiek neįrašė, todėl užduočių pristabdymas gali nepadėti. {system} nerodo, ką rašo jos pačios tarnybos.",
+  "alertDiskFillingPageFile": "Trūksta atminties: per paskutinę minutę Windows padidino savo puslapių failą šiame diske {size}. Užbaigus užduotį jis toliau nebeauga, o pristabdžius – auga.",
+  "alertDiskFillingMemory": "Trūksta atminties: per paskutinę minutę {system} perkėlė {size} jos į šį diską. Užbaigus užduotį vieta grįžta, o pristabdžius – ne.",
   "workPausedHolds": "pristabdyta; jos {size} atminties lieka užimta, kol ji baigsis",
   "diskTitleCrashSymbols": "macOS strigčių simboliai",
   "diskWhatCrashSymbols": "Funkcijų pavadinimai, kuriuos macOS saugo, kad strigčių ataskaitas būtų galima perskaityti. Kai ši saugykla pilna, kiekviena nauja strigtis ją visą nukopijuoja ir gali kelioms minutėms užpildyti diską.",
-  "diskCostCrashSymbols": "Ištrinama visam laikui. macOS iš naujo sukuria tai, ko jai reikia; senos strigčių ataskaitos gali likti be funkcijų pavadinimų."
+  "diskCostCrashSymbols": "Ištrinama visam laikui. macOS iš naujo sukuria tai, ko jai reikia; senos strigčių ataskaitos gali likti be funkcijų pavadinimų.",
+  "cardDiskClearing": "Dar didėja: „macOS“ trina senus laikinuosius failus."
 }

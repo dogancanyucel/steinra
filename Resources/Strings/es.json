@@ -496,6 +496,8 @@
   "settingsGraphite": "Grafito (oscuro)",
   "settingsGlass": "Cristal (Apple)",
   "settingsAppearance": "Apariencia",
+  "settingsGlassWindows": "Cristal",
+  "settingsThemeNoteWindows": "El cristal deja ver, difuminado, lo que hay detrás de esta ventana. El grafito lo oculta.",
   "settingsThemeNote": "La ventana de {app}: Grafito es opaco y siempre oscuro; Cristal usa el material translúcido de Apple y sigue el modo claro u oscuro. La vista previa de la barra de menús siempre es Cristal.",
   "settingsMenuBar": "Barra de menús",
   "settingsMenuBarNow": "La barra de menús muestra ahora: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Versiones de Unreal Engine que instaló Epic Games Launcher, cada una de decenas de GB.",
   "diskCostUnrealEngines": "Los proyectos hechos con esa versión no se abren hasta que el Launcher la vuelva a instalar. {app} también la quita de la lista del Launcher.",
   "diskTitleDevCaches": "Cachés de herramientas de desarrollo",
-  "diskWhatDevCaches": "Paquetes y archivos de compilación que Gradle, Cargo, Go, uv, los paquetes de Swift y Epic Games Launcher guardan para trabajar más rápido.",
+  "diskWhatDevCaches": "Paquetes y archivos de compilación que Gradle, Cargo, Go, uv, Simulator, los paquetes de Swift y Epic Games Launcher guardan para trabajar más rápido.",
   "diskCostDevCaches": "Cada herramienta vuelve a descargar o compilar lo que necesite la próxima vez; nada de lo instalado deja de funcionar.",
   "diskTitleLibraryCaches": "Cachés de otras apps",
   "diskWhatLibraryCaches": "Archivos que cada app guarda en su propia carpeta de caché para abrirse y cargar más rápido — navegadores, tiendas de juegos, editores de código. Las de Apple no se tocan.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "quedan aprox. {time}",
   "jobEndUnknown": "aún no se sabe cuándo acaba",
   "jobThenAbout": "luego aprox. {time}",
+  "jobStartsAbout": "empieza en unos {time}",
   "jobsOtherNote": "no los inició ningún chat",
   "jobsIdleChats": "Chats inactivos: {names}",
   "firstPut": "Poner primero",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Disco lleno en unos {time}",
   "alertDiskFillingWriter": "Lo que más escribe es {program}: {size} en el último minuto.",
   "alertDiskFillingNobody": "Ningún programa en marcha ahora ha escrito tanto, así que pausar tareas quizá no lo detenga. {system} no muestra lo que escriben sus propios servicios.",
+  "alertDiskFillingPageFile": "Falta memoria: Windows amplió {size} su archivo de paginación en este disco en el último minuto. Terminar un trabajo evita que siga creciendo; pausarlo, no.",
+  "alertDiskFillingMemory": "Falta memoria: {system} movió {size} a este disco en el último minuto. Terminar un trabajo devuelve el espacio; pausarlo, no.",
   "workPausedHolds": "en pausa; sus {size} de memoria siguen ocupados hasta que termine",
   "diskTitleCrashSymbols": "Símbolos de fallos de macOS",
   "diskWhatCrashSymbols": "Los nombres de funciones que macOS guarda para que se puedan leer los informes de fallos. Cuando este almacén está lleno, cada fallo nuevo lo copia entero y puede llenar el disco durante unos minutos.",
-  "diskCostCrashSymbols": "Se elimina para siempre. macOS vuelve a crear lo que necesita; los informes de fallos antiguos pueden quedarse sin nombres de funciones."
+  "diskCostCrashSymbols": "Se elimina para siempre. macOS vuelve a crear lo que necesita; los informes de fallos antiguos pueden quedarse sin nombres de funciones.",
+  "cardDiskClearing": "Sigue aumentando: macOS está borrando archivos temporales antiguos."
 }

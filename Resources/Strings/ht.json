@@ -496,6 +496,8 @@
   "settingsGraphite": "Grafit (fonse)",
   "settingsGlass": "Vè (Apple)",
   "settingsAppearance": "Aparans",
+  "settingsGlassWindows": "Vè",
+  "settingsThemeNoteWindows": "Vè a kite w wè flou sa ki dèyè fenèt sa a. Grafit la kache l.",
   "settingsThemeNote": "Fenèt {app} la: Grafit pa transparan epi li toujou fonse; Vè sèvi ak materyèl translisid Apple a epi li swiv mòd klè oswa fonse. Apèsi ba meni an toujou Vè.",
   "settingsMenuBar": "Ba meni",
   "settingsMenuBarNow": "Ba meni kounye a: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Vèsyon Unreal Engine Epic Games Launcher enstale, chak youn plizyè dizèn GB.",
   "diskCostUnrealEngines": "Pwojè yo fè ak vèsyon sa a p ap louvri ankò jiskaske Launcher la enstale l ankò. {app} retire l nan lis Launcher la tou.",
   "diskTitleDevCaches": "Kach zouti devlopè yo",
-  "diskWhatDevCaches": "Pake ak fichye konpilasyon Gradle, Cargo, Go, uv, pake Swift yo ak Epic Games Launcher kenbe pou yo travay pi vit.",
+  "diskWhatDevCaches": "Pake ak fichye konpilasyon Gradle, Cargo, Go, uv, Simulator, pake Swift yo ak Epic Games Launcher kenbe pou yo travay pi vit.",
   "diskCostDevCaches": "Chak zouti telechaje oswa konpile ankò sa li bezwen pwochen fwa; anyen ki enstale p ap kraze.",
   "diskTitleLibraryCaches": "Kach lòt aplikasyon yo",
   "diskWhatLibraryCaches": "Fichye chak aplikasyon kenbe nan pwòp dosye kach li pou l demare ak chaje pi vit — navigatè, magazen jwèt, editè kòd. Pa manyen pa Apple yo menm.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "rete anviwon {time}",
   "jobEndUnknown": "fen an poko konnen",
   "jobThenAbout": "apre sa anviwon {time}",
+  "jobStartsAbout": "ap kòmanse nan anviwon {time}",
   "jobsOtherNote": "okenn chat pa t kòmanse sa yo",
   "jobsIdleChats": "Chat ki pa aktif: {names}",
   "firstPut": "Mete an premye",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "Disk la ap plen nan anviwon {time}",
   "alertDiskFillingWriter": "Se {program} ki ekri plis: {size} nan dènye minit la.",
   "alertDiskFillingNobody": "Pa gen okenn pwogram k ap mache kounye a ki ekri kantite sa a, donk mete travay sou poz ka pa rete sa. {system} pa montre sa pwòp sèvis li yo ekri.",
+  "alertDiskFillingPageFile": "Memwa a pa ase: Windows agrandi fichye paj li sou disk sa a {size} nan dènye minit lan. Fini yon travay anpeche l grandi plis; mete l sou poz pa fè sa.",
+  "alertDiskFillingMemory": "Memwa a pa ase: {system} deplase {size} ladan sou disk sa a nan dènye minit lan. Fini yon travay bay plas la tounen; mete l sou poz pa fè sa.",
   "workPausedHolds": "sou poz; {size} memwa li rete okipe jiskaske li fini",
   "diskTitleCrashSymbols": "Senbòl aksidan macOS",
   "diskWhatCrashSymbols": "Non fonksyon macOS kenbe pou moun ka li rapò aksidan yo. Lè depo sa a plen, chak nouvo aksidan kopye l nèt epi li ka plen disk la pandan kèk minit.",
-  "diskCostCrashSymbols": "Efase nèt. macOS refè sa li bezwen; ansyen rapò aksidan yo ka rete san non fonksyon."
+  "diskCostCrashSymbols": "Efase nèt. macOS refè sa li bezwen; ansyen rapò aksidan yo ka rete san non fonksyon.",
+  "cardDiskClearing": "L ap monte toujou: macOS ap efase ansyen fichye tanporè."
 }

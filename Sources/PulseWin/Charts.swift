@@ -84,7 +84,7 @@ func drawPlotFrame(_ p: Painter, x: Double, y: Double, w: Double, h: Double, fro
         let line = p.box(plot.x, lineY, plot.w, 0)
         p.canvas.dashedLine(y: line.y, from: line.x, to: line.right, dash: 2 * p.k, gap: 3 * p.k, Ink.white, alpha: 0.16)
         drawText(p.context, valueText(v), p.f(10, FW_NORMAL), p.box(plot.right + labelGap, lineY - 8, labelWidth, 16),
-                 DT_LEFT | DT_VCENTER | DT_SINGLELINE, Ink.dim)
+                 DT_LEFT | DT_VCENTER | DT_SINGLELINE, Graphite.dim)
     }
     // A label is centred on its tick, except near an end of the axis, where it starts or ends at the tick (the Mac's:
     // centred, "Oct 17" at the axis's start spilled past the card's edge).
@@ -95,7 +95,7 @@ func drawPlotFrame(_ p: Painter, x: Double, y: Double, w: Double, h: Double, fro
         let (left, flags): (Double, Int32) = tickX - plot.x < edge ? (tickX, DT_LEFT)
             : plot.right - tickX < edge ? (tickX - labelBox, DT_RIGHT) : (tickX - labelBox / 2, DT_CENTER)
         drawText(p.context, text, p.f(10, FW_NORMAL), p.box(left, plot.bottom + 1, labelBox, timeHeight),
-                 flags | DT_VCENTER | DT_SINGLELINE, Ink.dim)
+                 flags | DT_VCENTER | DT_SINGLELINE, Graphite.dim)
     }
     return plot
 }

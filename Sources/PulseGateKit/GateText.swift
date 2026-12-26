@@ -7,9 +7,9 @@ import PulseCore
 public enum GateText {
     /// What the machine is called in these lines.
     #if os(Windows)
-    public static let machine = "PC"
+    public static let machine = "PC", system = "Windows"
     #else
-    public static let machine = "Mac"
+    public static let machine = "Mac", system = "macOS"
     #endif
     /// What the heat lines are read on (`GateReading.hottestSoC`): Windows' hottest sensor is the machine's, not one chip's.
     #if os(Windows)
@@ -123,16 +123,46 @@ public enum GateText {
     /// A waiting job's line, naming who holds the GPU once Steinra has read it (T82-Mac: only for a GPU wait of 10 min), and who uses
     /// the processor most while it waits for heat (T208). One place for the client's own line and MCP's job_status.
     public static func describe(_ wait: GateWait?, in state: GateState?) -> String {
-        named(wait, in: state).map { describe(wait) + "; " + $0 } ?? describe(wait)
+        if case .pressure? = wait, let spilling = state?.spilling {
+            return "memory runs over: \(system) moved \(gb(spilling)) of it to the SSD in the last minute — nothing new starts until that stops"
+        }
+        return named(wait, in: state).map { describe(wait) + "; " + $0 } ?? describe(wait)
     }
 
     /// A row of `steinra status` and MCP's job_status.
-    public static func describe(_ job: GateState.Waiting, in state: GateState? = nil) -> String {
-        guard job.isStopped == true else { return describe(job.wait, in: state) }
+    public static func describe(_ job: GateState.Waiting, in state: GateState? = nil, now: Date = Date()) -> String {
+        guard job.isStopped == true else { return describe(job.wait, in: state) + (expected(job, now: now).map { "; " + $0 } ?? "") }
         let stands = "its steinra run is stopped (Ctrl-Z) — "
         // Before its time it does not start either: "starts once that goes on" sent the agent to a job that then stood for hours (T235).
         if case .timed(let at) = job.wait { return stands + "timed: starts at \(GateClock.local(at)) or later, once that goes on (fg)" }
         return stands + "keeps its place, starts once that goes on (fg)"
+    }
+
+    /// When a waiting job is likely to start (T315): what its agent plans by, instead of taking the wait for a hang and asking a second time. nil where the reason says it all.
+    static func expected(_ job: GateState.Waiting, now: Date) -> String? {
+        let stay = "keep waiting, do not start it a second time"
+        if let at = job.expectedAt {
+            return "expected to start in about \(max(1, Int((at.timeIntervalSince(now) / 60).rounded(.up)))) min\(job.expectedAfter.map { ", once \($0) ends" } ?? "") — \(stay)"
+        }
+        switch job.wait {
+        case .memory, .pressure, .cpuBusy, .nearLine, .gpuBusy, .gpuJobStarting:
+            return (job.expectedAfter.map { "no time can be said: nobody knows how long \($0) still takes" } ?? "no time can be said: no job here gives it the room by ending") + " — \(stay)"
+        default: return nil
+        }
+    }
+
+    /// A row of what Steinra holds (T314).
+    static func describe(_ h: GateState.Hold) -> String {
+        let why = switch h.why {
+        case .owner: "the owner paused it — only he wakes it"
+        case .behind: "the owner put it behind \(h.behind ?? "another job") — goes on by itself once that has ended"
+        case .order: "it waits its turn in the owner's run order — goes on by itself once there is room"
+        case .memory: "memory is short — goes back by itself once that is over"
+        case .heat: "the \(heated) is hot — goes back by itself once it has cooled"
+        case .first: "the owner put another project first — at full speed again once that one rests"
+        }
+        let how = h.isPaused ? "stands still" + (h.since.map { " since " + GateClock.local($0) } ?? "") : "runs slowed"
+        return "\(JobName.oneLine(h.name)) · pid \(h.pid) · \(how): \(why); it does not hang, do not start it a second time"
     }
 
     /// The programs a wait is for; nil while Steinra names none.
@@ -174,7 +204,9 @@ public enum GateText {
             : "Steinra: not running (last look \(ago))")
         let pressure = ["unknown", "normal", "yellow", "red"][s.pressure.rawValue]
         let promise = s.commitFree.map { ", \(gb($0)) left to commit" } ?? ""
-        lines.append("memory: \(s.availableRAM.map(gb) ?? "?") free\(promise) · pressure \(pressure)")
+        let kept = s.running.compactMap(\.stillGrows).reduce(0, +)
+        lines.append("memory: \(s.availableRAM.map(gb) ?? "?") free\(promise) · pressure \(pressure)" + (kept > 0 ? " · \(gb(kept)) of it kept for running jobs that still grow" : ""))
+        if let spilling = s.spilling { lines.append("memory runs over to the SSD: \(gb(spilling)) in the last minute — nothing new starts until that stops") }
         lines.append("GPU: \(s.gpuBusy.map { "\(whole($0)) % busy" } ?? "not read")")
         if let cpu = s.cpuBusy { lines.append("processor: \(whole(cpu)) % busy" + (cpu >= Gate.cpuFull ? " — full, jobs without --gpu take turns" : "")) }
         // T94: nothing new starts at the hot line, and the conductor eases off a running job there (the Mac's SoC
@@ -192,12 +224,17 @@ public enum GateText {
         for j in s.running {
             lines.append("  \(j.name)\(j.gpu ? " [GPU]" : j.gpuSeen == true ? " [GPU seen, asked without --gpu]" : "") · pid \(j.pid.map(String.init) ?? "starting") · needs \(gb(j.needRAM))\(j.paused ? " · PAUSED (memory pressure, heat or the owner)" : "")\(from(j.folder))")
         }
+        // Closed, it holds nobody: it wakes them as it goes (T314).
+        if running, let holds = s.holds, !holds.isEmpty {
+            lines.append("held by Steinra: \(holds.count)")
+            for h in holds { lines.append("  " + describe(h)) }
+        }
         lines.append("waiting: \(s.waiting.count)")
         for w in s.waiting {
             var promised: Bool?
             if case .memory(_, _, _, let one) = w.wait { promised = one }
             let ask = w.need.map { n in " — asks \(gb(n))" + (w.startsAt.map { ", starts at \(gb($0)) \(kind(promised))" } ?? "") } ?? ""
-            lines.append("  #\(w.place) \(w.name)\(ask) — \(describe(w))\(from(w.folder))")
+            lines.append("  #\(w.place) \(w.name)\(ask) — \(describe(w, in: s, now: now))\(from(w.folder))")
         }
         return lines.joined(separator: "\n")
     }

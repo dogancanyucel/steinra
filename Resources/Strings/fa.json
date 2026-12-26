@@ -496,6 +496,8 @@
   "settingsGraphite": "گرافیت (تیره)",
   "settingsGlass": "شیشه (Apple)",
   "settingsAppearance": "ظاهر",
+  "settingsGlassWindows": "شیشه",
+  "settingsThemeNoteWindows": "شیشه آنچه را پشت این پنجره است محو نشان می‌دهد. گرافیت آن را پنهان می‌کند.",
   "settingsThemeNote": "پنجرهٔ {app}: گرافیت مات و همیشه تیره است؛ شیشه از مادهٔ نیمه‌شفاف Apple استفاده می‌کند و از حالت روشن یا تیره پیروی می‌کند. پیش‌نمایش نوار منو همیشه شیشه است.",
   "settingsMenuBar": "نوار منو",
   "settingsMenuBarNow": "نوار منو اکنون: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "نسخه‌های Unreal Engine که Epic Games Launcher نصب کرده است، هر کدام ده‌ها گیگابایت.",
   "diskCostUnrealEngines": "پروژه‌هایی که با آن نسخه ساخته شده‌اند تا وقتی Launcher دوباره آن را نصب نکند باز نمی‌شوند. {app} آن را از فهرست Launcher هم حذف می‌کند.",
   "diskTitleDevCaches": "کش‌های ابزارهای توسعه‌دهنده",
-  "diskWhatDevCaches": "بسته‌ها و فایل‌های ساختی که Gradle، Cargo، Go، uv، بسته‌های Swift و Epic Games Launcher برای کار سریع‌تر نگه می‌دارند.",
+  "diskWhatDevCaches": "بسته‌ها و فایل‌های ساختی که Gradle، Cargo، Go، uv، Simulator، بسته‌های Swift و Epic Games Launcher برای کار سریع‌تر نگه می‌دارند.",
   "diskCostDevCaches": "هر ابزار دفعهٔ بعد آنچه لازم دارد را دوباره دانلود می‌کند یا می‌سازد؛ هیچ چیز نصب‌شده‌ای خراب نمی‌شود.",
   "diskTitleLibraryCaches": "کش‌های برنامه‌های دیگر",
   "diskWhatLibraryCaches": "فایل‌هایی که هر برنامه در پوشهٔ کش خودش نگه می‌دارد تا سریع‌تر باز و بارگیری شود — مرورگرها، فروشگاه‌های بازی، ویرایشگرهای کد. کش‌های خود Apple دست نمی‌خورند.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "حدود {time} مانده",
   "jobEndUnknown": "پایان هنوز معلوم نیست",
   "jobThenAbout": "سپس حدود {time}",
+  "jobStartsAbout": "حدود {time} دیگر شروع می‌شود",
   "jobsOtherNote": "هیچ گفتگویی این‌ها را شروع نکرده",
   "jobsIdleChats": "گفتگوهای بیکار: {names}",
   "firstPut": "اول بگذار",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "دیسک حدود {time} دیگر پر می‌شود",
   "alertDiskFillingWriter": "بیشترین نوشتن را {program} انجام می‌دهد: {size} در دقیقهٔ گذشته.",
   "alertDiskFillingNobody": "هیچ برنامه‌ای که اکنون اجرا می‌شود این‌قدر ننوشته است، پس مکث دادن کارها شاید جلوی آن را نگیرد. {system} نشان نمی‌دهد سرویس‌های خودش چه می‌نویسند.",
+  "alertDiskFillingPageFile": "حافظه کم است: Windows در دقیقهٔ گذشته فایل صفحه‌بندی خود را روی این دیسک {size} بزرگ‌تر کرد. پایان دادن به یک کار جلوی رشد بیشتر آن را می‌گیرد؛ مکث دادن به آن نه.",
+  "alertDiskFillingMemory": "حافظه کم است: {system} در دقیقهٔ گذشته {size} از آن را به این دیسک برد. پایان دادن به یک کار جا را برمی‌گرداند؛ مکث دادن به آن نه.",
   "workPausedHolds": "در مکث؛ {size} حافظهٔ آن تا پایان کار گرفته می‌ماند",
   "diskTitleCrashSymbols": "نمادهای خرابی macOS",
   "diskWhatCrashSymbols": "نام تابع‌هایی که macOS نگه می‌دارد تا گزارش‌های خرابی خوانا باشند. وقتی این مخزن پر باشد، هر خرابی تازه همهٔ آن را کپی می‌کند و می‌تواند دیسک را چند دقیقه پر کند.",
-  "diskCostCrashSymbols": "برای همیشه حذف می‌شود. macOS هرچه لازم داشته باشد دوباره می‌سازد؛ گزارش‌های خرابی قدیمی ممکن است بدون نام تابع بمانند."
+  "diskCostCrashSymbols": "برای همیشه حذف می‌شود. macOS هرچه لازم داشته باشد دوباره می‌سازد؛ گزارش‌های خرابی قدیمی ممکن است بدون نام تابع بمانند.",
+  "cardDiskClearing": "هنوز در حال افزایش: macOS فایل‌های موقت قدیمی را پاک می‌کند."
 }

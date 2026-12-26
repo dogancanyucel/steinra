@@ -496,6 +496,8 @@
   "settingsGraphite": "Grafit (sötét)",
   "settingsGlass": "Üveg (Apple)",
   "settingsAppearance": "Megjelenés",
+  "settingsGlassWindows": "Üveg",
+  "settingsThemeNoteWindows": "Az Üveg elmosódva átengedi, ami az ablak mögött van. A Grafit eltakarja.",
   "settingsThemeNote": "A(z) {app} ablaka: a Grafit átlátszatlan és mindig sötét; az Üveg az Apple áttetsző anyagát használja, és követi a világos vagy sötét módot. A menüsor előnézete mindig Üveg.",
   "settingsMenuBar": "Menüsor",
   "settingsMenuBarNow": "A menüsor most: {label}",
@@ -1101,7 +1103,7 @@
   "diskWhatUnrealEngines": "Az Epic Games Launcher által telepített Unreal Engine-verziók, mindegyik több tíz GB.",
   "diskCostUnrealEngines": "Az ezzel a verzióval készült projektek nem nyílnak meg, amíg a Launcher újra nem telepíti. {app} a Launcher listájáról is leveszi.",
   "diskTitleDevCaches": "Fejlesztői eszközök gyorsítótárai",
-  "diskWhatDevCaches": "Csomagok és buildfájlok, amelyeket a Gradle, a Cargo, a Go, az uv, a Swift-csomagok és az Epic Games Launcher tárolnak a gyorsabb munkához.",
+  "diskWhatDevCaches": "Csomagok és buildfájlok, amelyeket a Gradle, a Cargo, a Go, az uv, Simulator, a Swift-csomagok és az Epic Games Launcher tárolnak a gyorsabb munkához.",
   "diskCostDevCaches": "Minden eszköz legközelebb újra letölti vagy lefordítja, amire szüksége van; semmi telepített nem romlik el.",
   "diskTitleLibraryCaches": "Más alkalmazások gyorsítótárai",
   "diskWhatLibraryCaches": "Fájlok, amelyeket minden alkalmazás a saját gyorsítótármappájában tart, hogy gyorsabban induljon és töltsön be — böngészők, játékáruházak, kódszerkesztők. Az Apple sajátjaihoz nem nyúl.",
@@ -1250,6 +1252,7 @@
   "jobLeftAbout": "még kb. {time}",
   "jobEndUnknown": "a vége még nem ismert",
   "jobThenAbout": "utána kb. {time}",
+  "jobStartsAbout": "körülbelül {time} múlva indul",
   "jobsOtherNote": "egyiket sem csevegés indította",
   "jobsIdleChats": "Tétlen csevegések: {names}",
   "firstPut": "Előre",
@@ -1299,8 +1302,11 @@
   "alertDiskFillingTitle": "A lemez kb. {time} múlva megtelik",
   "alertDiskFillingWriter": "A legtöbbet író program: {program}, {size} az elmúlt percben.",
   "alertDiskFillingNobody": "Egyetlen most futó program sem írt ennyit, ezért a feladatok szüneteltetése talán nem állítja meg. A(z) {system} nem mutatja meg, mit írnak a saját szolgáltatásai.",
+  "alertDiskFillingPageFile": "Kevés a memória: a Windows az elmúlt percben {size} mérettel megnövelte a lapozófájlját ezen a lemezen. Egy feladat befejezése megakadályozza a további növekedését, a szüneteltetése nem.",
+  "alertDiskFillingMemory": "Kevés a memória: a {system} az elmúlt percben {size} mennyiséget helyezett át belőle erre a lemezre. Egy feladat befejezése visszaadja a helyet, a szüneteltetése nem.",
   "workPausedHolds": "szüneteltetve; a memóriája ({size}) foglalt marad, amíg be nem fejeződik",
   "diskTitleCrashSymbols": "A macOS összeomlási szimbólumai",
   "diskWhatCrashSymbols": "A függvénynevek, amelyeket a macOS azért őriz meg, hogy az összeomlási jelentések olvashatók legyenek. Ha ez a tároló megtelik, minden új összeomlás az egészet lemásolja, és néhány percre megtöltheti a lemezt.",
-  "diskCostCrashSymbols": "Végleg törlődik. A macOS újra létrehozza, amire szüksége van; a régi összeomlási jelentések függvénynevek nélkül maradhatnak."
+  "diskCostCrashSymbols": "Végleg törlődik. A macOS újra létrehozza, amire szüksége van; a régi összeomlási jelentések függvénynevek nélkül maradhatnak.",
+  "cardDiskClearing": "Még nő: a macOS régi ideiglenes fájlokat töröl."
 }
