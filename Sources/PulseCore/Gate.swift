@@ -33,6 +33,8 @@ public struct GateRequest: Codable, Sendable, Equatable, Identifiable {
     /// T269: the gate's job this one was asked in (`Gate.insideVariable`): a suite whose steps ask for themselves. Optional, so a request written
     /// before reads as asked in none.
     public var inside: String?
+    /// T357: what it takes of the graphics card's own memory by the earlier runs. The gate's look puts it in, afresh each time; no client writes it.
+    public var needCard: UInt64?
 
     public init(id: String, name: String, folder: String, command: [String], needRAM: UInt64?, gpu: Bool,
                 client: JobKey, askedAt: Date, child: JobKey? = nil, via: String, startAfter: Date? = nil, inside: String? = nil) {
@@ -93,6 +95,8 @@ public struct GateReading: Sendable, Equatable {
     public var takesSmall: Bool
     /// T316: the system moves memory to the SSD now, what does not fit in it (`SwapWatch`): nothing new starts, however calm the pressure reads.
     public var isSpilling = false
+    /// T357: the graphics card's own memory; nil on the Mac, whose GPU works in the one memory, and on a PC without such a card or where Windows does not say.
+    public var card: CardMemory?
 
     public init(availableRAM: UInt64?, pressure: PressureLevel, gpuBusy: Double?, totalRAM: UInt64? = nil,
                 renderRunning: Bool = false, cpuBusy: Double? = nil, celsius: Double? = nil, hottestSoC: Double? = nil,
@@ -143,8 +147,11 @@ public enum GateWait: Sendable, Equatable, Codable {
     case cpuBusy(percent: Double, behind: String)
     /// T290: he put it behind `job` in his run order: it waits for that one's end. Never written into the state's `wait` either.
     case behind(job: String)
+    /// T357: another job of the gate's is on the graphics card, whose own memory has not room for both. `free`: what those there leave of it. Never written into the state's `wait`.
+    case card(need: UInt64, free: UInt64)
 
     var isMemory: Bool { if case .memory = self { true } else { false } }
+    public var isCard: Bool { if case .card = self { true } else { false } }
 }
 
 extension PressureLevel: Codable {}
@@ -154,15 +161,28 @@ public enum Gate {
     public static let defaultNeed: UInt64 = 4 << 30
     /// The largest ask there is (`ramProblem`).
     public static let mostNeed: UInt64 = 4096 << 30
-    /// Memory left free after a new job's need, for the system and the apps the owner works in: 4 GB on the Mac (T30),
-    /// 2 GB on Windows (owner, 2026-11-28, T81): the 15.7 GB laptop has ~6.7 GB available, so a 4 GB render waiting for
-    /// 4 + 4 never started; 4 + 2 starts and stays ~1 GB above the red line.
+    /// Memory left free after a new job's need, for the system and the apps the owner works in: 4 GB on the Mac (T30), 1 GB on Windows (owner, 2026-12-28, T340; 2 before, T81). Two and three days of
+    /// the 15.7 GB laptop's line replayed, 617 and 932 jobs: 25 h of waiting instead of 54, 41 instead of 79; 91 minutes under 1 GB free instead of 111, 121 instead of 149; and what does not fit into
+    /// memory the same, for that is what jobs hold beyond their ask. It costs room for what he opens himself while jobs run, which no replay sees.
     #if os(Windows)
     public static let margin: UInt64 = margin(windows: true)
     #else
     public static let margin: UInt64 = margin(windows: false)
     #endif
-    public static func margin(windows: Bool) -> UInt64 { (windows ? 2 : 4) << 30 }
+    public static func margin(windows: Bool) -> UInt64 { (windows ? 1 : 4) << 30 }
+    /// What Windows can still promise (`GateReading.commitFree`) keeps this much beside a new job, whatever stays free: short of memory a program is slow, short of a promise it fails (T228, T337).
+    public static let promiseMargin: UInt64 = 2 << 30
+
+    /// On the Mac half of it for the first in line once it has waited `patience` (T336; owner, 2026-12-27: the big ones wait too long): a job of 10 GB stood for an hour before 10 free
+    /// ones, the processor at 21 %. Three days of jobs replayed over 14 to 22 GB of free memory (`build/probes/t336/replay.py`): those of 7 GB and more wait 21 % less, the longest 149
+    /// minutes instead of 206, the others 16 % less. With 1 GB it was a third less, and nothing left for what a job takes beyond its earlier runs.
+    /// On Windows no less than the 1 GB of every job: with half a GB for the first, more minutes had under 1 GB free (202 instead of 190, T337).
+    public static let lateMargin: UInt64 = min(margin, 2 << 30)
+    public static let patience: TimeInterval = 300
+
+    /// The first of those that may start by their time; it alone gets the smaller reserve.
+    public static func firstInLine(_ waiting: [GateRequest], owners: First = First(), now: Date) -> String? { ordered(waiting.filter { !$0.isEarly(at: now) }, owners).first?.id }
+    static func reserve(for r: GateRequest, isFirst: Bool, now: Date) -> UInt64 { isFirst && !r.dueAt.isWithin(patience, of: now) && r.dueAt <= now ? lateMargin : margin }
     /// A job granted less than this long ago is still loading: its declared need is held back from what is free, and a
     /// GPU job counts as busy even before the GPU meter shows it.
     public static let warmup: TimeInterval = 60
@@ -280,9 +300,9 @@ public enum Gate {
     /// - One at a time, a paused one counted; and none while another job still loads, whose memory the reading does not show yet.
     /// - Only beside a big job that works. Should memory strain after all, the conductor eases off the newest job first, this one, and never the only one; and where the owner's own
     ///   programs fill the memory, `margin` is theirs.
-    /// - Never for the GPU, whose share of the memory was not measured. What Windows can still promise is asked with `margin` as ever: squeezing makes no more of it.
+    /// - Never for the GPU, whose share of the memory was not measured. What Windows can still promise is asked with `promiseMargin` as ever: squeezing makes no more of it.
     static func startsInFull(_ r: GateRequest, running: [Running], reading: GateReading, now: Date, turns: Turns) -> Bool {
-        guard reading.takesSmall, !r.gpu, turns.small.contains(r.id), let promise = reading.commitFree, promise >= r.need + margin else { return false }
+        guard reading.takesSmall, !r.gpu, turns.small.contains(r.id), let promise = reading.commitFree, promise >= r.need + promiseMargin else { return false }
         return running.contains { !$0.paused && !turns.small.contains($0.request.id) }
             && !beside(r, running).contains { turns.small.contains($0.request.id) || $0.grantedAt.isWithin(warmup, of: now) }
     }
@@ -371,6 +391,8 @@ public enum Gate {
     public enum WhileStale: Sendable, Equatable {
         /// A timed job before its time (DECISIONS 2026-11-20 T44), or a script's quit that starts Steinra again itself.
         case keepWaiting
+        /// It runs and one of its looks takes long: opening it again would change nothing, and the job is not refused for it (T343).
+        case slow
         /// Open Steinra: My jobs must always run while a job waits (owner, 2026-11-29, T90).
         case reopen
         /// The owner quit Steinra after being asked: the wait ends now, the job not started.
@@ -378,6 +400,9 @@ public enum Gate {
         /// Opening failed `maxReopens` times: count the stale time; past `giveUpAfter` the job ends without starting.
         case countDown
     }
+
+    /// So long one that runs and gives no sign is waited for; after that it is opened again, as one that is gone.
+    public static let slowFor: TimeInterval = 900
 
     /// A Steinra that dies on every start is opened at most this often in one wait, then the wait counts down.
     public static let maxReopens = 3
@@ -387,8 +412,10 @@ public enum Gate {
 
     /// `state` is the last state Steinra wrote (nil: none). A timed job before its time waits whatever happened; an
     /// owner's Quit before a timed job's time does not end it, since at its time it opens Steinra again (T44).
-    public static func whileStale(startAfter: Date?, state: GateState?, now: Date, reopens: Int) -> WhileStale {
+    /// - isAlive: whether the Steinra that wrote it still runs. On 2026-12-28 one look hung from 03:09:40 to 03:13:43, and a job was refused as if there were no Steinra (T343).
+    public static func whileStale(startAfter: Date?, state: GateState?, now: Date, reopens: Int, isAlive: (JobKey) -> Bool = { _ in false }) -> WhileStale {
         if let startAfter, now < startAfter { return .keepWaiting }
+        if let state, state.closedBy == nil, let app = state.app, state.time.isWithin(slowFor, of: now), isAlive(app) { return .slow }
         if let state, let closed = state.closedBy {
             if closed == .owner, state.time >= startAfter ?? .distantPast { return .end }
             if closed == .backSoon, state.time.isWithin(backSoonGrace, of: now) { return .keepWaiting }
@@ -410,7 +437,7 @@ public enum Gate {
 
     /// T133 (owner, 2026-12-14): while the first in line waits for memory and is no further from its start than a later
     /// job that fits would take, that job is held - at most this long per approach, so a first the Mac never makes room
-    /// for stalls nobody for long.
+    /// for stalls nobody for long; and only while a job runs whose end could make that room (`NearLine.alone`).
     public static let nearLineHold: TimeInterval = 600
 
     /// Since when the first in line has been near its start (T133). The caller keeps it between looks, as it keeps
@@ -418,8 +445,19 @@ public enum Gate {
     public struct NearLine: Sendable, Equatable {
         public var first: String
         public var since: Date
-        public init(first: String, since: Date) { self.first = first; self.since = since }
+        /// Since when no running job holds what the first still lacks (`gives`); nil while one does.
+        public var alone: Date?
+        public init(first: String, since: Date, alone: Date? = nil) { self.first = first; self.since = since; self.alone = alone }
+        /// When it holds nobody any more.
+        public var ends: Date { min(since.addingTimeInterval(nearLineHold), alone?.addingTimeInterval(roomComesBack) ?? .distantFuture) }
+        func holds(at now: Date) -> Bool { since.isWithin(nearLineHold, of: now) && (alone?.isWithin(roomComesBack, of: now) ?? true) }
     }
+    /// What a job held is free again within this time of its end; past it nobody at the gate brings the first any nearer. The hold went on for its ten minutes with nothing at work:
+    /// the line stood from 23:00 to 23:10 on 2026-12-26 and from 00:14 on the next day, five jobs waiting and none running (T332).
+    public static let roomComesBack: TimeInterval = 60
+
+    /// Whether the jobs that run hold what the first lacks, so that an end of theirs lets it start. A paused one ends nothing.
+    static func gives(_ running: [Running], gap: UInt64) -> Bool { running.filter { !$0.paused }.reduce(UInt64(0)) { $0 + min($1.held ?? $1.request.need, mostNeed) } >= max(gap, 1) }
 
     /// The first's approach after this look. It begins when a later job that fits would be held, lasts while the same
     /// first waits for memory, and ends when it starts, stops waiting for memory, or every job that fits is far from
@@ -432,9 +470,13 @@ public enum Gate {
         guard let first = line.first, !owners.goesFirst(first.id), let gap = gap(of: first, why) else { return nil }
         let same = previous?.first == first.id ? previous : nil
         let fitting = line.dropFirst().filter { why[$0.id] == nil && !isPart($0, of: running) }
-        if fitting.isEmpty { return same }
+        let gives = gives(running, gap: gap)
+        // One that begins to hold what is lacking while nobody else fits: its end is waited for by a minute of its own.
+        if fitting.isEmpty { return same.map { NearLine(first: $0.first, since: $0.since, alone: gives ? nil : $0.alone) } }
         guard fitting.contains(where: { gap <= $0.need }) else { return nil }
-        return same ?? NearLine(first: first.id, since: now)
+        var near = same ?? NearLine(first: first.id, since: now)
+        near.alone = gives ? nil : near.alone ?? now
+        return near
     }
 
     /// How much more must be free before the first starts, when it waits for memory.
@@ -451,8 +493,10 @@ public enum Gate {
         public var gpuSeen: Bool
         /// The most it has held so far, and what it comes to by its earlier runs, else by its agent's word; nil where nobody counts or knows.
         public var held: UInt64?, expected: UInt64?
-        public init(request: GateRequest, grantedAt: Date, paused: Bool = false, gpuSeen: Bool = false, held: UInt64? = nil, expected: UInt64? = nil) {
-            self.request = request; self.grantedAt = grantedAt; self.paused = paused; self.gpuSeen = gpuSeen; self.held = held; self.expected = expected
+        /// T357: what it holds of the graphics card's own memory; nil where there is no such card.
+        public var card: CardMemory.Use?
+        public init(request: GateRequest, grantedAt: Date, paused: Bool = false, gpuSeen: Bool = false, held: UInt64? = nil, expected: UInt64? = nil, card: CardMemory.Use? = nil) {
+            self.request = request; self.grantedAt = grantedAt; self.paused = paused; self.gpuSeen = gpuSeen; self.held = held; self.expected = expected; self.card = card
         }
         /// What it is still to take of the memory the reading calls free, once its first minute is over (T316). A suite that held 2 of its 7 GB after a minute had the other five
         /// handed to the next job, and as both grew macOS moved the rest to the SSD. For `growsFor` at the longest: one that takes less this time must not keep it for good.
@@ -489,7 +533,7 @@ public enum Gate {
     /// Why each waiting request does not start now; a request missing from the result may start. Each waits only for
     /// its own room (owner, 2026-12-14), never for a job asked before it - unless the first is near its start for
     /// under `nearLineHold` of its approach (`nearLine`, T133), or a job of the owner's first project waits, which holds every other for as
-    /// long at most (T209). On a full processor its room is its turn (`ahead`, T269).
+    /// long at most (T209). On a full processor its room is its turn (`ahead`, T269), and beside a job that is on the graphics card what that one leaves there (`cardWait`, T357).
     public static func reasons(waiting: [GateRequest], running: [Running], reading: GateReading, now: Date,
                                nearLine: NearLine? = nil, owners: First = First(), turns: Turns = Turns()) -> [String: GateWait] {
         var why: [String: GateWait] = [:]
@@ -501,8 +545,9 @@ public enum Gate {
             if let job = owners.behind[r.id] { why[r.id] = .behind(job: job); continue }
             let (reading, loading) = judged(reading, running: beside(r, running), now: now)
             let heatHolds = !(owners.ignoresHeat && owners.ids.contains(r.id))
-            let own = room(need: r.need, gpu: r.gpu, reading: reading, loading: loading, heatHolds: heatHolds)
+            let own = room(need: r.need, gpu: r.gpu, reading: reading, loading: loading, heatHolds: heatHolds, reserve: reserve(for: r, isFirst: r.id == first.id, now: now))
             if let own, !(own.isMemory && startsInFull(r, running: running, reading: reading, now: now, turns: turns)) { why[r.id] = own }
+            else if let card = cardWait(r, running: running, reading: reading) { why[r.id] = card }
             else if let ahead = ahead(of: r, running: running, reading: reading, now: now, turns: turns, owners: owners), let full = processorFull(reading) {
                 why[r.id] = .cpuBusy(percent: full, behind: ahead.request.name)
             }
@@ -516,7 +561,7 @@ public enum Gate {
                 why[r.id] = .nearLine(first: waits.name, gap: gap)
             }
         }
-        if let nearLine, nearLine.first == first.id, nearLine.since.isWithin(nearLineHold, of: now),
+        if let nearLine, nearLine.first == first.id, nearLine.holds(at: now),
            let gap = gap(of: first, why) {
             for r in line.dropFirst() where why[r.id] == nil && gap <= r.need && !isPart(r, of: running) { why[r.id] = .nearLine(first: first.name, gap: gap) }
         }
@@ -525,9 +570,9 @@ public enum Gate {
 
     /// Whether a waiting job is short of memory, however hot it is (its reason says heat first). The others hold what it waits for, and slowed for it they hold that many times as
     /// long: one piece of work took 19.9 s slowed and 0.7 s as it was, on a full processor (T289).
-    public static func waitsForMemory(_ r: GateRequest, running: [Running], reading: GateReading, now: Date) -> Bool {
+    public static func waitsForMemory(_ r: GateRequest, running: [Running], reading: GateReading, now: Date, isFirst: Bool = false) -> Bool {
         let (reading, loading) = judged(reading, running: beside(r, running), now: now)
-        return switch room(need: r.need, gpu: r.gpu, reading: reading, loading: loading, heatHolds: false) {
+        return switch room(need: r.need, gpu: r.gpu, reading: reading, loading: loading, heatHolds: false, reserve: reserve(for: r, isFirst: isFirst, now: now)) {
         case .memory, .pressure: true
         default: false
         }
@@ -561,20 +606,45 @@ public enum Gate {
 
     /// The free memory a waiting job starts at now, as `reasons` judges it: what its row tells `steinra status` (T36),
     /// the same line its memory reason carries (T113: the row read the idle line while a granted job still loaded).
-    public static func startsAt(_ r: GateRequest, reading: GateReading, running: [Running], now: Date) -> UInt64 {
-        startsAt(need: r.need, reading: reading, running: beside(r, running), now: now)
+    public static func startsAt(_ r: GateRequest, reading: GateReading, running: [Running], now: Date, isFirst: Bool = false) -> UInt64 {
+        startsAt(need: r.need, reading: reading, running: beside(r, running), now: now, reserve: reserve(for: r, isFirst: isFirst, now: now))
     }
 
     /// The same for a job that is a step of none. Not public: the Mac's keeper asked it of a step too, and logged a line its suite stood in the way of (T284).
-    static func startsAt(need: UInt64, reading: GateReading, running: [Running], now: Date) -> UInt64 {
+    static func startsAt(need: UInt64, reading: GateReading, running: [Running], now: Date, reserve: UInt64 = margin) -> UInt64 {
         let (reading, loading) = judged(reading, running: running, now: now)
-        return wanted(need: need, totalRAM: reading.totalRAM, idle: idle(reading, loading: loading))
+        return line(need: need, reading: reading, loading: loading, reserve: reserve)?.startsAt
+            ?? wanted(need: need, totalRAM: reading.totalRAM, idle: idle(reading, loading: loading), reserve: reserve)
     }
 
-    /// The free memory a job waits for: its need plus `margin` (only its need on an idle, cool machine, T105), but never
+    /// What a start is held against: the memory that is free, or what Windows can still promise where that falls short (T228, laptop 2026-12-23): a build started beside a render with 6 GB free, and
+    /// 4 min later 2.4 GB were free and 0.3 GB left to promise, where its compiler could not go on. The page file, Windows' to grow, had not grown an hour later. Of the promise `promiseMargin`
+    /// stays, for the first in line too. nil while the free memory is unread.
+    static func line(need: UInt64, reading: GateReading, loading: [Loading], reserve: UInt64) -> (free: UInt64, startsAt: UInt64, isPromise: Bool)? {
+        guard let physical = reading.availableRAM else { return nil }
+        let held = loading.reduce(UInt64(0)) { $0 + $1.need }, isIdle = idle(reading, loading: loading)
+        func of(_ amount: UInt64, leaving reserve: UInt64, isPromise: Bool) -> (free: UInt64, startsAt: UInt64, isPromise: Bool) {
+            (amount > held ? amount - held : 0, wanted(need: need, totalRAM: reading.totalRAM, idle: isIdle, reserve: reserve), isPromise)
+        }
+        let memory = of(physical, leaving: reserve, isPromise: false)
+        guard let commit = reading.commitFree else { return memory }
+        let promise = of(commit, leaving: promiseMargin, isPromise: true)
+        return commit < physical || promise.free < promise.startsAt && memory.free >= memory.startsAt ? promise : memory
+    }
+
+    /// What there is, as it is told beside what a job waits for: a tenth of a GB less where both would read the same. "6.0 GB free, short of its start" at 6.0 reads as a fault of
+    /// Steinra's, and an agent asks a second time (T353).
+    public static func toldFree(_ available: UInt64, under line: UInt64?) -> UInt64 {
+        let tenth = Double(1 << 30) / 10
+        func tenths(_ bytes: UInt64) -> Double { (Double(bytes) / tenth).rounded() }
+        guard let line, available < line, tenths(available) >= tenths(line) else { return available }
+        return UInt64(max(0, tenths(line) - 1) * tenth)
+    }
+
+    /// The free memory a job waits for: its need plus its reserve, `margin` or less (T336; only its need on an idle, cool machine, T105), but never
     /// more than `maxShareWaitedFor` of the Mac.
-    public static func wanted(need: UInt64, totalRAM: UInt64?, idle: Bool = false) -> UInt64 {
-        let wanted = idle ? need : need + margin
+    public static func wanted(need: UInt64, totalRAM: UInt64?, idle: Bool = false, reserve: UInt64 = margin) -> UInt64 {
+        let wanted = idle ? need : need + reserve
         guard let total = totalRAM else { return wanted }
         return min(wanted, UInt64(Double(total) * maxShareWaitedFor))
     }
@@ -595,20 +665,14 @@ public enum Gate {
     /// The one room rule, for the gate's requests and for the run order's paused jobs (T30, owner 2026-11-16: "there is GPU and
     /// RAM, so why does it not start"): nil when a job needing `need` (and the GPU, when `gpu`) may start now, else why
     /// not. Unknown is never read as room.
-    public static func room(need: UInt64, gpu: Bool, reading: GateReading, loading: [Loading], heatHolds: Bool = true) -> GateWait? {
+    public static func room(need: UInt64, gpu: Bool, reading: GateReading, loading: [Loading], heatHolds: Bool = true, reserve: UInt64 = margin) -> GateWait? {
         if reading.gamerMode { return .gamerMode }
         // Said as yellow memory: an older `steinra` that reads the state knows no other word for it; `GateState.spilling` tells the newer one.
         if reading.isSpilling { return .pressure(max(reading.pressure, .warning)) }
         if reading.pressure != .normal { return reading.pressure == .unknown ? .unread : .pressure(reading.pressure) }
         if heatHolds, let c = reading.hottestSoC, Heat.isHot(c) { return .heat(celsius: c) }
-        guard let physical = reading.availableRAM else { return .unread }
-        // The smaller of the two (T228, laptop 2026-12-23): a build started beside a render with 6 GB free, and 4 min later 2.4 GB were free and 0.3 GB
-        // left to promise, where its compiler could not go on. The page file, Windows' to grow, had not grown an hour later.
-        let available = min(physical, reading.commitFree ?? .max)
-        let held = loading.reduce(UInt64(0)) { $0 + $1.need }
-        let free = available > held ? available - held : 0
-        let startsAt = wanted(need: need, totalRAM: reading.totalRAM, idle: idle(reading, loading: loading))
-        if free < startsAt { return .memory(need: need, available: free, startsAt: startsAt, promised: available < physical ? true : nil) }
+        guard let line = line(need: need, reading: reading, loading: loading, reserve: reserve) else { return .unread }
+        if line.free < line.startsAt { return .memory(need: need, available: line.free, startsAt: line.startsAt, promised: line.isPromise ? true : nil) }
         if gpu {
             if loading.contains(where: \.gpu) { return .gpuJobStarting }
             guard let busy = reading.gpuBusy else { return .unread }
@@ -629,16 +693,18 @@ public enum Gate {
 public struct GateState: Codable, Sendable, Equatable {
     public struct Waiting: Codable, Sendable, Equatable {
         public var id: String, name: String, place: Int
-        /// Why it waits. A wait for the processor (T269), and one for the job it stands behind in his order (T290), stand in the file as the word an older `steinra` knows, with what
-        /// tells them apart beside it: that one reads no state with a word it does not know, and would take Steinra for gone while its job waits.
+        /// Why it waits. A wait for the processor (T269), one for the job it stands behind in his order (T290) and one for the graphics card's memory (T357) stand in the file as a word an
+        /// older `steinra` knows, with what tells them apart beside it: that one reads no state with a word it does not know, and would take Steinra for gone while its job waits.
         public var wait: GateWait? {
             get {
+                if let card { return .card(need: card.total, free: card.free) }
                 guard case .nearLine(let job, _)? = told else { return told }
                 if isBehind == true { return .behind(job: job) }
                 return cpuBusy.map { GateWait.cpuBusy(percent: $0, behind: job) } ?? told
             }
             set {
-                (told, cpuBusy, isBehind) = (newValue, nil, nil)
+                (told, cpuBusy, isBehind, card) = (newValue, nil, nil, nil)
+                if case .card(let need, let free)? = newValue { (told, card) = (.gpuBusy(percent: 100), CardMemory(total: need, free: free)) }
                 if case .cpuBusy(let percent, let job)? = newValue { (told, cpuBusy) = (.nearLine(first: job, gap: 0), percent) }
                 if case .behind(let job)? = newValue { (told, isBehind) = (.nearLine(first: job, gap: 0), true) }
             }
@@ -646,6 +712,8 @@ public struct GateState: Codable, Sendable, Equatable {
         private var told: GateWait?
         private var cpuBusy: Double?
         private var isBehind: Bool?
+        /// What it takes of the card's memory, as the total, and what is free of it.
+        private var card: CardMemory?
         /// The job's own ask and the free memory it starts at (`Gate.wanted`), so `steinra status` can tell a full Mac
         /// from a cautious rule (T36). Optional: a state written before them reads as unknown.
         public var need: UInt64?, startsAt: UInt64?
@@ -664,7 +732,7 @@ public struct GateState: Codable, Sendable, Equatable {
             self.folder = folder; self.client = client; self.isStopped = isStopped
             self.wait = wait
         }
-        enum CodingKeys: String, CodingKey { case id, name, place, told = "wait", cpuBusy, isBehind, need, startsAt, folder, client, isStopped, expectedAt, expectedAfter }  // not words: the file's own keys
+        enum CodingKeys: String, CodingKey { case id, name, place, told = "wait", cpuBusy, isBehind, card, need, startsAt, folder, client, isStopped, expectedAt, expectedAfter }  // not words: the file's own keys
     }
     public struct Job: Codable, Sendable, Equatable {
         public var id: String, name: String, pid: Int32?, gpu: Bool, needRAM: UInt64, grantedAt: Date, paused: Bool
@@ -677,6 +745,8 @@ public struct GateState: Codable, Sendable, Equatable {
         public var mostMemory: UInt64?
         /// What of the free memory is kept for it after its first minute (`Gate.Running.stillGrows`); nil when nothing is, and in a state written before.
         public var stillGrows: UInt64?
+        /// T357: what it holds of the graphics card's own memory, now and at the most so far; nil where there is no such card, and in a state written before.
+        public var card: UInt64?, mostCard: UInt64?
         /// Asked for the GPU, or seen on it.
         public var onGPU: Bool { gpu || gpuSeen == true }
         public init(id: String, name: String, pid: Int32?, gpu: Bool, needRAM: UInt64, grantedAt: Date, paused: Bool,
@@ -685,6 +755,30 @@ public struct GateState: Codable, Sendable, Equatable {
             self.grantedAt = grantedAt; self.paused = paused; self.gpuSeen = gpuSeen; self.folder = folder; self.client = client; self.mostMemory = mostMemory
             self.stillGrows = stillGrows
         }
+    }
+    /// A job that holds memory and never asked at the gate (T334): two Android emulators held 4 GB beside a job that had waited twenty minutes for 5, and it was told that no job
+    /// here gives it the room.
+    public struct Outside: Codable, Sendable, Equatable {
+        /// Less is not worth a word: no job waits for it alone.
+        public static let least: UInt64 = 1 << 30
+        public var name: String, bytes: UInt64
+        /// Whose it is, as My jobs says it; nil when nobody can say.
+        public var of: String?
+        public init(name: String, bytes: UInt64, of: String? = nil) { self.name = name; self.bytes = bytes; self.of = of }
+
+        /// The biggest first. A job of the gate's, whatever stands around it and what it started are the gate's own, and one of render-run's is told once, by its own name.
+        /// - renders: render-run's jobs. - atGate: the processes of the gate's jobs that run. - below: each process and all those under it.
+        public static func list(work: [WorkItem], renders: [(pid: Int32, name: String, of: String?, bytes: UInt64)], atGate: Set<Int32>, below: (Int32) -> Set<Int32>) -> [Outside] {
+            let inGate = atGate.reduce(into: atGate) { $0.formUnion(below($1)) }, inRender = renders.reduce(into: Set<Int32>()) { $0.formUnion(below($1.pid)) }
+            let jobs = work.filter { w in
+                w.kind.joinsOrder && !w.viaGate && !inGate.contains(w.pid) && !inRender.contains(w.pid) && atGate.isDisjoint(with: below(w.pid)) && atGate.isDisjoint(with: w.treePIDs)
+            }.map { Outside(name: $0.called, bytes: $0.bytes, of: $0.detail.isEmpty ? nil : $0.detail) }
+            let scripts = renders.filter { !inGate.contains($0.pid) && atGate.isDisjoint(with: below($0.pid)) }.map { Outside(name: $0.name, bytes: $0.bytes, of: $0.of) }
+            return (jobs + scripts).filter { $0.bytes >= least }.sorted { ($1.bytes, $0.name) < ($0.bytes, $1.name) }
+        }
+
+        /// Read for the state only while a job waits for memory.
+        public static func wanted(_ why: [String: GateWait]) -> Bool { why.values.contains { if case .memory = $0 { true } else { false } } }
     }
     /// A job Steinra makes stand still or run slowed now (T314): an agent whose suite waits for one took it for hung, and could look nowhere.
     public struct Hold: Codable, Sendable, Equatable {
@@ -735,6 +829,14 @@ public struct GateState: Codable, Sendable, Equatable {
     public var spilling: UInt64?
     /// T314: the jobs Steinra holds or slows, at the gate or not; nil when there are none, and in a state written before.
     public var holds: [Hold]?
+    /// T334: what holds memory without having asked at the gate, read only while a job waits for memory; nil otherwise, where nothing does, and in a state written before.
+    public var outside: [Outside]?
+    /// T357: as `GateReading.card`, for `steinra status`; nil where there is no such card, while no job runs, and in a state written before.
+    public var card: CardMemory?
+    /// T343: the Steinra that wrote this, so that a client can tell one whose look takes long from one that is gone; nil in a state written before.
+    public var app: JobKey?
+    /// T361: a crash of the whole PC, for an hour after it was up again; nil otherwise, and in a state written before.
+    public var crash: SystemCrash?
     /// T209: the folder of the project the owner put first, and until when; nil while he put none, and in a state written before.
     public var firstProject: String?
     public var firstUntil: Date?

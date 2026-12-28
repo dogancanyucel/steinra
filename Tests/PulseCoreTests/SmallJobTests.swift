@@ -67,7 +67,7 @@ import Testing
         #expect(Self.why([small], [Self.test], Self.reading(gamer: true)) == ["small": .gamerMode])
         #expect(Self.why([small], [Self.test], Self.reading(cpu: 97), working: ["test"]) == ["small": .cpuBusy(percent: 97, behind: "test")])
         // What Windows can still promise: squeezing makes no more of it.
-        let least = Self.gb(1.2) + Gate.margin
+        let least = Self.gb(1.2) + Gate.promiseMargin
         #expect(Self.why([small], [Self.test], Self.reading(promise: least)).isEmpty)
         #expect(Self.why([small], [Self.test], Self.reading(promise: least - 1)) == ["small": Self.forMemory])
         #expect(Self.why([small], [Self.test], Self.reading(promise: nil)) == ["small": Self.forMemory], "unread is not room")

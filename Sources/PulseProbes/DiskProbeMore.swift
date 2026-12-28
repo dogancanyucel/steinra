@@ -237,6 +237,7 @@ extension DiskProbe {
         if let left = gradleTemp(home: home, now: now, runs: gradleRuns()) {
             group.items.insert(left, at: group.items.firstIndex { names[$0.target] != "Gradle" } ?? group.items.endIndex)  // not words: a product's name
         }
+        if let left = emulatorTemp(home: home, now: now, held: heldFiles(DiskRules.emulatorTemp(home: home))) { group.items.append(left) }
         let left = simulatorLeftovers(home: home)
         group.items += simulatorRows(left.found, listed: left.found.isEmpty ? nil : simulatorList(), now: now)
         if left.unread { group.note = .folderUnread } else if !group.items.isEmpty, group.note == .nothingCached { group.note = nil }
@@ -309,6 +310,22 @@ extension DiskProbe {
         let use = DiskUse(runs == true ? .running("Gradle") : newestChange(root, depth: 0, now: now).map(DiskUseFact.used), now: now)  // not words: a product's name
         return DiskItem(category: .devCaches, target: root, label: .plain("Gradle · " + (root as NSString).abbreviatingWithTildeInPath), paths: there, bytes: bytes,  // not words: a product's name
                         ticked: runs != nil && DiskUseRules.ticked(.devCaches, use), use: use)
+    }
+
+    /// The files in a folder that a program of his has open; nil when macOS gives no list of programs.
+    static func heldFiles(_ folder: String) -> Set<String>? { ProcessProbe.used(below: folder).map { Set($0.map(\.path)) } }
+
+    /// What killed emulators left in their temporary folder (T339), in one row: only the files no program holds, for the others are a running emulator's disk. nil while it is little.
+    /// - held: nil when nobody can say who holds one: then none is offered.
+    static func emulatorTemp(home: String, now: Date, held: Set<String>?) -> DiskItem? {
+        let root = DiskRules.emulatorTemp(home: home)
+        guard let held, realPath(root) == root, let all = children(root) else { return nil }
+        let left = all.filter { !held.contains($0) && (try? FileManager.default.attributesOfItem(atPath: $0))?[.type] as? FileAttributeType == .typeRegular }
+        let bytes = left.reduce(UInt64(0)) { $0 + Uninstaller.size(of: $1) }
+        guard bytes >= DiskRules.libraryCacheMinimumBytes else { return nil }
+        let use = DiskUse(left.compactMap { newestChange($0, depth: 0, now: now) }.max().map(DiskUseFact.used), now: now)
+        return DiskItem(category: .devCaches, target: root, label: .plain("Android Emulator · " + root), paths: left, bytes: bytes,  // not words: the tool's name
+                        ticked: DiskUseRules.ticked(.devCaches, use), use: use)
     }
 
     /// Under a name the Finder shows; back under its own where the Trash does not take it.

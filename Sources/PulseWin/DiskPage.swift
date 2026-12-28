@@ -335,6 +335,39 @@ struct DiskSideRow {
     let busy: Bool
 }
 
+extension WinDiskPane {
+    /// Its sign in the left column, the Mac's `DiskCategory.symbol` in Segoe Fluent's signs, each in Windows 10's font too.
+    var sign: String {
+        switch self {
+        case .wholeSSD: "\u{EDA2}"  // not words: a drive
+        case .selected: "\u{E930}"  // not words: a tick in a ring
+        case .category(let c): c.sign
+        }
+    }
+}
+
+extension WinDiskCategory {
+    var sign: String {
+        switch self {
+        case .ownFolders: "\u{E8B7}"  // not words: a folder
+        case .temp: "\u{E81E}"  // not words: layers
+        case .npm: "\u{E7B8}"  // not words: a box
+        case .uv, .pip: "\u{E943}"  // not words: code
+        case .devCaches: "\u{E90F}"  // not words: a wrench
+        case .huggingFace: "\u{E76E}"  // not words: a face
+        case .aiModels: "\u{E99A}"  // not words: a robot
+        case .androidEmulators, .androidImages: "\u{E8EA}"  // not words: a phone
+        case .unrealEngines, .unrealDDC: "\u{E7FC}"  // not words: a game pad
+        case .crashDumps, .crashReports: "\u{E7BA}"  // not words: a warning
+        case .claudeChats: "\u{E8F2}"  // not words: talk
+        case .steamWebCache: "\u{E774}"  // not words: a globe
+        case .nvidiaShaders: "\u{E7F4}"  // not words: a screen
+        case .largeFiles: "\u{E8A5}"  // not words: a document
+        case .recycleBin: "\u{E74D}"  // not words: a bin
+        }
+    }
+}
+
 func diskSideRows(_ groups: [WinDiskCategory: WinDiskGroup], listed: [WinDiskCategory], selected: [WinDiskItem]) -> [DiskSideRow] {
     var rows: [DiskSideRow] = []
     // The system drive's own bar: used against its size (T181 adds what fills it). Named as Overview's card names the
@@ -473,7 +506,7 @@ func drawDiskSide(_ p: Painter, _ rows: [DiskSideRow], shown: WinDiskPane, x: Do
         let sizeWidth = p.width(size, 11, FW_SEMIBOLD)
         let count = row.ticks > 0 && row.pane != .selected ? numberText(row.ticks) : nil
         let countWidth = count.map { p.width($0, 10, FW_SEMIBOLD) + 12 } ?? 0
-        let weight = on ? FW_SEMIBOLD : FW_NORMAL, whole = w - 20 - (count == nil ? 0 : countWidth + 6), beside = max(1, whole - sizeWidth - 8)
+        let weight = on ? FW_SEMIBOLD : FW_NORMAL, left = x + 38, whole = w - 48 - (count == nil ? 0 : countWidth + 6), beside = max(1, whole - sizeWidth - 8)
         // "Size unknown" is up to 170 pt, and left a name 14 of its 184: where the name's longest word has no room beside it, it stands under the name (T261).
         let isBeside = row.fraction == nil && wrappedSize(p.context, row.title, p.f(12, weight), width: beside * p.k).w <= beside * p.k
         let nameRoom = isBeside ? beside : whole
@@ -481,8 +514,9 @@ func drawDiskSide(_ p: Painter, _ rows: [DiskSideRow], shown: WinDiskPane, x: Do
         let h = 8 + nameHeight + (isBeside ? 0 : 14) + 8
         let b = p.box(x, y, w, h)
         if p.isVisible(b) {
-            if on { p.canvas.fillRounded(b, radius: Graphite.control * p.k, Graphite.accent, alpha: 0.14) }
-            drawWrapped(p.context, row.title, p.f(12, weight), p.box(x + 10, y + 8, nameRoom, nameHeight + 2),
+            if on { p.canvas.fillRounded(b, radius: min(Graphite.row * p.k, b.h / 2), Graphite.accent, alpha: 0.12) }
+            drawText(p.context, row.pane.sign, p.f(13, FW_NORMAL, Face.icons), p.box(x + 10, y + 8, 18, 16), DT_CENTER | DT_VCENTER, on ? Graphite.accent : Graphite.dim)
+            drawWrapped(p.context, row.title, p.f(12, weight), p.box(left, y + 8, nameRoom, nameHeight + 2),
                         unscanned ? Graphite.dim : Ink.white, centred: false)
             if let count {
                 let chipBox = p.box(x + w - 10 - (isBeside ? sizeWidth + 8 : 0) - countWidth, y + 8, countWidth, 16)
@@ -491,7 +525,7 @@ func drawDiskSide(_ p: Painter, _ rows: [DiskSideRow], shown: WinDiskPane, x: Do
             }
             if let fraction = row.fraction {
                 let barY = y + 8 + nameHeight + 6
-                p.bar(p.box(x + 10, barY + 2, w - 20 - sizeWidth - 8, 3), fraction: fraction, on ? Graphite.accent : Graphite.dim)
+                p.bar(p.box(left, barY + 2, w - 48 - sizeWidth - 8, 3), fraction: fraction, on ? Graphite.accent : Graphite.dim)
                 p.text(size, p.box(x + w - 10 - sizeWidth, barY - 3, sizeWidth, 14), 11, FW_SEMIBOLD, Graphite.dim, DT_RIGHT | DT_VCENTER)
             } else {
                 p.text(size, p.box(x + w - 10 - sizeWidth, y + 8 + (isBeside ? 0 : nameHeight), sizeWidth, 16), 11, FW_SEMIBOLD, Graphite.dim, DT_RIGHT | DT_VCENTER)
@@ -506,6 +540,13 @@ func drawDiskSide(_ p: Painter, _ rows: [DiskSideRow], shown: WinDiskPane, x: Do
     return y - top
 }
 
+/// The Mac's intro: nothing is read until Scan, which sits in the header. Returns its height.
+private func drawDiskIntro(_ p: Painter, x: Double, y: Double, w: Double, parts: inout [Drawn]) -> Double {
+    let title = t(.diskIntroTitle), body = t(.diskIntroBody), h = drawInvitation(p, sign: WinDiskPane.wholeSSD.sign, title: title, body: body, x: x, y: y, w: w)
+    parts.append(Drawn(box: p.box(x, y, w, h), target: .message, region: diskDetailRegion) { title + ". " + body })
+    return h
+}
+
 /// The right column: the drive, every ticked row, or one category with its rows. Returns its height from `y`.
 func drawDiskDetail(_ p: Painter, _ shown: WinDiskPane, groups: [WinDiskCategory: WinDiskGroup], listed: [WinDiskCategory],
                     x: Double, y top: Double, w: Double, items: inout [WinDiskItem], folders: inout [String],
@@ -513,34 +554,9 @@ func drawDiskDetail(_ p: Painter, _ shown: WinDiskPane, groups: [WinDiskCategory
     var y = top
     switch shown {
     case .wholeSSD:
-        if let total = readings.diskTotal, let free = readings.diskFree {
-            let volume = SSDVolume(capacity: total, free: free, dataUsed: 0, swapUsed: 0, purgeable: nil)
-            let usage = SSDWords.usage(volume)
-            let textW = w - 28
-            let usageHeight = p.fittedHeight(usage, w: textW, h: 26, 18, FW_BOLD)
-            let h = 14 + 14 + 6 + usageHeight + 10 + 4 + 16
-            let b = p.box(x, y, w, h)
-            p.card(b)
-            p.eyebrow(t(.cardDisk), x: x + 14, y: y + 14, room: textW)
-            p.fittedOrWrapped(usage, x: x + 14, y: y + 34, w: textW, h: 26, 18, FW_BOLD, Ink.white)
-            p.bar(p.box(x + 14, y + 34 + usageHeight + 10, textW, 4), fraction: Double(volume.used) / Double(max(total, 1)), Graphite.accent)
-            parts.append(Drawn(box: b, target: .message, region: diskDetailRegion) { labelledText(t(.cardDisk), usage) })
-            y += h + 12
-        }
         // T181: every folder of the drive, on the owner's press.
         y = drawDriveSections(p, x: x, y: y, w: w, parts: &parts) + 4
-        if !diskScanned && diskScanning == nil {
-            // The Mac's intro: nothing is read until Scan, which sits in the header.
-            let textW = w - 48
-            let titleH = wrappedHeight(p.context, t(.diskIntroTitle), p.f(15, FW_SEMIBOLD), width: textW * p.k) / p.k
-            let bodyH = wrappedHeight(p.context, t(.diskIntroBody), p.f(12, FW_NORMAL), width: textW * p.k) / p.k
-            let h = 24 + titleH + 8 + bodyH + 24
-            p.card(p.box(x, y, w, h))
-            drawWrapped(p.context, t(.diskIntroTitle), p.f(15, FW_SEMIBOLD), p.box(x + 24, y + 24, textW, titleH + 2), Ink.white, centred: false)
-            drawWrapped(p.context, t(.diskIntroBody), p.f(12, FW_NORMAL), p.box(x + 24, y + 24 + titleH + 8, textW, bodyH + 2), Graphite.dim, centred: false)
-            parts.append(Drawn(box: p.box(x, y, w, h), target: .message, region: diskDetailRegion) { t(.diskIntroTitle) + ". " + t(.diskIntroBody) })
-            y += h + 12
-        }
+        if !diskScanned && diskScanning == nil { y += drawDiskIntro(p, x: x, y: y, w: w, parts: &parts) + 12 }
     case .selected:
         // Every ticked row under its category's name, in the left column's order: what Clean up would remove.
         for c in listed {
@@ -549,14 +565,8 @@ func drawDiskDetail(_ p: Painter, _ shown: WinDiskPane, groups: [WinDiskCategory
             guard !rows.isEmpty else { continue }
             let total = DiskWords.total(rows.map(\.bytes))
             let permanent = c.permanent ? t(.diskDeletedForGood) : nil
-            let right = p.width(total, 11, FW_SEMIBOLD) + (permanent.map { p.width($0, 11, FW_SEMIBOLD) + 18 + 8 } ?? 0)
             let headTop = y
-            let titleHeight = p.eyebrow(c.title, x: x + 4, y: y, room: w - 8 - right - 12)
-            p.text(total, p.box(x, y - 2, w - 4, 18), 11, FW_SEMIBOLD, Graphite.dim, DT_RIGHT | DT_VCENTER)
-            if let permanent {
-                _ = chip(p, permanent, right: x + w - 4 - p.width(total, 11, FW_SEMIBOLD) - 8, y: y - 4, Ink.amber, draw: p.isVisible(p.box(x, y - 4, w, 22)))
-            }
-            y += max(titleHeight, 16) + 8
+            y += drawListHeading(p, c.title, total: total, tag: permanent, size: 13, x: x, y: y, w: w) + 8
             parts.append(Drawn(box: p.box(x, headTop, w, y - headTop), target: .message, region: diskDetailRegion) {
                 [labelledText(c.title, total), permanent].compactMap { $0 }.joined(separator: ", ")
             })
@@ -570,9 +580,7 @@ func drawDiskDetail(_ p: Painter, _ shown: WinDiskPane, groups: [WinDiskCategory
             let g = diskGroups[index]
             let size = g.note?.unread == true ? t(.diskSizeUnknown) : DiskWords.total(g.items.map(\.bytes))
             let headerY = y
-            let titleHeight = p.eyebrow(g.category.title, x: x + 4, y: y, room: w - 8 - p.width(size, 12, FW_SEMIBOLD) - 12)
-            p.text(size, p.box(x, y - 2, w - 4, 18), 12, FW_SEMIBOLD, Graphite.accent, DT_RIGHT | DT_VCENTER)
-            y += titleHeight + 6
+            y += drawListHeading(p, g.category.title, total: size, x: x, y: y, w: w) + 6
             y += p.wrapped(g.category.what + " " + g.category.consequence, x: x + 4, y: y, w: w - 8, 11, FW_NORMAL, Graphite.dim) + 6
             if let note = g.note {
                 // Amber only for what to know before ticking (a program open, a folder unread); "nothing cached" is calm.
@@ -587,9 +595,11 @@ func drawDiskDetail(_ p: Painter, _ shown: WinDiskPane, groups: [WinDiskCategory
                     ? drawLargeRows(p, g.items, x: x, y: y, w: w, drawn: &items, parts: &parts)
                     : drawDiskRows(p, g.items, x: x, y: y, w: w, drawn: &items, folders: &folders, parts: &parts)
             }
+        } else if diskScanning == nil {
+            y += drawDiskIntro(p, x: x, y: y, w: w, parts: &parts)
         } else {
-            // Not read yet: its place in the scan, or why nothing shows.
-            let words = diskScanning.map { tf(.diskScanning, ["category": $0.title]) } ?? t(.diskIntroBody)
+            // Not read yet: its place in the scan.
+            let words = diskScanning.map { tf(.diskScanning, ["category": $0.title]) } ?? ""
             let height = p.state(words, x: x + 4, y: y, w: w - 8)
             parts.append(Drawn(box: p.box(x, y, w, height), target: .message, region: diskDetailRegion) { words })
             y += height
@@ -652,20 +662,20 @@ func drawDiskRows(_ p: Painter, _ rows: [WinDiskItem], x: Double, y top: Double,
                 p.canvas.strokeRounded(tick, radius: Graphite.tick * p.k, Ink.white, alpha: 0.45, lineWidth: 1.5 * p.k)
             }
             let rowSize = item.bytes.map { Format.diskBytes($0) } ?? t(.diskSizeUnknown)
-            let sizeWidth = max(64, p.width(rowSize, 12, FW_SEMIBOLD))
-            p.text(rowSize, p.box(x + w - 14 - sizeWidth - minus, y + 9, sizeWidth, 20), 12, FW_SEMIBOLD, Graphite.accent, DT_RIGHT | DT_VCENTER)
+            let sizeWidth = max(64, p.width(rowSize, 11, FW_SEMIBOLD))
+            p.text(rowSize, p.box(x + w - 14 - sizeWidth - minus, y + 9, sizeWidth, 20), 11, FW_SEMIBOLD, Graphite.dim, DT_RIGHT | DT_VCENTER)
             let label = WinDiskWords.label(item), labelBox = p.box(x + 44, y + 9, w - 44 - 14 - sizeWidth - 8 - minus, 20)
             if label.contains("\\") {
                 // A folder ends the label - a moved model store's (T109), a tool cache's after its tool's name (T176:
                 // the vault's ran under its state chip): cut its middle, never the folder's last name, which tells
                 // one folder from another.
-                p.pathText(label, labelBox, 13, FW_SEMIBOLD, Ink.white)
+                p.pathText(label, labelBox, 12, FW_NORMAL, Ink.white)
             } else if case .plain = item.label {
                 // A folder's or model's own name, which only the machine writes: cut at its end like a path.
-                p.text(label, labelBox, 13, FW_SEMIBOLD, Ink.white, mayCut: true)
+                p.text(label, labelBox, 12, FW_NORMAL, Ink.white, mayCut: true)
             } else {
                 // Words of Steinra's (the Recycle Bin's count): smaller before cut, Tamil's ran 55 pt past (F6).
-                p.fitted(label, labelBox, 13, FW_SEMIBOLD, Ink.white)
+                p.fitted(label, labelBox, 12, FW_NORMAL, Ink.white)
             }
             _ = chip(p, stateWord, right: x + 44 + l.chipWidth, y: y + 33, stateInk, draw: true)
             if !fact.isEmpty {
@@ -753,10 +763,10 @@ func drawLargeRows(_ p: Painter, _ items: [WinDiskItem], x pad: Double, y top: D
                     drawText(p.context, "\u{E72E}", p.f(12, FW_NORMAL, Face.icons), tick, DT_CENTER | DT_VCENTER, Graphite.dim)  // lock
                 }
                 let size = Format.diskBytes(file.bytes)
-                let sizeWidth = max(64, p.width(size, 12, FW_SEMIBOLD))
-                p.text(size, p.box(pad + inner - 14 - sizeWidth, y + 6, sizeWidth, 24), 12, FW_SEMIBOLD, Graphite.accent, DT_RIGHT | DT_VCENTER)
+                let sizeWidth = max(64, p.width(size, 11, FW_SEMIBOLD))
+                p.text(size, p.box(pad + inner - 14 - sizeWidth, y + 6, sizeWidth, 24), 11, FW_SEMIBOLD, Graphite.dim, DT_RIGHT | DT_VCENTER)
                 // A machine's path: cut in its middle, so the file's own name stays whole.
-                p.pathText(file.path, p.box(pad + 44, y + 6, inner - 44 - 14 - sizeWidth - 8, 24), 13, FW_SEMIBOLD, Ink.white)
+                p.pathText(file.path, p.box(pad + 44, y + 6, inner - 44 - 14 - sizeWidth - 8, 24), 12, FW_NORMAL, Ink.white)
                 drawWrapped(p.context, reason, p.f(reasons[n].size, FW_NORMAL), p.box(pad + 44, y + 30, reasons[n].width, reasons[n].height + 2),
                             section == .inUse ? Ink.amber : Graphite.dim, centred: false)
             }
@@ -785,12 +795,13 @@ func uninstallable(_ file: WinLargeFile) -> String { file.owner.flatMap { $0.isL
 /// apps opens with the program's name searched, where its own uninstaller and the leftovers step remove it.
 func openUninstall(forDrawnApp index: Int) {
     guard index < drawnDiskApps.count else { return }
-    // An uninstaller or a move under way keeps its page, as Back does (`backToPrograms`): what did not go was told to nobody (T223).
-    guard uninstallStage != .running, uninstallStage != .moving, !goneMoving else { return showPage(.uninstall) }
+    // An uninstaller or a move under way keeps its page: what did not go was told to nobody (T223).
+    guard !uninstallHolds else { return showPage(.uninstall) }
     let app = drawnDiskApps[index]
     goneOpen = false
     uninstallChosen = nil
     uninstallSearch = app
+    regionScroll[uninstallSideRegion] = 0
     if let field = searchField { withWide(app) { _ = SetWindowTextW(field, $0) } }
     showPage(.uninstall)
 }

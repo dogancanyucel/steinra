@@ -159,7 +159,7 @@ import WinSDK
     /// folders are read for each look, not once at the sign-in.
     @Test func thePageKeepsItsProgramWhileItWorks() throws {
         let open = try MeasuringCopyTests.window(try MeasuringCopyTests.source("DiskPage.swift"), from: "func openUninstall(", to: "\n}\n")
-        #expect(MeasuringCopyTests.before("guard uninstallStage != .running, uninstallStage != .moving, !goneMoving else", "uninstallChosen = nil", in: open))
+        #expect(MeasuringCopyTests.before("guard !uninstallHolds else", "uninstallChosen = nil", in: open))
         let page = try MeasuringCopyTests.source("UninstallPage.swift")
         #expect(page.contains("var uninstallPlaces: WinPlaces? { InstalledApps.places() }") && page.contains("case .started(let id, let result):\n            guard id == uninstallChosen?.id else { continue }"))
         #expect(page.contains("find(places: places, installed: registered)"), "a hidden entry's folder is no portable program")

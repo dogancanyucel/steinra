@@ -67,7 +67,7 @@ func overviewCards() -> [GaugeCard] {
 var overviewSlowCause: WinSlowCause? { forcedSlowCause ?? WinSlowCause.pick(warnings: warnings, stuck: stuckReporters.first) }
 
 /// The cause the card is drawn with on a healthy machine, which draws none (T152): each in turn by `--fit-check`, one
-/// named by `--force-cause <pressure|disk|job|stuck>` for a picture (a check, never a setting); nil otherwise.
+/// named by `--force-cause <pressure|disk|job|stuck|ended>` for a picture (a check, never a setting); nil otherwise.
 nonisolated(unsafe) var forcedSlowCause: WinSlowCause? = argument("--force-cause").flatMap { name in
     sampleCauses.first { $0.0 == name }?.1
 }
@@ -92,24 +92,29 @@ func drawOverview(_ p: Painter, width: Double) -> (Double, [Drawn]) {
 
     // Why is it slow: the reason the strip turned red, or a stuck crash reporter (T145), and the one action that helps.
     if let cause = overviewSlowCause {
-        let text: String, action: String, ink: UInt32
+        let text: String, action: String, spoken: String, ink: UInt32
         switch cause {
         case .warning(let reason):
             (text, action, ink) = (reason.text, reason == .disk ? t(.sectionDisk) : t(.sectionOptimize), Ink.red)
+            spoken = action
         case .stuck(let s):
-            (text, action, ink) = (SlowCause.stuckReporter(s).text, SlowAction.quitStuck(s).title, Ink.amber)
+            // Any program's name may stand here (T343): one of 32 letters without a space, on the button too, left the sentence beside it less room than the name takes (Malayalam, Tamil).
+            var shown = s
+            shown.name = shortened(s.name) { p.width($0, 13, FW_NORMAL) <= inner * 0.2 }
+            (text, action, ink) = (SlowCause.stuckReporter(shown).text, SlowAction.quitStuck(shown).title, Ink.amber)
+            spoken = SlowAction.quitStuck(s).title
         }
         // Laid out before it is drawn: the sentence wraps beside the button and the card grows to hold it (T152).
         let room = (p.pill(action, x: pad + inner - 16, y: y, fromRight: true, kind: .plain, draw: false).x / p.k - p.originX) - pad - 56 - 12
         let caption = p.eyebrowHeight(t(.whySlowTitle), room: room)
-        let textHeight = wrappedHeight(p.context, text, p.f(14, FW_SEMIBOLD), width: room * p.k) / p.k
+        let textHeight = wrappedHeight(p.context, text, p.f(13, FW_NORMAL), width: room * p.k) / p.k
         let h = CauseCard.height(caption: caption, text: textHeight)
         p.card(p.box(pad, y, inner, h))
         drawText(p.context, "\u{E9CE}", p.f(22, FW_NORMAL, Face.icons), p.box(pad + 16, y, 26, h), DT_CENTER | DT_VCENTER, ink)
         let button = p.pill(action, x: pad + inner - 16, y: y + (h - 28) / 2, fromRight: true, kind: .plain)
         p.eyebrow(t(.whySlowTitle), x: pad + 56, y: y + 15, room: room)
-        p.wrapped(text, x: pad + 56, y: y + CauseCard.textTop(caption: caption), w: room, 14, FW_SEMIBOLD, Ink.white, shrinks: true)
-        parts.append(Drawn(box: button, target: .whySlowAction) { action })
+        p.wrapped(text, x: pad + 56, y: y + CauseCard.textTop(caption: caption), w: room, 13, FW_NORMAL, Ink.white, shrinks: true)
+        parts.append(Drawn(box: button, target: .whySlowAction) { spoken })
         y += h + 20
     }
     // The answer to the card's Quit (T145), under the card or where it stood.

@@ -131,7 +131,7 @@ private func began(wentBack: String?) {
     saveUpdateRecord()
     // Also what the last update could not delete: an agent's old `steinra mcp` still ran from it.
     if updateRecord.ready == nil { clean(updateSwap) }
-    if case .updated = news { showToast(title: newVersionTitle(have), body: UpdateWords.line(doing: nil, record: updateRecord) ?? "", page: .settings) }
+    if case .updated = news { showToast(title: newVersionTitle(have), body: UpdateWords.line(doing: nil, record: updateRecord) ?? "", page: .settings, isSilent: true) }
 }
 
 /// The strip's step, every 2 s, after the gate's look (his Steinra only: `refresh` returns before it in a measuring copy).
@@ -155,7 +155,7 @@ func stepSelfUpdate(now: Date = Date()) {
         } else if !ready.told, !ready.since.isWithin(UpdateMoment.patience, of: now) {
             updateRecord.ready?.told = true
             saveUpdateRecord()
-            showToast(title: UpdateWords.line(doing: nil, record: updateRecord) ?? "", body: tf(.updateWaitingBody, ["app": ThisApp.name]), page: .settings)
+            showToast(title: UpdateWords.line(doing: nil, record: updateRecord) ?? "", body: tf(.updateWaitingBody, ["app": ThisApp.name]), page: .settings, isSilent: true)
         }
     }
 }

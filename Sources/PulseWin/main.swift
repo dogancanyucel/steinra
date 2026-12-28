@@ -153,9 +153,12 @@ refreshLabel()
 ShowWindow(stripWindow, SW_SHOWNOACTIVATE)
 // The strip is drawn before the look, which reads every process: he does not wait for it, and whoever asks the gate not for the first tick (T262).
 UpdateWindow(stripWindow)
+// What the Steinra before this one last wrote, read before the look writes over it: the jobs that ran as Windows went down (T361).
+let stateBefore = measuringCopy ? nil : gateFiles.state()
 if !measuringCopy { lookAtGateAtStart() }
 // Steinra's own crashes since its last start, for the rail's dot (T86): a crash of the app is only seen by its next start.
 startCrashRead(thenSeen: false)
+if !measuringCopy { startSystemCrashRead(before: stateBefore) }
 // `--page free-up`, or any page by its name in RailPage (`--page disk`), for screenshots.
 if arguments.contains("--leftovers") { goneOpen = true }  // `--page uninstall --leftovers`: opens the leftovers view
 if let name = argument("--page") { showPage(name == "free-up" ? .freeUp : RailPage.allCases.first { "\($0)" == name } ?? .overview) }

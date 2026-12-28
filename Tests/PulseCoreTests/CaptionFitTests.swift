@@ -20,15 +20,15 @@ import Testing
     @Test func fourTilesShareTheRowAndKeepTheirSides() {
         let row = TileRow(count: 4, width: 708)
         #expect(row.tileWidth == 168)
-        #expect(row.captionRoom == 140)
+        #expect(row.captionRoom == 134, "the dot stands before it")
         #expect(4 * row.tileWidth + 3 * TileRow.gap == 708)
     }
 
     @Test func aRowIsAsTallAsItsTallestCaption() {
         let row = TileRow(count: 4, width: 708)
-        #expect(row.height(captions: [14, 14, 14, 14]) == 74, "one line each: the tile the Mac draws")
-        #expect(row.height(captions: [14, 28, 14, 14]) == 88, "one caption on two lines grows the whole row")
-        #expect(row.height(captions: []) == 74)
+        #expect(row.height(captions: [14, 14, 14, 14]) == 78, "one line each: the tile the Mac draws")
+        #expect(row.height(captions: [14, 28, 14, 14]) == 92, "one caption on two lines grows the whole row")
+        #expect(row.height(captions: []) == 78)
     }
 
     @Test func aTitleThatFitsKeepsItsSize() {

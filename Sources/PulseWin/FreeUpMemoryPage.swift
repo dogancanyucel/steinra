@@ -267,7 +267,7 @@ func drawFreeUp(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         let textH = wrappedHeight(p.context, message, p.f(12, FW_NORMAL), width: textW * p.k) / p.k
         let h = max(48, textH + 24)
         let b = p.box(pad, y, inner, h)
-        p.card(b)
+        p.card(b, corner: Graphite.note)
         drawWrapped(p.context, message, p.f(12, FW_NORMAL), p.box(pad + 14, y, textW, h), Ink.white)
         parts.append(Drawn(box: p.box(pad, y, inner - reserve, h), target: .message) { message })
         if forceOffer != nil {
@@ -298,7 +298,7 @@ func drawFreeUp(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         let textX = pad + 48, textW = inner - 48 - 12 - buttonW - 12 - 90 - 8
         let said = answerHeight(index, width: textW)
         let h = said == 0 ? 48.0 : 30 + said + 10
-        p.card(p.box(pad, y, inner, h))
+        p.card(p.box(pad, y, inner, h), corner: Graphite.row)
         drawText(p.context, "\u{E737}", p.f(18, FW_NORMAL, Face.icons), p.box(pad + 12, y, 28, said == 0 ? h : 40), DT_CENTER | DT_VCENTER, Graphite.accent)
         let button = p.pill(buttonTitle, x: pad + inner - 12, y: y + 10, fromRight: true, kind: .destructive)
         let size = Format.bytes(row.program.bytes)
@@ -343,7 +343,7 @@ func drawFreeUp(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         let noteH = note.map { wrappedHeight(p.context, $0, p.f(11, FW_NORMAL), width: nameW * p.k) / p.k } ?? 0
         let h = note == nil ? 44.0 : carries ? 30 + said + 10 : max(54, 28 + noteH + 10)
         let shows = p.isVisible(p.box(pad, y, inner, h))
-        if shows { p.card(p.box(pad, y, inner, h)) }
+        if shows { p.card(p.box(pad, y, inner, h), corner: Graphite.row) }
         // A row that carries the answer keeps its button and size on its first line; the answer wraps below.
         let line = carries ? 48.0 : h
         var edge = pad + inner - 12

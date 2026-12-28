@@ -44,6 +44,15 @@ import Testing
         #expect(WinRenders.link(runs, commands: [:], jobs: [.init(pid: 1, name: "clip", started: nil)]) { _ in nil }.isEmpty, "a start nobody has read")
     }
 
+    /// The Mac's T337: every job of render-run's stood for a render at its gate, and an idle Mac was never idle. Windows' gate asks for a row's kind, and no run makes its job a render.
+    @Test func aRunThatRendersNothingHoldsNoGate() throws {
+        let shown = WinRenders.shown([Self.run(100, "suite"), Self.run(104, "clip", engine: "blender", frames: 200)], links: [1: 100, 2: 104], work: [Self.job(1, "suite"), Self.job(2, "clip")], clients: [])
+        #expect(shown.work.map(\.kind) == [.command, .command] && shown.work.map(\.wrapper) == [100, 104])
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let room = try String(contentsOf: root.appendingPathComponent("Sources/PulseWin/JobsControl.swift"), encoding: .utf8)
+        #expect(room.contains("renderRunning: jobMayRender || items.contains { $0.kind == .render && !jobControl.isPaused($0.key) },"))
+    }
+
     static func cards(_ all: [RenderRun], _ links: [Int32: Int32], _ work: [WorkItem], waiting: [GateState.Waiting] = []) -> JobCards {
         let shown = WinRenders.shown(all, links: links, work: work, clients: Set(waiting.compactMap(\.client)))
         return JobCards(work: shown.work, waiting: waiting, renders: shown.renders, runs: shown.runs, now: t0, isPaused: { _ in false })

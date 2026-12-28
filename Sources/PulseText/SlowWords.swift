@@ -7,7 +7,7 @@ extension SlowCause {
         switch self {
         case .stuckReporter(let s):
             // The title is a heading without a full stop: joined as "<title>: <body>" in the language's typography.
-            return labelledText(tf(.alertStuckTitle, ["app": s.name]), StuckWords.body(percent: s.percent, since: s.since))
+            return labelledText(tf(.alertStuckTitle, ["app": s.name]), StuckWords.body(percent: s.percent, since: s.since, hasEnded: s.hasEnded))
         case .memoryFull(let biggest):
             var parts = [t(.whyMemoryFull)]
             if let b = biggest { parts.append(tf(.alertPressureBiggest, ["group": b.group.title, "size": Format.bytes(b.bytes)])) }
@@ -51,13 +51,14 @@ extension SlowAction {
 
 /// A stuck crash reporter's sentence (`StuckWatch`): its share of one core and how long it has held it, said the same
 /// in the notification, the alert list, "Why is it slow?" and the confirmation before quitting it.
+/// - hasEnded: it is no reporter: the program itself has ended and not gone (T343).
 public enum StuckWords {
-    public static func body(percent: Int, minutes: Int) -> String {
-        tf(.alertStuckBody, ["percent": percentText(percent), "time": Format.duration(Double(minutes) * 60)])
+    public static func body(percent: Int, minutes: Int, hasEnded: Bool = false) -> String {
+        tf(hasEnded ? .alertStuckEndedBody : .alertStuckBody, ["percent": percentText(percent), "time": Format.duration(Double(minutes) * 60)])
     }
 
-    public static func body(percent: Int, since: Date, now: Date = Date()) -> String {
-        body(percent: percent, minutes: Int(now.timeIntervalSince(since) / 60))
+    public static func body(percent: Int, since: Date, hasEnded: Bool = false, now: Date = Date()) -> String {
+        body(percent: percent, minutes: Int(now.timeIntervalSince(since) / 60), hasEnded: hasEnded)
     }
 }
 

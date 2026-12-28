@@ -163,6 +163,24 @@ import Testing
         return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// T345: 20,641 empty folders of SwiftPM's in the temporary folder after five weeks of builds. Only an empty one of its own kind goes, and not one that a build beside this may still use.
+    @Test func whatSwiftLeavesInTheTemporaryFolderGoes() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("t345-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for name in ["TemporaryDirectory.aB3dE1", "TemporaryDirectory.kept01", "TemporaryDirectory.full01", "TemporaryDirectory.young1", "TemporaryDirectory.longer01", "Other.aB3dE1"] {
+            try FileManager.default.createDirectory(at: folder.appendingPathComponent(name), withIntermediateDirectories: true)
+        }
+        try Data().write(to: folder.appendingPathComponent("TemporaryDirectory.kept01/.keep-directory"))
+        try Data("x".utf8).write(to: folder.appendingPathComponent("TemporaryDirectory.full01/manifest.swift"))
+        let old = "Get-ChildItem . | Where-Object { $_.Name -notlike '*young1' } | ForEach-Object { $_.LastWriteTime = (Get-Date).AddHours(-2) }"
+        let left = try Self.common("\(old); Clear-SwiftLeftovers (Get-Location).Path; (Get-ChildItem . | Sort-Object Name).Name", in: folder).split(whereSeparator: \.isNewline).map(String.init)
+        #expect(left == ["Other.aB3dE1", "TemporaryDirectory.full01", "TemporaryDirectory.longer01", "TemporaryDirectory.young1"], "\(left)")
+        for script in ["test.ps1", "build.ps1"] {
+            let text = try String(contentsOf: ThisAppTests.repo.appendingPathComponent("scripts/windows/" + script), encoding: .utf8)
+            #expect(text.contains("} finally {\n    Pop-Location\n    Clear-SwiftLeftovers\n}") || text.contains("} finally {\r\n    Pop-Location\r\n    Clear-SwiftLeftovers\r\n}"), "\(script): whatever its end")
+        }
+    }
+
     /// T285: a red check's copy of the package, written while the suite ran, read as one of its sources: the whole result was thrown away.
     @Test func aCopyOfThePackageBelowIsNoSourceOfTheBuild() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("t285-" + UUID().uuidString)

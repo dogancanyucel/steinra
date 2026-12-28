@@ -1,7 +1,8 @@
 // Stuck crash reporters on Windows (T145, the Mac's 3af7e5bb): Unreal's CrashReportClient left spinning after the
 // program it reports on ended. The minute walk (HistoryRecording.swift) reads this session's processes once a minute
 // off the UI thread; `StuckWatch` judges them here, each process rings once for good, and Overview's "Why is it slow?"
-// card names it with a Quit behind Windows' task dialog. Nothing is ever ended by itself (hard rule).
+// card names it with a Quit behind Windows' task dialog. Nothing is ever ended by itself (hard rule). The same for any
+// program that has ended and goes round in its own exit (T343).
 import Foundation
 import PulseCore
 import PulseStore
@@ -61,9 +62,10 @@ func observeStuck(_ processes: [WinProcess], at: Date) {
 }
 
 /// The card's Quit: Windows' task dialog first; then only this pid with this start is ended. A reporter has no window
-/// to ask, so ending it is the quit (the dialog's body says it loses only the unsent crash report).
+/// to ask, so ending it is the quit (the dialog's body says it loses only the unsent crash report; a program that has
+/// ended has neither a window nor anything to lose; `taskkill` and Stop-Process leave it, `WorkProbe.end` does not).
 func quitStuck(_ s: StuckFinding) {
-    guard confirm(title: tf(.jobsQuitTitle, ["app": s.name]), body: StuckWords.body(percent: s.percent, since: s.since),
+    guard confirm(title: tf(.jobsQuitTitle, ["app": s.name]), body: StuckWords.body(percent: s.percent, since: s.since, hasEnded: s.hasEnded),
                   action: t(.commonQuit)) else { return }
     // Not ended: gone already (or its pid taken by a newer process) is what the owner wanted; still there means Windows
     // refused, said as Force Quit's refusal is said (FreeUpMemoryPage.swift).

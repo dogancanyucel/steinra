@@ -245,7 +245,7 @@ func drawUpdates(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         let reserve = news.toWindowsUpdate ? p.width(openTitle, 12, FW_SEMIBOLD) + 28 + 16 : 0
         let textW = inner - 28 - reserve
         let h = max(48, wrappedHeight(p.context, news.text, p.f(12, FW_NORMAL), width: textW * p.k) / p.k + 24)
-        p.card(p.box(pad, y, inner, h))
+        p.card(p.box(pad, y, inner, h), corner: Graphite.row)
         drawWrapped(p.context, news.text, p.f(12, FW_NORMAL), p.box(pad + 14, y, textW, h), Ink.white)
         parts.append(Drawn(box: p.box(pad, y, inner - reserve, h), target: .group(1)) { news.text })
         if news.toWindowsUpdate {
@@ -282,7 +282,7 @@ func drawUpdates(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     let rowHeight = 54.0, installTitle = t(.updInstallWindows), dot = " \u{00B7} "
     for (index, update) in rows.enumerated() {
         let shows = p.isVisible(p.box(pad, y, inner, rowHeight))
-        if shows { p.card(p.box(pad, y, inner, rowHeight)) }
+        if shows { p.card(p.box(pad, y, inner, rowHeight), corner: Graphite.row) }
         var right = pad + inner - 12
         var install: Box?
         if !activity.driverInstallWaits {

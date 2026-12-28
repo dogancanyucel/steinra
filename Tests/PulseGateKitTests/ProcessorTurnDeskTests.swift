@@ -21,8 +21,8 @@ import TestSupport
         try files.write(grant: GateGrant(id: "aa", grantedAt: Self.t0 - 600))
         try ask("bb", at: 0)
     }
-    func look(_ cpuOf: ((Int32) -> Double?)?, typical: @escaping (GateRequest) -> TimeInterval? = { _ in nil }, after: TimeInterval = 5, reading: GateReading? = nil) -> GateDesk.Look {
-        GateDesk.look(files: files, reading: reading ?? full, now: Self.t0 + after, paused: [], cpuOf: cpuOf, typical: typical) { _ in true }
+    func look(_ cpuOf: ((Int32) -> Double?)?, runs: @escaping (GateRequest) -> [Double] = { _ in [] }, after: TimeInterval = 5, reading: GateReading? = nil) -> GateDesk.Look {
+        GateDesk.look(files: files, reading: reading ?? full, now: Self.t0 + after, paused: [], cpuOf: cpuOf, runs: runs) { _ in true }
     }
 
     @Test func aJobWaitsForTheOneThatWorks() throws {
@@ -50,8 +50,9 @@ import TestSupport
 
     @Test func aJobKnownToBeShortPassesALongOne() throws {
         try oneRunsOneAsks()
-        #expect(look({ _ in 300 }, typical: { $0.id == "bb" ? Gate.shortRun + 1 : nil }).granted.isEmpty)
-        #expect(look({ _ in 300 }, typical: { $0.id == "bb" ? Gate.shortRun : nil }).granted == ["bb"])
+        #expect(look({ _ in 300 }, runs: { $0.id == "bb" ? [30, Gate.shortRun + 1, 300] : [] }).granted.isEmpty)
+        #expect(look({ _ in 300 }, runs: { $0.id == "bb" ? [30, 30] : [] }).granted.isEmpty, "two short runs are no rule (T351)")
+        #expect(look({ _ in 300 }, runs: { $0.id == "bb" ? [30, Gate.shortRun, 300] : [] }).granted == ["bb"])
     }
 
     /// An app that says nothing of its jobs' use (Windows until its own keeper does) holds nobody for the processor.

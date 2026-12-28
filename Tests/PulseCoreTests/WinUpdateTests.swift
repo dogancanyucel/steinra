@@ -41,6 +41,7 @@ import Testing
         #expect(!WinUpdate.isReleased(versionFile: "CFBundleShortVersionString=0.1.4\r\nCFBundleVersion=1\r\n") && !WinUpdate.isReleased(versionFile: nil))
         let scripts = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("scripts/windows")
         let maker = try String(contentsOf: scripts.appendingPathComponent("make-installer.ps1"), encoding: .utf8)
+        #expect(maker.contains("$out = Join-Path $repo $(if ($Draft) { 'build\\draft' } else { 'dist' })"), "a draft never stands where a release does")
         #expect(maker.contains("if (-not $Draft) { Add-Content -Path (Join-Path $stage 'version.txt') -Encoding ascii -Value '\(WinUpdate.releaseLine)' }"))
         #expect(!(try String(contentsOf: scripts.appendingPathComponent("install.ps1"), encoding: .utf8)).contains("SteinraRelease"))
     }

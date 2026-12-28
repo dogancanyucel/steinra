@@ -95,6 +95,9 @@ public struct WorkItem: Sendable, Equatable, Identifiable {
     /// the moment it stops (measured 2026-12-19), so Pause cannot hold it and the order and the conductor leave it alone. A job
     /// under a shell in the pane stays paused.
     public var wokenBy: String? = nil
+    /// Everything in it has given its exit code and hangs on the way out (`WinProcess.hasEnded`): the row stays for what it still takes and for its Stop, and is no work to anybody:
+    /// not the gate's render, no place in the order, no chat's job at work (T341).
+    public var hasEnded = false
     /// A row keeps its identity when its kind changes, so an open Stop confirmation stays.
     public var id: String { "\(pid)-\(started?.timeIntervalSince1970 ?? 0)" }
     public var key: JobKey { JobKey(pid: pid, started: started) }
@@ -102,9 +105,9 @@ public struct WorkItem: Sendable, Equatable, Identifiable {
     /// eight of them (T224).
     public var called: String { kind == .claudeSession && !detail.isEmpty ? name + " · " + detail : name }
     /// Whether this row takes the run order's buttons and joins an order by itself.
-    public var joinsOrder: Bool { kind.joinsOrder && !viaGate && !isOwnersEditor && wokenBy == nil }
+    public var joinsOrder: Bool { kind.joinsOrder && !viaGate && !isOwnersEditor && wokenBy == nil && !hasEnded }
     /// Whether his press may give it a place in the order (T290): a job the gate let run too, which never joins by itself.
-    public var canBePlaced: Bool { kind.joinsOrder && !isOwnersEditor && wokenBy == nil }
+    public var canBePlaced: Bool { kind.joinsOrder && !isOwnersEditor && wokenBy == nil && !hasEnded }
 }
 
 /// heavy-run's hold on a job.
@@ -153,11 +156,12 @@ public enum ActiveWork {
     /// - waiting: processes that only wait at the gate (`waitingAtGate`): a render-run render among them renders nothing yet.
     /// - inGateJob: render-run renders whose step is a gate job: that job's own row says whether it renders. Paused there, the
     ///   script around it still counted, and held the next GPU job to the stricter limit for the whole pause (T206).
-    public static func renderRunning(_ items: [WorkItem], renderRunPIDs: [Int32], waiting: Set<Int32> = [], inGateJob: Set<Int32> = [],
+    /// - noRender: those that render nothing (`RenderRuns.noRender`, T337).
+    public static func renderRunning(_ items: [WorkItem], renderRunPIDs: [Int32], waiting: Set<Int32> = [], inGateJob: Set<Int32> = [], noRender: Set<Int32> = [],
                                      paused: (Int32) -> Bool) -> Bool {
         // A row is a render only while one runs in it, whatever else in it waits at the gate.
         items.contains { $0.kind == .render && !$0.isBetweenRenders && !$0.isPaused && !paused($0.pid) }
-            || renderRunPIDs.contains { !paused($0) && !waiting.contains($0) && !inGateJob.contains($0) }
+            || renderRunPIDs.contains { !paused($0) && !waiting.contains($0) && !inGateJob.contains($0) && !noRender.contains($0) }
     }
 
     /// Blender or Unreal, whatever its app bundle is called ("Blender 4.5.app").
@@ -397,7 +401,7 @@ public enum ActiveWork {
 
     /// What the jobs under these pids use (render-run's wrappers, which `find` gives no row), by the same rules as a row's:
     /// under heat alone the conductor eases off the job using the most CPU, and a render with none known was never it.
-    public static func use(under roots: Set<Int32>, rows: [ProcessRow], previous: [Int32: UInt64], interval: TimeInterval, now: Date, ended: [Int32: UInt64] = [:]) -> [Int32: Use] {
+    public static func use(under roots: Set<Int32>, rows: [ProcessRow], previous: [Int32: UInt64], interval: TimeInterval, now: Date, ended: [Int32: UInt64] = [:], helpers: [Int32: UInt64] = [:]) -> [Int32: Use] {
         guard !roots.isEmpty else { return [:] }
         var out: [Int32: Use] = [:]
         for root in roots {
@@ -405,7 +409,7 @@ public enum ActiveWork {
             let members = ProcessTree.members(of: root, rows: rows, myUID: rows.first { $0.pid == root }?.uid ?? 0, otherRoots: roots.subtracting([root]), never: [])
             guard !members.isEmpty else { continue }
             let readings = members.compactMap { percent($0, previous: previous, interval: interval, now: now) }
-            out[root] = Use(cpuPercent: readings.isEmpty ? nil : readings.reduce(0, +) + percent(ended, of: members, interval: interval), bytes: members.reduce(0) { $0 + $1.footprint })
+            out[root] = Use(cpuPercent: readings.isEmpty ? nil : readings.reduce(0, +) + percent(ended, of: members, interval: interval), bytes: JobHelpers.held(members, helpers))
         }
         return out
     }
@@ -480,7 +484,7 @@ public enum ActiveWork {
     /// client, render-run's wrapper and a Claude Code session, whose work has rows of its own.
     public static func find(_ rows: [ProcessRow], previous: [Int32: UInt64], interval: TimeInterval, myUID: UInt32,
                             wrapped: Set<Int32> = [], gateNames: [Int32: String] = [:], heavyNames: [Int32: String] = [:],
-                            home: String = NSHomeDirectory(), now: Date = Date(), last: [WorkItem] = [], simulators: [OpenSimulator] = [], ended: [Int32: UInt64] = [:],
+                            home: String = NSHomeDirectory(), now: Date = Date(), last: [WorkItem] = [], simulators: [OpenSimulator] = [], ended: [Int32: UInt64] = [:], helpers: [Int32: UInt64] = [:],
                             pipes: (Int32) -> PipeEnds? = { _ in nil }, underLaunchd: (JobKey) -> UnderLaunchd? = { _ in nil },
                             atTerminal: (Int32) -> Bool = { _ in false }, readsKeys: (Int32) -> Bool = { _ in false }, chatName: (Int32) -> String? = { _ in nil },
                             chatIDs: (Int32) -> Set<String> = { _ in [] }, startedBy: (JobKey) -> StartedBy? = { _ in nil },
@@ -826,7 +830,7 @@ public enum ActiveWork {
                                       name: heavy?.name ?? gateNames[r.pid] ?? Self.gateJobName(args(r.ppid)) ?? appName ?? exe,
                                       detail: whose.text,
                                       cpuPercent: whole(readings, members),
-                                      bytes: members.reduce(0) { $0 + $1.footprint } + tested.reduce(0) { $0 + $1.bytes }, started: r.started, pid: r.pid,
+                                      bytes: JobHelpers.held(members, helpers) + tested.reduce(0) { $0 + $1.bytes }, started: r.started, pid: r.pid,
                                       session: from.session, owner: whose.owner, isOwnerSure: whose.isSure, viaGate: true, treePIDs: members.map(\.pid),
                                       simulators: tested.map(\.name), simulatorPercent: tested.reduce(0) { $0 + ($1.cpuPercent ?? 0) }, heavy: heavy,
                                       wrapper: wrapper(of: r), isLeftBehind: from.leftBehind))
@@ -865,7 +869,7 @@ public enum ActiveWork {
                                     name: heavy?.name ?? script ?? (isEditor(r) ? appName : nil) ?? exe,
                                     detail: whose.text,
                                     cpuPercent: whole(readings, members),
-                                    bytes: members.reduce(0) { $0 + $1.footprint } + tested.reduce(0) { $0 + $1.bytes }, started: r.started, pid: r.pid,
+                                    bytes: JobHelpers.held(members, helpers) + tested.reduce(0) { $0 + $1.bytes }, started: r.started, pid: r.pid,
                                     session: from.session, owner: whose.owner, isOwnerSure: whose.isSure, treePIDs: members.map(\.pid),
                                     simulators: tested.map(\.name), simulatorPercent: tested.reduce(0) { $0 + ($1.cpuPercent ?? 0) }, heavy: heavy,
                                     // A render nobody the page can name started (a LaunchAgent's camera recorder) is not the order's or the

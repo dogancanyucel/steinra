@@ -220,7 +220,7 @@ func drawHealth(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         let h = max(60, 12 + 20 + 3 + detailH + 14)
         let shows = p.isVisible(p.box(pad, y, inner, h))
         // The card first: it is opaque and would hide a button drawn before it.
-        if shows { p.card(p.box(pad, y, inner, h)) }
+        if shows { p.card(p.box(pad, y, inner, h), corner: Graphite.row) }
         let action = p.pill(button, x: pad + inner - 14, y: y + 12, fromRight: true,
                             kind: state == .attention && loaded ? .prominent : .plain, draw: shows)
         if shows {

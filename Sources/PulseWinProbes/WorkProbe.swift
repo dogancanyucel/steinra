@@ -65,6 +65,7 @@ public enum WorkProbe {
                                  bytes: UInt64(field(Layout.ownInMemory)),
                                  started: started, isSuspended: suspended.all, isHeld: suspended.held)
             (row.written, row.read) = (UInt64(field(Layout.writtenBytes)), UInt64(field(Layout.readBytes)))
+            row.hasEnded = hasEnded(pid)
             if path.isEmpty { closed(row) } else { out.append(row) }
             return true
         }
@@ -78,6 +79,15 @@ public enum WorkProbe {
             ends = known
             return known[pid] ?? []
         }
+    }
+
+    /// Whether the program of this number has given its exit code (`WinProcess.hasEnded`). Asked of each one at each read, 0.2 ms for 160 of them (2026-12-27): the list itself does not say,
+    /// and to go by the one thread that is left would miss a program with a second one stuck in a driver.
+    static func hasEnded(_ pid: Int32) -> Bool {
+        guard let process = OpenProcess(DWORD(PROCESS_QUERY_LIMITED_INFORMATION), false, DWORD(bitPattern: pid)) else { return false }
+        defer { CloseHandle(process) }
+        var code: DWORD = 0
+        return GetExitCodeProcess(process, &code) && code != DWORD(STILL_ACTIVE)
     }
 
     /// A UNICODE_STRING whose text lies in the same answer, valid during the walk.
@@ -738,6 +748,13 @@ public enum WorkProbe {
     /// The processes with a window of their own on the taskbar. A console's window belongs to its console: Windows names the program in it.
     public static func windowOwners() -> Set<Int32> {
         Set(TopWindows.read().filter { TopWindows.className($0.handle) != "ConsoleWindowClass" }.map { Int32(bitPattern: $0.pid) })  // not words: a window class
+    }
+
+    /// Whether Windows still has the process: true also of one that has given its exit code and hangs on its way out, which `isRunning` calls ended (T341).
+    public static func isHere(_ p: WinProcess) -> Bool {
+        guard let process = openSame(p, access: DWORD(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE)) else { return false }
+        defer { CloseHandle(process) }
+        return WaitForSingleObject(process, 0) == DWORD(WAIT_TIMEOUT)
     }
 
     /// Whether the process is still running (it may have ended between the read and now).

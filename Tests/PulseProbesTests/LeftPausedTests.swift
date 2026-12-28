@@ -53,9 +53,12 @@ import PulseStore
             return child != nil
         }
         let born = try #require(child)
-        ProcessControl.background(true, [JobKey(pid: born, started: ProcessProbe.started(born))])
-        // On a loaded Mac a stop and a priority show a moment after the call (seen once, T307).
-        try #require(soon { ProcessProbe.isStopped(paused.processIdentifier) && Self.isSlowed(slowed.processIdentifier) && Self.isSlowed(born) }, "the stage stands")
+        // On a loaded Mac a stop and a priority show a moment after the call (T307), and one of them, asked once, had not taken hold a minute later (2026-12-27): asked until they do.
+        try #require(soon {
+            kill(paused.processIdentifier, SIGSTOP)
+            ProcessControl.background(true, [stage.key(slowed), JobKey(pid: born, started: ProcessProbe.started(born))])
+            return ProcessProbe.isStopped(paused.processIdentifier) && Self.isSlowed(slowed.processIdentifier) && Self.isSlowed(born)
+        }, "the stage stands")
         try stage.write([stage.key(paused)], to: "held.json")
         try stage.write([stage.key(slowed)], to: "slowed.json")
 

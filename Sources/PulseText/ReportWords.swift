@@ -37,6 +37,7 @@ extension AlertKind {
         case .timedJob: t(.alertKindTimedJob)
         case .stuckReporter: t(.alertKindStuck)
         case .memoryWait: t(.alertKindMemoryWait)
+        case .systemCrash: t(.alertKindCrash)
         case .selftest: t(.alertKindTest)
         }
     }

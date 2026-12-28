@@ -34,6 +34,18 @@ import Testing
         #expect(ActiveWork.renderRunning([], renderRunPIDs: [37778], waiting: runs.waiting) { _ in false })
     }
 
+    /// T337, 06:27 on 2026-12-27: a recorder of a day and three scripts ran through render-run, nothing rendered, the Mac stood at 13 % and 43 °C; and a job of 9.9 GB waited beside 11.3 free
+    /// ones for the reserve that an idle Mac does not ask for (T105).
+    @Test func aJobOfRenderRunsThatRendersNothingIsNoRender() {
+        let rows = [T.row(50, 1, "/bin/bash"), T.row(51, 50, "/usr/bin/python3", cpu: 9), T.row(60, 1, "/bin/bash"), T.row(61, 60, "/opt/homebrew/bin/ffmpeg", cpu: 9), T.row(70, 1, "/bin/bash")]
+        let runs = RenderRuns.read([50, 60, 70], rows: rows, work: [], engines: [50: "other", 60: "other", 70: "blender"], arguments: { _ in nil })
+        #expect(runs.noRender == [50], "a script renders while a render program runs in it, and one that names its engine from its start")
+        func renders(_ pid: Int32) -> Bool { ActiveWork.renderRunning([], renderRunPIDs: [pid], noRender: runs.noRender) { _ in false } }
+        #expect(!renders(50) && renders(60) && renders(70))
+        #expect(runs.isOwn(50), "it keeps its row and its buttons")
+        #expect(RenderRuns.read([50], rows: rows, work: [], arguments: { _ in nil }).noRender.isEmpty, "of an engine nobody has read nothing is said")
+    }
+
     @Test func oneThatRendersBesideItsWaitOrByItselfIsAnOrdinaryRender() {
         let beside = Self.rows + [T.row(58600, 58428, "/opt/homebrew/bin/ffmpeg", cpu: 9)]
         #expect(Self.read(beside).0.waiting == [])

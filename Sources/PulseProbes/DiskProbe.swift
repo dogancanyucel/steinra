@@ -508,6 +508,8 @@ public enum DiskProbe {
         public var claudeTemp: @Sendable (String) -> ClaudeTemp.Now?
         /// T300: whether Gradle works, asked right before its temporary folder goes; nil when nobody can say.
         public var gradleRuns: @Sendable () -> Bool? = { DiskProbe.gradleRuns() }
+        /// T339: the files in a folder that a program has open, asked right before an emulator's leftovers go; nil when nobody can say.
+        public var heldFiles: @Sendable (String) -> Set<String>? = { DiskProbe.heldFiles($0) }
         /// T306: what `symbolscache status` says, asked before and after the store is emptied; nil when it does not answer.
         public var symbolStatus: @Sendable () -> String?
         /// T307: what a program can write to the disk now; nil when macOS does not say.
@@ -622,6 +624,10 @@ public enum DiskProbe {
                 if item.category == .devCaches, item.target == DiskRules.gradleTemp(home: home) {
                     guard let runs = actions.gradleRuns() else { return .refused(.processesUnread) }
                     return runs ? .refused(.appRunning("Gradle")) : nil  // not words: a product's name
+                }
+                if item.category == .devCaches, item.target == DiskRules.emulatorTemp(home: home) {
+                    guard let held = actions.heldFiles(item.target) else { return .refused(.processesUnread) }
+                    return held.isDisjoint(with: item.paths) ? nil : .refused(.appRunning("Android Emulator"))  // not words: the tool's name
                 }
                 guard let app = cacheApp(item.category, root: item.target, home: home) else { return nil }
                 if !askedRunning { askedRunning = true; running = actions.processes()?.map(\.path) }

@@ -37,6 +37,9 @@ public struct GateBook: Sendable {
     /// What the earlier runs of any job held, for whether it is a small one (`Gate.smallNeed`, T286). Before the ledger was read that is not known, and nobody is small.
     public func took(_ request: GateRequest) -> UInt64? { past.map { $0.memory(request.name, in: request.folder) } ?? .max }
 
+    /// What the earlier runs of a job held of the graphics card's own memory (T357); of nobody anything before the ledger was read.
+    public func onCard(_ request: GateRequest) -> PastRuns.OnCard { past?.card(request.name, in: request.folder) ?? PastRuns.OnCard() }
+
     /// Seconds a running job has worked, as of the last look; nil for one the gate does not run.
     public func worked(_ pid: Int32) -> TimeInterval? { runs.worked(pid) }
 

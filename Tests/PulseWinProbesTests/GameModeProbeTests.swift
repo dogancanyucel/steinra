@@ -8,25 +8,23 @@ import WinSDK
 /// never over a class someone else chose; a child started under a lowered process found and raised with it; the power
 /// mode overlay read in the form its setter takes.
 @Suite(.serialized) struct GameModeProbeTests {
-    /// A cmd.exe that starts one child ping.exe after about `delaySeconds`, then waits on its own standard input, which
-    /// the test never writes, so `terminate()` ends it and leaves no process of its own behind; returns the parent and
-    /// that pipe (the caller keeps it open). The child lives 120 s; the test ends it. cmd and ping start in milliseconds,
-    /// where a PowerShell parent and child each loaded .NET: with 1.4 GB free and other agents' jobs the child had not
-    /// started in 60 s (T125, 2026-12-12); with a 20 s life under a full Defender scan it was gone or not yet started
-    /// (2026-12-06).
-    func startParent(delaySeconds: Int) throws -> (process: Process, input: Pipe) {
+    /// A cmd.exe that starts one child ping.exe once the test writes it a line, then waits on its standard input again, so `terminate()` ends it and leaves no process of its own behind; returns the
+    /// parent and that pipe (the caller keeps it open). The child lives 120 s; the test ends it. cmd and ping start in milliseconds, where a PowerShell parent and child each loaded .NET: with
+    /// 1.4 GB free and other agents' jobs the child had not started in 60 s (T125, 2026-12-12). It waited for two seconds with a ping of its own before: in a suite under load that one started
+    /// after the parent was lowered, was taken for the child and had ended before it was asked (2026-12-28).
+    func startParent() throws -> (process: Process, input: Pipe) {
         let parent = Process()
         let input = Pipe()
         parent.executableURL = URL(fileURLWithPath: RunningPrograms.windowsFolder() + "\\System32\\cmd.exe")
-        // `ping -n N` waits about N - 1 seconds.
-        parent.arguments = ["/d", "/c", "ping -n \(delaySeconds + 1) 127.0.0.1 >nul & start /b ping -n 121 127.0.0.1 >nul & set /p _="]
+        // `ping -n N` lives about N - 1 seconds.
+        parent.arguments = ["/d", "/c", "set /p _= & start /b ping -n 121 127.0.0.1 >nul & set /p _="]
         parent.standardInput = input
         try parent.run()
         return (parent, input)
     }
 
     @Test func lowersRaisesAndLeavesOthersAlone() throws {
-        let (parent, input) = try startParent(delaySeconds: 2)
+        let (parent, input) = try startParent()
         defer { parent.terminate(); try? input.fileHandleForWriting.close() }
         Sleep(800)
         let key = WorkProbe.key(parent.processIdentifier)
@@ -45,6 +43,7 @@ import WinSDK
         #expect(GameModeProbe.priority(key) == WinGameMode.belowNormalPriority)
         // Already lowered: not normal, so not lowered twice (its class before would read wrong).
         #expect(GameModeProbe.lower([key]).isEmpty)
+        try input.fileHandleForWriting.write(contentsOf: Data("\r\n".utf8))
 
         // The child the lowered parent starts takes its class from Windows, and is found down the tree. Waited for, not
         // slept on: under the full suite's load the parent's own start took past a fixed 3 s (failed once in 1131,

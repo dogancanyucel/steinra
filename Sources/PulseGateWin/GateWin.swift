@@ -275,6 +275,8 @@ struct WinGateRun {
 
     /// The exit code a stop request gives, as SIGTERM's on the Mac (128 + 15).
     static let stopCode: Int32 = 143
+    /// The half seconds a program that has given its exit code gets to go: giving back 8 GB takes seconds.
+    static let patience = 60
 
     func run() -> Int32 {
         // Before `end`, which would write a done record over the other job's.
@@ -294,7 +296,7 @@ struct WinGateRun {
         case .failure(let refused): return end(refused.code)
         }
         if let refused = WinSpawn.refusal(options.command) { return end(refused.code) }
-        guard GateClient.reachable(files, now: Date(), ensureRunning: { WinSteinra.ensureRunning($0) }) else {
+        guard GateClient.reachable(files, now: Date(), isAlive: WorkProbe.alive, ensureRunning: { WinSteinra.ensureRunning($0) }) else {
             WinSteinra.say("Steinra is not running and could not be opened — open it, then run this again")
             return end(75, .steinraGone)
         }
@@ -325,7 +327,7 @@ struct WinGateRun {
             return files.stopAsked(id) || files.state()?.wasCancelled(id) == true ? 15 : nil
         }
         let host = GateClientHost(ensureRunning: { WinSteinra.ensureRunning($0, stopped: { stopped() != nil }) }, stopped: stopped,
-                                  sleep: { WinSteinra.sleep($0, stopped: { stopped() != nil }) }, say: WinSteinra.say)
+                                  sleep: { WinSteinra.sleep($0, stopped: { stopped() != nil }) }, say: WinSteinra.say, isAlive: WorkProbe.alive)
         if let waitEnd = GateClient.waitForGrant(id, startAfter: startAfter, files: files, host: host) {
             return end(stopped().map { 128 + $0 } ?? 75, waitEnd)
         }
@@ -367,10 +369,17 @@ struct WinGateRun {
             CloseHandle(child.process)
             if let job = child.job { CloseHandle(job) }
         }
-        var stopping = false, woken = false, stood = false, turns = 0, most: UInt64?
+        var stopping = false, woken = false, stood = false, turns = 0, hangs = 0, code: DWORD = 0, most: UInt64?
         func count() { if let now = child.job.flatMap(WorkProbe.inMemory(job:)) { most = max(most ?? 0, now) } }
         while WaitForSingleObject(child.process, 500) == DWORD(WAIT_TIMEOUT) {
             turns += 1
+            // Its program has given its exit code and does not go: the job is over. An Unreal span on in its own exit for four hours, and one whose `steinra run` lives keeps the
+            // gate's place for as long (T341).
+            if GetExitCodeProcess(child.process, &code), code != DWORD(STILL_ACTIVE) { hangs += 1 }
+            if hangs >= Self.patience {
+                WinSteinra.say(GateText.hangs(pid: child.pid, exit: Int32(bitPattern: code)))
+                break
+            }
             // Each turn of its first four seconds, for a short job; then every other second: a look costs 2 ms.
             if turns <= 8 || turns % 4 == 0 { count() }
             // Steinra looks every 3.5 s: every fourth turn is soon enough.
@@ -392,7 +401,6 @@ struct WinGateRun {
                 if let job = child.job { TerminateJobObject(job, UINT(Self.stopCode)) } else { TerminateProcess(child.process, UINT(Self.stopCode)) }
             }
         }
-        var code: DWORD = 0
         // Asked again here: a job that ends at Ctrl+C is gone before the next turn of the loop.
         let wasStopped = stopping || consoleStop != 0
         guard GetExitCodeProcess(child.process, &code) else { return (1, wasStopped, most) }

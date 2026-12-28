@@ -103,6 +103,15 @@ import Testing
         #expect(offered.last == temp && offered.dropLast() == WinDiskRules.roots(local: local, home: home).map(\.path)[...])
     }
 
+    /// T359 (the Mac's T339): files of up to 2.5 GB that killed emulators leave, each a row's own path.
+    @Test func aFileOfAKilledEmulatorMayGoAndNotItsPlace() {
+        let temp = WinDiskRules.emulatorTemp(local: local)
+        #expect(temp == local + "\\Temp\\AndroidEmulator" && removable(temp + "\\TMP4A2C.tmp") && removable(temp.uppercased() + "\\TMP4A2C.TMP"))
+        for other in [temp, temp + "\\", temp + "\\emu-crash.db\\a", temp + "2\\..\\AndroidEmulator\\a"] { #expect(!removable(other), "\(other)") }
+        for elsewhere in [home + "\\Documents\\a", temp + "\\b", temp] { #expect(!removable(temp + "\\a", resolved: elsewhere), "a link to \(elsewhere)") }
+        #expect(WinDiskRules.tempIsKept("AndroidEmulator") && !WinDiskRules.tempOffered(name: "AndroidEmulator", newestChange: .distantPast, now: Date()), "not once more as an entry of Temp's")
+    }
+
     @Test func anEngineIsAUEEntryAtAPlainFolderAndItsPluginsAreNot() throws {
         let json = """
         {"InstallationList": [

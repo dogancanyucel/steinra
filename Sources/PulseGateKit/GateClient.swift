@@ -63,10 +63,13 @@ public struct GateClientHost {
     /// One line for the agent (stderr, "steinra: …").
     public var say: (String) -> Void
     public var now: () -> Date
+    /// Whether a process still runs under that key (T343).
+    public var isAlive: (JobKey) -> Bool
 
     public init(ensureRunning: @escaping (GateFiles) -> Bool, stopped: @escaping () -> Int32?,
-                sleep: @escaping (TimeInterval) -> Void, say: @escaping (String) -> Void, now: @escaping () -> Date = Date.init) {
-        self.ensureRunning = ensureRunning; self.stopped = stopped; self.sleep = sleep; self.say = say; self.now = now
+                sleep: @escaping (TimeInterval) -> Void, say: @escaping (String) -> Void, now: @escaping () -> Date = Date.init,
+                isAlive: @escaping (JobKey) -> Bool = { _ in false }) {
+        self.ensureRunning = ensureRunning; self.stopped = stopped; self.sleep = sleep; self.say = say; self.now = now; self.isAlive = isAlive
     }
 }
 
@@ -114,9 +117,9 @@ public enum GateClient {
     /// it again itself (quit.ps1 then install.ps1, the Mac's SIGTERM; T90): then the run queues without opening the old
     /// copy, which would hold the files the install writes, and its wait opens Steinra once `Gate.backSoonGrace` is
     /// over (`Gate.whileStale`) - as the jobs already waiting do (T113).
-    public static func reachable(_ files: GateFiles, now: Date, ensureRunning: (GateFiles) -> Bool) -> Bool {
+    public static func reachable(_ files: GateFiles, now: Date, isAlive: (JobKey) -> Bool = { _ in false }, ensureRunning: (GateFiles) -> Bool) -> Bool {
         if let state = files.state(), !state.isFresh(now: now),
-           Gate.whileStale(startAfter: nil, state: state, now: now, reopens: 0) == .keepWaiting { return true }
+           [.keepWaiting, .slow].contains(Gate.whileStale(startAfter: nil, state: state, now: now, reopens: 0, isAlive: isAlive)) { return true }
         return ensureRunning(files)
     }
 
@@ -166,8 +169,14 @@ public enum GateClient {
                     said = String(kind); saidAt = now
                 }
             } else {
-                switch Gate.whileStale(startAfter: startAfter, state: state, now: now, reopens: reopens) {
+                switch Gate.whileStale(startAfter: startAfter, state: state, now: now, reopens: reopens, isAlive: host.isAlive) {
                 case .keepWaiting: staleSince = nil
+                case .slow:
+                    (staleSince, cannotOpenSince) = (nil, nil)
+                    if said != "slow" || !saidAt.isWithin(60, of: now) {
+                        host.say("Steinra runs but has given no sign for \(Int(state.map { now.timeIntervalSince($0.time) } ?? 0)) s; the job keeps its place — keep waiting, do not start it a second time")
+                        (said, saidAt) = ("slow", now)
+                    }
                 case .reopen:
                     if !lookedTwice {
                         lookedTwice = true

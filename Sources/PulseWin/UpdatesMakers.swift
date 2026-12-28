@@ -100,7 +100,7 @@ func drawMakersSection(_ p: Painter, y top: Double, pad: Double, inner: Double, 
         let detailH = wrappedHeight(p.context, detail, p.f(11, FW_NORMAL), width: textW * p.k) / p.k
         let rowHeight = max(54, 28 + detailH + 10)
         let shows = p.isVisible(p.box(pad, y, inner, rowHeight))
-        if shows { p.card(p.box(pad, y, inner, rowHeight)) }
+        if shows { p.card(p.box(pad, y, inner, rowHeight), corner: Graphite.row) }
         var right = pad + inner - 12
         var action: Box?
         if acts {

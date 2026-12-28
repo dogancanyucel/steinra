@@ -211,6 +211,37 @@ import TestSupport
         #expect(!fake.said.contains { $0.contains("could not be opened") }, "it was stopped, not refused: \(fake.said)")
     }
 
+    /// T343: asked while a look hangs, a job is queued and keeps its place; nobody opens Steinra a second time, and its agent hears why.
+    @Test func aJobIsNotRefusedWhileSteinraRunsAndIsSlow() throws {
+        let app = JobKey(pid: 61460, started: Self.t0), fake = FakeHost()
+        defer { fake.onSleep = { _ in } }
+        try files.publish(GateState(time: Self.t0 - 40, availableRAM: 1, pressure: .normal, gpuBusy: 1, waiting: [], running: []))
+        #expect(!GateClient.reachable(files, now: Self.t0, isAlive: { $0 == app }) { _ in false }, "nobody knows who wrote it: as before")
+        var state = GateState(time: Self.t0 - 40, availableRAM: 1, pressure: .normal, gpuBusy: 1, waiting: [], running: [])
+        state.app = app
+        try files.publish(state)
+        #expect(GateClient.reachable(files, now: Self.t0, isAlive: { $0 == app }) { _ in false } && !GateClient.reachable(files, now: Self.t0, isAlive: { _ in false }) { _ in false })
+        try ask("aa", at: Self.t0)
+        fake.onSleep = { now in if now >= Self.t0 + 90 { try? self.files.write(grant: GateGrant(id: "aa", grantedAt: now)) } }
+        var host = fake.host(running: false)
+        host.isAlive = { $0 == app }
+        #expect(GateClient.waitForGrant("aa", startAfter: nil, files: files, host: host) == nil && fake.opened == 0)
+        let slow = fake.said.dropLast()
+        #expect(fake.said.last == "starting" && slow.count == 2 && slow.allSatisfy { $0.hasPrefix("Steinra runs but has given no sign for ") && $0.hasSuffix("keep waiting, do not start it a second time") }, "\(fake.said)")
+    }
+
+    /// The Mac's halves: both ask macOS whether that Steinra runs, it signs what it writes, and names the step a look hangs at.
+    @Test func theMacAsksWhetherItRuns() throws {
+        let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        func source(_ path: String) throws -> String { try String(contentsOf: repo.appendingPathComponent(path), encoding: .utf8) }
+        let run = try source("Sources/PulseGate/GateRun.swift"), keeper = try source("Sources/Pulse/GateKeeper.swift")
+        #expect(run.contains("now: Date(), isAlive: ProcessProbe.alive,") && run.contains("say: Steinra.say, isAlive: ProcessProbe.alive)"))
+        #expect(try source("Sources/PulseGateKit/GateMCP.swift").contains("isAlive: host.alive ?? { _ in false },"))
+        #expect(keeper.contains("outside: { outside }, app: Self.app,") && keeper.contains("if !toldSlow, !lookBegan.isWithin(Self.slowLook, of: Date()) {"))
+        // Windows' halves (T359). Which step hangs is not told there: the look stands on the thread that would have to say it.
+        #expect(try source("Sources/PulseWin/GateKeeper.swift").contains("jobControl.outside() : [] }, app: gateApp,\n") && source("Sources/PulseGateWin/GateWin.swift").contains("now: Date(), isAlive: WorkProbe.alive,"))
+    }
+
     /// The Mac's own wait asks between its looks whether a stop came; the client hands it the question.
     @Test func theMacsWaitForSteinraAsksForAStop() throws {
         let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -458,6 +489,7 @@ import TestSupport
     @Test func aJobHeldNearTheFirstsLineSaysForWhomAndHowLong() {
         #expect(GateText.describe(.nearLine(first: "nw-p2-export", gap: 3 << 30))
                 == "fits, held so nw-p2-export can start first — it is 3.0 GB short; held at most 10 min")
+        #expect(GateText.describe(.nearLine(first: "nw-p2-export", gap: 9 << 20)).contains(" — it is 0.1 GB short; "), "never 0.0 (T353)")
     }
 
     // MARK: - Windows' stop request

@@ -29,7 +29,7 @@ func keepPages() -> () -> Void {
     let free = (rows, showSmall, pageMessage, pageMessagePage, forceOffer), held = pagedHeld, squeezed = (compression, compressionWord, compressionOutcome)
     let overview = (readings, gameMode, gamePowerSaving, gameNews, forcedWarnings, rail)
     let past = (historyRecorder, historyRange, groupSpan, groupSummary, crashLog, crashReadable, crashesWithReport, weeklyReport, reportAlerts)
-    let settings = (languageListOpen, forcedLanguageTitle, updateRecord, updateDoing)
+    let settings = (languageListOpen, forcedLanguageTitle, updateRecord, updateDoing, forcedJobMessage, reportNotifySetting)
     let disk = (diskGroups, diskScanned, diskScanning, diskTicked, diskLargeDepth, diskInUseShown, diskPane, driveMeasured, driveMeasuring)
     let laptop = (laptopModel, laptopScreen, laptopChoices, laptopPluggedIn, laptopGauges, laptopRefusals, splendidFacts, visualSkipped)
     let laptopNow = (gHelperRunning, gpuEcoNow, gpuSwitching, gpuWaitingSince, keyboardNow)
@@ -46,7 +46,7 @@ func keepPages() -> () -> Void {
         (compression, compressionWord, compressionOutcome) = squeezed
         (readings, gameMode, gamePowerSaving, gameNews, forcedWarnings, rail) = overview
         (historyRecorder, historyRange, groupSpan, groupSummary, crashLog, crashReadable, crashesWithReport, weeklyReport, reportAlerts) = past
-        (languageListOpen, forcedLanguageTitle, updateRecord, updateDoing) = settings
+        (languageListOpen, forcedLanguageTitle, updateRecord, updateDoing, forcedJobMessage, reportNotifySetting) = settings
         (diskGroups, diskScanned, diskScanning, diskTicked, diskLargeDepth, diskInUseShown, diskPane, driveMeasured, driveMeasuring) = disk
         (laptopModel, laptopScreen, laptopChoices, laptopPluggedIn, laptopGauges, laptopRefusals, splendidFacts, visualSkipped) = laptop
         (gHelperRunning, gpuEcoNow, gpuSwitching, gpuWaitingSince, keyboardNow) = laptopNow
@@ -223,6 +223,7 @@ private func overviewStates(now: Date) -> [FitState] {
         FitState(.settings, "languages") { languageListOpen = true },
         // Its button while Steinra speaks as Windows does: "Same as Windows - " and the language's own name, which this PC shows in one language alone.
         FitState(.settings, "as Windows", isFirstScreen: true) { forcedLanguageTitle = tf(.languageWindows, ["language": Language.current.ownName]) },  // not words: a state's name
+        FitState(.settings, "notifications off") { forcedJobMessage = .every; reportNotifySetting = 1 },  // not words: a state's name
         FitState(.settings, "update, by hand") { updateRecord.ready = nil; updateRecord.news = .cannotReplace("0.1.10") },  // not words: a state's name
         FitState(.settings, "update, none") { updateRecord.ready = nil; updateRecord.news = .newest },
         FitState(.settings, "update, looking") { updateDoing = .looking }]
@@ -310,7 +311,7 @@ private func railStates() -> [FitState] {
 
 /// The narrowest message there is: Settings' column of 640 pt beside its widest button, in the language in force.
 private func messageRoom(_ context: HDC?, _ k: Double) -> Double {
-    let buttons: [StringKey] = [.forceQuitEllipsis, .commonOpenSettings, .updateInstallNow, .updatePage, .updCheckWindows, .lfShowWindows]
+    let buttons: [StringKey] = [.forceQuitEllipsis, .commonOpenSettings, .updateInstallNow, .updatePage, .updCheckWindows]
     return (640 - 32 - 28 - 16) * k - (buttons.map { textWidth(context, t($0), font(12, FW_SEMIBOLD, scale: k)) }.max() ?? 0)
 }
 

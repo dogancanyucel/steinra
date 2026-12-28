@@ -9,11 +9,13 @@ public enum AlertKind: String, Codable, Sendable, CaseIterable {
     case leak
     /// T44: an agent set a timed job (`TimedNotices`). A notice, not a problem: the weekly report does not count it.
     case timedJob
-    /// A crash reporter left spinning by a program that ended (`StuckWatch`, owner 2026-12-13). Rung once per process.
+    /// A crash reporter left spinning by a program that ended (`StuckWatch`, owner 2026-12-13), or on Windows a program that has ended itself (T343). Rung once per process.
     case stuckReporter
     /// T133: an agent's job waited 30 min for memory (`MemoryWaitNotices`). A notice, not a problem: the weekly report
     /// does not count it.
     case memoryWait
+    /// T361: the whole computer crashed and is up again (`SystemCrash`). Told once, by the Steinra that starts after it.
+    case systemCrash
     /// Delivered by `--alert-selftest` only, so the notification path can be seen without real memory pressure.
     /// Kept in the log so the page shows it, and left out of the weekly report.
     case selftest
@@ -50,11 +52,13 @@ public enum AlertFacts: Codable, Sendable, Equatable {
     case leak(app: String, fromBytes: UInt64, toBytes: UInt64, hours: Int)
     /// T44: the job's name as its agent gave it, and the time it may start.
     case timedJob(job: String, at: Date)
-    /// The reporter's executable name, its share of one core in percent, and the minutes it has held it.
-    case stuckReporter(app: String, percent: Int, minutes: Int)
+    /// The reporter's executable name, its share of one core in percent, and the minutes it has held it. `hasEnded`: it is no reporter, the program itself has ended and not gone;
+    /// nil in a log written before.
+    case stuckReporter(app: String, percent: Int, minutes: Int, hasEnded: Bool? = nil)
     /// T133: the job's name as its agent gave it, the free memory it starts at, the free memory now, and how long it
     /// has waited. `promised` as in `GateWait.memory`: `free` is what Windows can still promise.
     case memoryWait(job: String, startsAt: UInt64, free: UInt64, waitedSeconds: Int, promised: Bool? = nil)
+    case systemCrash(SystemCrash)
 }
 
 /// An app group and what it holds — "Browsers 6.2 GB" in the pressure alert.
@@ -71,10 +75,10 @@ public struct RunningJob: Sendable, Equatable {
     /// What the job holds now (heavy-run writes it into its reservation); nil when no reservation was found.
     public var usedGB: Double?
     public var started: Date?
-    /// How long the earlier runs of its name took (`PastRuns.of`): none when there are too few to go by.
+    /// How long the earlier runs of its name took (`PastRuns.of`).
     public var runs: [Double]
-    /// Their middle; nil without any — then no time alert.
-    public var typicalSeconds: Double? { PastRuns.middle(runs) }
+    /// Their middle; nil under three of them — then no time alert: half of all second runs take longer than the first.
+    public var typicalSeconds: Double? { PastRuns.usual(runs) }
     /// heavy-run's own process, and whose it is (`JobOwners`); nil when nobody can say.
     public var pid: Int32 = 0
     public var agent: String?

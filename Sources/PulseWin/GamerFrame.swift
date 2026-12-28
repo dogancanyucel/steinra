@@ -415,10 +415,10 @@ func paintGamerFrame(_ context: HDC?, _ canvas: GlassPixels, k: Double, top: Dou
     let tick = box(x, y, foot.saveBelow ? w : w - saveW - 8, foot.tickHeight)
     let tickBox = box(x, y + 6, 14, 14)
     if gamerPauseTicked {
-        canvas.fillRounded(tickBox, radius: 3 * k, Ink.cyan, alpha: 0.9)
+        canvas.fillRounded(tickBox, radius: 7 * k, Ink.cyan, alpha: 0.9)
         drawText(context, "\u{E73E}", f(10, FW_NORMAL, Face.icons), tickBox, DT_CENTER | DT_VCENTER, 0x000000)
     } else {
-        canvas.strokeRounded(tickBox, radius: 3 * k, Ink.white, alpha: 0.5, lineWidth: 1.2 * k)
+        canvas.strokeRounded(tickBox, radius: 7 * k, Ink.white, alpha: 0.5, lineWidth: 1.2 * k)
     }
     if foot.saveBelow {
         drawWrapped(context, t(.gamerPauseAll), f(11, FW_NORMAL), box(x + 20, y, w - 20, foot.tickHeight), Ink.white)

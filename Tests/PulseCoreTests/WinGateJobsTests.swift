@@ -266,9 +266,9 @@ import Testing
         let room = WinJobsTests.room(6)
         _ = WinJobsTests.look(&j, w, at: 0, room)
         j.add(w.key(10), now: Self.t0, reading: room)
-        j.gateLoading = [Gate.Loading(need: 5 << 30, gpu: false)]
+        j.gateLoading = [Gate.Loading(need: 11 << 29, gpu: false)]
         j.add(w.key(20), now: Self.t0, reading: room)
-        #expect(j.held[w.key(20)] != nil, "6 GB free less the gate job's 5 GB still loading is under the margin: no room for #2")
+        #expect(j.held[w.key(20)] != nil, "6 GB free less the gate job's 5.5 GB still loading is under the margin: no room for #2")
         j.gateLoading = []
         _ = WinJobsTests.look(&j, w, at: 2, room)
         #expect(j.held.isEmpty, "loaded: the room is there again")

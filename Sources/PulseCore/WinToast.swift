@@ -14,7 +14,8 @@ public enum WinToast {
         case .pressure, .jobMemory, .leak: .freeUp
         case .disk: .disk
         case .jobTime, .timedJob, .memoryWait: .jobs
-        case .selftest: .report
+        // The week's list has it, with the crashes and warnings beside it.
+        case .selftest, .systemCrash: .report
         // Overview's "Why is it slow?" card names it with its Quit, as on the Mac (T145).
         case .stuckReporter: .overview
         }
@@ -31,10 +32,11 @@ public enum WinToast {
         xml(title: title, body: body, language: language, launch: launch(page))
     }
 
-    public static func xml(title: String, body: String, language: String, launch: String) -> String {
+    /// - isSilent: without Windows' own sound: news that asks nothing of him at once, as the Mac's have none.
+    public static func xml(title: String, body: String, language: String, launch: String, isSilent: Bool = false) -> String {
         "<toast launch=\"\(escaped(launch))\"><visual lang=\"\(escaped(language))\">"  // not words: toast markup
             + "<binding template=\"ToastGeneric\"><text>\(escaped(title))</text><text>\(escaped(body))</text></binding>"
-            + "</visual></toast>"
+            + "</visual>\(isSilent ? "<audio silent=\"true\"/>" : "")</toast>"  // not words: toast markup
     }
 
     /// The COM class Windows calls (or starts Steinra.exe for) when a toast is clicked: the Start menu entry's

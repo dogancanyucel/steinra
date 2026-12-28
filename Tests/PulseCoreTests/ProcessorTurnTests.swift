@@ -87,7 +87,7 @@ import Testing
     }
 
     @Test func aJobShortOfMemoryIsToldOfThatFirst() {
-        let why = Gate.reasons(waiting: [Self.request("build")], running: [Self.running("suite")], reading: Self.reading(97, freeGB: 3), now: Self.t0 + 100,
+        let why = Gate.reasons(waiting: [Self.request("build")], running: [Self.running("suite")], reading: Self.reading(97, freeGB: 1), now: Self.t0 + 100,
                                turns: Gate.Turns(working: ["suite"]))
         guard case .memory = why["build"] else { Issue.record("the memory it needs, not the processor: \(why)"); return }
     }

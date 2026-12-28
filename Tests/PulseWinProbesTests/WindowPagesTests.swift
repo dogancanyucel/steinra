@@ -158,7 +158,7 @@ import Testing
     @Test func theGateKnowsWhoWorksOnTheProcessor() throws {
         let look = try Self.body("GateKeeper.swift", "func lookAtGate(")
         #expect(look.contains("held: { r in gateBook.held(r, runs: gateState?.running.contains { $0.id == r.id } ?? false) },"), "T276: what a job that loads held before is kept from the others")
-        #expect(look.contains("cpuOf: { gateRecentUse.most($0) }, typical: { r in gateBook.past.flatMap { PastRuns.middle($0.of(r.name, in: r.folder)) } }"))
+        #expect(look.contains("cpuOf: { gateRecentUse.most($0) }, runs: { gateBook.past?.of($0.name, in: $0.folder) ?? [] }, worked: { gateBook.worked($0) },"))
         #expect(MeasuringCopyTests.before("readJobs()", "gateRecentUse.take(gateProcessorUse(), at: jobReadAt)", in: look) && MeasuringCopyTests.before("gateRecentUse.take(", "GateDesk.look(", in: look))
         #expect(try Self.body("GateKeeper.swift", "func gateProcessorUse()").contains("jobControl.gateMembers[pid, default: []].union([pid])"), "a job whose steps work under other rows reads as idle")
         #expect(try Self.body("GateKeeper.swift", "func gateProcessorUse()").contains("if let used = jobGateUse.whole[pid] ?? "), "T277: the job object's own account first")
@@ -203,7 +203,8 @@ import Testing
     /// record there is.
     @Test func aStartingSteinraAnswersItsAgentsAtOnce() throws {
         let main = try MeasuringCopyTests.source("main.swift")[...], first = "if !measuringCopy { lookAtGateAtStart() }"
-        #expect(main.contains("ShowWindow(stripWindow, SW_SHOWNOACTIVATE)\n\nUpdateWindow(stripWindow)\n" + first + "\n"), "the strip waits for the look, or the look for something else")
+        #expect(main.contains("ShowWindow(stripWindow, SW_SHOWNOACTIVATE)\n\nUpdateWindow(stripWindow)\n\nlet stateBefore = measuringCopy ? nil : gateFiles.state()\n" + first + "\n"),
+                "the strip waits for the look, or the look for more than the state it would write over (T361)")
         for later in ["startCrashRead(", "listenForToastClicks()", "SetTimer(stripWindow, refreshTimer,"] {
             #expect(MeasuringCopyTests.before(first, later, in: main), "the agents wait for \(later)")
         }

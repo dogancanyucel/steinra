@@ -4,6 +4,7 @@
 # must not read as green. Usage: scripts/test-suite.sh [bundle …] (all without one).
 set -uo pipefail
 cd "$(dirname "$0")/.."
+trap 'python3 -I "$PWD/scripts/swift-leftovers.py" || true' EXIT  # whatever its end
 all=(PulseCoreTests PulseTextTests PulseProbesTests PulseGateKitTests PulseStoreTests)
 bundles=("${@:-${all[@]}}")
 mkdir -p build

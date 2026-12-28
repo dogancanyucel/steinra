@@ -65,8 +65,8 @@ import Testing
 
     /// T133's hold judges the line's first by the same order, and is not added to the first project's own: together they held a job for twenty minutes.
     @Test func theTwoHoldsAreNotAddedUp() {
-        // 1 GB short on either system, whose margins differ.
-        let need = 13 - Gate.margin / Self.gb
+        // 1 GB short on either system, for a first that has waited two hours.
+        let need = 13 - Gate.lateMargin / Self.gb
         let line = [Self.ask("other", at: 0, need: need), Self.ask("mine", at: 60, need: need)], owners = Gate.First(ids: ["mine"], since: Self.t0)
         let near = Gate.nearLine(previous: nil, waiting: line + [Self.ask("small", at: 70, need: 2)], running: [], reading: Self.reading(free: 12), now: Self.t0 + 7200, owners: owners)
         #expect(near == nil)

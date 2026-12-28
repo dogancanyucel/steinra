@@ -132,9 +132,11 @@ final class WorkControl {
     func renderRunning(maxAge: TimeInterval) -> Bool? {
         guard cpuKnown, let lastRead, lastRead.age() <= maxAge else { return nil }
         return renderBegan || ActiveWork.renderRunning(work, renderRunPIDs: renders.map(\.state.pid),
-                                                       waiting: renderRuns.waiting, inGateJob: renderRuns.inGateJob) { isPaused(pid: $0) }
+                                                       waiting: renderRuns.waiting, inGateJob: renderRuns.inGateJob, noRender: renderRuns.noRender) { isPaused(pid: $0) }
     }
 
+    /// A program's name by the last list; nil when it was not in it.
+    func nameInList(_ pid: Int32) -> String? { rows.first { $0.pid == pid }.map { ($0.path as NSString).lastPathComponent } }
     /// Whether the process list is older than `age` (or was never read).
     func readOlder(than age: TimeInterval) -> Bool { lastRead.map { $0.age() > age } ?? true }
     /// What each of these jobs used of the processor by the last read, and when that was (T269); nil while no two reads near each other tell it.
@@ -168,7 +170,7 @@ final class WorkControl {
     /// Called by My jobs' refresh with what it already read, and by the order's own tick.
     /// - readAt: when `rows` were read. A reading older than one already applied is dropped (`Freshness`).
     /// - lock: heavy-run's: while its job waits for memory it has no reservation, and nothing else names its process.
-    func observe(rows: [ProcessRow], renders: [RenderRun], reservations: [Reservation], lock: HeavyLock?, readAt: ReadTime) async {
+    func observe(rows: [ProcessRow], renders: [RenderRun], reservations: [Reservation], lock: HeavyLock?, readAt: ReadTime, step: LookStep = LookStep()) async {
         guard freshness.accept(readAt) else { return }
         let now = readAt.date
         let interval = lastRead.map { readAt.awakeSince($0) } ?? 0
@@ -181,19 +183,24 @@ final class WorkControl {
         let atGate = (GateKeeper.shared.state?.waiting.compactMap(\.client) ?? []) + (GateKeeper.shared.state?.running.compactMap(\.client) ?? [])
         let nameless = Set(renderPIDs + reservations.map(\.pid) + (lock.map { [$0.pid] } ?? []) + atGate)
         let renderNames = Dictionary(renders.map { ($0.id, $0.state.name) }, uniquingKeysWith: { a, _ in a })
+        let engines = Dictionary(renders.map { ($0.state.pid, $0.state.engine) }, uniquingKeysWith: { a, _ in a })
         let (found, states, wrappedUse, runs, began, makers, whose) = await Task.detached(priority: .utility) {
+            step.now = .jobs
+            /// What one program was started with, the question asked most: which program it hangs at stands in the log.
+            @Sendable func arguments(_ pid: Int32) -> [String]? { step.asks(.arguments, pid) { ProcessProbe.arguments(pid) } }
             var whose: [JobOwners.Found] = []
-            let ended = EndedUse.since(before, at: then, now: rows)
+            let ended = EndedUse.since(before, at: then, now: rows), helpers = JobHelpers.bytes(rows, worksFor: ProcessProbe.worksFor)
             let found = ActiveWork.find(rows, previous: previous, interval: interval, myUID: getuid(), wrapped: wrapped,
                                         gateNames: gateNames, heavyNames: heavyNames, now: now,
-                                        last: last, simulators: SimulatorProbe.open(rows, previous: previous, interval: interval, now: now), ended: ended, pipes: ProcessProbe.pipes, underLaunchd: LaunchdProbe.shared.says,
-                                        atTerminal: ProcessProbe.atTerminal, readsKeys: ProcessProbe.readsKeys, chatName: ChatNames.shared.name, chatIDs: ChatNames.shared.ids, startedBy: ProcessProbe.startedBy,
+                                        last: last, simulators: SimulatorProbe.open(rows, previous: previous, interval: interval, now: now), ended: ended, helpers: helpers, pipes: { pid in step.asks(.pipes, pid) { ProcessProbe.pipes(pid) } }, underLaunchd: LaunchdProbe.shared.says,
+                                        atTerminal: { pid in step.asks(.terminal, pid) { ProcessProbe.atTerminal(pid) } }, readsKeys: { pid in step.asks(.terminal, pid) { ProcessProbe.readsKeys(pid) } }, chatName: ChatNames.shared.name, chatIDs: ChatNames.shared.ids, startedBy: { key in step.asks(.startedBy, key.pid) { ProcessProbe.startedBy(key) } },
                                         projectsRoot: JobsProbe.projectsRoot, asked: nameless, owner: { whose.append($0) },
-                                        cwd: ProcessProbe.cwd, arguments: ProcessProbe.arguments)
+                                        cwd: { pid in step.asks(.folder, pid) { ProcessProbe.cwd(pid) } }, arguments: arguments)
+            step.now = .sessions
             let busy = SessionActivity.busySessions(found)
             return (found, SessionActivity.states(found, busy: busy, unread: SessionActivity.unreadSessions(found), now: now, said: ChatNames.shared.state) { TranscriptWatch.shared.writes(folder: $0, now: now) },
-                    ActiveWork.use(under: wrapped, rows: rows, previous: previous, interval: interval, now: now, ended: ended),
-                    RenderRuns.read(renderPIDs, rows: rows, work: found, heavyNames: heavyNames, names: renderNames, arguments: ProcessProbe.arguments),
+                    ActiveWork.use(under: wrapped, rows: rows, previous: previous, interval: interval, now: now, ended: ended, helpers: helpers),
+                    RenderRuns.read(renderPIDs, rows: rows, work: found, heavyNames: heavyNames, names: renderNames, engines: engines, arguments: arguments),
                     ActiveWork.renderBegan(rows, previous: previous, myUID: getuid(), arguments: ProcessProbe.arguments),
                     hot ? HeatMakers.top(rows, previous: previous, interval: interval, now: now, folder: ProcessProbe.cwd) : [], whose)
         }.value
@@ -255,7 +262,7 @@ final class WorkControl {
     /// Every row's job in page order: the work list, then render-run's renders. A render may keep the GPU busy.
     private var orderable: [(key: JobKey, name: String, gpu: Bool)] {
         work.filter(\.joinsOrder).map { ($0.key, $0.name + ($0.tag.isEmpty ? "" : " · " + $0.tag), $0.kind == .render && !$0.isBetweenRenders) }
-            + renders.compactMap { r in target(render: r).flatMap { $0.joinsOrder ? ($0.key, factLine([$0.name, owners[r.state.pid]]), true) : nil } }
+            + renders.compactMap { r in target(render: r).flatMap { $0.joinsOrder ? ($0.key, factLine([$0.name, owners[r.state.pid]]), $0.gpu) : nil } }
     }
 
     /// The listed jobs new work is taken from (`step` uses `work` only to find arrivals). A command another app or
@@ -287,7 +294,7 @@ final class WorkControl {
             byPID[r.state.pid].map {
                 let wokenBy = ActiveWork.wokenBy($0.pid, in: byPID), own = runs.isOwn($0.pid)
                 return (r.state.pid, Target(key: JobKey($0), name: r.state.name,
-                                            joinsOrder: own && wokenBy == nil && !ActiveWork.startedByGate($0.pid, rows: rows, gateJobs: gateJobs), gpu: true, wokenBy: wokenBy, pausable: own))
+                                            joinsOrder: own && wokenBy == nil && !ActiveWork.startedByGate($0.pid, rows: rows, gateJobs: gateJobs), gpu: !runs.noRender.contains(r.state.pid), wokenBy: wokenBy, pausable: own))
             }
         }, uniquingKeysWith: { a, _ in a })
     }
@@ -459,10 +466,10 @@ final class WorkControl {
             return w.canBePlaced ? entry(of: (w.viaGate ? around(w.pid) : nil) ?? w) : nil
         case .render(let r, let step):
             guard let t = target(render: r), t.wokenBy == nil, t.pausable || step != nil else { return nil }
-            return RunOrder.Entry(key: t.key, name: t.name, gpu: true)
+            return RunOrder.Entry(key: t.key, name: t.name, gpu: t.gpu)
         case .waiting(let w, _):
             // A step of a render-run script: the script has the place, and with it the steps it asks for next.
-            if let script = row.script.flatMap({ target(render: $0) }) { return RunOrder.Entry(key: script.key, name: script.name, gpu: true) }
+            if let script = row.script.flatMap({ target(render: $0) }) { return RunOrder.Entry(key: script.key, name: script.name, gpu: script.gpu) }
             // Asked from inside another job: put behind that one, each waited for the other's end (T319).
             if let outer = w.client.flatMap(around) { return entry(of: outer) }
             guard let client = w.client.flatMap({ pid in rows.first { $0.pid == pid } }).map(JobKey.init) ?? DemoJobs.key(w.id) else { return nil }
@@ -514,6 +521,18 @@ final class WorkControl {
                 GateState.Hold(name: atGate[key.pid] ?? names[key] ?? "a job", pid: key.pid, isPaused: stands, why: $0, since: heldAt[key].map { Date(timeIntervalSinceNow: -Self.seconds(since: $0)) }, behind: behind)  // not words: for the agents
             }
         }.sorted { ($0.since ?? .distantFuture, $0.pid) < ($1.since ?? .distantFuture, $1.pid) }
+    }
+
+    /// What holds memory and never asked at the gate (T334): an emulator, a render or a build started beside the line.
+    func outside(_ state: GateState?) -> [GateState.Outside] {
+        // With its `steinra run`: in the look that lets it start its own process is not known yet, and the script around it was named as one that never asked (T341).
+        let atGate = Set((state?.running ?? []).flatMap { [$0.pid, $0.client].compactMap { $0 } }), table = ProcessTree.children(rows)
+        func below(_ pid: Int32) -> Set<Int32> {
+            var found: Set<Int32> = [pid], next = [pid]
+            while let at = next.popLast() { for child in table[at] ?? [] where found.insert(child.pid).inserted { next.append(child.pid) } }
+            return found
+        }
+        return GateState.Outside.list(work: work, renders: renders.map { ($0.state.pid, $0.state.name, owners[$0.state.pid], renderUse[$0.state.pid]?.bytes ?? 0) }, atGate: atGate, below: below)
     }
 
     /// The places, from 1, of the gate's waiting jobs that have one, for the page's "#2 waiting".
@@ -1112,14 +1131,20 @@ final class WorkControl {
         }
     }
 
-    func readAndObserve() async {
+    /// - step: where it stands, for one who waits for it (`GateKeeper`).
+    func readAndObserve(step: LookStep = LookStep()) async {
         let readAt = ReadTime()
         let (rows, renders, reservations, lock) = await Task.detached(priority: .utility) {
-            (ProcessProbe.shared.read(includeUnreadable: true), JobsProbe.renders(), JobsProbe.reservations(), JobsProbe.lock())
+            step.now = .list
+            let rows = ProcessProbe.shared.read(includeUnreadable: true)
+            step.now = .renders
+            let renders = JobsProbe.renders()
+            step.now = .reservations
+            return (rows, renders, JobsProbe.reservations(), JobsProbe.lock())
         }.value
         // No list is no news: the last reading stands, rather than every job read as ended.
         guard let rows else { return }
-        await observe(rows: rows, renders: renders, reservations: reservations, lock: lock, readAt: readAt)
+        await observe(rows: rows, renders: renders, reservations: reservations, lock: lock, readAt: readAt, step: step)
     }
 
     /// A Blender opened from the Dock counts as rendering by its CPU alone, which takes two reads.

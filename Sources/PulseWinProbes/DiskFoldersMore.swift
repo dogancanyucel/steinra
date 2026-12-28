@@ -50,6 +50,31 @@ extension DiskFolders {
                            ticked: works != nil && WinDiskRules.ticked(.devCaches, use: use) && isItself(root), use: use)
     }
 
+    // MARK: what killed Android emulators leave
+
+    /// Whether a program has this file open, asked for with the right to delete it and standing in nobody's way: Windows refuses it while one that shares no such right holds the file, as an
+    /// emulator holds its disks. What it does not answer counts as open.
+    static func isOpen(_ path: String) -> Bool {
+        let handle = withWide(path) {
+            CreateFileW($0, 0x0001_0000, DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE), nil, DWORD(OPEN_EXISTING), DWORD(FILE_FLAG_OPEN_REPARSE_POINT), nil)  // DELETE
+        }
+        guard let handle, handle != INVALID_HANDLE_VALUE else { return true }
+        CloseHandle(handle)
+        return false
+    }
+
+    /// The files no program has open in the emulators' temporary folder (`WinDiskRules.emulatorTemp`), in one row; the others are a running emulator's disk. nil while it is little.
+    static func emulatorTemp(_ places: Places, now: Date) -> WinDiskItem? {
+        let root = WinDiskRules.emulatorTemp(local: places.local)
+        guard isItself(root), let all = children(of: root) else { return nil }
+        let left = all.filter { !$0.isFolder && !$0.isLink && !isOpen($0.path) }, walks = left.map { measure($0.path, isFolder: false) }
+        let bytes = walks.reduce(UInt64(0)) { $0 + $1.bytes }
+        guard bytes >= DiskRules.libraryCacheMinimumBytes else { return nil }
+        let use = DiskUse(walks.compactMap(\.newest).max().map(DiskUseFact.used), now: now)
+        return WinDiskItem(category: .devCaches, label: .plain("Android Emulator · " + shown(root, places)), paths: left.map(\.path), bytes: bytes,  // not words: the tool's name
+                           ticked: WinDiskRules.ticked(.devCaches, use: use), use: use)
+    }
+
     // MARK: Android emulator system images
 
     /// One row per image folder (`system-images\<api>\<tag>\<abi>`), in use while an emulator's `config.ini` names it

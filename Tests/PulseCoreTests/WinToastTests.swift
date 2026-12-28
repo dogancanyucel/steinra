@@ -11,7 +11,7 @@ import Testing
         #expect(WinToast.page(for: .disk) == .disk)
         #expect(WinToast.page(for: .jobTime) == .jobs)
         #expect(WinToast.page(for: .timedJob) == .jobs)
-        #expect(WinToast.page(for: .selftest) == .report)
+        #expect(WinToast.page(for: .selftest) == .report && WinToast.page(for: .systemCrash) == .report)
     }
 
     /// T308 (the Mac's T299): while the disk fills up he looks for who writes; low, for what can go.
@@ -27,6 +27,12 @@ import Testing
                 == "<toast launch=\"freeUp\"><visual lang=\"en\">"
                 + "<binding template=\"ToastGeneric\"><text>Memory is short</text>"
                 + "<text>Quit what you can lose.</text></binding></visual></toast>")
+    }
+
+    @Test func newsThatAsksNothingOfHimHasNoSound() {
+        let silent = WinToast.xml(title: "a", body: "b", language: "en", launch: "jobs", isSilent: true)
+        #expect(silent.hasSuffix("</visual><audio silent=\"true\"/></toast>"))
+        #expect(!WinToast.xml(title: "a", body: "b", language: "en", launch: "jobs").contains("<audio"), "an alert is heard")
     }
 
     @Test func aNameWithMarkupCannotBreakTheToast() {
@@ -90,6 +96,15 @@ import Testing
         let run = setup[start.upperBound..<end.lowerBound]
         #expect(run.contains("Filename: \"{app}\\Steinra.exe\"; Parameters: \"--background\"; WorkingDir: \"{app}\"; Flags: nowait; Check: WizardSilent"))
         #expect(task.contains("$taskArgument = '--background'"))
+    }
+
+    /// T367: the Setup came to 38 KB under its budget because the gate's command, which shares most of its code with Steinra.exe, stood 69 MB
+    /// behind it, further than the packer looks back. The two stand side by side.
+    @Test func theSetupPacksTheTwoProgramsSideBySide() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let setup = try String(contentsOf: root.appendingPathComponent("packaging/windows/Steinra.iss"), encoding: .utf8)
+        let packed = setup.split(whereSeparator: \.isNewline).filter { $0.hasPrefix("Source: \"{#Stage}\\") }.map { $0.dropFirst(18).prefix { $0 != "\"" } }
+        #expect(packed.prefix(2) == ["Steinra.exe", "steinra-gate.exe"] && packed.contains("runtime\\*.dll"), "\(packed)")
     }
 
     /// 2026-12-06: Windows logged every rule alert as a toast but never the gate's T44 notice, so an agent's

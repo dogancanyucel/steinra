@@ -75,7 +75,34 @@ import TestSupport
     struct Ran {
         let process: Process
         let out: Pipe, err: Pipe
-        var stderr: String { String(decoding: err.fileHandleForReading.availableData, as: UTF8.self) }
+        fileprivate let said = Said()
+        /// All it has said so far, and once it has ended all it said; for a run whose `err` nobody else reads.
+        var stderr: String { said.text(of: err, whole: !process.isRunning) }
+    }
+
+    /// What a client writes, read on a thread of its own from the first question on. `availableData` waits for the next word: with a rule broken a client said nothing more, and its test
+    /// and the suite stood for good (T359, 2026-12-28).
+    fileprivate final class Said: @unchecked Sendable {
+        private let lock = NSLock(), came = DispatchSemaphore(value: 0), ended = DispatchSemaphore(value: 0)
+        private var bytes = Data(), isRead = false
+
+        func text(of pipe: Pipe, whole: Bool) -> String {
+            if !lock.withLock({ defer { isRead = true }; return isRead }) {
+                nonisolated(unsafe) let handle = pipe.fileHandleForReading
+                Thread.detachNewThread { [self] in
+                    while case let part = handle.availableData, !part.isEmpty {
+                        lock.withLock { bytes.append(part) }
+                        came.signal()
+                    }
+                    ended.signal()
+                }
+                // What was said before the first question is there; of a client that has said nothing this costs two seconds, once.
+                _ = came.wait(timeout: .now() + 2)
+            }
+            // A job that outlives its client holds the pipe open: five seconds are enough for what was written.
+            if whole, ended.wait(timeout: .now() + 5) == .success { ended.signal() }
+            return lock.withLock { String(decoding: bytes, as: UTF8.self) }
+        }
     }
 
     func start(_ arguments: [String], input: Pipe? = nil) throws -> Ran {
@@ -132,7 +159,7 @@ import TestSupport
         let gate = try String(contentsOf: file, encoding: .utf8)
         #expect(gate.contains("            if fresh(files) { return true }\n            if stopped() { return false }\n            Sleep(500)\n"))
         #expect(gate.contains("GateClientHost(ensureRunning: { WinSteinra.ensureRunning($0, stopped: { stopped() != nil }) }, stopped: stopped,\n"))
-        #expect(gate.contains("sleep: { WinSteinra.sleep($0, stopped: { stopped() != nil }) }, say: WinSteinra.say)"))
+        #expect(gate.contains("sleep: { WinSteinra.sleep($0, stopped: { stopped() != nil }) }, say: WinSteinra.say, isAlive: WorkProbe.alive)"))
         #expect(gate.contains("        guard seconds > 5 else { return Sleep(DWORD(seconds * 1000)) }\n        for _ in 0..<Int(seconds * 2) {\n            if stopped() { return }\n"), "a timed job's pace stays 5 s")
     }
 
@@ -294,6 +321,22 @@ import TestSupport
         defer { steinra.stop() }
         try #require(Self.waitForExit(run.process, seconds: 20))
         #expect(run.process.terminationStatus == 7, "exit \(run.process.terminationStatus): \(run.stderr)")
+    }
+
+    /// The Mac's T343: a Steinra that runs and has given no sign for a while, its window's thread busy, was taken for one that is gone, and the job was refused.
+    @Test func aRunAskedWhileSteinraIsSlowKeepsItsPlace() throws {
+        defer { cleanUp() }
+        var old = GateState(time: Date(timeIntervalSinceNow: -40), availableRAM: nil, pressure: .normal, gpuBusy: nil, waiting: [], running: [])
+        old.app = WorkProbe.key(Int32(ProcessInfo.processInfo.processIdentifier))
+        try files.write(old)
+        let run = try start(["run", "--name", "seven", "--", "cmd", "/c", "exit 7"])
+        try #require(Self.until(Self.started) { !files.requests().isEmpty }, "it queued: \(run.process.isRunning ? "" : run.stderr)")
+        let said = Self.until(Self.started) { run.stderr.contains("Steinra runs but has given no sign for ") }
+        let steinra = StandIn(files: files, reading: Self.room)
+        steinra.start()
+        defer { steinra.stop() }
+        try #require(Self.waitForExit(run.process, seconds: 20))
+        #expect(said && run.process.terminationStatus == 7, "exit \(run.process.terminationStatus): \(run.stderr)")
     }
 
     @Test func theOwnersCancelEndsAWaitingClientAndTellsItsAgent() throws {
@@ -458,8 +501,7 @@ import TestSupport
         try #require(Self.until(Self.started) { FileManager.default.fileExists(atPath: mark.path) }, "it holds its memory")
         let id = try #require(files.requests().first?.id)
         var said = ""
-        /// Its lines as they come: nothing else of it reads the pipe.
-        func hears(_ words: String) -> Bool { Self.until(15) { said += run.stderr; return said.contains(words) } }
+        func hears(_ words: String) -> Bool { Self.until(15) { said = run.stderr; return said.contains(words) } }
         steinra.reading = GateReading(availableRAM: 1 << 30, pressure: .critical, gpuBusy: 1, totalRAM: 16 << 30)
         steinra.paused = [id]
         #expect(hears("where it asked 0.3 GB. Paused it gives nothing back"), "\(said)")

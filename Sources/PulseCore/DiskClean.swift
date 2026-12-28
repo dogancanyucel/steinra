@@ -348,6 +348,10 @@ public enum DiskRules {
     /// The name it goes to the Trash by: the Finder shows none that begins with a dot, and takes a Trash with nothing else in it for empty.
     public static func gradleTempInTrash(home: String) -> String { home + "/.gradle/gradle-temporary-files" }
 
+    /// Where Android's emulator keeps what an emulator opened with `-read-only` changes, up to 2.5 GB in a file. It takes its files along as it closes; one that is killed leaves
+    /// them: 66 files, 22 GB in two days, none held open (2026-12-27, T339). The place is named by the account, as the home folder is.
+    public static func emulatorTemp(home: String) -> String { "/private/tmp/android-" + (home as NSString).lastPathComponent }
+
     // MARK: T310 - what simulators pile up
 
     public static func simulatorDevices(home: String) -> String { home + "/Library/Developer/CoreSimulator/Devices" }
@@ -461,6 +465,9 @@ public enum DiskRules {
         let real = resolve(path)
         // As one thing, and never where a link leads.
         if [gradleTemp(home: home), gradleTempInTrash(home: home)].contains(path) { return real == resolve(home) + path.dropFirst(home.count) }
+        // T339: a file right in the emulator's place, never the place itself, and never where a link leads. The path is followed without its "/private" here.
+        let emulators = emulatorTemp(home: home) + "/"
+        if path.hasPrefix(emulators) { return !path.dropFirst(emulators.count).contains("/") && [path, String(path.dropFirst("/private".count))].contains(real) }
         // T310: a simulator's leftover, never `tmp` itself, which its app expects to find; and never where a link leads.
         if simulator(ofLeftover: path, home: home) != nil { return !path.hasSuffix("/tmp") && real == resolve(home) + path.dropFirst(home.count) }
         // T135: ~/Library/Caches is a root for other apps' caches; Apple's folders in it, written as named or reached

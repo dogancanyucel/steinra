@@ -57,7 +57,7 @@ import Testing
         let control = try Self.window(Self.source("Sources/Pulse/WorkControl.swift"), from: "func observe(rows:", to: "private var living")
         #expect(control.contains("state?.waiting.compactMap(\\.client) ?? []) + (GateKeeper.shared.state?.running.compactMap(\\.client) ?? [])"))
         #expect(control.contains("Set(renderPIDs + reservations.map(\\.pid) + (lock.map { [$0.pid] } ?? []) + atGate)"), "the heavy job that waits for memory too (T224)")
-        #expect(control.contains("startedBy: ProcessProbe.startedBy") && control.contains("OwnerMemory.shared.take(whose)") && control.contains("asked: nameless, owner: { whose.append($0) }"))
+        #expect(control.contains("startedBy: { key in step.asks(.startedBy, key.pid) { ProcessProbe.startedBy(key) } }") && control.contains("OwnerMemory.shared.take(whose)") && control.contains("asked: nameless, owner: { whose.append($0) }"))
         #expect(control.contains("AgentNames.Session(folder: $0, name: s.detail, pid: s.pid)"), "a folder tells the chat itself")
         let board = try Self.window(Self.source("Sources/Pulse/ChatCards.swift"), from: "private static func read(", to: "\n    }\n")
         #expect(board.contains("owners: control.owners, agents: control.agents, projects: control.projects, first: gate.first"))

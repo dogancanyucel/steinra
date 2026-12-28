@@ -111,6 +111,20 @@ final class GateKeeper {
     @ObservationIgnored private var nearLine: Gate.NearLine?
     @ObservationIgnored private var memoryWaitNotices = MemoryWaitNotices()
     @ObservationIgnored var tell: ((Alert) -> Void)?
+    /// When the look under way began, and whether its hanging was told (T343). A look takes a tenth of a second; clients take a word over 20 s old for no word.
+    @ObservationIgnored private var lookBegan = Date.distantPast
+    @ObservationIgnored private var toldSlow = false
+    private static let slowLook: TimeInterval = 10
+    /// The process list is waited for so long, then the look goes on without it: a render may run then, and a job holds what it held (T346). Beside 200 busy programs it takes 0.1 s.
+    private static let listPatience: Duration = .seconds(5)
+    @ObservationIgnored private var listStep = LookStep()
+    @ObservationIgnored private lazy var list = PatientRead(hangs: { [weak self] in self?.tellHang() }, back: { seconds in
+        GateKeeper.log.notice("gate: the process list is back after \(Int(seconds), privacy: .public) s")
+    })
+    /// This Steinra, for the clients that find its word old.
+    nonisolated static let app = JobKey(pid: getpid(), started: ProcessProbe.started(getpid()))
+    /// A job ended by itself that he wants to be told of (T333).
+    @ObservationIgnored var tellEnd: ((JobRun) -> Void)?
     private static let log = Logger(subsystem: ThisApp.bundleID, category: "gate")
 
     /// Another program may hold the file for a moment: taken for a list without runs, every job said "end not known yet" until Steinra's next start (T252).
@@ -134,8 +148,15 @@ final class GateKeeper {
         if let g = s.gpu { gpuSamples = Array((gpuSamples + [g]).suffix(Self.gpuWindow)) } else { gpuSamples = [] }
         if let c = s.cpu { cpuSamples = Array((cpuSamples + [c]).suffix(Self.gpuWindow)) } else { cpuSamples = [] }
         // One look at a time: a slow disk must not stack them up.
-        guard !looking else { return }
-        looking = true
+        guard !looking else {
+            // Which of its steps hangs is told once, while it does: on 2026-12-28 four minutes went by without a word in the log (T343).
+            if !toldSlow, !lookBegan.isWithin(Self.slowLook, of: Date()) {
+                toldSlow = true
+                Self.log.notice("gate: a look hangs at: \(LookStep.shared.now.rawValue, privacy: .public)")
+            }
+            return
+        }
+        (looking, toldSlow, lookBegan) = (true, false, Date())
         if timedNotices == nil {
             timedNotices = TimedNotices(last: files.state())
             if first == nil { first = firstFile.current().first { $0.isOn(at: s.time) } }
@@ -145,8 +166,15 @@ final class GateKeeper {
         Task {
             await judge(s)
             looking = false
+            if toldSlow { Self.log.notice("gate: the look that hung took \(Int(Date().timeIntervalSince(self.lookBegan)), privacy: .public) s") }
             send(cancels.lookFinished())
         }
+    }
+
+    /// Which question to macOS hangs, and about which program: by its name in the last list, for to ask macOS for it could hang too.
+    private func tellHang() {
+        let pid = listStep.pid, name = pid.flatMap(WorkControl.shared.nameInList)
+        Self.log.notice("gate: the process list hangs at: \(self.listStep.now.rawValue, privacy: .public) \(pid.map(String.init) ?? "", privacy: .public) \(name ?? "", privacy: .public); the look goes on without it")
     }
 
     private func judge(_ s: Sample) async {
@@ -154,8 +182,15 @@ final class GateKeeper {
         // T37: a GPU job's limit depends on whether a render runs, which only the process list tells. A look that decides goes by a list
         // read now (2.3 ms a read), not by the page's last one: a render started since then let a GPU job in beside it (T207). Until two
         // fresh reads exist the strict limit holds.
+        LookStep.shared.now = .requests
         let asked = await Task.detached(priority: .utility) { files.listedRequests() }.value.subtracting(looked)
-        if state?.wantsFreshList(asked: asked, now: now, listTellsPauses: false) ?? !asked.isEmpty, control.readOlder(than: Self.renderReadAge) { await control.readAndObserve() }
+        LookStep.shared.now = .processes
+        if state?.wantsFreshList(asked: asked, now: now, listTellsPauses: false) ?? !asked.isEmpty, control.readOlder(than: Self.renderReadAge) {
+            // A step of its own for each read: one that hangs goes on naming where, whoever reads beside it.
+            if list.hangsSince == nil { listStep = LookStep() }
+            let step = listStep
+            _ = await list.run(within: Self.listPatience) { await control.readAndObserve(step: step) }
+        }
         var reading = GateReading(
             availableRAM: s.memory?.forJobs, pressure: s.memory?.pressure ?? .unknown,
             gpuBusy: gpuSamples.count < Self.gpuWindow ? nil : gpuSamples.reduce(0, +) / Double(gpuSamples.count),
@@ -176,30 +211,46 @@ final class GateKeeper {
         let first = self.first, ignoresHeat = firstHeatSince.map { !$0.isWithin(Gate.First.heatWait, of: now) } ?? false
         let gpuWatch = self.gpuWatch, seenBefore = gpuSeen, near = nearLine, makers = control.readOlder(than: Self.renderReadMaxAge) ? [] : control.heatMakers
         let running = (state?.running ?? []).compactMap { job in job.pid.map { (id: job.id, pid: $0) } }, order = control.gatePlaces(state), holds = control.holds(state)
+        // Only while a job waited at the last look: the list goes by the same read as the makers of the heat.
+        let outside = state?.waiting.isEmpty ?? true || control.readOlder(than: Self.renderReadMaxAge) ? [] : control.outside(state)
         if let read = control.processorUse(of: running.map(\.pid)) { recentUse.take(read.use, at: read.at) }
         let use = recentUse, past = self.past, held = mostMemory, recent = control.recentRows(within: Self.renderReadAge)
         let prune = !lastPrune.isWithin(3600, of: now)
         if prune { lastPrune = now }
+        // Only while a job runs: the list costs 2.3 ms a look.
+        LookStep.shared.now = .memory
+        if !running.isEmpty, list.hangsSince == nil { listStep = LookStep(); listStep.now = .memory }
+        let counted = running.isEmpty ? MostMemory() : await list.run(within: Self.listPatience) {
+            await Task.detached(priority: .utility) {
+                var most = held
+                if let rows = recent ?? ProcessProbe.shared.read(includeUnreadable: true) { most.take(running.map(\.pid), rows: rows, myUID: getuid(), helpers: JobHelpers.bytes(rows, worksFor: ProcessProbe.worksFor), simulators: { SimulatorProbe.open(rows) }, arguments: ProcessProbe.arguments) }
+                return most
+            }.value
+        } ?? held
         cancels.lookStarted()
         let cancelledIDs = cancels.ids
         let timed = runs, at = ReadTime(), awake = lastLook.map { at.awakeSince($0) } ?? 0
         lastLook = at
+        LookStep.shared.now = .files
         let (look, clocks, ended, most) = await Task.detached(priority: .utility) {
-            var most = held
-            // Only while a job runs: the list costs 2.3 ms a look.
-            if running.isEmpty { most = MostMemory() } else if let rows = recent ?? ProcessProbe.shared.read(includeUnreadable: true) { most.take(running.map(\.pid), rows: rows, myUID: getuid(), simulators: { SimulatorProbe.open(rows) }, arguments: ProcessProbe.arguments) }
-            let counted = most
             if prune { files.pruneDone(now: now) }
             // Of the processes as they are: with My jobs closed the last list may be hours old, and `steinra status` said PAUSED
             // of a job that ran (T205).
             let pausedIDs = Set(running.filter { ProcessProbe.isStopped($0.pid) }.map(\.id))
+            /// Where the desk's own work stands: a step it asks for says its name and gives the word back.
+            @Sendable func step<T>(_ name: LookStep.Name, _ work: () -> T) -> T {
+                LookStep.shared.now = name
+                defer { LookStep.shared.now = .files }
+                return work()
+            }
+            LookStep.shared.now = .files
             let look = GateDesk.look(files: files, reading: read, now: now, paused: pausedIDs, cancelled: cancelledIDs,
-                                 gpuHolders: { gpuWatch.holders(now: now) }, heatMakers: { makers }, gpuSeen: seenBefore, nearLine: near, first: first, ignoresHeat: ignoresHeat,
+                                 gpuHolders: { step(.gpuHolders) { gpuWatch.holders(now: now) } }, heatMakers: { makers }, gpuSeen: seenBefore, nearLine: near, first: first, ignoresHeat: ignoresHeat,
                                  place: ChatNames.shared.place,
-                                 gpuUse: { GPUUse.seen(jobs: $0, reading: GPUHolderWatch.readNow(now), parent: ProcessProbe.parent) },
-                                 cpuOf: { use.most($0) }, typical: { PastRuns.middle(past.of($0.name, in: $0.folder)) },
+                                 gpuUse: { jobs in step(.gpuUse) { GPUUse.seen(jobs: jobs, reading: GPUHolderWatch.readNow(now), parent: ProcessProbe.parent) } },
+                                 cpuOf: { use.most($0) }, runs: { past.of($0.name, in: $0.folder) }, worked: { timed.worked($0) },
                                  held: { past.counts($0) }, mostOf: { counted[$0] }, took: { past.memory($0.name, in: $0.folder) },
-                                 placed: order.placed, behind: order.behind, pressed: order.pressed, spilled: spilled, holds: holds,
+                                 placed: order.placed, behind: order.behind, pressed: order.pressed, spilled: spilled, holds: holds, outside: { outside }, app: Self.app,
                                  stopped: { ProcessProbe.isStopped($0.pid) }, alive: ProcessProbe.alive)
             var clocks = timed
             let ended = clocks.look(look.state.running, awake: awake, now: now, done: files.done)
@@ -211,7 +262,10 @@ final class GateKeeper {
         endedByHim.formIntersection(look.state.running.compactMap(\.pid))
         if !whole.isEmpty {
             keep(whole)
+            let chosen = UserDefaults.standard.string(forKey: JobMessage.key).flatMap(JobMessage.init) ?? .standard
+            for run in chosen.wanted(whole) { tellEnd?(run) }
         }
+        LookStep.shared.now = .pageAndOrder
         await apply(look, reading: reading, at: now)
     }
 
@@ -228,7 +282,9 @@ final class GateKeeper {
         // against what Steinra saw (a bare "a job started" left Noodlewhy's 18 vs 19.2 GB question unanswerable).
         for id in look.granted {
             guard let r = look.running.first(where: { $0.request.id == id })?.request else { continue }
-            let line = Gate.startsAt(r, reading: reading, running: look.running.filter { $0.request.id != id }, now: now)
+            let others = look.running.filter { $0.request.id != id }, usual = Gate.startsAt(r, reading: reading, running: others, now: now)
+            // Below the usual line only the first in line starts, once it has waited (T336).
+            let line = reading.availableRAM.map { $0 < usual } ?? false ? Gate.startsAt(r, reading: reading, running: others, now: now, isFirst: true) : usual
             Self.log.notice("""
                 gate: a job started at \(reading.availableRAM.map(GateText.gb) ?? "unknown", privacy: .public) free, asked \(GateText.gb(r.need), privacy: .public), \
                 line \(GateText.gb(line), privacy: .public)

@@ -182,8 +182,8 @@ public enum WinDiskRules {
     /// file changed 4.3 days before (counted file by file, 4,520 MB was older than a week).
     public static let tempMinimumAge: TimeInterval = 7 * 86_400
 
-    /// Temp entries never offered, whatever their age: `claude` holds the running Claude sessions' scratchpads.
-    static let tempKept: Set<String> = ["claude"]
+    /// Temp entries never offered as such, whatever their age: `claude` holds the running Claude sessions' scratchpads, and the emulator's files have their own row (`emulatorTemp`).
+    static let tempKept: Set<String> = ["claude", "androidemulator"]
     /// By its name alone, so that nobody walks through it first: Claude's folder, 33,000 files, was read to its end at each scan and then passed over (T260).
     public static func tempIsKept(_ name: String) -> Bool { tempKept.contains(name.lowercased()) }
 
@@ -241,6 +241,8 @@ public enum WinDiskRules {
         guard isPlainPath(path), isPlainPath(resolved) else { return false }
         // As one thing, and never where a link leads.
         if path.lowercased() == gradleTemp(home: home).lowercased() { return resolved.lowercased() == path.lowercased() }
+        // A file right in the emulator's place, never the place itself, and never where a link leads.
+        if let file = relative(path, to: emulatorTemp(local: local)) { return !file.contains("\\") && resolved.lowercased() == path.lowercased() }
         let crashes = engineCrashes(of: path, local: local).map { [(category: WinDiskCategory.crashReports, path: $0)] } ?? []
         for root in roots(local: local, home: home, programData: programData, aiStores: aiStores) + crashes {
             guard let inside = relative(path, to: root.path), let real = relative(resolved, to: root.path) else { continue }

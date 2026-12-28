@@ -49,7 +49,7 @@ public enum SessionActivity {
 
     private static func isRendering(_ w: WorkItem) -> Bool { w.kind == .render && !w.isBetweenRenders }
     private static func sessions(of work: [WorkItem], where counts: (WorkItem) -> Bool) -> Set<Int32> {
-        Set(work.filter(counts).compactMap { $0.session ?? ($0.isOwnerSure ? $0.owner?.chat : nil) })
+        Set(work.filter { !$0.hasEnded && counts($0) }.compactMap { $0.session ?? ($0.isOwnerSure ? $0.owner?.chat : nil) })
     }
 
     /// What a chat's state is by its jobs and its own word. - isUnread: one of its commands may work (`unreadSessions`): then it is not idle, only "nobody can say".

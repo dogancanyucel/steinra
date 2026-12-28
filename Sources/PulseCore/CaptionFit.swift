@@ -84,14 +84,15 @@ public enum PillRow {
     }
 }
 
-/// A row of the Mac's count tiles (a big value over its caption): equal widths 12 apart, and one height for the row,
-/// as tall as its tallest caption needs - 46 pt above the caption, 14 under it.
+/// A row of the Mac's count tiles (`StatTile`: a dot of the count's colour beside its caption, the value under them): equal widths 12 apart, and one height for the row, as tall as its tallest
+/// caption needs.
 public struct TileRow: Equatable, Sendable {
     public let tileWidth: Double
-    /// The width a caption may take: the tile less its 14 pt sides.
-    public var captionRoom: Double { tileWidth - 28 }
-    public static let gap = 12.0
-    public static let captionTop = 46.0
+    /// The width a caption may take: the tile less its 14 pt side, the dot's 7 and the 6 after it, and 7 at its end: Tamil's one word for "paused" is 132 wide, 5 more than was left with 14 there.
+    public var captionRoom: Double { tileWidth - Self.edge - Self.dot - 6 - 7 }
+    public static let gap = 12.0, edge = 14.0, dot = 7.0
+    /// The value's line, 24 pt bold, and the least between it and the caption.
+    public static let value = 30.0, between = 6.0
 
     public init(count: Int, width: Double) {
         let n = Double(max(count, 1))
@@ -99,7 +100,7 @@ public struct TileRow: Equatable, Sendable {
     }
 
     /// The row's height for its captions' heights (14 pt a line).
-    public func height(captions: [Double]) -> Double { Self.captionTop + (captions.max() ?? 14) + 14 }
+    public func height(captions: [Double]) -> Double { Self.edge + (captions.max() ?? 14) + Self.between + Self.value + Self.edge }
 }
 
 /// Windows Overview's "Why is it slow?" card: its caption 15 pt from the top, the sentence 4 under it, wrapped as the

@@ -24,6 +24,9 @@ public struct WinProcess: Sendable, Equatable {
     public var order: UInt64?
     /// A build tool's daemon, and one that builds for a client now: its `ppid` is that client's then, younger than itself (`BuildDaemons.lend`, T303).
     public var isBuildDaemon = false, isLent = false
+    /// It has given its exit code and is on the list still: the last of its threads runs on in the program's own exit, for a moment or for good. What it was started for is over,
+    /// however much of the processor it takes: an Unreal span there for four hours on a whole core and stood for a render at the gate (T341). false too where Windows does not say.
+    public var hasEnded = false
     /// What it has written and read since it started, to files and through pipes alike (`WinDiskWriters`); 0 when unread.
     public var written: UInt64 = 0, read: UInt64 = 0
 
@@ -324,6 +327,7 @@ public enum WinWork {
         }
         func isOldEnough(_ p: WinProcess) -> Bool { ActiveWork.isOldEnough(p.started, now: now) }
         func isRender(_ p: WinProcess) -> Bool {
+            if p.hasEnded { return false }
             let name = exe(p.path)
             // ffmpeg at any CPU, once it has lasted as long as a command must (T158: a script's 0.5 s calls were renders,
             // counted in Renders and telling the gate a render ran).
@@ -438,7 +442,7 @@ public enum WinWork {
                 items.append(WorkItem(kind: renders ? .render : .command, name: name,
                                       detail: whose.text, cpuPercent: gateUse[p.pid] ?? (readings.isEmpty ? nil : readings.reduce(0, +)),
                                       bytes: members.reduce(0) { $0 + $1.bytes }, started: p.started, pid: p.pid,
-                                      session: from.session, owner: whose.owner, viaGate: true, isLeftBehind: from.leftBehind))
+                                      session: from.session, owner: whose.owner, viaGate: true, isLeftBehind: from.leftBehind, hasEnded: members.allSatisfy(\.hasEnded)))
                 continue
             }
             // Deeper in a gate job: its row is the job's - by the chain, or by the job object when the chain broke.
@@ -481,7 +485,7 @@ public enum WinWork {
                                           || (from.text.isEmpty && !from.leftBehind && !window),
                                       isTalk: agent,
                                       isOwnersEditor: window && from.text.isEmpty && !from.leftBehind, isOpenEditor: !renders && shows,
-                                      isLeftBehind: from.leftBehind))
+                                      isLeftBehind: from.leftBehind, hasEnded: members.allSatisfy(\.hasEnded)))
             }
         }
         if var app {
@@ -561,7 +565,7 @@ public enum WinWork {
     public static func mayRender(_ processes: [WinProcess], previous: [Int32: UInt64], interval: TimeInterval) -> Bool {
         processes.contains { p in
             let name = exe(p.path)
-            guard !p.isHeld, name == "blender.exe" || name.hasPrefix("unrealeditor") else { return false }
+            guard !p.isHeld, !p.hasEnded, name == "blender.exe" || name.hasPrefix("unrealeditor") else { return false }
             return interval <= 0 || interval > ActiveWork.maxInterval || previous[p.pid] == nil
         }
     }

@@ -8,7 +8,7 @@ import Testing
 @Suite struct GateTests {
     static let t0 = Date(timeIntervalSince1970: 1_800_000_000)
     static let gb: UInt64 = 1 << 30
-    /// The margin in GB on this platform (4 on the Mac, 2 on Windows): the memory cases below hold on both.
+    /// The margin in GB on this platform (4 on the Mac, 1 on Windows): the memory cases below hold on both.
     static let m: UInt64 = Gate.margin / gb
 
     static func request(_ id: String, at offset: TimeInterval, gb need: UInt64? = nil, gpu: Bool = false,
@@ -99,14 +99,14 @@ import Testing
         #expect(Gate.next(waiting: [job], running: [], reading: Self.reading(gpu: nil), now: Self.t0) == .grant("build"))
     }
 
-    /// T81 (owner, 2026-11-28): the 15.7 GB laptop has ~6.7 GB available, so Windows keeps 2 GB, the Mac 4 GB (T30).
-    @Test func windowsKeepsTwoGBFreeTheMacFour() {
-        #expect(Gate.margin(windows: true) == 2 * Self.gb && Gate.margin(windows: false) == 4 * Self.gb)
+    /// T340 (owner, 2026-12-28): Windows keeps 1 GB, the Mac 4 GB (T30).
+    @Test func windowsKeepsOneGBFreeTheMacFour() {
+        #expect(Gate.margin(windows: true) == 1 * Self.gb && Gate.margin(windows: false) == 4 * Self.gb)
         #if os(Windows)
-        #expect(Gate.margin == 2 * Self.gb)
-        // A 4 GB render on the laptop starts at 6 GB available, under the 60 % cap of 15.7 GB.
+        #expect(Gate.margin == 1 * Self.gb)
+        // A 4 GB render on the laptop starts at 5 GB available, under the 60 % cap of 15.7 GB.
         let laptop = UInt64(15.7 * Double(Self.gb))
-        #expect(Gate.wanted(need: 4 * Self.gb, totalRAM: laptop) == 6 * Self.gb)
+        #expect(Gate.wanted(need: 4 * Self.gb, totalRAM: laptop) == 5 * Self.gb)
         #else
         #expect(Gate.margin == 4 * Self.gb)
         #endif

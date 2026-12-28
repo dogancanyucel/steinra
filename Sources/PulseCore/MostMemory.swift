@@ -2,7 +2,7 @@ import Foundation
 
 /// The most memory each of the gate's running jobs has held, its whole tree at one look (T271; owner, 2026-12-24: too much goes to swap). An agent's `--ram` is a guess: a film's
 /// render asked 6 GB and held 14 in the windows it draws with, and the gate let others in beside it as if it held six. What macOS's own helpers hold for a job (its video decoder,
-/// 10.6 GB that morning) stands under launchd and is not counted. A simulator it works on stands there too and is: a test that had opened one of 3 GB was told to ask for 0.5
+/// 10.6 GB that morning) stands under launchd and is counted with it (`JobHelpers`). A simulator it works on stands there too and is: a test that had opened one of 3 GB was told to ask for 0.5
 /// the next time (T272). It is counted open before or not, since the next run may find it closed.
 public struct MostMemory: Sendable, Equatable {
     private var most: [Int32: UInt64] = [:]
@@ -12,8 +12,8 @@ public struct MostMemory: Sendable, Equatable {
     public subscript(pid: Int32) -> UInt64? { most[pid] }
 
     /// One look's. - jobs: the running jobs' own processes. A step that is a job of the gate's itself counts for itself alone (`ProcessTree.members` ends at its `steinra run`).
-    /// - simulators: the ones that stand open; asked only once a job works on one.
-    public mutating func take(_ jobs: [Int32], rows: [ProcessRow], myUID: UInt32, simulators: () -> [OpenSimulator] = { [] }, arguments: (Int32) -> [String]? = { _ in nil }) {
+    /// - simulators: the ones that stand open; asked only once a job works on one. - helpers: what macOS's helpers hold, by the process they work for (`JobHelpers.bytes`).
+    public mutating func take(_ jobs: [Int32], rows: [ProcessRow], myUID: UInt32, helpers: [Int32: UInt64] = [:], simulators: () -> [OpenSimulator] = { [] }, arguments: (Int32) -> [String]? = { _ in nil }) {
         most = most.filter { jobs.contains($0.key) }
         worked = worked.filter { jobs.contains($0.key) }
         guard !jobs.isEmpty else { return }
@@ -21,7 +21,7 @@ public struct MostMemory: Sendable, Equatable {
         var read: [OpenSimulator]?
         for pid in jobs {
             let tree = ProcessTree.members(of: pid, rows: rows, myUID: myUID, otherRoots: [], never: [], table: table)
-            var now = tree.reduce(UInt64(0)) { $0 + $1.footprint }
+            var now = JobHelpers.held(tree, helpers)
             let commands = Simulators.commands(in: tree, arguments: arguments)
             if !commands.isEmpty || worked[pid] != nil {
                 let open = read ?? simulators()

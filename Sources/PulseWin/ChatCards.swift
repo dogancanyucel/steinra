@@ -195,12 +195,12 @@ private struct LaidLine {
         layout = RowControls(widths: widths, left: left, end: x + w - 14, minimum: jobRowTextMinimum)
         // Beside controls the words end 8 pt before them, as each control does before the next.
         let room = layout.textRight - left, facts = FontFit.widestDigits(line.facts), end = line.end.map(FontFit.widestDigits)
-        let factsW = p.width(facts, 11, FW_NORMAL), whole = end.map { p.width($0, 12, FW_SEMIBOLD) + 4 } ?? 0
+        let factsW = p.width(facts, 12, FW_NORMAL), whole = end.map { p.width($0, 12, FW_NORMAL) + 4 } ?? 0
         endW = end != nil && max(factsW, 140) + 16 + whole <= room ? whole : 0
         textW = endW > 0 ? room - endW - 16 : room
         nameH = line.size > 13 ? 22 : 20
-        factsH = facts.isEmpty ? 0 : factsW <= textW ? 16 : wrappedHeight(p.context, facts, p.f(11, FW_NORMAL), width: textW * p.k) / p.k
-        endH = end == nil || endW > 0 ? 0 : max(16, wrappedHeight(p.context, end ?? "", p.f(12, FW_SEMIBOLD), width: textW * p.k) / p.k) + 2
+        factsH = facts.isEmpty ? 0 : factsW <= textW ? 16 : wrappedHeight(p.context, facts, p.f(12, FW_NORMAL), width: textW * p.k) / p.k
+        endH = end == nil || endW > 0 ? 0 : max(16, wrappedHeight(p.context, end ?? "", p.f(12, FW_NORMAL), width: textW * p.k) / p.k) + 2
         controlsH = layout.inline ? 0 : 8 + Double(layout.lines) * Self.controlLine - (Self.controlLine - Self.pillH)
         choicesH = line.choices.isEmpty ? 0 : 8 + Double(line.choices.count) * Self.controlLine - (Self.controlLine - Self.pillH)
     }
@@ -232,16 +232,16 @@ private struct LaidLine {
         p.text(line.name, p.box(left, top, textW, nameH), line.size, FW_SEMIBOLD, line.isFaint ? Graphite.dim : Ink.white, mayCut: true)
         // Most are one line, and a wrapped text is measured three times over as it is drawn.
         if factsH == 16 {
-            p.text(line.facts, p.box(left, top + nameH, textW, factsH), 11, FW_NORMAL, Graphite.dim)
+            p.text(line.facts, p.box(left, top + nameH, textW, factsH), 12, FW_NORMAL, Graphite.dim)
         } else if factsH > 0 {
-            p.wrapped(line.facts, x: left, y: top + nameH, w: textW, 11, FW_NORMAL, Graphite.dim)
+            p.wrapped(line.facts, x: left, y: top + nameH, w: textW, 12, FW_NORMAL, Graphite.dim)
         }
         if let end = line.end {
             let colour = line.isKnown ? Graphite.accent : Graphite.dim
             if endBeside {
-                drawText(p.context, end, p.f(12, FW_SEMIBOLD), p.box(left + textW + 16, top, endW, bodyH), DT_RIGHT | DT_VCENTER, colour)
+                drawText(p.context, end, p.f(12, FW_NORMAL), p.box(left + textW + 16, top, endW, bodyH), DT_RIGHT | DT_VCENTER, colour)
             } else {
-                p.wrapped(end, x: left, y: top + nameH + factsH + 2, w: textW, 12, FW_SEMIBOLD, colour)
+                p.wrapped(end, x: left, y: top + nameH + factsH + 2, w: textW, 12, FW_NORMAL, colour)
             }
         }
         if let done = line.done { p.bar(p.box(left, y + height - Self.edge - 4, x + w - 14 - left, 4), fraction: done, Graphite.accent) }
@@ -431,8 +431,8 @@ func drawFirstBand(_ p: Painter, _ first: FirstProject, x: Double, y: Double, w:
     let noteH = wrappedHeight(p.context, note, p.f(11, FW_NORMAL), width: (w - 60) * p.k) / p.k
     let h = 10 + wordsH + 6 + noteH + 14, b = p.box(x, y, w, h), shows = p.isVisible(b)
     if shows {
-        p.card(b)
-        p.canvas.strokeRounded(b, radius: min(Graphite.corner * p.k, b.h / 2), Graphite.accent, alpha: 0.6, lineWidth: 1.5 * p.k)
+        p.card(b, corner: Graphite.row)
+        p.canvas.strokeRounded(b, radius: min(Graphite.row * p.k, b.h / 2), Graphite.accent, alpha: 0.6, lineWidth: 1.5 * p.k)
         drawText(p.context, "\u{E74A}", p.f(14, FW_NORMAL, Face.icons), p.box(x + 12, y + 10, 24, wordsH), DT_CENTER | DT_VCENTER, Graphite.accent)
         drawWrapped(p.context, words, p.f(13, FW_SEMIBOLD), p.box(left, y + 10, room, wordsH), Ink.white, centred: true)
         p.wrapped(note, x: left, y: y + 10 + wordsH + 6, w: w - 60, 11, FW_NORMAL, Graphite.dim)

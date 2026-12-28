@@ -138,6 +138,6 @@ import Testing
             w.expectedAt = seconds.map { Self.now.addingTimeInterval($0) }
             return Self.words(.waiting(w, place: 1), .waiting).end
         }
-        #expect(end(330) == "#1 waiting · starts in about 6 min" && end(-20) == "#1 waiting · starts in about 1 min" && end(nil) == "#1 waiting")
+        #expect(end(330) == "#1 waiting · starts within about 6 min" && end(-20) == "#1 waiting · starts within about 1 min" && end(nil) == "#1 waiting")
     }
 }

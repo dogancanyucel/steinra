@@ -20,7 +20,7 @@ import Testing
     static func starts(_ waiting: [GateRequest], _ running: [Gate.Running], _ reading: GateReading, takes: [String: Double], owners: Gate.First = Gate.First(),
                        turns: Gate.Turns = Gate.Turns()) -> [String: GateForecast.Start] {
         let why = Gate.reasons(waiting: waiting, running: running, reading: reading, now: t0, owners: owners, turns: turns)
-        return GateForecast.starts(waiting: waiting, running: running, reading: reading, why: why, now: t0, owners: owners, turns: turns) { takes[$0.name].map { $0 * 60 } }
+        return GateForecast.starts(waiting: waiting, running: running, reading: reading, why: why, now: t0, owners: owners, turns: turns, runs: { takes[$0.name].map { [$0 * 60] } ?? [] })
     }
     static func at(_ minutes: Double, _ after: String?) -> GateForecast.Start { .init(at: t0 + minutes * 60, after: after) }
 
@@ -42,10 +42,35 @@ import Testing
         #expect(Self.starts(line, [Self.running("new", need: 7, for: 240, held: 7)], Self.reading(free: 3), takes: [:]) == ["suite": .init(at: nil, after: "new")])
         #expect(Self.starts(line, [Self.running("small", need: 1, for: 240, held: 1)], Self.reading(free: 3), takes: ["small": 9]) == ["suite": .init(at: nil, after: nil)], "his own programs hold it")
         #expect(Self.starts(line, [Self.running("film", need: 7, for: 240, held: 7, paused: true)], Self.reading(free: 3), takes: ["film": 9]) == ["suite": .init(at: nil, after: "film")], "a paused one has no end")
-        // Past its usual ten minutes: fifteen, and past those nobody knows.
-        #expect(Self.starts(line, [Self.running("film", need: 7, for: 660, held: 7)], Self.reading(free: 3), takes: ["film": 10]) == ["suite": Self.at(4, "film")])
-        #expect(Self.starts(line, [Self.running("film", need: 7, for: 960, held: 7)], Self.reading(free: 3), takes: ["film": 10]) == ["suite": .init(at: nil, after: "film")])
+        #expect(Self.starts(line, [Self.running("film", need: 7, for: 660, held: 7)], Self.reading(free: 3), takes: ["film": 10]) == ["suite": .init(at: nil, after: "film")], "past its ten minutes")
         #expect(Self.starts(line, [], Self.reading(free: 24), takes: [:]).isEmpty, "it starts now")
+    }
+
+    /// T347: one rule for when a job ends, My jobs' own. Past its usual time the gate took it to end at one and a half of it, near 19 times of 100, while its row there said another time.
+    @Test func aRunningJobEndsWhenMyJobsSaysSo() {
+        let runs = [300.0, 600, 1_800], line = [Self.request("suite", need: 6)]
+        func told(_ age: TimeInterval, worked: TimeInterval? = nil) -> GateForecast.Start? {
+            let film = [Self.running("film", need: 7, for: age, held: 7, expected: 7)], reading = Self.reading(free: 3)
+            return GateForecast.starts(waiting: line, running: film, reading: reading, why: Gate.reasons(waiting: line, running: film, reading: reading, now: Self.t0), now: Self.t0,
+                                       runs: { $0.name == "film" ? runs : [] }, worked: { $0.name == "film" ? worked : nil })["suite"]
+        }
+        for age in [120.0, 299, 301, 599, 601, 1_799, 1_801] {
+            #expect(told(age) == GateForecast.Start(at: TimeLeft.of(runs, worked: age).seconds.map { Self.t0 + $0 }, after: "film"), "\(age)")
+        }
+        #expect(told(700) == GateForecast.Start(at: Self.t0 + 1_100, after: "film"), "by the one run that lasted longer")
+        #expect(told(1_801) == GateForecast.Start(at: nil, after: "film"), "longer than each of them")
+        #expect(told(28_800, worked: 120) == Self.at(8, "film"), "let run eight hours ago, and the laptop slept through nearly all of them")
+    }
+
+    /// T332: the first in line was told that nobody knows how long gc_s still takes, while gc_s stood in the line for it.
+    @Test func nobodyIsToldToWaitForAJobThatWaitsForIt() {
+        let line = [Self.request("stills", need: 10), Self.request("gc_s", need: 5, at: 1), Self.request("gc_g", need: 5, at: 2)]
+        // A GB short with the smaller reserve the first gets once it has waited, too (T336).
+        let reading = Self.reading(free: 9 + Gate.lateMargin / Self.gb)
+        let near = Gate.NearLine(first: "stills", since: Self.t0, alone: Self.t0)
+        let why = Gate.reasons(waiting: line, running: [], reading: reading, now: Self.t0, nearLine: near)
+        let told = GateForecast.starts(waiting: line, running: [], reading: reading, why: why, now: Self.t0, nearLine: near, runs: { _ in [] })
+        #expect(told == ["stills": .init(at: nil, after: nil), "gc_s": Self.at(1, nil), "gc_g": .init(at: nil, after: "gc_s")])
     }
 
     @Test func onAFullProcessorItWaitsForItsTurnThirtyMinutesAtMost() {
@@ -79,7 +104,7 @@ import Testing
     @Test func whatAJobHasNotTakenYetIsKeptForIt() {
         let line = [Self.request("b", need: 6)]
         func why(_ r: Gate.Running, free: UInt64 = 12) -> GateWait? { Gate.reasons(waiting: line, running: [r], reading: Self.reading(free: free, cpu: 50), now: Self.t0)["b"] }
-        #expect(why(Self.running("a", need: 7, for: 120, held: 2, expected: 7)) == .memory(need: 6 * Self.gb, available: 7 * Self.gb, startsAt: 6 * Self.gb + Gate.margin))
+        #expect(why(Self.running("a", need: 7, for: 120, held: 2, expected: 7), free: 11) == .memory(need: 6 * Self.gb, available: 6 * Self.gb, startsAt: 6 * Self.gb + Gate.margin))
         #expect(why(Self.running("a", need: 7, for: 120, held: 2, expected: 7), free: 15) == nil)
         #expect(why(Self.running("a", need: 7, for: 120, held: 7, expected: 7)) == nil && why(Self.running("a", need: 7, for: 120, held: 9, expected: 7)) == nil, "it has it all")
         #expect(why(Self.running("a", need: 7, for: 120, held: 2, expected: 3)) == nil, "it never took more in its earlier runs")

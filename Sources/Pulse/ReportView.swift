@@ -118,6 +118,7 @@ struct ReportView: View {
         case .timedJob: "clock"
         case .stuckReporter: "exclamationmark.arrow.circlepath"
         case .memoryWait: "clock.badge.exclamationmark"
+        case .systemCrash: "bolt.trianglebadge.exclamationmark"
         case .selftest: "checkmark.seal"
         }
     }

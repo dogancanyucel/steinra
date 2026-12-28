@@ -109,7 +109,7 @@ public enum DiskFolders {
                                              && isItself(root.path),
                                          use: use))
             }
-            if category == .devCaches, let left = gradleTemp(places, now: now, runs: gradleRuns) { items.append(left) }
+            if category == .devCaches { items += [gradleTemp(places, now: now, runs: gradleRuns), emulatorTemp(places, now: now)].compactMap { $0 } }
             items = WinDiskRules.ordered(items)
             if note == nil, items.isEmpty {
                 note = category == .temp && sawOne ? .nothingOldEnough : category == .crashReports ? .noCrashReports : .nothingCached

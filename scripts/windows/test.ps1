@@ -84,4 +84,5 @@ try {
     exit $code
 } finally {
     Pop-Location
+    Clear-SwiftLeftovers
 }

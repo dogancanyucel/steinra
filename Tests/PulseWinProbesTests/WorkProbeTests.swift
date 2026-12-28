@@ -148,7 +148,14 @@ import WinSDK
         let process = try #require(OpenProcess(DWORD(PROCESS_SET_QUOTA | PROCESS_TERMINATE), false, DWORD(bitPattern: pid)))
         defer { CloseHandle(process) }
         try #require(AssignProcessToJobObject(job, process))
-        let all = WorkProbe.inMemory(gateJobs: [pid, 4]), one = try #require(all[pid]), own = try #require(WorkProbe.inMemory(job: job))
+        // Two looks at two moments, and a program that starts grows between them: 2.1 MB and 7.3 on a full PC (2026-12-26). Compared once they agree; a wrong count never does.
+        var all: [Int32: UInt64] = [:], one: UInt64 = 0, own: UInt64 = 0
+        for _ in 0..<50 {
+            all = WorkProbe.inMemory(gateJobs: [pid, 4])
+            (one, own) = (try #require(all[pid]), try #require(WorkProbe.inMemory(job: job)))
+            if one > own / 2 && one < own * 2 { break }
+            Sleep(100)
+        }
         #expect(all.count == 1 && one > 256 << 10 && one < 64 << 20, "\(all)")
         #expect(one > own / 2 && one < own * 2, "\(one) here, \(own) as its client counts")
         #expect(WorkProbe.inMemory(gateJobs: []).isEmpty)

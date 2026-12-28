@@ -22,9 +22,8 @@ nonisolated(unsafe) var searchFieldFont: HFONT?
 nonisolated(unsafe) var searchFieldCue = ""
 nonisolated(unsafe) let searchFieldBrush = CreateSolidBrush(searchFieldBGR)  // made once, kept for the run
 
-/// After each paint of the main window: the field sits where the program list drew its capsule, and is hidden on every
-/// other page, on a program's own page, on the leftovers view (T96: it hung over that view's heading) and while scrolled
-/// under the title band.
+/// After each paint of the main window: the field sits where the page drew its capsule, above the list, and is hidden on every
+/// other page.
 func placeSearchField(_ window: HWND, showing: Bool) {
     guard showing, let place = searchFieldPlace else {
         if let field = searchField, IsWindowVisible(field) {
@@ -67,13 +66,14 @@ func placeSearchField(_ window: HWND, showing: Bool) {
     }
 }
 
-/// EN_CHANGE: the typed words filter the list at once.
+/// EN_CHANGE: the typed words filter the list at once, from its top: scrolled down it showed the last of what was found.
 func searchFieldChanged() {
     guard let field = searchField else { return }
     let length = Int(GetWindowTextLengthW(field))
     var buffer = [WCHAR](repeating: 0, count: length + 1)
     _ = GetWindowTextW(field, &buffer, Int32(buffer.count))
     uninstallSearch = String(decoding: buffer.prefix(length), as: UTF16.self)
+    regionScroll[uninstallSideRegion] = 0
     if let mainWindow { InvalidateRect(mainWindow, nil, false) }
 }
 

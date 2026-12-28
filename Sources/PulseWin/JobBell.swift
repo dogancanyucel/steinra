@@ -44,7 +44,7 @@ func hearJobs(now: Date) {
     let known = jobBell.requests, here = Set(jobs.map(\.key)), waitsNoMore = jobBell.owedSince.map { !$0.isWithin(JobEnds.together, of: now) } ?? false
     /// Asked of a job that ended: cancelled by its agent, or by Ctrl+C, it is no job that is done.
     func record(_ key: JobKey) -> GateFiles.Done? { known[key].flatMap(gateFiles.done) }
-    let ended = jobBell.ends.look(jobs, living: jobControl.living, gone: jobBell.gone, shortest: shortest, now: now,
+    let ended = jobBell.ends.look(jobs, living: jobControl.living, gone: jobBell.gone.union(jobControl.over), shortest: shortest, now: now,
                                   isTold: { job in waitsNoMore || job.request.map { gateFiles.done($0) != nil || gateFiles.request($0) == nil } ?? true },
                                   isStopped: { key in jobsAsked[key] != nil || record(key).map { $0.stopped == true || $0.byOwner == true || $0.waitEnd != nil } ?? false })
     jobBell.gone.formIntersection(jobControl.living)

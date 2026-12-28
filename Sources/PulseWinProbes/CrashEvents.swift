@@ -75,9 +75,14 @@ public enum CrashEvents {
     static let channelPath: DWORD = 0x1, renderXML: DWORD = 1
 
     /// Every 1000 and 1001 event's XML that names Steinra (case-insensitive); nil when the log cannot be queried.
-    static func readLog() -> [String]? {
+    static func readLog() -> [String]? { read("Application", WinCrashes.query) { $0.range(of: "steinra", options: .caseInsensitive) != nil } }  // not words: a log's name, a match
+
+    /// What Windows wrote of a crash of the whole PC within the last day (`SystemCrash`); nil when the log cannot be queried.
+    public static func systemRecords() -> [WinCrashes.Event]? { read("System", WinCrashes.systemQuery) { _ in true }?.compactMap(WinCrashes.parse) }  // not words: a log's name
+
+    private static func read(_ channel: String, _ query: String, keeps: (String) -> Bool) -> [String]? {
         guard let api = eventLog else { return nil }
-        guard let results = withWide("Application", { channel in withWide(WinCrashes.query) { api.query(nil, channel, $0, channelPath) } })
+        guard let results = withWide(channel, { channel in withWide(query) { api.query(nil, channel, $0, channelPath) } })
         else { return nil }
         defer { _ = api.close(results) }
         var xmls: [String] = []
@@ -90,7 +95,7 @@ public enum CrashEvents {
             for i in 0..<Int(got) {
                 defer { _ = api.close(batch[i]) }
                 guard let xml = render(api, batch[i], &buffer) else { continue }
-                if xml.range(of: "steinra", options: .caseInsensitive) != nil { xmls.append(xml) }  // not words: a match
+                if keeps(xml) { xmls.append(xml) }
             }
         }
         return xmls

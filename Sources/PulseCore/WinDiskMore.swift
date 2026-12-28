@@ -132,6 +132,11 @@ extension WinDiskRules {
     /// half a million in four months on the Mac. The folder goes as one thing, or each of them would be an entry of the Recycle Bin; Gradle makes it again.
     public static func gradleTemp(home: String) -> String { home + "\\.gradle\\.tmp" }
 
+    /// Where Android's emulator keeps what an emulator opened with `-read-only` changes, up to 2.5 GB in a file (T359, the Mac's T339; the place by Google's own word: Android Studio's blog,
+    /// "Emulator 28.0.8 Canary"). It takes its files along as it closes, one that is killed leaves them. An entry of Temp's goes a week after the newest change in it, and that week never
+    /// comes while he works with emulators: this one has a row of its own, file by file.
+    public static func emulatorTemp(local: String) -> String { local + "\\Temp\\AndroidEmulator" }
+
     /// Every folder a cache's row stands for: his own folders and the large files leave them to it.
     public static func offered(local: String, home: String, programData: String? = nil, aiStores: WinAIModels.Stores? = nil) -> [String] {
         roots(local: local, home: home, programData: programData, aiStores: aiStores).map(\.path) + [gradleTemp(home: home)]

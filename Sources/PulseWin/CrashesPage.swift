@@ -114,7 +114,7 @@ func drawCrashes(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         let h = max(60, 12 + titleH + 3 + detailH + 11)
         let shows = p.isVisible(p.box(pad, y, inner, h))
         // The card first: it is opaque, and the buttons sit on it.
-        if shows { p.card(p.box(pad, y, inner, h)) }
+        if shows { p.card(p.box(pad, y, inner, h), corner: Graphite.row) }
         let bug = p.pill(bugTitle, x: pad + inner - 14, y: y + 12, fromRight: true, kind: .plain, draw: shows)
         let show = hasReport ? p.pill(showTitle, x: bug.x / p.k - p.originX - 8, y: y + 12, fromRight: true, kind: .plain, draw: shows) : nil
         if shows {

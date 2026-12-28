@@ -103,7 +103,7 @@ public struct GateMCP {
             + "the job id at once — follow it with job_status. With `at`, a timed job: it runs once, at that time "
             + "or later when the GPU and RAM allow; the owner is notified and can cancel it in My jobs.",
          "inputSchema": ["type": "object", "required": ["name", "command", "folder"], "properties": [
-            "name": ["type": "string", "description": "Short name shown in Steinra; the same each time for the same kind of job (nightly-tests, not nightly-tests-41): after three runs the owner sees when it ends"],
+            "name": ["type": "string", "description": "Short name shown in Steinra; the same each time for the same kind of job (nightly-tests, not nightly-tests-41): after its first run the owner sees when it ends"],
             "command": ["type": "string", "description": "Shell command line, run with \(GateText.shellNote)"],
             "folder": ["type": "string", "description": "Absolute path of the folder to run it in"],
             "ram_gb": ["type": "number", "description": "Most memory the job takes, in GB of 1,024 MB (default 4)"],
@@ -197,7 +197,7 @@ public struct GateMCP {
             }
         }
         guard let gpu = Self.flag(args["gpu"]) else { return ("gpu must be true or false", true) }
-        guard GateClient.reachable(files, now: Date(), ensureRunning: host.ensureRunning) else {
+        guard GateClient.reachable(files, now: Date(), isAlive: host.alive ?? { _ in false }, ensureRunning: host.ensureRunning) else {
             return ("Steinra is not running and could not be opened.", true)
         }
         guard let me = host.me else { return ("cannot find the steinra command itself", true) }

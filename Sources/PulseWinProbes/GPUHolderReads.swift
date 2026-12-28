@@ -51,7 +51,7 @@ public final class WinGPUHolderWatch {
     }
 
     /// Each engine instance's name and raw value; nil when Windows gave none.
-    private static func rawValues(_ counter: PDH_HCOUNTER) -> [(String, Int64)]? {
+    static func rawValues(_ counter: PDH_HCOUNTER) -> [(String, Int64)]? {
         var bytes: DWORD = 0, count: DWORD = 0
         guard PdhGetRawCounterArrayW(counter, &bytes, &count, nil) == PDH_STATUS(bitPattern: 0x8000_07D2), bytes > 0 else { return nil }
         let buffer = UnsafeMutableRawPointer.allocate(byteCount: Int(bytes), alignment: 8)

@@ -9,9 +9,9 @@ import Testing
     static let gb: UInt64 = 1 << 30
     static let bash = "C:\\Program Files\\Git\\usr\\bin\\bash.exe"
 
-    /// The laptop's room: 16 GB, `free` available; 1 GB is under the 2 GB margin (T81), 6 and 8 are room.
-    static func room(_ free: UInt64, _ pressure: PressureLevel = .normal, gpu: Double = 5) -> GateReading {
-        GateReading(availableRAM: free * gb, pressure: pressure, gpuBusy: gpu, totalRAM: 16 * gb)
+    /// The laptop's room: 16 GB, `free` available; half a GB is under the 1 GB margin (T340), 6 and 8 are room.
+    static func room(_ free: Double, _ pressure: PressureLevel = .normal, gpu: Double = 5) -> GateReading {
+        GateReading(availableRAM: UInt64(free * Double(gb)), pressure: pressure, gpuBusy: gpu, totalRAM: 16 * gb)
     }
 
     /// A made-up laptop: processes, and hands that act on them as Windows would.
@@ -141,10 +141,10 @@ import Testing
     @Test func aJobAddedWaitsPausedWithoutRoomAndRunsWithIt() {
         let w = Self.laptop()
         var j = Self.jobs(w)
-        _ = Self.look(&j, w, at: 0, Self.room(1))
-        j.add(w.key(10), now: Self.t0, reading: Self.room(1))
-        #expect(j.add(w.key(20), now: Self.t0, reading: Self.room(1)) == 2)
-        // 1 GB available is under the 2 GB Windows leaves for the owner (`Gate.margin`): #2 waits, paused with its helper.
+        _ = Self.look(&j, w, at: 0, Self.room(0.5))
+        j.add(w.key(10), now: Self.t0, reading: Self.room(0.5))
+        #expect(j.add(w.key(20), now: Self.t0, reading: Self.room(0.5)) == 2)
+        // Half a GB available is under what stays free for the owner (`Gate.margin`): #2 waits, paused with its helper.
         #expect(j.held[w.key(20)] == [w.key(20), w.key(21)])
         #expect(w.log == ["pause 20,21"])
         #expect(j.order.waitReason != nil)
@@ -157,12 +157,12 @@ import Testing
     @Test func workStartedWhileTheOrderIsOnJoinsAfterTenSeconds() {
         let w = Self.laptop()
         var j = Self.jobs(w)
-        _ = Self.look(&j, w, at: 0, Self.room(1))
-        j.add(w.key(10), now: Self.t0, reading: Self.room(1))
+        _ = Self.look(&j, w, at: 0, Self.room(0.5))
+        j.add(w.key(10), now: Self.t0, reading: Self.room(0.5))
         w.processes.append(Self.p(40, 2, "C:\\tools\\late.exe", age: -1))
-        #expect(Self.look(&j, w, at: 12, Self.room(1)) == 0)
+        #expect(Self.look(&j, w, at: 12, Self.room(0.5)) == 0)
         #expect(j.order.joinsAt(w.key(40)) != nil)
-        #expect(Self.look(&j, w, at: 22, Self.room(1)) == 1)
+        #expect(Self.look(&j, w, at: 22, Self.room(0.5)) == 1)
         #expect(j.order.entries.map(\.key.pid) == [10, 40])
         #expect(j.isPaused(w.key(40)))
     }
@@ -172,12 +172,12 @@ import Testing
     @Test func anAgentsCommandThatJoinedTheOrderByItselfRunsOn() {
         let w = World(Self.laptop().processes + [Self.p(3, 0, "C:\\Users\\me\\.local\\bin\\claude.exe", age: 9000), Self.p(4, 3, Self.bash, age: 8000)])
         var j = Self.jobs(w)
-        _ = Self.look(&j, w, at: 0, Self.room(1))
-        j.add(w.key(10), now: Self.t0, reading: Self.room(1))
+        _ = Self.look(&j, w, at: 0, Self.room(0.5))
+        j.add(w.key(10), now: Self.t0, reading: Self.room(0.5))
         w.processes.append(Self.p(40, 4, "C:\\tools\\late.exe", age: -1))
         #expect(w.rows(at: Self.t0 + 12).first { $0.pid == 40 }?.session == 3, "set up: the session's own")
-        #expect(Self.look(&j, w, at: 12, Self.room(1)) == 0)
-        #expect(Self.look(&j, w, at: 22, Self.room(1)) == 1)
+        #expect(Self.look(&j, w, at: 12, Self.room(0.5)) == 0)
+        #expect(Self.look(&j, w, at: 22, Self.room(0.5)) == 1)
         #expect(j.order.entries.map(\.key.pid) == [10, 40])
         #expect(!j.isPaused(w.key(40)) && w.processes.first { $0.pid == 40 }?.isSuspended == false, "\(w.log)")
     }
@@ -186,15 +186,15 @@ import Testing
     @Test func anAgentThatJoinedTheOrderByItselfLeavesItAwake() {
         let w = Self.laptop()
         var j = Self.jobs(w)
-        _ = Self.look(&j, w, at: 0, Self.room(1))
-        j.add(w.key(10), now: Self.t0, reading: Self.room(1))
-        j.add(w.key(20), now: Self.t0, reading: Self.room(1))
+        _ = Self.look(&j, w, at: 0, Self.room(0.5))
+        j.add(w.key(10), now: Self.t0, reading: Self.room(0.5))
+        j.add(w.key(20), now: Self.t0, reading: Self.room(0.5))
         w.processes.append(Self.p(40, 2, "C:\\tools\\late.exe", age: -1))
-        _ = Self.look(&j, w, at: 12, Self.room(1))
-        _ = Self.look(&j, w, at: 22, Self.room(1))
+        _ = Self.look(&j, w, at: 12, Self.room(0.5))
+        _ = Self.look(&j, w, at: 22, Self.room(0.5))
         #expect(j.order.entries.map(\.key.pid) == [10, 20, 40] && j.isPaused(w.key(40)), "set up: it joined and waits")
         let now = Self.t0 + 24, rows = w.rows(at: now).map { r in var r = r; r.isTalk = [20, 40].contains(r.pid); return r }
-        _ = j.observe(processes: w.processes, work: rows, readAt: now, reading: Self.room(1))
+        _ = j.observe(processes: w.processes, work: rows, readAt: now, reading: Self.room(0.5))
         // Of the process itself: the list this look was given still shows it as it stood.
         #expect(j.order.entries.map(\.key.pid) == [10, 20] && j.held[w.key(40)] == nil && w.processes.first { $0.pid == 40 }?.isSuspended == false, "\(w.log)")
         #expect(j.held[w.key(20)] != nil, "one he put there himself stays")
@@ -474,14 +474,14 @@ import Testing
     @Test func aMeasuringCopysHandsTouchNothing() {
         let w = Self.laptop()
         var j = WinJobs(ownPID: 99, hands: .none)
-        _ = Self.look(&j, w, at: 0, Self.room(1))
+        _ = Self.look(&j, w, at: 0, Self.room(0.5))
         #expect(!j.pause(w.key(20), now: Self.t0) && j.held.isEmpty && !w.anySuspended)
     }
 
     /// T205: Windows counts suspensions. The order put its own on top of a foreign one and took one off when the job's turn came: it said
     /// the job ran, and it stood still.
     @Test func theOrderWakesAJobPausedFromOutside() {
-        for free: UInt64 in [8, 1] {
+        for free in [8, 0.5] {
             let w = Self.laptop()
             var j = Self.jobs(w)
             _ = w.set([w.key(20), w.key(21)], suspended: true)  // Resource Monitor's pause: not Steinra's
@@ -501,12 +501,12 @@ import Testing
     @Test func leaveRunningKeepsANewJobOutOfTheOrder() {
         let w = Self.laptop()
         var j = Self.jobs(w)
-        _ = Self.look(&j, w, at: 0, Self.room(1))
-        j.add(w.key(10), now: Self.t0, reading: Self.room(1))
+        _ = Self.look(&j, w, at: 0, Self.room(0.5))
+        j.add(w.key(10), now: Self.t0, reading: Self.room(0.5))
         w.processes.append(Self.p(40, 2, "C:\\tools\\late.exe", age: -1))
-        _ = Self.look(&j, w, at: 12, Self.room(1))
+        _ = Self.look(&j, w, at: 12, Self.room(0.5))
         j.leaveRunning(w.key(40))
-        _ = Self.look(&j, w, at: 30, Self.room(1))
+        _ = Self.look(&j, w, at: 30, Self.room(0.5))
         #expect(j.order.entries.map(\.key.pid) == [10])
         #expect(!j.isPaused(w.key(40)))
     }
@@ -514,13 +514,13 @@ import Testing
     @Test func anEndedFirstLetsTheNextRunAndResumeAllWakesEverything() {
         let w = Self.laptop()
         var j = Self.jobs(w)
-        _ = Self.look(&j, w, at: 0, Self.room(1))
-        j.add(w.key(10), now: Self.t0, reading: Self.room(1))
-        j.add(w.key(20), now: Self.t0, reading: Self.room(1))
-        j.add(w.key(30), now: Self.t0, reading: Self.room(1))
+        _ = Self.look(&j, w, at: 0, Self.room(0.5))
+        j.add(w.key(10), now: Self.t0, reading: Self.room(0.5))
+        j.add(w.key(20), now: Self.t0, reading: Self.room(0.5))
+        j.add(w.key(30), now: Self.t0, reading: Self.room(0.5))
         #expect(Set(j.held.keys) == [w.key(20), w.key(30)])
         w.processes.removeAll { $0.pid == 10 || $0.pid == 11 }
-        _ = Self.look(&j, w, at: 2, Self.room(1))
+        _ = Self.look(&j, w, at: 2, Self.room(0.5))
         #expect(j.order.entries.map(\.key.pid) == [20, 30])
         #expect(j.held.keys.map(\.pid) == [30])
         j.resumeAll()
@@ -583,15 +583,15 @@ import Testing
     @Test func moveAndTakeOut() {
         let w = Self.laptop()
         var j = Self.jobs(w)
-        _ = Self.look(&j, w, at: 0, Self.room(1))
-        j.add(w.key(10), now: Self.t0, reading: Self.room(1))
-        j.add(w.key(20), now: Self.t0, reading: Self.room(1))
-        j.move(w.key(20), by: -1, now: Self.t0, reading: Self.room(1))
+        _ = Self.look(&j, w, at: 0, Self.room(0.5))
+        j.add(w.key(10), now: Self.t0, reading: Self.room(0.5))
+        j.add(w.key(20), now: Self.t0, reading: Self.room(0.5))
+        j.move(w.key(20), by: -1, now: Self.t0, reading: Self.room(0.5))
         #expect(j.order.entries.map(\.key.pid) == [20, 10])
         // The new #1 runs at once and what it displaced stands still behind it (owner, 2026-12-24, T290), then for nothing once it is out of the order.
         #expect(j.held.keys.map(\.pid) == [10] && !j.isPaused(w.key(20)))
         j.remove(w.key(10))
-        _ = Self.look(&j, w, at: 2, Self.room(1))
+        _ = Self.look(&j, w, at: 2, Self.room(0.5))
         #expect(j.held.isEmpty)
         #expect(j.order.entries.map(\.key.pid) == [20])
     }
@@ -776,9 +776,9 @@ import Testing
     @Test func pauseAllKeepsTheOrdersWaitingJobsPausedToo() {
         let w = Self.laptop()
         var j = Self.jobs(w)
-        _ = Self.look(&j, w, at: 0, Self.room(1))
-        j.add(w.key(10), now: Self.t0, reading: Self.room(1))
-        j.add(w.key(20), now: Self.t0, reading: Self.room(1))
+        _ = Self.look(&j, w, at: 0, Self.room(0.5))
+        j.add(w.key(10), now: Self.t0, reading: Self.room(0.5))
+        j.add(w.key(20), now: Self.t0, reading: Self.room(0.5))
         #expect(j.isPaused(w.key(20)) && !j.isPaused(w.key(10)), "set up: #2 waits")
         j.pauseAll(now: Self.t0 + 1)
         for s in [5.0, 10] { _ = Self.look(&j, w, at: s, Self.room(8)) }
@@ -791,8 +791,8 @@ import Testing
         var j = Self.jobs(w)
         _ = Self.look(&j, w, at: 0, Self.room(8))
         for s in [0.0, 30] { j.conduct(pressure: .critical, on: true, now: Self.t0 + s) }
-        j.add(w.key(10), now: Self.t0 + 31, reading: Self.room(1))
-        j.add(w.key(30), now: Self.t0 + 31, reading: Self.room(1))
+        j.add(w.key(10), now: Self.t0 + 31, reading: Self.room(0.5))
+        j.add(w.key(30), now: Self.t0 + 31, reading: Self.room(0.5))
         j.conduct(pressure: .critical, on: false, now: Self.t0 + 32)
         #expect(w.processes.first { $0.pid == 30 }?.isSuspended == true && w.slowedNow.isEmpty, "\(w.log)")
     }
@@ -864,16 +864,16 @@ import Testing
     @Test func aJobSomeoneElseWokeLeavesTheOrderButNotBeforeThePauseSettles() {
         let w = Self.laptop()
         var j = Self.jobs(w)
-        _ = Self.look(&j, w, at: 0, Self.room(1))
-        j.add(w.key(10), now: Self.t0, reading: Self.room(1))
-        j.add(w.key(20), now: Self.t0, reading: Self.room(1))
+        _ = Self.look(&j, w, at: 0, Self.room(0.5))
+        j.add(w.key(10), now: Self.t0, reading: Self.room(0.5))
+        j.add(w.key(20), now: Self.t0, reading: Self.room(0.5))
         // Resource Monitor resumes the root only; its helper stays suspended.
         let root = w.processes.firstIndex { $0.pid == 20 }!
         w.processes[root].isSuspended = false
         w.processes[root].isHeld = false
-        _ = Self.look(&j, w, at: 2, Self.room(1))
+        _ = Self.look(&j, w, at: 2, Self.room(0.5))
         #expect(j.order.position(of: w.key(20)) == 1)  // 2 s: the pause may still be settling
-        _ = Self.look(&j, w, at: WinJobs.pauseSettles, Self.room(1))
+        _ = Self.look(&j, w, at: WinJobs.pauseSettles, Self.room(0.5))
         #expect(j.order.position(of: w.key(20)) == nil)
         #expect(j.held.isEmpty)
         #expect(!w.anySuspended)  // the helper woken too
@@ -885,14 +885,14 @@ import Testing
     @Test func aPauseHoldsWhileSomeThreadsKeepTheirOldWaitReason() {
         let w = Self.laptop()
         var j = Self.jobs(w)
-        _ = Self.look(&j, w, at: 0, Self.room(1))
-        j.add(w.key(10), now: Self.t0, reading: Self.room(1))
-        j.add(w.key(20), now: Self.t0, reading: Self.room(1))
+        _ = Self.look(&j, w, at: 0, Self.room(0.5))
+        j.add(w.key(10), now: Self.t0, reading: Self.room(0.5))
+        j.add(w.key(20), now: Self.t0, reading: Self.room(0.5))
         #expect(j.held[w.key(20)] != nil)
         let root = w.processes.firstIndex { $0.pid == 20 }!
         w.processes[root].isSuspended = false  // not every thread reads Suspended
         w.processes[root].isHeld = true        // but none can run and some still wait Suspended
-        _ = Self.look(&j, w, at: WinJobs.pauseSettles + 2, Self.room(1))
+        _ = Self.look(&j, w, at: WinJobs.pauseSettles + 2, Self.room(0.5))
         #expect(j.held[w.key(20)] != nil, "still Steinra's pause")
         #expect(j.order.position(of: w.key(20)) == 1)
     }
@@ -1075,8 +1075,8 @@ import Testing
         j.conduct(pressure: .critical, on: true, now: Self.t0)
         j.conduct(pressure: .critical, on: true, now: Self.t0 + 30)
         #expect(j.conductor.levels[w.key(30)] == .paused, "set up")
-        j.add(w.key(10), now: Self.t0 + 31, reading: Self.room(1))
-        j.add(w.key(30), now: Self.t0 + 31, reading: Self.room(1))
+        j.add(w.key(10), now: Self.t0 + 31, reading: Self.room(0.5))
+        j.add(w.key(30), now: Self.t0 + 31, reading: Self.room(0.5))
         #expect(!j.order.isRunning(w.key(30)), "no room: the order keeps it waiting")
         j.conduct(pressure: .normal, on: true, now: Self.t0 + 60)
         j.conduct(pressure: .normal, on: true, now: Self.t0 + 91)
@@ -1087,9 +1087,9 @@ import Testing
     @Test func quitWakesEverythingAndLeavesAnEmptyList() {
         let w = Self.laptop()
         var j = Self.jobs(w)
-        _ = Self.look(&j, w, at: 0, Self.room(1))
-        j.add(w.key(10), now: Self.t0, reading: Self.room(1))
-        j.add(w.key(20), now: Self.t0, reading: Self.room(1))
+        _ = Self.look(&j, w, at: 0, Self.room(0.5))
+        j.add(w.key(10), now: Self.t0, reading: Self.room(0.5))
+        j.add(w.key(20), now: Self.t0, reading: Self.room(0.5))
         j.conduct(pressure: .critical, on: true, now: Self.t0)
         #expect(!w.saved.held.isEmpty)
         #expect(!w.saved.slowed.isEmpty)
@@ -1108,20 +1108,20 @@ import Testing
     @Test func nothingIsPausedOrSlowedAfterTheQuitsWake() {
         let w = Self.laptop()
         var j = Self.jobs(w)
-        _ = Self.look(&j, w, at: 0, Self.room(1))
-        j.add(w.key(10), now: Self.t0, reading: Self.room(1))
-        j.add(w.key(20), now: Self.t0, reading: Self.room(1))
+        _ = Self.look(&j, w, at: 0, Self.room(0.5))
+        j.add(w.key(10), now: Self.t0, reading: Self.room(0.5))
+        j.add(w.key(20), now: Self.t0, reading: Self.room(0.5))
         j.conduct(pressure: .critical, on: true, now: Self.t0)
         #expect(!w.saved.held.isEmpty && !w.saved.slowed.isEmpty, "set up: the order and the conductor acted")
         j.wakeAll()
         let logAtQuit = w.log
         // The returning question's readJobs: a look, the conductor on red, the frame's Pause, Pause all, an order step.
-        _ = Self.look(&j, w, at: 2, Self.room(1, .critical))
+        _ = Self.look(&j, w, at: 2, Self.room(0.5, .critical))
         j.conduct(pressure: .critical, on: true, now: Self.t0 + 2)
         j.conduct(pressure: .critical, on: true, now: Self.t0 + 40)
         let paused = j.pause(w.key(30), now: Self.t0 + 41)
         let pausedAll = j.pauseAll(now: Self.t0 + 41)
-        let place = j.add(w.key(10), now: Self.t0 + 42, reading: Self.room(1))
+        let place = j.add(w.key(10), now: Self.t0 + 42, reading: Self.room(0.5))
         #expect(!paused && pausedAll == 0 && place == nil)
         #expect(w.log == logAtQuit, "\(w.log.dropFirst(logAtQuit.count))")
         #expect(!w.anySuspended && w.slowedNow.isEmpty)
@@ -1152,10 +1152,10 @@ import Testing
     static func twoKindsOfHold() -> (World, WinJobs) {
         let w = laptop()
         var j = jobs(w)
-        _ = look(&j, w, at: 0, room(1))
+        _ = look(&j, w, at: 0, room(0.5))
         j.pause(w.key(30), now: t0)
-        j.add(w.key(10), now: t0, reading: room(1))
-        j.add(w.key(20), now: t0, reading: room(1))
+        j.add(w.key(10), now: t0, reading: room(0.5))
+        j.add(w.key(20), now: t0, reading: room(0.5))
         return (w, j)
     }
 
@@ -1176,7 +1176,7 @@ import Testing
         // The conductor's: slowed for memory, then paused; slowed for heat.
         let red = Self.laptop(), hot = Self.laptop()
         var short = Self.jobs(red), warm = Self.jobs(hot)
-        _ = Self.look(&short, red, at: 0, Self.room(1))
+        _ = Self.look(&short, red, at: 0, Self.room(0.5))
         short.conduct(pressure: .critical, on: true, now: Self.t0)
         #expect(short.holds() == [.init(name: "test", pid: 30, isPaused: false, why: .memory)])
         // Heat is laid only to one that uses the processor.

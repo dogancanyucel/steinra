@@ -65,6 +65,22 @@ function Update-StaleStamps {
     return $stale
 }
 
+# SwiftPM on Windows makes a folder `TemporaryDirectory.XXXXXX` in the temporary folder for each manifest it reads and never takes it away: five or six for every
+# build and every test run, empty or with a `.keep-directory` alone, 20,641 of them between 2026-11-21 and 2026-12-27 (T345). They take no space, but whoever walks
+# that folder pays for them. What holds nothing else goes once it is an hour old: a build beside this one keeps its own. Nothing with contents is ever touched.
+function Clear-SwiftLeftovers([string]$Folder = [IO.Path]::GetTempPath(), [int]$Minutes = 60) {
+    $before = (Get-Date).AddMinutes(-$Minutes)
+    foreach ($one in @([IO.Directory]::GetDirectories($Folder, 'TemporaryDirectory.??????'))) {
+        try {
+            if ([IO.Directory]::GetLastWriteTime($one) -gt $before) { continue }
+            $inside = @([IO.Directory]::GetFileSystemEntries($one))
+            if ($inside.Count -gt 1 -or ($inside.Count -eq 1 -and [IO.Path]::GetFileName($inside[0]) -ne '.keep-directory')) { continue }
+            foreach ($keep in $inside) { [IO.File]::Delete($keep) }
+            [IO.Directory]::Delete($one)  # refused when something has come into it meanwhile
+        } catch { }  # somebody holds it, or it is gone: the next run looks again
+    }
+}
+
 # PowerShell matches process names without case, so `Get-Process Steinra` also finds the gate's command, `~\.local\bin\steinra.exe` (T51 part 4), which an agent's job
 # keeps running while it waits or runs; it has no window and is not the app. Nor is a measuring copy (State.swift
 # `measuringCopy`: fit-check.ps1, lang-shots.ps1, measure.ps1) beside it: quit.ps1 waited for one to go and failed (F4).

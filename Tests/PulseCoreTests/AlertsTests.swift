@@ -284,6 +284,7 @@ import Testing
     /// No ledger history means nothing to compare with — no alert, rather than a guess.
     @Test func jobWithoutHistoryNeverGetsATimeAlert() {
         var e = AlertEngine()
+        #expect(RunningJob(name: "young", needGB: 8, usedGB: nil, started: at(0), runs: [500, 600]).typicalSeconds == nil, "one or two runs ring for nothing (T351)")
         let job = RunningJob(name: "new-job", needGB: 8, usedGB: nil, started: at(0), runs: [])
         #expect(e.evaluate(.init(pressure: .normal, job: job), now: at(86_400)).isEmpty)
     }

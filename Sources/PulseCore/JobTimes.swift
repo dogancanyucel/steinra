@@ -59,7 +59,9 @@ public struct JobTimes {
             let runs = PastRuns.heavy(hold.name, in: heavyRuns, alike: alike, mine: past.runs(of: hold.name, in: job?.folder))
             return runs.isEmpty ? nil : Measure(runs: runs, worked: since(hold.began, paused))
         }
-        return gate(alike: false) ?? heavy(alike: false) ?? gate(alike: true) ?? heavy(alike: true)
+        // Three runs of its own name before one or two, whichever ledger has them (T351). heavy-run's one or two are its own only under its own name: a step's say nothing of its script.
+        let steinras = gate(alike: false), heavys = heavy(alike: false), isStep = job.map { $0.name != hold?.name } ?? false
+        return [steinras, heavys].compactMap { $0 }.first { $0.runs.count >= PastRuns.fewest } ?? steinras ?? (isStep ? nil : heavys) ?? gate(alike: true) ?? heavy(alike: true)
     }
 
     private func since(_ start: Date?, _ paused: TimeInterval = 0) -> TimeInterval? { start.map { max(0, now.timeIntervalSince($0) - paused) } }

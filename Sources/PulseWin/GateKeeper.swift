@@ -12,6 +12,8 @@ import PulseWinProbes
 import WinSDK
 
 let gateFiles = GateFiles()
+/// This Steinra, by which a `steinra run` that finds the state old tells one that is slow from one that is gone (the Mac's T343): asked meanwhile, a job was refused, or his window opened.
+let gateApp = WorkProbe.key(Int32(bitPattern: GetCurrentProcessId()))
 /// The last state published, for My jobs; nil until the first look.
 nonisolated(unsafe) var gateState: GateState?
 /// The owner's Cancels on waiting jobs; their rows leave the page at once.
@@ -49,6 +51,23 @@ private func countGateMemory() {
     // Before the first look by what the Steinra before this one wrote: nothing was kept for a job that ran on beside its restart.
     let pids = ((gateState ?? gateFiles.state())?.running ?? []).compactMap(\.pid), now = WorkProbe.inMemory(gateJobs: pids)
     gateMost = Dictionary(pids.compactMap { pid in [gateMost[pid], now[pid]].compactMap { $0 }.max().map { (pid, $0) } }, uniquingKeysWith: { a, _ in a })
+}
+
+/// The graphics card's own memory, and what each running job holds of it now and has held at the most, by the job's own process (T357). Read only while a job of the gate's runs: with none
+/// on the card nobody waits for it.
+nonisolated(unsafe) private let gateCardWatch = WinCardWatch()
+nonisolated(unsafe) private var gateCard: (memory: CardMemory?, jobs: [Int32: CardMemory.Use]) = (nil, [:])
+private func countGateCard() {
+    let running = (gateState ?? gateFiles.state())?.running ?? [], read = running.isEmpty ? nil : gateCardWatch.read()
+    gateCard.memory = read?.memory
+    gateCard.jobs = Dictionary(running.compactMap { job in
+        guard let pid = job.pid else { return nil }
+        // The Steinra before this one counted too: what it saw stands in the state it left.
+        let most = max(gateCard.jobs[pid]?.most ?? 0, job.mostCard ?? 0)
+        guard let read else { return (pid, CardMemory.Use(now: 0, most: most)) }
+        let now = read.held(by: (WorkProbe.gateJobMembers(pid) ?? jobControl.gateMembers[pid] ?? []).union([pid]))
+        return (pid, CardMemory.Use(now: now, most: max(most, now)))
+    }, uniquingKeysWith: { a, _ in a })
 }
 
 /// What the gate's running jobs used of the processor over the last minute (T269, as on the Mac): while it is full a job waits for one of them that works on it.
@@ -123,8 +142,9 @@ func lookAtGate(now: Date = Date()) {
     let readsOld = jobReadAt.map { !$0.isWithin(gateRenderReadAge, of: now) } ?? true
     if readsOld, gateState?.wantsFreshList(asked: gateFiles.listedRequests().subtracting(gateLooked), now: now) ?? true { readJobs() }
     // A list that could not be read now says nothing of now.
-    let makers = jobReadAt.map { $0.isWithin(gateRenderReadAge, of: Date()) } ?? false ? jobHeatMakers : []
-    let reading = laptopRoom(jobItems ?? []).map { r in
+    let isFresh = jobReadAt.map { $0.isWithin(gateRenderReadAge, of: Date()) } ?? false
+    let makers = isFresh ? jobHeatMakers : []
+    var reading = laptopRoom(jobItems ?? []).map { r in
         var r = r
         // No process list read yet: the stricter GPU limit holds (the Mac's `renderRunning ?? true`).
         if jobItems == nil { r.renderRunning = true }
@@ -133,6 +153,8 @@ func lookAtGate(now: Date = Date()) {
     pruneGate(now: now)
     if let jobReadAt { gateRecentUse.take(gateProcessorUse(), at: jobReadAt) }
     countGateMemory()
+    countGateCard()
+    reading.card = gateCard.memory
     let paused = Set((gateState?.running ?? []).filter { j in
         guard let pid = j.pid else { return false }
         return (jobItems ?? []).contains { $0.pid == pid && jobControl.isPaused($0.key) }
@@ -144,11 +166,12 @@ func lookAtGate(now: Date = Date()) {
                              first: first, ignoresHeat: ignoresHeat,
                              place: { jobControl.place(of: $0) },
                              gpuUse: { gateGPUUse($0, now: now) },
-                             cpuOf: { gateRecentUse.most($0) }, typical: { r in gateBook.past.flatMap { PastRuns.middle($0.of(r.name, in: r.folder)) } },
+                             cpuOf: { gateRecentUse.most($0) }, runs: { gateBook.past?.of($0.name, in: $0.folder) ?? [] }, worked: { gateBook.worked($0) },
                              held: { r in gateBook.held(r, runs: gateState?.running.contains { $0.id == r.id } ?? false) },
                              mostOf: { gateMost[$0] }, took: { gateBook.took($0) },
                              placed: order.placed, behind: order.behind, pressed: order.pressed, spilled: pageFileWatch.grown, holds: jobControl.holds(),
-                             alive: WorkProbe.alive)
+                             outside: { isFresh ? jobControl.outside() : [] }, app: gateApp,
+                             crash: systemCrash, onCard: { gateCard.jobs[$0] }, card: { gateBook.onCard($0) }, alive: WorkProbe.alive)
     gateGPUSeen = look.gpuSeen
     gateNearLine = look.nearLine
     let changed = gateState.map { !sameRows($0, look.state) } ?? true
@@ -158,6 +181,7 @@ func lookAtGate(now: Date = Date()) {
     readPastRuns()
     let ended = gateBook.look(look.state.running, now: now, done: gateFiles.done)
     if !ended.isEmpty, let jobLedger { Task { for run in ended { await jobLedger.append(run) } } }
+    tellJobEnds(ended)
     gateCancels.lookApplied(asked: look.asked)
     for job in timedNotices.toTell(look.timed) { raise(TimedNotices.alert(job, now: now)) }
     gateTimedNotices = timedNotices

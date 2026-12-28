@@ -35,8 +35,9 @@ enum Graphite {
     /// How much of its own colour lies under a chip's words, and the words: red ones as on a destructive pill, for the same reason.
     static let chipWash = 0.14
     static func chipWords(_ colour: UInt32) -> UInt32 { colour == Ink.red ? dangerWords : colour }
-    /// Corners in points: a card's, and what lies in one (a field, a segment, the rail's picked row). A button, a chip and a bar are capsules.
-    static let corner = 20.0, control = 10.0, tick = 5.0
+    /// The Mac's corners in points: a card's, a count tile's, a list's row, what a page answers, and what lies in one (a field, a segment, the rail's picked row). A tick, 18 wide, is
+    /// a circle; a button, a chip and a bar are capsules.
+    static let corner = 20.0, tile = 16.0, row = 14.0, note = 12.0, control = 10.0, tick = 9.0
 
     /// The Mac's Levels.
     static func level(_ value: Double?, attention: Double, danger: Double) -> UInt32 { Ink.level(value, attention: attention, danger: danger) }

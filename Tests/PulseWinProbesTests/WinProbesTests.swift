@@ -6,6 +6,12 @@ import WinSDK
 
 /// Windows' readings and the rules made from them (T51).
 @Suite struct WinProbesTests {
+    /// T361: the System log answers without administrator rights; on most days it has nothing to say.
+    @Test func windowsLogOfItsOwnCrashesIsRead() throws {
+        let records = try #require(CrashEvents.systemRecords())
+        #expect(records.allSatisfy { [1001, 1019].contains($0.id) && $0.time.timeIntervalSinceNow > -86_500 })
+    }
+
     /// A 1,558-character PATH read as "not set" through the fixed 1,024 buffer, so `steinra.exe` fell back to Windows'
     /// own search and started WSL's bash (2026-11-28). A short value, one past the old buffer, and one far past it.
     @Test func anEnvironmentValueOfAnyLengthIsReadWhole() {

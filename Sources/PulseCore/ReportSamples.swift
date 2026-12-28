@@ -68,6 +68,7 @@ public enum ReportSamples {
             case .stuckReporter: .stuckReporter(app: name, percent: 98, minutes: 2_160)
             // Its longer sentence, Windows' own: only Windows' fit check draws these.
             case .memoryWait: .memoryWait(job: name, startsAt: 23_600_000_000, free: 4_100_000_000, waitedSeconds: 3_840, promised: true)
+            case .systemCrash: .systemCrash(SystemCrash(back: now, last: now.addingTimeInterval(-75), stop: "0x116", driver: "nvlddmkm.sys", jobs: [name, name]))
             case .selftest: nil
             }
             return Alert(kind: kind, key: "sample:\(kind.rawValue)", facts: facts, time: now.addingTimeInterval(-Double(n + 1) * 3_917))

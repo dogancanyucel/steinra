@@ -4,6 +4,8 @@ import Foundation
 // ~97 % of a core and never ends (Unreal's CrashReportClient after a Sinew cook ran 2 d 5.5 h at 98 %, and Steinra said
 // nothing). Pure rule; Sampler feeds it the process list it already reads every minute, Monitor rings it once per
 // process and "Why is it slow?" offers its Quit behind a confirmation. Nothing is ever quit by itself (hard rule).
+// On Windows any other program that has given its exit code and goes round in its own exit is told the same way (T343):
+// an Unreal took a whole core so for four hours, with 8.1 GB of commit, and Steinra said nothing.
 
 /// A crash reporter that has held at least half a core since `since`, with nobody left to report to.
 public struct StuckFinding: Sendable, Equatable {
@@ -15,9 +17,11 @@ public struct StuckFinding: Sendable, Equatable {
     /// Its average share of one core since `since`, in percent of one core (98 = 98 % of a core).
     public var percent: Int
     public var since: Date
+    /// The program itself has ended and not gone (`WinProcess.hasEnded`); false for a reporter, whose program did. The sentence is another one.
+    public var hasEnded: Bool
 
-    public init(key: String, process: JobKey, name: String, percent: Int, since: Date) {
-        (self.key, self.process, self.name, self.percent, self.since) = (key, process, name, percent, since)
+    public init(key: String, process: JobKey, name: String, percent: Int, since: Date, hasEnded: Bool = false) {
+        (self.key, self.process, self.name, self.percent, self.since, self.hasEnded) = (key, process, name, percent, since, hasEnded)
     }
 }
 
@@ -34,6 +38,7 @@ public struct StuckWatch: Sendable {
     struct Track: Sendable {
         var name: String
         var process: JobKey
+        var hasEnded: Bool
         var lastNanos: UInt64
         var lastTime: Date
         /// When the current busy stretch began, and the reporter's CPU time then; nil while not busy.
@@ -51,7 +56,7 @@ public struct StuckWatch: Sendable {
         step(rows.compactMap { r in
             let name = String(r.path.split(separator: "/").last ?? "")
             guard r.uid == myUID, r.ppid == 1, Self.reporters.contains(name) else { return nil }
-            return (name, JobKey(pid: r.pid, started: r.started), r.cpuNanos)
+            return (name, JobKey(pid: r.pid, started: r.started), r.cpuNanos, false)
         }, at: now)
     }
 
@@ -59,24 +64,26 @@ public struct StuckWatch: Sendable {
     /// keeps to the owner's uid). Windows never re-parents an orphan, so a reporter is orphaned when no process in the
     /// list has its parent pid with a start no later than its own (a parent pid taken by a newer process is not its
     /// program). Executable names ignore case on Windows; the name shown keeps the reporter's own spelling.
+    /// A program that has ended is watched from the first read that says so, whoever started it; Windows' own are left alone (hard rule).
     public mutating func observe(_ rows: [WinProcess], at now: Date) -> [StuckFinding] {
         let byPID = Dictionary(rows.map { ($0.pid, $0) }, uniquingKeysWith: { a, _ in a })
         return step(rows.compactMap { r in
-            var name = String(r.path.split(whereSeparator: { $0 == "\\" || $0 == "/" }).last ?? "")
-            if name.lowercased().hasSuffix(".exe") { name.removeLast(4) }
+            let name = WinWork.displayName(r.path), key = JobKey(pid: r.pid, started: r.started)
+            if r.hasEnded { return WinWork.isWindows(r.path) ? nil : (name, key, r.cpuNanos, true) }
             guard Self.reporters.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) else { return nil }
             // A start Windows did not give: the parent is taken as alive (a quiet miss over a false notice).
             guard WinWork.parent(of: r, in: byPID) == nil else { return nil }
-            return (name, JobKey(pid: r.pid, started: r.started), r.cpuNanos)
+            return (name, key, r.cpuNanos, false)
         }, at: now)
     }
 
     /// One read of the watched reporters (name, process, CPU time so far): the busy stretch of each, and the ones stuck now.
-    private mutating func step(_ reporters: [(name: String, process: JobKey, cpuNanos: UInt64)], at now: Date) -> [StuckFinding] {
+    private mutating func step(_ reporters: [(name: String, process: JobKey, cpuNanos: UInt64, hasEnded: Bool)], at now: Date) -> [StuckFinding] {
         var seen: [String: Track] = [:]
-        for (name, process, cpuNanos) in reporters {
+        for (name, process, cpuNanos, hasEnded) in reporters {
             let key = "stuck:\(process.pid):\(Int(process.started))"
-            var t = tracks[key] ?? Track(name: name, process: process, lastNanos: cpuNanos, lastTime: now)
+            var t = tracks[key] ?? Track(name: name, process: process, hasEnded: hasEnded, lastNanos: cpuNanos, lastTime: now)
+            t.hasEnded = hasEnded
             let gap = now.timeIntervalSince(t.lastTime)
             if gap < 0 || gap > Self.maxGap || cpuNanos < t.lastNanos {
                 t.since = nil
@@ -96,7 +103,7 @@ public struct StuckWatch: Sendable {
         return seen.compactMap { key, t -> StuckFinding? in
             guard let since = t.since, now.timeIntervalSince(since) >= Double(Self.minutes * 60) else { return nil }
             let share = Double(t.lastNanos - t.sinceNanos) / 1e9 / now.timeIntervalSince(since)
-            return StuckFinding(key: key, process: t.process, name: t.name, percent: Int((share * 100).rounded()), since: since)
+            return StuckFinding(key: key, process: t.process, name: t.name, percent: Int((share * 100).rounded()), since: since, hasEnded: t.hasEnded)
         }.sorted { $0.since < $1.since }
     }
 
@@ -105,7 +112,7 @@ public struct StuckWatch: Sendable {
     public static func toRing(_ findings: [StuckFinding], rung: Set<String>, now: Date) -> [Alert] {
         findings.filter { !rung.contains($0.key) }.map {
             Alert(kind: .stuckReporter, key: $0.key,
-                  facts: .stuckReporter(app: $0.name, percent: $0.percent, minutes: Int(now.timeIntervalSince($0.since) / 60)),
+                  facts: .stuckReporter(app: $0.name, percent: $0.percent, minutes: Int(now.timeIntervalSince($0.since) / 60), hasEnded: $0.hasEnded ? true : nil),
                   time: now)
         }
     }

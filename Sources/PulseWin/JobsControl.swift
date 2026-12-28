@@ -343,7 +343,8 @@ func forceDrawnJob(_ index: Int) {
 /// ending nothing said nothing, and a tree whose root refused while its children ended said done (T167).
 func endJob(_ item: WorkItem, tree: [WinProcess]) {
     jobsAsked[item.key] = nil
-    let live = tree.filter(WorkProbe.isRunning), name = item.called
+    // What has ended but hangs on its way out too: his Stop is what clears it away (T341).
+    let live = tree.filter(WorkProbe.isHere), name = item.called
     tellGateHeStops(live)
     // Gone by itself while the questions stood: said so, not as out of reach.
     sayJobs(live.isEmpty ? tf(.quitDone, ["app": name])

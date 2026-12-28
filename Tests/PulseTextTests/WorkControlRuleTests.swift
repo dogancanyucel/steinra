@@ -11,7 +11,7 @@ import Testing
 
     /// T194: without it every bare Python prompt is a job the order may pause.
     @Test func theProcessListSaysWhatReadsATerminal() throws {
-        #expect(try Self.body("func observe(rows:", to: "SessionActivity.busySessions").contains("atTerminal: ProcessProbe.atTerminal, readsKeys: ProcessProbe.readsKeys"))
+        #expect(try Self.body("func observe(rows:", to: "SessionActivity.busySessions").contains("atTerminal: { pid in step.asks(.terminal, pid) { ProcessProbe.atTerminal(pid) } }, readsKeys: { pid in step.asks(.terminal, pid) { ProcessProbe.readsKeys(pid) } }"))
     }
 
     /// T245: whether a chat works is asked of Claude Code's own file first.
@@ -22,9 +22,15 @@ import Testing
     /// T207 (the laptop's T205): judged by the page's last list, a GPU job started beside a render that had begun since.
     @Test func aLookThatDecidesReadsTheListFirst() throws {
         let judge = try JobsRedrawTests.window(JobsRedrawTests.source("Sources/Pulse/GateKeeper.swift"), from: "private func judge(_ s: Sample) async {", to: "GateDesk.look(")
-        let read = try #require(judge.range(of: "wantsFreshList(asked: asked, now: now, listTellsPauses: false) ?? !asked.isEmpty, control.readOlder(than: Self.renderReadAge) { await control.readAndObserve() }"))
+        let read = try #require(judge.range(of: "wantsFreshList(asked: asked, now: now, listTellsPauses: false) ?? !asked.isEmpty, control.readOlder(than: Self.renderReadAge) {\n"))
         let judged = try #require(judge.range(of: "control.renderRunning(maxAge:"))
         #expect(read.upperBound < judged.lowerBound)
+        // T346: macOS can hold the list for minutes. Both reads of it are waited for a while only, and what goes on without it takes a render for running and a job for as big as it was.
+        let waited = "await list.run(within: Self.listPatience) {"
+        #expect(judge[read.upperBound..<judged.lowerBound].contains("_ = \(waited) await control.readAndObserve(step: step) }"))
+        #expect(judge.contains("let counted = running.isEmpty ? MostMemory() : \(waited)") && judge.contains("        } ?? held\n") && judge.contains("control.renderRunning(maxAge: Self.renderReadMaxAge) ?? true"))
+        // The Mac asleep over a read is no hang, or the log would name an innocent question at each waking.
+        #expect(try JobsRedrawTests.source("Sources/PulseCore/PatientRead.swift").contains("Task.sleep(for: limit, clock: .suspending)"))
         // A request file no look can read had the list read every 5 s for good.
         #expect(try Self.body("func renderRunning(maxAge: TimeInterval) -> Bool? {", to: "\n    }").contains("return renderBegan || ActiveWork.renderRunning("))
         #expect(try Self.body("func observe(rows:", to: "stepOrder(now: now)").contains("        renderBegan = began\n"))
@@ -109,10 +115,10 @@ import Testing
         let keeper = try JobsRedrawTests.source("Sources/Pulse/GateKeeper.swift")
         let judge = try JobsRedrawTests.window(keeper, from: "private func judge(", to: "private func apply(")
         #expect(judge.contains("if let read = control.processorUse(of: running.map(\\.pid)) { recentUse.take(read.use, at: read.at) }"))
-        #expect(judge.contains("cpuOf: { use.most($0) }, typical: { PastRuns.middle(past.of($0.name, in: $0.folder)) },"))
+        #expect(judge.contains("cpuOf: { use.most($0) }, runs: { past.of($0.name, in: $0.folder) }, worked: { timed.worked($0) },"))
         let use = try Self.body("func processorUse(of pids: [Int32])", to: "\n    }")
         // T284: a step of a suite was logged with its own suite's loading against it.
-        #expect(try JobsRedrawTests.source("Sources/Pulse/GateKeeper.swift").contains("let line = Gate.startsAt(r, reading: reading, running: look.running.filter { $0.request.id != id }, now: now)"))
+        #expect(try JobsRedrawTests.source("Sources/Pulse/GateKeeper.swift").contains("let others = look.running.filter { $0.request.id != id }, usual = Gate.startsAt(r, reading: reading, running: others, now: now)\n"))
         #expect(use.contains("guard cpuKnown, let lastRead else { return nil }") && use.contains("rows[pid] ?? renderUse[pid]?.cpuPercent"))
     }
 
@@ -304,7 +310,10 @@ import Testing
         #expect(try Self.body("private func markAwake(_ members: [JobKey]) {", to: "\n    }").contains("stopped.subtract(members)"))
         let sampler = try JobsRedrawTests.source("Sources/Pulse/Sampler.swift")
         #expect(sampler.contains("let list = processes.read(includeUnreadable: true) ?? []\n            let seen = RenderRuns.glance(live.map(\\.state.pid), rows: list,") && !sampler.contains("facts?.waiting") && !sampler.contains("facts?.paused "))
-        #expect(try Self.body("func renderRunning(maxAge: TimeInterval) -> Bool? {", to: "\n    }").contains("inGateJob: renderRuns.inGateJob"))
+        #expect(try Self.body("func renderRunning(maxAge: TimeInterval) -> Bool? {", to: "\n    }").contains("inGateJob: renderRuns.inGateJob, noRender: renderRuns.noRender)"))
+        // T337: nor does it take the GPU's place in the run order.
+        let control = try JobsRedrawTests.source("Sources/Pulse/WorkControl.swift")
+        #expect(control.contains("engines: engines, arguments:") && control.contains("gpu: !runs.noRender.contains(r.state.pid),") && !control.contains("name: t.name, gpu: true)") && !control.contains("name: script.name, gpu: true)"))
     }
 
     /// T205: Stop and Force quit of a render-run render reach the steps it has at the gate; `RenderRunsTests` runs the rule. And one that

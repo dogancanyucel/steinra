@@ -192,6 +192,45 @@ import Testing
         #expect(!DiskRules.isRemovable(root, home: home, hasFinishedFile: { _ in false }) && DiskProbe.gradleTemp(home: home, now: Date(), runs: false) == nil)
     }
 
+    /// T339: 66 files, 22 GB, of emulators that were killed lay in /private/tmp/android-<account>, on no row of the page.
+    @Test func whatAKilledEmulatorLeavesIsOneRowWithoutTheFilesOfARunningOne() throws {
+        let root = DiskRules.emulatorTemp(home: home), left = root + "/left", mine = root + "/mine"
+        defer { try? fm.removeItem(atPath: home); try? fm.removeItem(atPath: root) }
+        #expect(DiskRules.emulatorTemp(home: "/Users/x") == "/private/tmp/android-x" && DiskProbe.emulatorTemp(home: home, now: Date(), held: []) == nil, "no such folder")
+        try fm.createDirectory(atPath: root + "/emu-crash-37.1.11.db", withIntermediateDirectories: true)
+        for f in [left, mine, root + "/emu-crash-37.1.11.db/a"] { try Data(count: 11_000_000).write(to: URL(fileURLWithPath: f)) }
+        // Held for real, as an emulator holds its disk.
+        let handle = try #require(FileHandle(forReadingAtPath: mine))
+        let held = try #require(DiskProbe.heldFiles(root))
+        #expect(held == [mine])
+        let row = try #require(DiskProbe.emulatorTemp(home: home, now: Date(), held: held))
+        #expect(row.paths == [left] && row.bytes ?? 0 >= 11_000_000 && row.bytes ?? 0 < 22_000_000 && !row.ticked && row.label == .plain("Android Emulator · " + root))
+        #expect(DiskProbe.scan(.devCaches, home: home).items.first { $0.target == root }?.paths == [left])
+        #expect(DiskProbe.emulatorTemp(home: home, now: Date(), held: nil) == nil, "nobody can say who holds one")
+        #expect(DiskProbe.emulatorTemp(home: home, now: Date(timeIntervalSinceNow: 40 * 86_400), held: held)?.ticked == true)
+
+        let moved = Mutex<[String]>([])
+        func remove(_ held: Set<String>?) -> DiskProbe.Outcome {
+            var a = DiskProbe.Actions(moveToTrash: { p in try FileManager.default.removeItem(atPath: p); moved.withLock { $0.append(p) } }, erase: { _ in },
+                                      run: { _, _ in (0, nil) }, admin: { _ in }, hasFinishedFile: { _ in false })
+            a.heldFiles = { _ in held }
+            return DiskProbe.remove([row], home: home, actions: a)
+        }
+        #expect(remove([left]).failed.first?.problems == [.refused(.appRunning("Android Emulator"))] && remove(nil).failed.first?.problems == [.refused(.processesUnread)])
+        #expect(moved.withLock { $0 }.isEmpty && remove([mine]).done == [row.id] && moved.withLock { $0 } == [left] && fm.fileExists(atPath: mine))
+        try handle.close()
+
+        func may(_ p: String) -> Bool { DiskRules.isRemovable(p, home: home, hasFinishedFile: { _ in true }) }
+        try fm.createSymbolicLink(atPath: root + "/link", withDestinationPath: root + "/emu-crash-37.1.11.db/a")
+        #expect(may(mine))
+        for p in [root, root + "/link", root + "/emu-crash-37.1.11.db/a", "/private/tmp/android-other/a", "/private/tmp/a"] { #expect(!may(p), "\(p)") }
+        // The place itself a link: it leads somewhere else.
+        try fm.removeItem(atPath: root)
+        try file("/mine/a", bytes: 11_000_000)
+        try fm.createSymbolicLink(atPath: root, withDestinationPath: home + "/mine")
+        #expect(DiskProbe.emulatorTemp(home: home, now: Date(), held: []) == nil && !may(root + "/a"))
+    }
+
     /// T310: 32.1 GB of wallpaper pictures in three simulators and 17.0 GB in the test runners' temporary folders stood on no row.
     @Test func whatPilesUpInASimulatorIsARowAndGoesOnlyWhileItIsShutDown() throws {
         defer { try? fm.removeItem(atPath: home) }

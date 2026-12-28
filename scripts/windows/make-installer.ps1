@@ -10,7 +10,7 @@
 # Needs Inno Setup 6 (winget JRSoftware.InnoSetup, per user). The Setup is not signed: SmartScreen names an unknown
 # publisher until the owner buys a code-signing certificate (DECISIONS 2026-11-29, T84).
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\windows\make-installer.ps1 [-Draft]
-# -Draft builds from a changed tree to try the Setup; never upload one: its version line names the last commit.
+# -Draft builds from a changed tree to try the Setup, into build\draft; never upload one: its version line names the last commit.
 param([switch]$Draft)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'common.ps1')
@@ -18,7 +18,8 @@ $budgetMB = 22
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $products = Join-Path $repo '.build\out\Products\Release-windows-x86_64'
 $stage = Join-Path $repo 'build\installer'
-$out = Join-Path $repo 'dist'
+# A draft bears the release's name and once took the place of a tried release in dist (2026-12-28, 0.1.11).
+$out = Join-Path $repo $(if ($Draft) { 'build\draft' } else { 'dist' })
 $iss = Join-Path $repo 'packaging\windows\Steinra.iss'
 
 $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",

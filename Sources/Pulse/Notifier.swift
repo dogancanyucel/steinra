@@ -70,6 +70,17 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         center.add(UNNotificationRequest(identifier: "report-" + week, content: content, trigger: nil))
     }
 
+    /// T333: a job of the gate's has ended, and he wants to be told. Silent: the sound at a job's end is a choice of its own (`JobBell`).
+    func deliverJobEnd(_ run: JobRun) {
+        guard let center else { return }
+        let words = JobMessage.words(run), content = UNMutableNotificationContent()
+        content.title = words.title
+        content.body = words.body
+        content.userInfo = ["section": PulseSection.jobs.rawValue]
+        content.threadIdentifier = JobMessage.key
+        center.add(UNNotificationRequest(identifier: "job-\(run.ended.timeIntervalSince1970)-\(run.name)", content: content, trigger: nil))
+    }
+
     /// T204: Steinra was updated, or an update waits. Silent: nothing is asked of him at once.
     func deliverUpdate(title: String, body: String) {
         guard let center else { return }

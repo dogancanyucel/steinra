@@ -236,8 +236,8 @@ import WinSDK
     @Test func theAxisEndsTodayAndNoCountStandsBeforeTheLook() throws {
         let bars = try MeasuringCopyTests.window(try MeasuringCopyTests.source("HistoryPage.swift"), from: "private func drawGroupBarsKept(", to: "\n}\n")
         #expect(bars.contains("times: s.ticks(),"))
-        let after = try MeasuringCopyTests.window(try MeasuringCopyTests.source("UninstallPage.swift"), from: "case .after, .moving:", to: "tf(.unParts,")
-        #expect(after.contains("if uninstallPieces?.isEmpty != false { break }"))
+        let page = try PressOnDrawnRowTests.body("UninstallPage.swift", "func drawChosenProgram(")
+        #expect(page.contains("let pieces = uninstallPieces ?? []\n") && page.contains("let counts = !after || pieces.isEmpty ? nil : tf(.unParts, "))
     }
 
     @Test func aFolderJustAddedTakesItsLargeFilesOutOfTheOtherList() throws {

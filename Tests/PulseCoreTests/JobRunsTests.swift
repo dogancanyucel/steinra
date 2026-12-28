@@ -2,15 +2,19 @@ import Foundation
 import Testing
 @testable import PulseCore
 
-/// T226 (owner, 2026-12-23: each job says when it ends, by the earlier runs of its name; none before three, a wrong time costs trust).
+/// T226 (owner, 2026-12-23: each job says when it ends, by the earlier runs of its name), T351 (owner, 2026-12-28: from the first of them on).
 @Suite struct JobRunsTests {
     static let now = Date(timeIntervalSince1970: 1_798_000_000), sinew = "/Users/o/Desktop/Projects/Steam-games"
     static func run(_ name: String, _ seconds: Double, in folder: String = sinew, exit: Int32? = 0) -> JobRun { JobRun(name: name, folder: folder, seconds: seconds, exit: exit, ended: now) }
     static func past(_ seconds: [Double], _ name: String = "suite") -> PastRuns { PastRuns(seconds.map { run(name, $0) }) }
 
-    @Test func underThreeGoodRunsNothingIsSaid() {
-        let two = PastRuns([Self.run("suite", 600), Self.run("suite", 620), Self.run("suite", 5, exit: 1), Self.run("suite", 9, exit: nil), Self.run("suite", 0)])
-        #expect(two.of("suite", in: Self.sinew).isEmpty && TimeLeft.of(two.of("suite", in: Self.sinew), worked: 60) == .unknown)
+    @Test func aTimeIsToldFromTheFirstRunThatEndedWell() {
+        let bad = PastRuns([Self.run("suite", 5, exit: 1), Self.run("suite", 9, exit: nil), Self.run("suite", 0)])
+        #expect(bad.of("suite", in: Self.sinew).isEmpty && TimeLeft.of([], worked: 60) == .unknown, "none that ended well tells none")
+        #expect(Self.past([600]).of("suite", in: Self.sinew) == [600] && TimeLeft.of([600], worked: 60) == .about(540) && TimeLeft.of([600], worked: nil) == .unknown)
+        // Longer than its one or two runs is no news yet: "past its typical 10m" is said of three.
+        #expect(TimeLeft.of([600], worked: 700) == .unknown && TimeLeft.of([600, 620], worked: 700) == .unknown && TimeLeft.of([600, 620, 640], worked: 700) == .past(typical: 620))
+        #expect(PastRuns.usual([600, 620]) == nil && PastRuns.usual([600, 640, 620]) == 620, "what rings or passes another asks for three")
         #expect(Self.past([600, 620, 640]).of("suite", in: Self.sinew) == [600, 620, 640])
         #expect(Self.past([9000, 9000, 10, 20, 30, 40, 50]).of("suite", in: Self.sinew) == [10, 20, 30, 40, 50], "the latest five: a job changes with its project")
         #expect(Self.past([600, 620, 640]).of("suite 2", in: Self.sinew).isEmpty)
@@ -20,7 +24,7 @@ import Testing
     @Test func aNameIsAJobOfItsProject() {
         let other = "/Users/o/Desktop/Projects/cairn"
         var past = PastRuns([10, 11, 12].map { Self.run("build", $0) } + [900, 910].map { Self.run("build", $0, in: other) })
-        #expect(past.of("build", in: Self.sinew + "/") == [10, 11, 12] && past.of("build", in: other).isEmpty)
+        #expect(past.of("build", in: Self.sinew + "/") == [10, 11, 12] && past.of("build", in: other) == [900, 910])
         #expect(past.of("build", in: Self.sinew + "/.claude/worktrees/w1") == [10, 11, 12], "an agent's own copy of the project")
         past.add(Self.run("build", 920, in: "/private/tmp/claude-501/x/scratchpad"))
         #expect(past.of("build", in: other) == [900, 910, 920] && past.of("build", in: "/private/tmp/y").count == 5 && past.of("build", in: nil).count == 5)
@@ -41,16 +45,17 @@ import Testing
         #expect(PastRuns(shots + (0..<3).map { _ in Self.run("shot-13", 60) }).of("shot-13", in: Self.sinew) == [60, 60, 60])
         let rows = Ledger.parse("date,name,need_gb,peak_gb,seconds,exit,host\nd,ep1_s2,1,1,100,0,m\nd,ep1_s3,1,1,110,0,m\nd,ep2_s1,1,1,120,0,m\n")
         #expect(PastRuns.heavy("ep7_s4", in: Ledger.runs(rows)) == [100, 110, 120] && PastRuns.heavy("ep7", in: Ledger.runs(rows)).isEmpty)
-        // Two hours of shot-12 itself, then five one-minute shots: nothing is said of the next shot-12 (T233).
+        // Two hours of shot-12 itself, then five one-minute shots: the next shot-12 goes by its own two (T233, T351). Two of a like name lend none.
         let runs = PastRuns([("shot-12", 3_600.0), ("shot-12", 3_500.0)].map { JobRun(name: $0, folder: "/f", seconds: $1, exit: 0, ended: .distantPast) }
             + (1...5).map { JobRun(name: "shot-\($0)", folder: "/f", seconds: 60, exit: 0, ended: .distantPast) })
-        #expect(runs.of("shot-12", in: "/f").isEmpty && runs.of("shot-9", in: "/f") == [60, 60, 60, 60, 60] && runs.of("shot-9", in: "/f", alike: false).isEmpty)
+        #expect(PastRuns(Array(shots.prefix(2))).of("shot-14", in: Self.sinew).isEmpty)
+        #expect(runs.of("shot-12", in: "/f") == [3_600, 3_500] && runs.of("shot-9", in: "/f") == [60, 60, 60, 60, 60] && runs.of("shot-9", in: "/f", alike: false).isEmpty)
         #expect(PastRuns.numbered("ep10_finals4") == "ep\0_finals\0" && PastRuns.numbered("suite") == nil)
     }
 
     @Test func heavyRunsLedgerIsReadByTheSameRule() {
         let heavy = ["suite": [100.0, 110, 120, 130, 140, 150], "few": [1.0, 2]]
-        #expect(PastRuns.heavy("suite", in: heavy) == [110, 120, 130, 140, 150] && PastRuns.heavy("few", in: heavy).isEmpty && PastRuns.heavy("none", in: heavy).isEmpty)
+        #expect(PastRuns.heavy("suite", in: heavy) == [110, 120, 130, 140, 150] && PastRuns.heavy("few", in: heavy) == [1, 2] && PastRuns.heavy("none", in: heavy).isEmpty)
         let rows = Ledger.parse("date,name,need_gb,peak_gb,seconds,exit,host\n" + (1...7).map { "d,a,1,1,\($0),0,m\n" }.joined() + "d,a,1,1,99,1,m\nd,b,1,1,0,0,m\n")
         #expect(Ledger.runs(rows) == ["a": [3, 4, 5, 6, 7]])
     }
@@ -129,9 +134,11 @@ import Testing
             let times = JobTimes(past: past, heavyRuns: [step ?? "shot-12": heavyOwn, "shot-\0": heavyLike].filter { !$0.value.isEmpty }, granted: [gate], gateWorked: { _ in 600 }, now: C.now)
             return times.left(Self.row(.work(job)))
         }
-        #expect(left(own: [3_600, 3_500], like: [], heavyOwn: [], heavyLike: [60, 60, 60, 60, 60]) == .unknown)
-        #expect(left(own: [], like: [60, 60, 60], heavyOwn: [3_600, 3_500], heavyLike: []) == .unknown)
-        #expect(left(own: [3_600], like: [], heavyOwn: [], heavyLike: [3_000, 3_100, 3_200]) == .about(2_500), "about as long: lent")
+        #expect(left(own: [3_600, 3_500], like: [], heavyOwn: [], heavyLike: [60, 60, 60, 60, 60]) == .about(2_950))
+        #expect(left(own: [], like: [60, 60, 60], heavyOwn: [3_600, 3_500], heavyLike: []) == .about(2_950))
+        #expect(left(own: [3_600], like: [], heavyOwn: [], heavyLike: [3_000, 3_100, 3_200]) == .about(3_000), "its own one before a like name's three (T351)")
+        #expect(left(own: [900], like: [], heavyOwn: [1_200, 1_260, 1_320], heavyLike: []) == .about(660) && left(own: [900], like: [], heavyOwn: [1_200, 1_260], heavyLike: []) == .about(300),
+                "the ledger that knows three runs of it, else Steinra's own (T351)")
         #expect(left(own: [], like: [60, 60, 60, 60, 60], heavyOwn: [900, 900, 900], heavyLike: []) == .about(300), "three of its own win, in whichever ledger")
         #expect(left(own: [900, 900, 900], like: [], heavyOwn: [], heavyLike: [60, 60, 60]) == .about(300))
         #expect(left(own: [], like: [3_000, 3_000, 3_000], heavyOwn: [100, 100], heavyLike: [], step: "trellis") == .about(2_400), "a step's own runs say nothing of the script around it")

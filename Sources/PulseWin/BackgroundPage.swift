@@ -392,7 +392,7 @@ func drawBackground(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         let reserve = offerForce ? p.width(forceTitle, 12, FW_SEMIBOLD) + 28 + 16 : 0
         let textW = inner - 28 - reserve
         let h = max(48, wrappedHeight(p.context, message, p.f(12, FW_NORMAL), width: textW * p.k) / p.k + 24)
-        p.card(p.box(pad, y, inner, h))
+        p.card(p.box(pad, y, inner, h), corner: Graphite.note)
         drawWrapped(p.context, message, p.f(12, FW_NORMAL), p.box(pad + 14, y, textW, h), Ink.white)
         parts.append(Drawn(box: p.box(pad, y, inner - reserve, h), target: .group(1 + index)) { message })
         if offerForce {
@@ -408,7 +408,7 @@ func drawBackground(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         let textW = inner - 28 - buttonW - 16
         let textH = wrappedHeight(p.context, text, p.f(12, FW_NORMAL), width: textW * p.k) / p.k
         let h = max(52, textH + 24)
-        p.card(p.box(pad, y, inner, h))
+        p.card(p.box(pad, y, inner, h), corner: Graphite.row)
         drawWrapped(p.context, text, p.f(12, FW_NORMAL), p.box(pad + 14, y + (h - textH) / 2, textW, textH + 2), Ink.white, centred: false)
         parts.append(Drawn(box: p.box(pad, y, textW + 14, h), target: .group(3)) { text })
         let b = p.pill(quitTitle, x: pad + inner - 14, y: y + (h - 28) / 2, fromRight: true, kind: .prominent)
@@ -441,7 +441,7 @@ func drawBackground(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     let rowHeight = 54.0
     for (index, item) in items.enumerated() {
         let shows = p.isVisible(p.box(pad, y, inner, rowHeight))
-        if shows { p.card(p.box(pad, y, inner, rowHeight)) }
+        if shows { p.card(p.box(pad, y, inner, rowHeight), corner: Graphite.row) }
         var right = pad + inner - 12
         let buttonY = y + 13
         var spoken = [item.name]

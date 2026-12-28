@@ -794,7 +794,6 @@ public enum StringKey: String, CaseIterable, Sendable {
     case unReadingWindows
     case unStoreUnreadWindows
     case unLockedWindows
-    case unBackWindows
     case unFoundBodyWindows
     case unNothingFoundWindows
     case unConfirmTitleWindows
@@ -1016,8 +1015,6 @@ public enum StringKey: String, CaseIterable, Sendable {
     case updMakerFailedWindows
     case updMakerNoAnswerWindows
     case updMakerOpenFailedWindows
-    case lfCardBodyWindows
-    case lfShowWindows
     case lfIntroWindows
     case lfScanningWindows
     case lfSectionUnusedBodyWindows
@@ -1314,4 +1311,15 @@ public enum StringKey: String, CaseIterable, Sendable {
     case diskCostCrashSymbols
     case cardDiskClearing
     case binNoRoomWindows
+    case settingsJobMessage
+    case jobMessageNone
+    case jobMessageFailed
+    case settingsJobMessageNote
+    case notifyJobFailedTitle
+    case alertStuckEndedBody
+    case gateWaitCard
+    case alertKindCrash
+    case alertCrashTitle
+    case alertCrashDriver
+    case alertCrashJobs
 }

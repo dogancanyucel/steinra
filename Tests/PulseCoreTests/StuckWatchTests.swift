@@ -143,4 +143,37 @@ import Testing
         #expect(Self.runWin(&other, minutes: 20, share: 1, make: { [Self.win($0, path: #"C:\Tools\blender.exe"#)] }).isEmpty)
         #expect(Self.runWin(&idle, minutes: 20, share: 0.4, make: { [Self.win($0)] }).isEmpty, "under half a core")
     }
+
+    /// T343: any program that has given its exit code and goes round in its own exit, whoever stands above it; counted from the first read that says it has ended, not from when it was at work.
+    @Test func windowsFindsAProgramThatHasEndedAndGoesOn() throws {
+        func hung(_ cpu: Double, path: String = #"C:\UE_5.9\Engine\Binaries\Win64\UnrealEditor.exe"#, ended: Bool = true) -> WinProcess {
+            var p = Self.win(cpu, path: path)
+            p.hasEnded = ended
+            return p
+        }
+        var w = StuckWatch()
+        #expect(Self.runWin(&w, minutes: 14, share: 1, make: { [Self.editor, hung($0)] }).isEmpty, "a big program takes its time to go")
+        let f = try #require(w.observe([Self.editor, hung(15 * 60)], at: Self.t0 + 15 * 60).first)
+        #expect(f.hasEnded && f.name == "UnrealEditor" && f.percent == 100 && f.since == Self.t0 && f.process == JobKey(pid: 23516, started: Self.born))
+        let rung = StuckWatch.toRing([f], rung: [], now: Self.t0 + 15 * 60)
+        #expect(rung.map(\.facts) == [.stuckReporter(app: "UnrealEditor", percent: 100, minutes: 15, hasEnded: true)] && StuckWatch.toRing([f], rung: [f.key], now: Self.t0).isEmpty)
+        // An hour of rendering before it says nothing of the minutes since.
+        var worked = StuckWatch()
+        for m in 0...60 { _ = worked.observe([hung(Double(m) * 60, ended: false)], at: Self.t0 + Double(m) * 60) }
+        for m in 61...75 { #expect(worked.observe([hung(Double(m) * 60)], at: Self.t0 + Double(m) * 60).isEmpty, "minute \(m)") }
+        #expect(worked.observe([hung(76 * 60)], at: Self.t0 + 76 * 60).first?.since == Self.t0 + 61 * 60)
+        // Windows' own are never his to end, and one that stands still in its exit takes nothing.
+        var own = StuckWatch(), still = StuckWatch()
+        #expect(Self.runWin(&own, minutes: 20, share: 1, make: { [hung($0, path: #"C:\Windows\System32\cmd.exe"#)] }).isEmpty)
+        #expect(Self.runWin(&still, minutes: 20, share: 0, make: { [hung($0)] }).isEmpty)
+        // A reporter's finding says it is one, as before.
+        var reporter = StuckWatch()
+        #expect(Self.runWin(&reporter, minutes: 15, share: 1, make: { [Self.win($0)] }).first?.hasEnded == false)
+    }
+
+    /// The log of the weeks before this reads on: no word of it there.
+    @Test func anOlderLogsReporterReadsAsOne() throws {
+        let old = #"{"stuckReporter":{"app":"CrashReportClient","percent":98,"minutes":20}}"#
+        #expect(try JSONDecoder().decode(AlertFacts.self, from: Data(old.utf8)) == .stuckReporter(app: "CrashReportClient", percent: 98, minutes: 20))
+    }
 }

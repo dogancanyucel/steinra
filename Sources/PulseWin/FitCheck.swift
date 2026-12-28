@@ -36,6 +36,8 @@ let sampleCauses: [(String, WinSlowCause)] = [
     ("stuck", .stuck(StuckFinding(key: "stuck:0:0", process: JobKey(pid: 0, started: nil),  // not words: a sample's key
                                   name: StuckWatch.reporters.max { $0.count < $1.count } ?? "",
                                   percent: 98, since: Date().addingTimeInterval(-36 * 3600)))),
+    ("ended", .stuck(StuckFinding(key: "stuck:0:1", process: JobKey(pid: 0, started: nil), name: "UnrealEditor-Win64-DebugGame-Cmd",  // not words: a sample's key, a program's name
+                                  percent: 98, since: Date().addingTimeInterval(-36 * 3600), hasEnded: true))),
 ]
 
 /// Writes one line per cut, "<language> <page> <over pt> <room pt> <kind> <text>" (scripts/windows/fit-report.py
@@ -117,7 +119,7 @@ private func fitGateSample(now: Date, asker: (Int) -> Int32) -> [GateState.Waiti
     let gb: UInt64 = 1 << 30
     let waits: [GateWait?] = [nil, .nearLine(first: "blender-shot-12", gap: 0), .nearLine(first: "blender-shot-12", gap: 3 * gb), .heat(celsius: 101),  // not words: a sample's name
                              .memory(need: 12 * gb, available: 6 * gb, startsAt: 14 * gb),
-                             .memory(need: 12 * gb, available: 6 * gb, startsAt: 14 * gb, promised: true), .gpuBusy(percent: 88), .gpuJobStarting, .pressure(.critical),
+                             .memory(need: 12 * gb, available: 6 * gb, startsAt: 14 * gb, promised: true), .gpuBusy(percent: 88), .gpuJobStarting, .pressure(.critical), .card(need: 7 * gb / 2, free: 19 * gb / 10),
                              .timed(at: now + 86_400), .unread, .gamerMode, .cpuBusy(percent: 97, behind: "blender-shot-12")]  // not words: a sample's name
     return waits.enumerated().map { n, wait in
         var w = GateState.Waiting(id: "fit-\(n)", name: "gnomando-suite", place: n + 1, wait: wait, need: 4 * gb, startsAt: 6 * gb, client: asker(n))  // not words: a sample's name
@@ -256,11 +258,15 @@ func fitCheck(_ file: String) -> Int32 {
             if seen.insert(line).inserted { lines.append(line); languages.insert(language.rawValue) }
         }
     }
-    /// What no text tells: a part past the page's edge, and a button over part of another. A row may hold its own buttons whole; the open rail lies over the
+    /// What no text tells: a part past the page's edge, or its column's, and a button over part of another. A row may hold its own buttons whole; the open rail lies over the
     /// page by design, and a part that scrolls by itself lies only over what scrolls with it.
     func checkParts() {
-        for part in mainDrawn where part.box.x < -0.5 || part.box.right > Double(client.right) + 0.5 {
-            fitCuts?.check(part.name(), width: max(part.box.right, Double(client.right) - part.box.x), room: Double(client.right), .outside)
+        for part in mainDrawn {
+            // By the window's edge alone a button could stand 24 pt past its own column and nobody was told (T333).
+            let column = part.region.flatMap { id in scrollRegions.first { $0.id == id } }?.box
+            let left = column?.x ?? 0, right = column?.right ?? Double(client.right)
+            guard part.box.x < left - 0.5 || part.box.right > right + 0.5 else { continue }
+            fitCuts?.check(part.name(), width: max(part.box.right - left, right - part.box.x), room: right - left, .outside)
         }
         guard !rail.isActive else { return }
         let pressed = mainDrawn.filter { !$0.target.isOnlyRead && $0.box.w > 0 }

@@ -1,5 +1,5 @@
 // The Mac's Settings page on Windows (T60's page; DECISIONS "T51 Settings on Windows"): a column of cards no wider than
-// 640 pt - the look (Graphite or Glass, T324), the language, what the strip's label shows, easing off jobs when memory is red, the sound at a job's end and Steinra's own updates.
+// 640 pt - the look (Graphite or Glass, T324), the language, what the strip's label shows, easing off jobs when memory is red, the sound and the notification at a job's end and Steinra's own updates.
 import PulseCore
 import PulseText
 import PulseWinProbes
@@ -44,6 +44,7 @@ func drawSettings(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     y = drawLabelCard(p, x: pad, y: y, w: w, parts: &parts) + 14
     y = drawConductorSwitch(p, x: pad, y: y, w: w, parts: &parts) + 14
     y = drawJobSoundCard(p, x: pad, y: y, w: w, parts: &parts) + 14
+    y = drawJobMessageCard(p, x: pad, y: y, w: w, parts: &parts) + 14
     y = drawSelfUpdate(p, x: pad, y: y, w: w, parts: &parts)
     return (y + pad, parts)
 }

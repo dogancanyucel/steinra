@@ -97,6 +97,40 @@ import WinSDK
         #expect(DiskFolders.gradleRuns(javas: [["java", "org.jetbrains.kotlin.daemon.KotlinCompileDaemon"]]) == false)
     }
 
+    // MARK: what killed emulators leave
+
+    /// T359 (the Mac's T339): 66 files, 22 GB in two days on the Mac. One that a running emulator holds is its disk.
+    @Test func whatAKilledEmulatorLeavesIsOneRowWithoutTheFilesOfARunningOne() throws {
+        defer { clean() }
+        let root = places.local + "\\Temp\\AndroidEmulator", left = root + "\\TMP1.tmp", mine = root + "\\TMP2.tmp", later = now.addingTimeInterval(40 * 86_400)
+        #expect(DiskFolders.emulatorTemp(places, now: now) == nil, "no such folder")
+        try file(left, bytes: 9_000_000)
+        #expect(DiskFolders.emulatorTemp(places, now: now) == nil, "too little for a row")
+        for f in [left, mine, root + "\\emu-crash.db\\a"] { try file(f, bytes: 11_000_000) }
+        // As an emulator holds its disk: others may read it.
+        let handle = mine.withCString(encodedAs: UTF16.self) { CreateFileW($0, DWORD(GENERIC_READ) | DWORD(GENERIC_WRITE), DWORD(FILE_SHARE_READ), nil, DWORD(OPEN_EXISTING), 0, nil) }
+        try #require(handle != INVALID_HANDLE_VALUE)
+        #expect(DiskFolders.isOpen(mine) && !DiskFolders.isOpen(left) && DiskFolders.isOpen(root + "\\none"), "of one that is not there nobody says it is free")
+        let row = try #require(DiskFolders.emulatorTemp(places, now: now))
+        #expect(row.paths == [left] && row.bytes == 11_000_000 && !row.ticked && row.label == .plain("Android Emulator · %LOCALAPPDATA%\\Temp\\AndroidEmulator"))
+        #expect(try rows(.devCaches).map(\.paths) == [[left]] && rows(.temp).allSatisfy { !$0.paths.contains(root) })
+        let old = try #require(DiskFolders.emulatorTemp(places, now: later))
+        #expect(old.ticked)
+        // One that is opened after the scan stops itself alone.
+        let both = WinDiskItem(category: .devCaches, label: old.label, paths: [left, mine], bytes: 22_000_000, ticked: true, use: old.use)
+        #expect(DiskFolders.moveToRecycleBin([both], places, now: later).first?.partly == true && !fm.fileExists(atPath: left) && fm.fileExists(atPath: mine))
+        CloseHandle(handle)
+        #expect(DiskFolders.emulatorTemp(places, now: later)?.paths == [mine])
+        #expect(TestRecycleBin.items().map(\.original).filter { $0.lowercased().contains(id.lowercased()) } == [left])
+        // The place itself a junction: it leads to something of his.
+        try fm.removeItem(atPath: root)
+        try file(places.home + "\\Mine\\TMP3.tmp", bytes: 12_000_000)
+        try junction(root, to: places.home + "\\Mine")
+        #expect(DiskFolders.emulatorTemp(places, now: later) == nil)
+        let through = WinDiskItem(category: .devCaches, label: old.label, paths: [root + "\\TMP3.tmp"], bytes: 12_000_000, ticked: true, use: old.use)
+        #expect(DiskFolders.moveToRecycleBin([through], places, now: later).first?.problems == [.outsideTheSafeFolders(root + "\\TMP3.tmp")] && fm.fileExists(atPath: places.home + "\\Mine\\TMP3.tmp"))
+    }
+
     // MARK: an emulator's folder
 
     /// His user folder was renamed: `path=` leads nowhere, and the emulator starts from `path.rel=`. Read by the whole path alone it went for good without its `.ini`,

@@ -102,6 +102,7 @@ final class Monitor {
             guard let self, a.kind != .timedJob || !self.alerts.contains(where: { $0.key == a.key }) else { return }
             self.deliver(a)
         }
+        GateKeeper.shared.tellEnd = { [weak self] in self?.notifier.deliverJobEnd($0) }
         SelfUpdater.shared.tell = { [weak self] in self?.notifier.deliverUpdate(title: $0, body: $1) }
         Task {
             let logged = await store.alerts()
@@ -244,7 +245,7 @@ final class Monitor {
         // While it fills up he looks for who writes; full, for what can go.
         case .disk: if case .diskFilling = a.facts { .jobs } else { .disk }
         case .jobTime, .timedJob, .memoryWait: .jobs
-        case .selftest: .report
+        case .selftest, .systemCrash: .report
         // "Why is it slow?" names it with its Quit, behind a confirmation.
         case .stuckReporter: .overview
         }

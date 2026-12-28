@@ -14,10 +14,11 @@ public enum GateWords {
         case .heat(let c): tf(.gateWaitHeat, ["temperature": Format.celsius(c)])
         #endif
         case .memory(let need, let available, let startsAt, let promised):
-            tf(promised == true ? .gateWaitCommitWindows : .gateWaitMemory, ["need": Format.bytes(startsAt ?? need), "free": Format.bytes(available)])
+            tf(promised == true ? .gateWaitCommitWindows : .gateWaitMemory, ["need": Format.bytes(startsAt ?? need), "free": Format.bytes(Gate.toldFree(available, under: startsAt ?? need))])
         case .gpuBusy(let percent, _): tf(.gateWaitGPU, ["percent": Format.percent(percent)])
         case .cpuBusy(let percent, _): tf(.gateWaitCPU, ["percent": Format.percent(percent)])
         case .gpuJobStarting: t(.gateWaitStarting)
+        case .card(let need, let free): tf(.gateWaitCard, ["need": Format.bytes(need), "free": Format.bytes(Gate.toldFree(free, under: need))])
         case .behind(let job): tf(.orderAfter, ["job": job])
         case .unread: t(.pressureUnknown)
         // The place shows on the row; the English reason is in `steinra status` (no new sentence for 97 languages).

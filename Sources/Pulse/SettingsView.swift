@@ -11,6 +11,7 @@ struct SettingsView: View {
     /// T30: the conductor; off, it undoes what it did on its next look (within 5 s).
     @AppStorage(WorkControl.conductorKey) private var conductorOn = true
     @AppStorage(JobSound.key) private var jobSound = JobSound.standard
+    @AppStorage(JobMessage.key) private var jobMessage = JobMessage.standard
     @Environment(Monitor.self) private var monitor
     @Environment(\.pulseTheme) private var look
 
@@ -57,8 +58,26 @@ struct SettingsView: View {
                         }
                         .fixedSize()
                         note(t(.settingsJobSoundNote))
+                        Picker(t(.settingsJobMessage), selection: $jobMessage) {
+                            ForEach(JobMessage.allCases, id: \.self) { Text($0.title).tag($0) }
+                        }
+                        .fixedSize()
+                        .padding(.top, 6)
+                        note(t(.settingsJobMessageNote))
+                        // Chosen while macOS shows none of Steinra's: it would stay silent and look broken.
+                        if jobMessage != .off, monitor.notifier.permission == .denied {
+                            HStack(spacing: 10) {
+                                Label(tf(.notifyOffTitle, ["app": ThisApp.name]), systemImage: "bell.slash").foregroundStyle(Neon.amber)
+                                PillButton(title: t(.commonOpenSettings)) {
+                                    if let url = Notifier.settingsURL { NSWorkspace.shared.open(url) }
+                                }
+                            }
+                        }
                     }
                 }
+                // macOS asks him only once, and only then is there an answer to show.
+                .onChange(of: jobMessage) { if jobMessage != .off { Task { await monitor.notifier.ask() } } }
+                .task { await monitor.notifier.refresh() }
                 // The sound itself, so that he knows it when it comes.
                 .onChange(of: jobSound) {
                     if jobSound != .off { JobBell.ring() }

@@ -45,7 +45,7 @@ version 0.1.8 on; an older copy needs one last download by hand.
 
 ### <img src="docs/images/os-windows.svg" alt="Windows 11" height="22"> Windows 11
 
-Download [Steinra-0.1.10-Setup.exe](https://github.com/dogancanyucel/steinra/releases/download/v0.1.10/Steinra-0.1.10-Setup.exe) and run it.
+Download [Steinra-0.1.11-Setup.exe](https://github.com/dogancanyucel/steinra/releases/download/v0.1.11/Steinra-0.1.11-Setup.exe) and run it.
 It installs for your user only, with no administrator password, and puts the `steinra` command on your PATH. The
 installer is not code-signed yet, so SmartScreen may say "Windows protected your PC": choose More info, then Run anyway.
 
@@ -158,7 +158,8 @@ More: [Stop AI agents and local models from freezing your Mac](docs/stop-agents-
   drivers & apps, on Windows) go online. There is no account, no analytics and no crash reporter.
 - What it records stays on your computer — on the Mac in `~/Library/Application Support/com.dogancanyucel.steinra/`,
   on Windows in your user's application data folder: per-minute history (35 days), alerts, disk scans, weekly
-  reports, and how long each job started with `steinra run` took and, on Windows, the most memory it held.
+  reports, and for each job started with `steinra run` its name and folder, how long it took, how it ended and the most
+  memory it held, on Windows the graphics card's own memory too.
 - To put your jobs on the card of the right Claude Code chat, it reads the small file Claude Code keeps for each running
   chat (its name and whether it works) and the dates of the chats' transcripts, never what was said in them.
 - **Nothing is closed or deleted without your click.** Force quit asks twice. Deleted files go to the Trash (the Recycle Bin on

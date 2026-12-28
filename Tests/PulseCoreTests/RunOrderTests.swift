@@ -181,26 +181,27 @@ import Testing
         #expect(o.entries.map(\.key) == [render, command, newRender] && o.isRunning(newRender) && o.waitReason == nil)
     }
 
-    /// The gate's margin (4 GB on the Mac, 2 on Windows) stays free for the owner's own apps: with less, a waiting job stays paused and says why.
+    /// The gate's margin (4 GB on the Mac, 1 on Windows) stays free for the owner's own apps: with less, a waiting job stays paused and says why.
     @Test func withoutRoomTheRestWaitAndSayWhy() {
         var o = RunOrder()
         o.add(render, name: "a", gpu: false, present: [])
         o.add(command, name: "b", gpu: false, present: [])
-        let short = Gate.margin / Self.gb - 1
-        var s = o.step(living: [render, command], work: [], now: Self.t0, reading: Self.reading(freeGB: short))
+        let short = Gate.margin - Self.gb / 2
+        func free(_ bytes: UInt64) -> GateReading { var r = Self.reading(); r.availableRAM = bytes; return r }
+        var s = o.step(living: [render, command], work: [], now: Self.t0, reading: free(short))
         #expect(s.run == render && s.wait == [command] && s.alsoRun.isEmpty)
-        #expect(o.waitReason == .memory(need: RunOrder.resumeNeed, available: short * Self.gb,
+        #expect(o.waitReason == .memory(need: RunOrder.resumeNeed, available: short,
                                            startsAt: Gate.wanted(need: RunOrder.resumeNeed, totalRAM: nil)))
         // Other numbers, the same order: views of the order are not told (T148).
         let before = o
-        _ = o.step(living: [render, command], work: [], now: Self.t0 + 1, reading: Self.reading(freeGB: short - 1))
+        _ = o.step(living: [render, command], work: [], now: Self.t0 + 1, reading: free(short - Self.gb / 4))
         #expect(o != before && o.withoutReason == before.withoutReason)
         s = o.step(living: [render, command], work: [], now: Self.t0 + 2, reading: Self.reading(pressure: .warning))
         #expect(s.wait == [command] && o.waitReason == .pressure(.warning))
         // No reading at all is not room.
         s = o.step(living: [render, command], work: [], now: Self.t0 + 4, reading: nil)
         #expect(s.wait == [command] && o.waitReason == .unread)
-        s = o.step(living: [render, command], work: [], now: Self.t0 + 6, reading: Self.reading(freeGB: short + 2))
+        s = o.step(living: [render, command], work: [], now: Self.t0 + 6, reading: free(short + Self.gb))
         #expect(s.alsoRun == [command] && s.wait.isEmpty)
     }
 

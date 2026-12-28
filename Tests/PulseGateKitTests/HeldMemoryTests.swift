@@ -33,7 +33,7 @@ import TestSupport
         #expect(PastRuns([run("film", 2), run("film", 14), run("film", 15), run("film", nil)]).memory("film", in: "/p/films") == 14 * Self.gb, "the middle one")
         #expect(PastRuns([run("film-3", 14)]).memory("film-4", in: "/p/films") == 14 * Self.gb, "another number of the same job")
         #expect(PastRuns([run("film-3", 14), run("film-4", 6)]).memory("film-4", in: "/p/films") == 6 * Self.gb, "its own word first")
-        #expect(PastRuns([run("film", 14, at: "/p/other"), run("film", 14, exit: 1), run("film", nil)]).memory("film", in: "/p/films") == nil)
+        #expect(PastRuns([run("film", 14, at: "/p/other"), run("film", nil)]).memory("film", in: "/p/films") == nil)
     }
 
     /// T303 (Cairn's report, 2026-12-25): `emu.sh`, no `--ram`, one run of 19.2 GB behind it, waited for 19.2 GB free and held 2.5.
@@ -91,21 +91,28 @@ import TestSupport
         }
         try ask("aa", "film", 7, child: 7)
         try files.write(grant: GateGrant(id: "aa", grantedAt: Self.t0))
-        try ask("bb", "suite", 6)
-        func look(free: UInt64, spilled: UInt64? = nil, takes: TimeInterval? = 600, came: UInt64? = 7) -> GateState {
+        try ask("bb", "suite", 7)
+        func look(free: UInt64, spilled: UInt64? = nil, takes: TimeInterval? = 600, worked: TimeInterval? = nil, came: UInt64? = 7) -> GateState {
             var reading = GateReading(availableRAM: free * Self.gb, pressure: .normal, gpuBusy: 4, totalRAM: 32 * Self.gb, cpuBusy: 50)
             reading.isSpilling = spilled != nil
-            return GateDesk.look(files: files, reading: reading, now: Self.t0 + 120, paused: [], typical: { $0.name == "film" ? takes : nil }, mostOf: { $0 == 7 ? 2 * Self.gb : nil },
+            return GateDesk.look(files: files, reading: reading, now: Self.t0 + 120, paused: [], runs: { $0.name == "film" ? takes.map { [$0] } ?? [] : [] }, worked: { $0 == 7 ? worked : nil }, mostOf: { $0 == 7 ? 2 * Self.gb : nil },
                                  took: { $0.name == "film" ? came.map { $0 * Self.gb } : nil }, spilled: spilled ?? 0) { _ in true }.state
         }
         let now = Self.t0 + 120, s = look(free: 12), w = try #require(s.waiting.first)
-        #expect(s.running.first?.stillGrows == 5 * Self.gb && w.wait == .memory(need: 6 * Self.gb, available: 7 * Self.gb, startsAt: 6 * Self.gb + Gate.margin))
+        #expect(s.running.first?.stillGrows == 5 * Self.gb && w.wait == .memory(need: 7 * Self.gb, available: 7 * Self.gb, startsAt: 7 * Self.gb + Gate.margin))
         #expect(w.expectedAt == Self.t0 + 600 && w.expectedAfter == "film")
         #expect(files.state()?.waiting.first == w && files.state()?.running.first?.stillGrows == 5 * Self.gb, "the file says it too")
-        #expect(GateText.describe(w, in: s, now: now) == "7.0 GB free, short of its start — waiting for memory; expected to start in about 8 min, once film ends — keep waiting, do not start it a second time")
+        #expect(GateText.describe(w, in: s, now: now) == "7.0 GB free, short of its start — waiting for memory; expected to start within about 8 min, once film ends — keep waiting, do not start it a second time")
         let status = GateText.status(s, running: true, now: now)
-        #expect(status.contains("memory: 12.0 GB free · pressure normal · 5.0 GB of it kept for running jobs that still grow\n") && status.contains("expected to start in about 8 min, once film ends"))
-        #expect(GateText.describe(w, in: s, now: Self.t0 + 700).contains("in about 1 min"), "never none")
+        #expect(status.contains("memory: 12.0 GB free · pressure normal · 5.0 GB of it kept for running jobs that still grow\n") && status.contains("expected to start within about 8 min, once film ends"))
+        #expect(GateText.describe(w, in: s, now: Self.t0 + 700).contains("within about 1 min"), "never none")
+        #expect(look(free: 12, worked: 300).waiting.first?.expectedAt == now + 300, "by what it has worked, as My jobs counts it, not by when it was let run (T347)")
+        // A few megabytes are nothing to tell: "0.0 GB of it kept" stood there for minutes (T353).
+        var little = s
+        little.running[0].stillGrows = 40 << 20
+        #expect(GateText.status(little, running: true, now: now).contains("memory: 12.0 GB free · pressure normal\n"))
+        little.running[0].stillGrows = 60 << 20
+        #expect(GateText.status(little, running: true, now: now).contains(" · 0.1 GB of it kept for running jobs that still grow\n"))
         // Nobody knows how long the film takes.
         let blind = look(free: 12, takes: nil), b = try #require(blind.waiting.first)
         #expect(b.expectedAt == nil && GateText.describe(b, in: blind, now: now).hasSuffix("; no time can be said: nobody knows how long film still takes — keep waiting, do not start it a second time"))
@@ -136,7 +143,10 @@ import TestSupport
     @Test func theMacsKeeperTellsTheGateOfSwapAndOfEarlierRuns() throws {
         let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let keeper = try String(contentsOf: repo.appendingPathComponent("Sources/Pulse/GateKeeper.swift"), encoding: .utf8)
-        #expect(keeper.contains("        reading.isSpilling = s.swap.isSpilling\n") && keeper.contains("GateDesk.look(files: files, reading: read,") && keeper.contains("pressed: order.pressed, spilled: spilled, holds: holds,") && keeper.contains("holds = control.holds(state)\n"))
+        #expect(keeper.contains("        reading.isSpilling = s.swap.isSpilling\n") && keeper.contains("GateDesk.look(files: files, reading: read,") && keeper.contains("pressed: order.pressed, spilled: spilled, holds: holds, outside: { outside },") && keeper.contains("holds = control.holds(state)\n"))
+        #expect(keeper.contains("control.readOlder(than: Self.renderReadMaxAge) ? [] : control.outside(state)\n"), "never by an old list")
+        let control = try String(contentsOf: repo.appendingPathComponent("Sources/Pulse/WorkControl.swift"), encoding: .utf8)
+        #expect(control.contains("let atGate = Set((state?.running ?? []).flatMap { [$0.pid, $0.client].compactMap { $0 } }), table"), "a job is known by its command before its process (T341)")
         #expect(keeper.contains("took: { past.memory($0.name, in: $0.folder) },") && keeper.contains(": j.stillGrows.map { Gate.Loading(need: $0, gpu: false) }"))
         let sampler = try String(contentsOf: repo.appendingPathComponent("Sources/Pulse/Sampler.swift"), encoding: .utf8)
         #expect(sampler.contains("        swap.take(memory?.swapUsed, at: now)\n") && sampler.contains("writer: whoWrites, isClearing: system.isClearing(now: now), swap: swap,"))
@@ -153,6 +163,48 @@ import TestSupport
         #expect(text.contains("\nheld by Steinra: 2\n  bench · pid 7 · stands still since \(GateClock.local(Self.t0)): the owner put it behind film — goes on by itself once that has ended; it does not hang, do not start it a second time\n"))
         #expect(text.contains("\n  build · pid 8 · runs slowed: the owner put another project first") && !GateText.status(state([]), running: true, now: Self.t0).contains("held by"))
         #expect(!GateText.status(s, running: false, now: Self.t0).contains("held by"), "closed, it woke them")
+    }
+
+    /// T340, 2026-12-27 18:52: two emulators had held 13.4 GB in a run with one test red, were let in as the 5 GB asked, and memory ran over beside a build.
+    @Test func aRunThatEndedRedTellsWhatTheJobHolds() {
+        func run(_ gb: UInt64?, _ exit: Int32?, at: TimeInterval) -> JobRun {
+            JobRun(name: "emulators", folder: "/p/cairn", seconds: 1500, exit: exit, ended: Self.t0 + at, memory: gb.map { $0 * Self.gb })
+        }
+        func counts(_ runs: [JobRun], asked: UInt64? = 5) -> UInt64? {
+            PastRuns(runs).counts(GateRequest(id: "a", name: "emulators", folder: "/p/cairn", command: ["true"], needRAM: asked.map { $0 * Self.gb }, gpu: false,
+                                              client: JobKey(pid: 100, started: Self.t0), askedAt: Self.t0, via: "cli")).map { $0 / Self.gb }
+        }
+        #expect(counts([run(13, 1, at: 0)]) == 10, "one run is trusted to twice the ask, red as green")
+        #expect(counts([run(13, 1, at: 0), run(14, nil, at: 9), run(13, 1, at: 20)]) == 13)
+        // One that broke off early held less: it does not bring down what the good ones told.
+        #expect(counts([run(8, 0, at: 0), run(1, 1, at: 9), run(1, 1, at: 20)]) == 8)
+        #expect(counts([run(6, 0, at: 0), run(9, 1, at: 9), run(9, 1, at: 20)]) == 9)
+        #expect(counts([run(nil, 1, at: 0)]) == nil)
+        // Less than the 4 GB of a job that asked for nothing is told by good runs alone.
+        #expect(counts([run(1, 1, at: 0), run(1, 1, at: 9), run(1, 1, at: 20)], asked: nil) == nil && counts([run(1, 0, at: 0), run(1, 0, at: 9), run(1, 0, at: 20)], asked: nil) == 1)
+        let red = PastRuns([run(13, 1, at: 0), run(13, 1, at: 9), run(13, 1, at: 20)])
+        #expect(red.of("emulators", in: "/p/cairn").isEmpty && red.memory("emulators", in: "/p/cairn") == 13 * Self.gb, "no time is told by them")
+    }
+
+    /// T334, 2026-12-27: two emulators held 4 GB beside the line, and the job that lacked 5 was told only that no job here gives it the room.
+    @Test func aJobThatWaitsForMemoryIsToldWhoHoldsItOutsideTheLine() throws {
+        let client = JobKey(pid: 4_100, started: Self.t0)
+        try files.ask(GateRequest(id: "stills", name: "sinew-stills", folder: "/tmp", command: ["true"], needRAM: 10 * Self.gb, gpu: false, client: client, askedAt: Self.t0, via: "cli"))
+        let two = [GateState.Outside(name: "cairn-\nemulator", bytes: 5 * Self.gb / 2, of: "Cairn"), GateState.Outside(name: "ffmpeg", bytes: Self.gb)]
+        var asked = 0
+        func state(free: UInt64, _ outside: [GateState.Outside]) -> GateState {
+            let reading = GateReading(availableRAM: free * Self.gb, pressure: .normal, gpuBusy: 4, totalRAM: 32 * Self.gb)
+            return GateDesk.look(files: files, reading: reading, now: Self.t0, paused: [], outside: { asked += 1; return outside }) { _ in true }.state
+        }
+        let s = state(free: 8, two), row = GateText.describe(try #require(s.waiting.first), in: s, now: Self.t0), line = "cairn- emulator holds 2.5 GB (Cairn), ffmpeg holds 1.0 GB"
+        #expect(files.state()?.outside == two)
+        #expect(row.hasSuffix("no job here gives it the room by ending; outside the line \(line) — keep waiting, do not start it a second time"), "\(row)")
+        #expect(GateText.status(s, running: true, now: Self.t0).contains("\noutside the line: \(line)\n"))
+        let four = GateText.outsideLine((1...4).map { GateState.Outside(name: "j\($0)", bytes: Self.gb) })
+        #expect(four.hasSuffix("j3 holds 1.0 GB and 1 more"))
+        let none = state(free: 8, [])
+        #expect(none.outside == nil && !GateText.status(none, running: true, now: Self.t0).contains("outside the line") && asked == 2)
+        #expect(state(free: 20, two).outside == nil && asked == 2, "it starts: nobody asks")
     }
 
     @Test func whoHoldsAJob() {

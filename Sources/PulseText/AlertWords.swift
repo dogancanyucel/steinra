@@ -23,8 +23,9 @@ extension Alert {
         case .jobTime(let job, _, _): return tf(.alertJobTimeTitle, ["job": job])
         case .leak(let app, _, _, _): return tf(.alertLeakTitle, ["app": appName(app)])
         case .timedJob: return t(.alertTimedJobTitle)
-        case .stuckReporter(let app, _, _): return tf(.alertStuckTitle, ["app": app])
+        case .stuckReporter(let app, _, _, _): return tf(.alertStuckTitle, ["app": app])
         case .memoryWait(let job, _, _, let waited, _): return tf(.alertMemoryWaitTitle, ["job": job, "time": Format.duration(Double(waited))])
+        case .systemCrash(let c): return tf(.alertCrashTitle, ["system": system == .windows ? "Windows" : "macOS", "time": Format.moment(c.at, from: time)])  // not words: the systems' names
         }
     }
 
@@ -56,10 +57,13 @@ extension Alert {
         case .timedJob(let job, let at):
             // The day is named when it is not the day the job was set: "03:00" read on the page next week would mislead.
             text = tf(.alertTimedJobBody, ["job": job, "time": Format.moment(at, from: time)])
-        case .stuckReporter(_, let percent, let minutes):
-            text = StuckWords.body(percent: percent, minutes: minutes)
+        case .stuckReporter(_, let percent, let minutes, let hasEnded):
+            text = StuckWords.body(percent: percent, minutes: minutes, hasEnded: hasEnded == true)
         case .memoryWait(_, let startsAt, let free, _, let promised):
-            text = tf(promised == true ? .alertCommitWaitBodyWindows : .alertMemoryWaitBody, ["need": Format.bytes(startsAt), "free": Format.bytes(free)])
+            text = tf(promised == true ? .alertCommitWaitBodyWindows : .alertMemoryWaitBody, ["need": Format.bytes(startsAt), "free": Format.bytes(Gate.toldFree(free, under: startsAt))])
+        case .systemCrash(let c):
+            // Four names fill a notice; the rest stand in `steinra status`.
+            text = sentencesText([c.driver.map { tf(.alertCrashDriver, ["driver": $0]) }, c.jobs.isEmpty ? nil : tf(.alertCrashJobs, ["jobs": Format.list(Array(c.jobs.prefix(4)))])].compactMap { $0 })
         }
         return kind == .selftest ? tf(.alertTestBody, ["body": text]) : text
     }

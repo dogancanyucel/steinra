@@ -150,9 +150,13 @@ import WinSDK
         let url = files.requestsDir.appendingPathComponent("bad.json")
         try Data("{".utf8).write(to: url)
         #expect(files.requests().isEmpty)
-        let began = Date()
-        for _ in 0..<4 { #expect(files.requests().isEmpty) }
-        #expect(Date().timeIntervalSince(began) < 0.5, "four looks waited 1 s for it")
+        // The quickest look, not their sum: a look that waits takes `stateWait` each time, however busy the machine is.
+        let quickest = (0..<10).map { _ in
+            let began = Date()
+            #expect(files.requests().isEmpty)
+            return Date().timeIntervalSince(began)
+        }.min() ?? .infinity
+        #expect(quickest < GateFiles.stateWait, "each look waited for it again")
         try FileManager.default.removeItem(at: url)
         try files.ask(request("bad", client: 1, at: 0))
         try FileManager.default.setAttributes([.modificationDate: Date() + 5], ofItemAtPath: url.path)
@@ -206,7 +210,7 @@ import WinSDK
     }
 
     /// T133: the look begins the first's approach, publishes the held row's reason, and the job starts at the look
-    /// that is handed the approach after `Gate.nearLineHold`.
+    /// that is handed the approach a minute later, for no job runs that holds what the first lacks (T332).
     @Test func aJobNearTheFirstsLineIsHeldUntilTheHoldEnds() throws {
         var head = request("head", client: 101, at: 0)
         head.needRAM = 20 * Self.gb
@@ -218,9 +222,9 @@ import WinSDK
                                                        pressure: .normal, gpuBusy: 4)
         var look = GateDesk.look(files: files, reading: nearReading, now: Self.t0 + 60, paused: []) { _ in true }
         #expect(look.granted.isEmpty)
-        #expect(look.nearLine == Gate.NearLine(first: "head", since: Self.t0 + 60))
+        #expect(look.nearLine == Gate.NearLine(first: "head", since: Self.t0 + 60, alone: Self.t0 + 60))
         #expect(look.state.waiting.first { $0.id == "small" }?.wait == .nearLine(first: "job-head", gap: gap * Self.gb))
-        look = GateDesk.look(files: files, reading: nearReading, now: Self.t0 + 60 + Gate.nearLineHold, paused: [],
+        look = GateDesk.look(files: files, reading: nearReading, now: Self.t0 + 60 + Gate.roomComesBack, paused: [],
                              nearLine: look.nearLine) { _ in true }
         #expect(look.granted == ["small"])
     }
@@ -463,24 +467,24 @@ import WinSDK
     /// its compiler could not go on. It waits for both, a job still loading counts against both, and `steinra status` prints both.
     @Test func aJobWaitsWhileWindowsCannotPromiseItsMemory() throws {
         try files.ask(request("build", client: 101, at: 0))
-        let need = try #require(files.request("build")).need, starts = Gate.wanted(need: need, totalRAM: nil, idle: false)
+        let need = try #require(files.request("build")).need, starts = Gate.wanted(need: need, totalRAM: nil, idle: false), promised = need + Gate.promiseMargin
         func look(promise: UInt64?, at: TimeInterval) -> GateDesk.Look {
             GateDesk.look(files: files, reading: GateReading(availableRAM: starts + Self.gb, pressure: .normal, gpuBusy: 90, commitFree: promise), now: Self.t0 + at, paused: []) { _ in true }
         }
-        let short = look(promise: starts - 1, at: 2)
-        #expect(short.granted.isEmpty && short.state.waiting.first?.wait == .memory(need: need, available: starts - 1, startsAt: starts, promised: true))
+        let short = look(promise: promised - 1, at: 2)
+        #expect(short.granted.isEmpty && short.state.waiting.first?.wait == .memory(need: need, available: promised - 1, startsAt: promised, promised: true))
         // T223, J7: that amount is not free memory, on the job's own line either.
-        let line = "starts at " + GateText.gb(starts) + " left to commit \u{2014} " + GateText.gb(starts - 1) + " left to commit, short of its start"
+        let line = "starts at " + GateText.gb(promised) + " left to commit \u{2014} " + GateText.gb(promised - (1 << 30) / 10) + " left to commit, short of its start"
         #expect(GateText.status(short.state, running: true, now: Self.t0).contains(line), "\(GateText.status(short.state, running: true, now: Self.t0))")
-        let said = GateText.gb(starts + Self.gb) + " free, " + GateText.gb(starts - 1) + " left to commit"
-        #expect(files.state()?.commitFree == starts - 1 && GateText.status(short.state, running: true, now: Self.t0).contains("memory: " + said + " \u{B7} pressure normal"))
-        #expect(look(promise: starts, at: 4).granted == ["build"], "both are there")
+        let said = GateText.gb(starts + Self.gb) + " free, " + GateText.gb(promised - 1) + " left to commit"
+        #expect(files.state()?.commitFree == promised - 1 && GateText.status(short.state, running: true, now: Self.t0).contains("memory: " + said + " \u{B7} pressure normal"))
+        #expect(look(promise: promised, at: 4).granted == ["build"], "both are there")
         let loading = [Gate.Loading(need: Self.gb, gpu: false)]
         func room(_ promise: UInt64?) -> GateWait? { Gate.room(need: need, gpu: false, reading: GateReading(availableRAM: 90 * Self.gb, pressure: .normal, gpuBusy: nil, commitFree: promise), loading: loading) }
-        #expect(room(starts) != nil && room(starts + Self.gb) == nil && room(nil) == nil, "the Mac has no such limit")
+        #expect(room(promised) != nil && room(promised + Self.gb) == nil && room(nil) == nil, "the Mac has no such limit")
         // Free memory is the smaller one: said as before, and no word of the other in the file an older `steinra` reads.
         let free = Gate.room(need: need, gpu: false, reading: GateReading(availableRAM: starts - 1, pressure: .normal, gpuBusy: nil, commitFree: starts + Self.gb), loading: [])
-        #expect(free == .memory(need: need, available: starts - 1, startsAt: starts) && GateText.describe(free).hasPrefix(GateText.gb(starts - 1) + " free, short of its start"))
+        #expect(free == .memory(need: need, available: starts - 1, startsAt: starts) && GateText.describe(free).hasPrefix(GateText.gb(starts - (1 << 30) / 10) + " free, short of its start"))
         #expect(!String(decoding: try JSONEncoder().encode(free), as: UTF8.self).contains("promised"))
         // A state written before the field: nothing is said of it.
         let old = GateState(time: Self.t0, availableRAM: 8 << 30, pressure: .normal, gpuBusy: 12, waiting: [], running: [])

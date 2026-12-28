@@ -102,6 +102,8 @@ public enum WinCrashes {
     /// The XPath query for both events. The reader asks oldest first (no reverse flag), so a report's later 1001 - its
     /// archived folder after its queued one - is the one `reportFolders` keeps.
     public static let query = "*[System[(EventID=1000 or EventID=1001)]]"  // not words: Event Log XPath
+    /// Windows' word of its own crash, as it starts again (`SystemCrash`), a day back at the most.
+    public static let systemQuery = "*[System[Provider[@Name='Microsoft-Windows-WER-SystemErrorReporting'] and (EventID=1001 or EventID=1019) and TimeCreated[timediff(@SystemTime) <= 86400000]]]"  // not words: Event Log XPath
 
     // MARK: - Inside
 

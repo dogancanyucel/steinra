@@ -290,6 +290,13 @@ public enum StartupItems {
     /// A file that is there.
     static func isFile(_ path: String) -> Bool { exists(path) && !isFolder(path) }
 
+    /// A file whose bytes are only in the cloud (OneDrive's online-only ones, a program on a Desktop it keeps among them): opened, Windows downloads the whole of it, so neither its
+    /// words nor its icon are read (T333).
+    static func isOnlyInTheCloud(_ path: String) -> Bool {
+        let attributes = withWide(path) { GetFileAttributesW($0) }
+        return attributes != INVALID_FILE_ATTRIBUTES && attributes & (WholeDriveWalk.cloudOnly | WholeDriveWalk.recallOnOpen) != 0
+    }
+
     /// False only when there is surely no program at the path: nothing is there (`look`), or a folder is.
     static func mayBeProgram(_ path: String) -> Bool { look(path) != false && !isFolder(path) }
 
@@ -338,6 +345,7 @@ public enum StartupItems {
 
     /// One string of a file's version resource in its first language: FileDescription, CompanyName.
     static func versionText(_ path: String, _ field: String) -> String? {
+        guard !isOnlyInTheCloud(path) else { return nil }
         var ignored: DWORD = 0
         let size = withWide(path) { GetFileVersionInfoSizeW($0, &ignored) }
         guard size > 0 else { return nil }

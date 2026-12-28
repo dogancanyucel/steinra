@@ -219,7 +219,7 @@ public struct RunOrder: Sendable, Equatable {
     /// Owner: "if I do nothing for 10 seconds, let it join the order by itself".
     public static let joinDelay: TimeInterval = 10
     /// What a paused job is counted as needing to go on: nothing more than it holds — a paused process keeps its
-    /// memory, which the reading already counts as used. The gate's margin (4 GB) stays free for the owner's own apps
+    /// memory, which the reading already counts as used. The gate's margin (`Gate.margin`) stays free for the owner's own apps
     /// ("esnek kullanma"); a job that then grows is caught by memory pressure (`step`).
     public static let resumeNeed: UInt64 = 0
 

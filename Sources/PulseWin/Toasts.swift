@@ -27,13 +27,13 @@ func claimAppID() {
     _ = withWide(WinToast.appID) { unsafeBitCast(set, to: SetID.self)($0) }
 }
 
-/// Shows a toast; a click on it opens `page`. Called on the window's thread.
-func showToast(title: String, body: String, page: RailPage) {
-    showToast(title: title, body: body, launch: WinToast.launch(page))
+/// Shows a toast; a click on it opens `page`. Called on the window's thread. - isSilent: news that asks nothing of him at once.
+func showToast(title: String, body: String, page: RailPage, isSilent: Bool = false) {
+    showToast(title: title, body: body, launch: WinToast.launch(page), isSilent: isSilent)
 }
 
-func showToast(title: String, body: String, launch: String) {
-    lastToastResult = Toasts.show(xml: WinToast.xml(title: title, body: body, language: Language.current.rawValue, launch: launch))
+func showToast(title: String, body: String, launch: String, isSilent: Bool = false) {
+    lastToastResult = Toasts.show(xml: WinToast.xml(title: title, body: body, language: Language.current.rawValue, launch: launch, isSilent: isSilent))
     // A toast Windows refused is not shown anywhere else; the alert itself stays on Weekly report. Said to the debugger
     // output, as the store's failures are (StoreLog), with Windows' code.
     if lastToastResult < 0 {

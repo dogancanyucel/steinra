@@ -57,9 +57,9 @@ func drawFillingBand(_ p: Painter, _ words: FillingWords, x: Double, y: Double, 
     let bodyH = wrappedHeight(p.context, words.body, p.f(12, FW_NORMAL), width: room * p.k) / p.k
     let h = 12 + titleH + 4 + bodyH + 14, b = p.box(x, y, w, h)
     if p.isVisible(b) {
-        p.card(b)
-        p.canvas.fillRounded(b, radius: min(Graphite.corner * p.k, b.h / 2), Ink.red, alpha: 0.10)
-        p.canvas.strokeRounded(b, radius: min(Graphite.corner * p.k, b.h / 2), Ink.red, alpha: 0.45, lineWidth: 1 * p.k)
+        p.card(b, corner: Graphite.row)
+        p.canvas.fillRounded(b, radius: min(Graphite.row * p.k, b.h / 2), Ink.red, alpha: 0.10)
+        p.canvas.strokeRounded(b, radius: min(Graphite.row * p.k, b.h / 2), Ink.red, alpha: 0.45, lineWidth: 1 * p.k)
         drawText(p.context, "\u{E7BA}", p.f(14, FW_NORMAL, Face.icons), p.box(x + 12, y + 12, 24, titleH), DT_CENTER | DT_VCENTER, Ink.red)
         p.wrapped(words.title, x: left, y: y + 12, w: room, 13, FW_SEMIBOLD, Ink.white)
         p.wrapped(words.body, x: left, y: y + 12 + titleH + 4, w: room, 12, FW_NORMAL, Graphite.dim)

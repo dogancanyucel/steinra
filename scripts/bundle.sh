@@ -7,6 +7,7 @@
 #            notarization rejects a signature without a timestamp
 set -euo pipefail
 cd "$(dirname "$0")/.."
+trap 'python3 -I "$PWD/scripts/swift-leftovers.py" || true' EXIT  # whatever its end
 # The identity is settled before the build, so a missing certificate stops the run in a second, not after a minute.
 TIMESTAMP="--timestamp=none"   # local builds: no round trip to Apple's timestamp server
 case "${1:-}" in

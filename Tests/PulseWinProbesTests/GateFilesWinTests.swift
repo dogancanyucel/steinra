@@ -172,8 +172,13 @@ import WinSDK
 
     @Test func aMissingStateIsNoSteinraAtOnce() {
         let files = GateFiles(root: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("steinra-none-" + UUID().uuidString))
-        let started = Date()
-        #expect(files.state() == nil)
-        #expect(Date().timeIntervalSince(started) < 0.05, "no wait for a file Steinra never wrote")
+        // The quickest of ten reads: one that waits takes `stateWait` each time, one that does not is late only when the laptop is busy
+        // (84 ms against a limit of 50 stopped a release's suite, 2026-12-28).
+        let quickest = (0..<10).map { _ in
+            let started = Date()
+            #expect(files.state() == nil)
+            return Date().timeIntervalSince(started)
+        }.min() ?? .infinity
+        #expect(quickest < GateFiles.stateWait, "no wait for a file Steinra never wrote")
     }
 }

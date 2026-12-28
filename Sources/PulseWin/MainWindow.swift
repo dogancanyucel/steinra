@@ -119,12 +119,12 @@ enum MainTarget: Equatable {
         switch self {
         case .page, .link, .version, .optimize, .batterySettings, .windowsSettings, .card, .group, .message, .toggleSmall, .diskScan, .diskRow, .diskDeepScan, .diskShowInUse, .diskShowFiles,
              .diskUninstallApp, .diskPane, .driveMeasure, .loginRefresh, .loginRow, .healthRefresh, .healthRow, .healthAction, .jobRow, .jobOrder, .orderEntry, .updatePage, .gateRow, .gateOrder,
-             .unProgram, .unPiece, .unBack, .unLookNow, .goneOpen, .goneBack, .goneScan, .goneRow, .goneShow, .searchField, .bgRefresh, .bgFilter, .bgRow, .bgTickAll, .updCheck,
+             .unProgram, .unPiece, .unLookNow, .goneOpen, .goneScan, .goneRow, .goneShow, .searchField, .bgRefresh, .bgFilter, .bgRow, .bgTickAll, .updCheck,
              .updRow, .updAppRow, .updMakerRow, .histRange, .histSpan, .crashesRefresh, .crashRow, .crashShow, .crashReport, .reportRefresh, .reportShowFile,
              .reportNotifySettings, .reportShowEarlier, .reportAllAlerts, .languageMenu, .languageChoice, .labelChip, .text, .row, .pagedRow: true
         case .whySlowAction, .force, .compressionOn, .compressionKeep, .diskClean, .diskAddFolder, .diskRemoveFromList, .loginOff, .loginOn, .loginQuit, .jobPause, .jobStop, .jobForce, .jobAdd, .jobLeave, .jobPlace,
-             .orderUp, .orderDown, .orderOut, .orderResumeAll, .conductorSwitch, .jobSound, .windowLook, .newVersionSwitch, .updateLook, .updateInstall, .gateCancel, .firstChoice, .firstOff,
-             .unUninstall, .unMove, .unRowUninstall, .goneMove, .bgAction, .bgQuit, .bgDisableTicked, .updInstall, .updAppInstall, .updAppQuit, .updMakerAct, .reportSave,
+             .orderUp, .orderDown, .orderOut, .orderResumeAll, .conductorSwitch, .jobSound, .jobMessage, .windowLook, .newVersionSwitch, .updateLook, .updateInstall, .gateCancel, .firstChoice, .firstOff,
+             .unUninstall, .unMove, .goneMove, .bgAction, .bgQuit, .bgDisableTicked, .updInstall, .updAppInstall, .updAppQuit, .updMakerAct, .reportSave,
              .reportIdea, .laptopMode, .laptopGPU, .laptopScreen, .laptopKeyboard, .chargeDown, .chargeUp, .dimmingDown, .dimmingUp, .lightingEffect, .lightingColour,
              .lightingSpeed, .lightingColour2, .lightState, .visualMode, .visualTemperature, .visualGamut, .quit, .suggestedQuit, .pagedQuit, .gameMode, .gameModeOff, .gameGPUFix: false
         }
@@ -162,12 +162,10 @@ enum MainTarget: Equatable {
     case gateRow(Int), gateCancel(Int), gateOrder(Int)
     /// My jobs' "Put first" buttons by the place each keeps (`drawnOffers`), and the band's Turn off (T218, T229).
     case firstChoice(Int), firstOff
-    case unProgram(Int), unPiece(Int), unBack, unUninstall, unLookNow, unMove
-    /// Uninstall apps' row buttons, by the row's place among the programs shown.
-    case unRowUninstall(Int)
-    /// Leftovers of removed programs (T96): the list card's Show leftovers, the view's back, Scan again and Move, and
-    /// its group rows and their Show in File Explorer by their place among the groups shown.
-    case goneOpen, goneBack, goneScan, goneMove, goneRow(Int), goneShow(Int)
+    case unProgram(Int), unPiece(Int), unUninstall, unLookNow, unMove
+    /// Leftovers of removed programs (T96): the row above the programs that shows them, Scan again and Move, and
+    /// their group rows and Show in File Explorer by their place among the groups shown.
+    case goneOpen, goneScan, goneMove, goneRow(Int), goneShow(Int)
     /// Uninstall apps' search box, Windows' own text box: its control id lives in this table with every other one.
     case searchField
     /// Background items' Refresh, its three filter pills, its rows (a click ticks a tickable one) and their Stop /
@@ -190,6 +188,8 @@ enum MainTarget: Equatable {
     case languageMenu, languageChoice(Int), labelChip(Int)
     /// Settings' choice of the sound at a job's end, by its place in `JobSound.allCases`.
     case jobSound(Int)
+    /// The same of the jobs whose end is told, by its place in `JobMessage.allCases`.
+    case jobMessage(Int)
     case windowLook(Int)
     /// Laptop's mode, GPU, refresh rate and keyboard light cards by their place in `LaptopMode.allCases` /
     /// `LaptopGPU.allCases` / `LaptopScreen.allCases` / `LaptopKeyboard.allCases`, the charge limit's lower and raise, and
@@ -272,18 +272,15 @@ enum MainTarget: Equatable {
         case .gateOrder(let index): MainIDBand.gateRow.id(index, 2)
         case .firstChoice(let index): MainIDBand.firstChoice.id(index)
         case .firstOff: 524
-        case .unBack: 350
         case .unUninstall: 351
         case .unLookNow: 352
         case .unMove: 353
         case .unProgram(let index): MainIDBand.unProgram.id(index)
-        case .unRowUninstall(let index): MainIDBand.unRowUninstall.id(index)
         case .unPiece(let index): MainIDBand.unPiece.id(index)
         // Every control id is in this one switch, the search box's too: an id two parts share sends one's clicks to
         // the other (T96: Show leftovers first took 354, the search box's, and its click went to the box).
         case .searchField: 354
         case .goneOpen: 520
-        case .goneBack: 521
         case .goneScan: 522
         case .goneMove: 523
         case .goneRow(let index): MainIDBand.goneRow.id(index)
@@ -318,6 +315,7 @@ enum MainTarget: Equatable {
         case .reportAllAlerts: 385
         case .reportIdea(let index): MainIDBand.reportIdea.id(index)
         case .jobSound(let index): 346 + Int32(index)
+        case .jobMessage(let index): 355 + Int32(index)
         case .languageMenu: 390
         case .windowLook(let index): 391 + Int32(index)
         case .labelChip(let index): 395 + Int32(index)
@@ -513,18 +511,19 @@ struct Painter {
         return CaptionFit.choose(tracked: tracked, plain: plain, room: room * k)
     }
 
-    /// The Mac's count tiles in a row `w` points wide from `x` (`TileRow`): value, caption and colour each; returns the
-    /// row's height, which grows when a caption wraps.
+    /// The Mac's count tiles (`StatTile`) in a row `w` points wide from `x` (`TileRow`): value, caption and colour each, the colour on the dot before the caption; returns the row's height, which
+    /// grows when a caption wraps.
     func tiles(_ tiles: [(String, String, UInt32)], x: Double, y: Double, w: Double, parts: inout [Drawn]) -> Double {
-        let row = TileRow(count: tiles.count, width: w)
+        let row = TileRow(count: tiles.count, width: w), edge = TileRow.edge
         let height = row.height(captions: tiles.map { eyebrowHeight($0.1, room: row.captionRoom) })
         for (index, tile) in tiles.enumerated() {
             let left = x + Double(index) * (row.tileWidth + TileRow.gap)
-            let b = box(left, y, row.tileWidth, height)
-            card(b)
+            let b = box(left, y, row.tileWidth, height), dot = box(left + edge, y + edge + (14 - TileRow.dot) / 2, TileRow.dot, TileRow.dot)
+            card(b, corner: Graphite.tile)
+            canvas.dot(cx: dot.x + dot.w / 2, cy: dot.y + dot.h / 2, radius: dot.w / 2, tile.2)
+            eyebrow(tile.1, x: left + edge + TileRow.dot + 6, y: y + edge, room: row.captionRoom)
             // Down to 11 pt: four digits before a long unit ("1,000 megabytes" in Georgian) lost their end at 0.7 of 22 (2026-12-22).
-            fitted(tile.0, box(left + 14, y + 12, row.tileWidth - 28, 28), 22, FW_BOLD, tile.2, smallest: 11)
-            eyebrow(tile.1, x: left + 14, y: y + TileRow.captionTop, room: row.captionRoom)
+            fitted(tile.0, box(left + edge, y + height - edge - TileRow.value, row.tileWidth - 2 * edge, TileRow.value), 24, FW_BOLD, Ink.white, smallest: 11)
             parts.append(Drawn(box: b, target: .card(index)) { labelledText(tile.1, tile.0) })
         }
         return height
@@ -750,7 +749,8 @@ func paintMain(_ window: HWND) {
     let railEdge = Int32((rail.width * k).rounded())
     var placed: Set<Int32> = []
     // A row past its id band has no button (MainIDBand.none): its id would be another part's (T202).
-    for part in drawn where part.target.id < MainIDBand.none {
+    // The search field has Windows' own text box in its place, not a button.
+    for part in drawn where part.target.id < MainIDBand.none && part.target.id != searchFieldID {
         // A part scrolled out of view keeps its button, moved off the window: Tab and a screen reader still reach
         // it, and its focus scrolls it into view (WM_COMMAND below). It never stays under the title band, where an
         // invisible button would catch a click meant for dragging the window; one cut by the bottom edge is cut too.
@@ -782,12 +782,13 @@ func paintMain(_ window: HWND) {
     // Tab and a screen reader follow the buttons' order among the window's children, which is the order they were made:
     // a part that came later (Open at login's rows after its worker read, Overview's battery button) went after
     // everything drawn below it. Put back in drawn order, only when that order changed.
+    // The search field is made first, or it had no place in its first order and stood after everything.
+    placeSearchField(window, showing: currentPage == .uninstall)
     let order = drawn.map(\.target.id)
     if order != mainTabOrder, let buttons = reachable[window] {
-        WindowOrder.arrange(order.compactMap { buttons[$0]?.button })
+        WindowOrder.arrange(order.compactMap { $0 == searchFieldID ? searchField : buttons[$0]?.button })
         mainTabOrder = order
     }
-    placeSearchField(window, showing: currentPage == .uninstall && uninstallChosen == nil && !goneOpen)
 }
 
 /// The drawn order the main window's buttons were last arranged in.
@@ -903,13 +904,14 @@ func readOnArrival(_ page: RailPage) {
     if page == .login { startLoginRead() }
     if page == .health { startHealthRead() }
     if page == .freeUp { lookAtCompression(); pagedAskedAt = nil }
-    if page == .uninstall && uninstallChosen == nil { if goneOpen { startGoneScan() } else { startUninstallRead() } }
+    if page == .uninstall { startUninstallRead(); if goneOpen { startGoneScan() } }
     if page == .background { startBackgroundRead() }
     if page == .history { startGroupHistoryRead() }
     if page == .report { reportShowsAllAlerts = false; startReportRead() }
     // Opening the page is seeing it: the rail's dot goes once this read lands (the Mac's CrashesView).
     if page == .crashes { startCrashRead(thenSeen: true) }
     if page == .laptop { lookAtLaptop() }
+    if page == .settings { readNotificationSetting() }
 }
 
 func activateMain(_ target: MainTarget) {
@@ -979,14 +981,11 @@ func activateMain(_ target: MainTarget) {
     case .updateInstall: installUpdateNow()
     case .updatePage: openAddress(ThisApp.releases)
     case .unProgram(let index): chooseDrawnProgram(index)
-    case .unRowUninstall(let index): uninstallDrawnProgram(index)
     case .unPiece(let index): togglePiece(index)
-    case .unBack: backToPrograms()
     case .unUninstall: uninstallChosenProgram()
     case .unLookNow: lookForLeftoversNow()
     case .unMove: moveTickedPieces()
     case .goneOpen: openGone()
-    case .goneBack: closeGone()
     case .goneScan: startGoneScan()
     case .goneMove: moveTickedGone()
     case .goneRow(let index): toggleGone(index)
@@ -1019,6 +1018,7 @@ func activateMain(_ target: MainTarget) {
     case .languageChoice(let index): pickLanguage(index)
     case .labelChip(let index): toggleLabelItem(LabelItem.allCases[index])
     case .jobSound(let index): pickJobSound(index)
+    case .jobMessage(let index): pickJobMessage(index)
     case .windowLook(let index): pickWindowLook(index)
     case .laptopMode(let index): pickLaptopMode(LaptopMode.allCases[index])
     case .laptopGPU(let index): pickLaptopGPU(LaptopGPU.allCases[index])
@@ -1260,7 +1260,7 @@ let mainProcedure: WNDPROC = { window, message, wParam, lParam in
         return DefWindowProcW(window, message, wParam, lParam)
     case UINT(WM_ACTIVATE):
         // Back in front, perhaps from Windows Settings where the user just switched Steinra's notifications.
-        if wParam & 0xFFFF != WPARAM(WA_INACTIVE), currentPage == .report { readNotificationSetting() }
+        if wParam & 0xFFFF != WPARAM(WA_INACTIVE), asksForNotifications(currentPage) { readNotificationSetting() }
         return DefWindowProcW(window, message, wParam, lParam)
     case UINT(WM_TIMER):
         if wParam == railTimer { watchRail(window) } else { refreshMain() }
@@ -1296,6 +1296,7 @@ let mainProcedure: WNDPROC = { window, message, wParam, lParam in
         takeGroupHistory()
         return 0
     case crashWorkMessage:
+        takeSystemCrash()
         takeCrashNews()
         return 0
     case reportWorkMessage:

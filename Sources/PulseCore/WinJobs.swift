@@ -177,6 +177,13 @@ public struct WinJobs {
 
     public var living: Set<JobKey> { table.living }
 
+    /// The jobs on the list that have ended and only hang on their way out (`WinProcess.hasEnded`): one whose child works on is not over. The order goes on to the next and the bell
+    /// rings, as if Windows had let go of them (T341).
+    public var over: Set<JobKey> {
+        let ended = Set(processes.filter(\.hasEnded).map { JobKey(pid: $0.pid, started: $0.started) })
+        return ended.isEmpty ? [] : ended.subtracting(work.filter { !$0.hasEnded }.map(\.key))
+    }
+
     /// Whether something here waits on a reading, so that Steinra may not close for an update now.
     /// A paused job counts (W3, T192 scan): only a reading sees its root end and wakes what it left suspended.
     /// So does one just given back: what it started since the last read is still slow (T205).
@@ -238,7 +245,7 @@ public struct WinJobs {
         let paused = Set(work.map(\.key).filter { conductor.levels[$0] != .paused && isPaused($0) })
         // What a Claude Code session started: its command that joined by itself is not held (`RunOrder.letRun`, T313).
         let sessionJobs = Set(self.work.filter { $0.session != nil }.map(\.key))
-        let step = order.step(living: living, work: work, now: now, reading: reading, others: gateLoading, paused: paused,
+        let step = order.step(living: living.subtracting(over), work: work, now: now, reading: reading, others: gateLoading, paused: paused,
                               gamerMode: gamerMode || reading?.gamerMode == true, stuck: gateOrder?.stuck(gateStuck) ?? [], agents: sessionJobs)
         for key in step.ended { release(key) }
         // A job the conductor paused for red stays paused until calm: the order's room rule is not the one to wake it.
@@ -295,6 +302,15 @@ public struct WinJobs {
                 GateState.Hold(name: atGate[key.pid] ?? names[key] ?? "a job", pid: key.pid, isPaused: stands, why: $0, since: heldAt[key], behind: behind)  // not words: for the agents
             }
         }.sorted { ($0.since ?? .distantFuture, $0.pid) < ($1.since ?? .distantFuture, $1.pid) }
+    }
+
+    /// What holds memory and never asked at the gate, for a job that waits for some (T338, the Mac's `WorkControl.outside`): an emulator, a build or a render started beside the line. A job of the
+    /// gate's is known by its job object too, for Git Bash leaves programs without a parent, and the script around one by its `steinra run`. render-run's jobs have their programs' own rows here.
+    public func outside() -> [GateState.Outside] {
+        let running = gate?.running ?? []
+        return GateState.Outside.list(work: work, renders: [], atGate: Set(running.compactMap(\.pid) + running.compactMap(\.client))) { pid in
+            Set(WinWork.tree(of: pid, in: table.index)).union(gateMembers[pid] ?? [])
+        }
     }
 
     /// An agent gives up on a job that says nothing for half an hour (bg-guard's limit); its row says so ten minutes before, as on the Mac.

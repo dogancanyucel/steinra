@@ -116,32 +116,82 @@ func driveRowNote(_ l: WinDriveLine) -> String? {
     }
 }
 
-/// The Disk pane's part under the drive's card: the intro and Measure whole drive, the walk's status, or its sections.
-/// Returns where it ends.
+extension WinDriveGroup {
+    /// Its colour in the bar, its legend and before its heading, the Mac's for the same kind of folder.
+    var colour: UInt32 {
+        switch self {
+        case .windows: 0x8E_8E93
+        case .programs: Graphite.accent
+        case .home: 0x0A_84FF
+        case .appData: 0xBF_5AF2
+        case .rootFolders: 0xFF_9F0A
+        case .otherAccounts: Ink.green
+        case .systemFiles: 0xFF_375F
+        }
+    }
+}
+
+/// What the drive's bar shows: used and free, and once it is measured each section's share in its own colour.
+private func driveParts(_ v: SSDVolume) -> [BarPart] {
+    let free = BarPart(title: t(.ssdFreeLegend), bytes: v.free, colour: Graphite.line)
+    guard driveMeasured != nil, !driveSections.isEmpty else { return [BarPart(title: "", bytes: v.used, colour: Graphite.accent), free] }
+    return driveSections.map { BarPart(title: $0.group.title, bytes: $0.bytes, colour: $0.group.colour) } + [free]
+}
+
+/// The drive's card, the Mac's: how much of it is used, the bar of what uses it with its legend, and Measure with what it found or what it does. Returns its height.
+private func drawDriveCard(_ p: Painter, x: Double, y: Double, w: Double, parts: inout [Drawn]) -> Double {
+    let left = x + 16, room = w - 32, title = t(.cardDisk)
+    let volume = readings.diskTotal.flatMap { total in readings.diskFree.map { SSDVolume(capacity: total, free: $0, dataUsed: 0, swapUsed: 0, purgeable: nil) } }
+    let bar = volume.map(driveParts) ?? [], usage = volume.map { SSDWords.usage($0) } ?? t(.diskSizeUnknown)
+    let button = driveMeasured == nil ? t(.ssdMeasureWindows) : t(.ssdMeasureAgain), buttonW = driveMeasuring ? 0 : p.width(button, 12, FW_SEMIBOLD) + 28 + 10
+    let facts = driveMeasuring ? t(.ssdMeasuringWindows) : driveMeasured.map { factLine([labelledText(t(.ssdFiles), numberText($0.files)), tf(.ssdMeasuredIn, ["time": Format.duration($0.seconds)])]) }
+    let intro = driveMeasured == nil && !driveMeasuring ? t(.ssdIntroWindows) : nil
+    // Beside the button while at least 140 pt remain there, else under it.
+    let beside = room - buttonW >= 140, factsX = beside ? left + buttonW : left, factsRoom = beside ? room - buttonW : room
+    func tall(_ words: String?, _ width: Double) -> Double { words.map { wrappedHeight(p.context, $0, p.f(11, FW_NORMAL), width: width * p.k) / p.k } ?? 0 }
+    let titleH = p.eyebrowHeight(title, room: room), usageH = p.fittedHeight(usage, w: room, h: 28, 20, FW_BOLD), legendH = bar.isEmpty ? 0 : drawPartsLegend(p, bar, x: left, y: 0, w: room, draw: false)
+    let factsH = tall(facts, factsRoom), introH = tall(intro, room)
+    let pressH = driveMeasuring ? factsH : beside ? max(28, factsH) : 28 + (facts == nil ? 0 : 6 + factsH)
+    let h = 16 + titleH + 8 + usageH + (bar.isEmpty ? 0 : 10 + 10 + 8 + legendH) + 12 + pressH + (intro == nil ? 0 : 10 + introH) + 16
+    p.card(p.box(x, y, w, h))
+    var at = y + 16
+    p.eyebrow(title, x: left, y: at, room: room)
+    at += titleH + 8
+    p.fittedOrWrapped(usage, x: left, y: at, w: room, h: 28, 20, FW_BOLD, Ink.white)
+    at += usageH
+    if !bar.isEmpty {
+        drawPartsBar(p, bar, x: left, y: at + 10, w: room)
+        at += 10 + 10 + 8
+        at += drawPartsLegend(p, bar, x: left, y: at, w: room)
+    }
+    let spoken = [labelledText(title, usage)] + bar.filter { !$0.title.isEmpty }.map { $0.title + " " + Format.diskBytes($0.bytes) }
+    parts.append(Drawn(box: p.box(x, y, w, at - y), target: .message, region: diskDetailRegion) { spoken.joined(separator: ", ") })
+    at += 12
+    if !driveMeasuring {
+        let pill = p.pill(button, x: left, y: at, kind: driveMeasured == nil ? .prominent : .plain, draw: p.isVisible(p.box(x, at, w, 28)))
+        parts.append(Drawn(box: pill, target: .driveMeasure, region: diskDetailRegion) { button })
+    }
+    if let facts {
+        let top = driveMeasuring ? at : beside ? at + max(0, (28 - factsH) / 2) : at + 34
+        p.wrapped(facts, x: factsX, y: top, w: factsRoom, 11, FW_NORMAL, driveMeasuring ? Graphite.accent : Graphite.dim)
+        parts.append(Drawn(box: p.box(factsX, top, factsRoom, factsH), target: .message, region: diskDetailRegion) { facts })
+    }
+    if let intro {
+        p.wrapped(intro, x: left, y: at + pressH + 10, w: room, 11, FW_NORMAL, Graphite.dim)
+        parts.append(Drawn(box: p.box(left, at + pressH + 10, room, introH), target: .message, region: diskDetailRegion) { intro })
+    }
+    return h
+}
+
+/// The Disk pane, the Mac's Whole SSD: the drive's card, and once it is measured its sections. Returns where it ends.
 func drawDriveSections(_ p: Painter, x: Double, y top: Double, w: Double, parts: inout [Drawn]) -> Double {
-    var y = top
-    let button = driveMeasured == nil ? t(.ssdMeasureWindows) : t(.ssdMeasureAgain)
-    let buttonWidth = p.width(button, 12, FW_SEMIBOLD) + 28
-    let line: String = driveMeasuring ? t(.ssdMeasuringWindows)
-        : driveMeasured.map { labelledText(t(.ssdFiles), numberText($0.files)) + " \u{00B7} " + tf(.ssdMeasuredIn, ["time": Format.duration($0.seconds)]) }
-        ?? t(.ssdIntroWindows)
-    let textW = w - 8 - buttonWidth - 12
-    let lineTop = y
-    let h = max(28, p.wrapped(line, x: x + 4, y: y, w: textW, 12, FW_NORMAL, driveMeasuring ? Graphite.accent : Graphite.dim))
-    parts.append(Drawn(box: p.box(x, lineTop, textW, h), target: .message, region: diskDetailRegion) { line })
-    let pill = p.pill(button, x: x + w, y: y, fromRight: true, kind: driveMeasured == nil && !driveMeasuring ? .prominent : .plain,
-                      draw: p.isVisible(p.box(x, y, w, 28)))
-    parts.append(Drawn(box: pill, target: .driveMeasure, region: diskDetailRegion) { button })
-    y += h + 14
+    var y = top + drawDriveCard(p, x: x, y: top, w: w, parts: &parts) + 14
     guard !driveMeasuring else { return y }
     for section in driveSections {
         // A section holding a row that is a floor is one too.
-        let size = (section.lines.contains { $0.partly } ? "\u{2265} " : "") + Format.diskBytes(section.bytes)
-        let headTop = y
-        let titleHeight = p.eyebrow(section.group.title, x: x + 4, y: y, room: w - 8 - p.width(size, 12, FW_SEMIBOLD) - 12)
-        p.text(size, p.box(x, y - 2, w - 4, 18), 12, FW_SEMIBOLD, Graphite.accent, DT_RIGHT | DT_VCENTER)
-        y += max(titleHeight, 16) + 4
-        let note = section.group.note
+        let size = (section.lines.contains { $0.partly } ? "\u{2265} " : "") + Format.diskBytes(section.bytes), note = section.group.note
+        let headTop = y + 6
+        y = headTop + drawListHeading(p, section.group.title, total: size, dot: section.group.colour, x: x, y: headTop, w: w) + 4
         y += p.wrapped(note, x: x + 4, y: y, w: w - 8, 11, FW_NORMAL, Graphite.dim, shrinks: true) + 8
         parts.append(Drawn(box: p.box(x, headTop, w, y - headTop), target: .message, region: diskDetailRegion) {
             labelledText(section.group.title, size) + ". " + note
@@ -169,10 +219,10 @@ func drawDriveRows(_ p: Painter, _ lines: [WinDriveLine], x: Double, y top: Doub
             if n > 0 { p.canvas.fillRounded(p.box(x + 14, y, w - 28, 1), radius: 0, Graphite.line, alpha: 1) }
             // A folder's or file's own name, possibly long: cut in its middle (`pathText`), never the words of a part.
             switch l.row {
-            case .system, .otherHome, .otherAppData, .otherRoot: p.fitted(title, p.box(x + 14, y + 10, textW, 20), 13, FW_SEMIBOLD, Ink.white)
-            default: p.pathText(title, p.box(x + 14, y + 10, textW, 20), 13, FW_SEMIBOLD, Ink.white)
+            case .system, .otherHome, .otherAppData, .otherRoot: p.fitted(title, p.box(x + 14, y + 10, textW, 20), 12, FW_NORMAL, Ink.white)
+            default: p.pathText(title, p.box(x + 14, y + 10, textW, 20), 12, FW_NORMAL, Ink.white)
             }
-            p.text((l.partly ? "\u{2265} " : "") + size, p.box(x + w - 14 - 120, y + 10, 120, 20), 12, FW_SEMIBOLD, Graphite.accent,
+            p.text((l.partly ? "\u{2265} " : "") + size, p.box(x + w - 14 - 120, y + 10, 120, 20), 11, FW_SEMIBOLD, Graphite.dim,
                    DT_RIGHT | DT_VCENTER)
             if !under.isEmpty {
                 drawWrapped(p.context, under, p.f(noteSize(p, under, textW), FW_NORMAL), p.box(x + 14, y + 32, textW, h - 40), l.partly ? Ink.amber : Graphite.dim,

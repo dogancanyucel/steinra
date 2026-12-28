@@ -25,7 +25,7 @@ public struct LongJob: Sendable, Equatable, Identifiable {
     public var agent: String?
 
     public enum NoEstimate: Sendable, Equatable {
-        /// Under three earlier runs of its name that ended well.
+        /// No earlier run of its name ended well, or it has worked longer than the one or two that did.
         case fewRuns
         case pastTypical(seconds: Double), noFrameCount, allFramesWritten, noFrameYet, paused
     }

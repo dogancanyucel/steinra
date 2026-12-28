@@ -14,6 +14,11 @@ import WinSDK
 /// Where the chosen program stands.
 enum UninstallStage { case before, running, after, moving }
 
+/// An uninstaller runs or something moves: the page stays with it, so meanwhile no other row is picked, and the rows are pale, as the Mac's list is.
+var uninstallHolds: Bool { uninstallStage == .running || uninstallStage == .moving || goneMoving }
+/// Whether the card offers Uninstall…: before it has run, and again when it ended with the program still installed - he closed it, or it failed.
+var uninstallAsks: Bool { uninstallStage == .before || uninstallStage == .after && uninstallStillThere }
+
 /// The page's state; touched only on the window's thread. Workers hand their results over through `uninstallInbox`.
 nonisolated(unsafe) var uninstallPrograms: [WinInstalled]?
 nonisolated(unsafe) var uninstallStore: [WinInstalled]?
@@ -23,11 +28,15 @@ nonisolated(unsafe) var uninstallPortable: [WinInstalled]?
 nonisolated(unsafe) var uninstallSearch = ""
 nonisolated(unsafe) var uninstallStoreRefusal: Refusal?
 nonisolated(unsafe) var uninstallReading = false
+/// The list was asked for while it was being read: what was removed meanwhile may be on it, so it is read once more.
+nonisolated(unsafe) var uninstallReadAgain = false
 nonisolated(unsafe) var uninstallChosen: WinInstalled?
 nonisolated(unsafe) var uninstallPieces: [WinFoundPiece]?
 /// The chosen program's pieces as last read, while `uninstallPieces` is being read again (`WinUninstallRules.ticks`).
 nonisolated(unsafe) var uninstallPiecesBefore: [WinFoundPiece] = []
 nonisolated(unsafe) var uninstallStage = UninstallStage.before
+/// After its uninstaller the picked program is installed all the same, by Windows' list as the last look at its pieces read it.
+nonisolated(unsafe) var uninstallStillThere = false
 nonisolated(unsafe) var uninstallRunning: InstalledApps.Running?
 /// Ticked pieces by id; a piece seen before keeps the owner's tick when the page looks again (the Mac's rule).
 nonisolated(unsafe) var uninstallTicked: Set<String> = []
@@ -45,11 +54,12 @@ enum UninstallNews: @unchecked Sendable {
     case desktop([WinInstalled])
     case store(Result<[WinInstalled], Refusal>)
     case portable([WinInstalled])
-    case pieces(String, generation: Int, [WinFoundPiece])
+    case pieces(String, generation: Int, [WinFoundPiece], isInstalled: Bool)
     case started(String, Result<InstalledApps.Running, Refusal>)
     case ended(String)
     case storeRemoved(String, Refusal?)
     case moved(String, moved: Int, [InstalledApps.Failure])
+    case pictures([(String, ProgramPicture?)])
 }
 
 final class UninstallInbox: @unchecked Sendable {
@@ -70,8 +80,10 @@ var uninstallPlaces: WinPlaces? { InstalledApps.places() }
 func uninstallAll() -> [WinInstalled] { (uninstallPrograms ?? []) + (uninstallStore ?? []) + (uninstallPortable ?? []) }
 
 /// Reads the list again on every visit, as the Mac's page does; a program installed meanwhile shows.
-func startUninstallRead() {
-    guard !uninstallReading, let mainWindow, let places = uninstallPlaces else { return }
+/// - changed: something was just removed, so a list that is being read now does not do.
+func startUninstallRead(changed: Bool = false) {
+    guard !uninstallReading else { uninstallReadAgain = uninstallReadAgain || changed; return }
+    guard let mainWindow, let places = uninstallPlaces else { return }
     uninstallReading = true
     InvalidateRect(mainWindow, nil, false)
     let window = UInt(bitPattern: mainWindow)
@@ -90,7 +102,9 @@ func startPiecesRead() {
     uninstallPiecesGeneration += 1
     let all = uninstallAll(), window = UInt(bitPattern: mainWindow), generation = uninstallPiecesGeneration
     Thread {
-        uninstallInbox.post(.pieces(entry.id, generation: generation, InstalledApps.pieces(entry, all: all, places: places)), to: window)
+        let now = InstalledApps.registered()
+        uninstallInbox.post(.pieces(entry.id, generation: generation, InstalledApps.pieces(entry, all: all, places: places, now: now),
+                                    isInstalled: InstalledApps.isBack(entry, shownInstalled: false, now: now)), to: window)
     }.start()
 }
 
@@ -101,6 +115,7 @@ func takeUninstallNews() {
             uninstallPrograms = list.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         case .portable(let list):
             uninstallReading = false
+            if uninstallReadAgain { uninstallReadAgain = false; startUninstallRead() }
             uninstallPortable = list.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         case .store(let result):
             switch result {
@@ -109,9 +124,11 @@ func takeUninstallNews() {
                 uninstallStoreRefusal = nil
             case .failure(let why): uninstallStore = []; uninstallStoreRefusal = why
             }
-        case .pieces(let id, let generation, let found):
+        case .pictures(let read): takePictures(read)
+        case .pieces(let id, let generation, let found, let isInstalled):
             guard id == uninstallChosen?.id, generation == uninstallPiecesGeneration else { continue }
             uninstallPieces = found
+            uninstallStillThere = isInstalled
             (uninstallTicked, uninstallSeen) = WinUninstallRules.ticks(
                 found: found, uninstalled: uninstallStage == .after || uninstallStage == .moving,
                 ticked: uninstallTicked, seen: uninstallSeen, before: uninstallPiecesBefore)
@@ -127,67 +144,55 @@ func takeUninstallNews() {
                 }
                 // An uninstaller that is gone leaves only its pieces: offer them, as after an uninstall.
                 if why == .systemCode(Int(ERROR_FILE_NOT_FOUND)) || why == .systemCode(Int(ERROR_PATH_NOT_FOUND)) {
-                    uninstallStage = .after
+                    (uninstallStage, uninstallStillThere) = (.after, false)
                     startPiecesRead()
                 }
             }
         case .ended(let id):
             guard id == uninstallChosen?.id else { continue }
             uninstallRunning = nil
-            uninstallStage = .after
+            (uninstallStage, uninstallStillThere) = (.after, false)
             startPiecesRead()
-            startUninstallRead()
+            startUninstallRead(changed: true)
         case .storeRemoved(let id, let why):
             guard id == uninstallChosen?.id, let name = uninstallChosen?.name else { continue }
             if let why {
                 uninstallStage = .before
                 uninstallMessage = tf(.unStoreFailedWindows, ["program": name, "reason": why.text])
             } else {
-                uninstallStage = .after
+                (uninstallStage, uninstallStillThere) = (.after, false)
                 startPiecesRead()
-                startUninstallRead()
+                startUninstallRead(changed: true)
             }
         case .moved(let id, let moved, let failures):
             guard id == uninstallChosen?.id, let name = uninstallChosen?.name else { continue }
             uninstallStage = .after
             uninstallMessage = WinUninstallWords.result(program: name, moved: moved, failures: failures.map { ($0.piece, $0.why) })
             startPiecesRead()
-            startUninstallRead()
+            startUninstallRead(changed: true)
         }
     }
     if let mainWindow { InvalidateRect(mainWindow, nil, false) }
 }
 
 func chooseDrawnProgram(_ index: Int) {
-    guard index < drawnPrograms.count, uninstallChosen == nil else { return }
+    guard index < drawnPrograms.count, !uninstallHolds else { return }
+    guard goneOpen || uninstallChosen?.id != drawnPrograms[index].id else { return }
+    goneOpen = false
+    goneMessage = nil
     uninstallChosen = drawnPrograms[index]
     uninstallStage = .before
     uninstallMessage = nil
     uninstallTicked = []
     uninstallSeen = []
     uninstallPiecesBefore = []
-    scrollY = 0
+    regionScroll[uninstallDetailRegion] = 0
     startPiecesRead()
     if let mainWindow { InvalidateRect(mainWindow, nil, false) }
 }
 
-/// A row's own Uninstall…: the program's page opens and its uninstall is asked for at once.
-func uninstallDrawnProgram(_ index: Int) {
-    chooseDrawnProgram(index)
-    uninstallChosenProgram()
-}
-
-func backToPrograms() {
-    guard uninstallStage != .running, uninstallStage != .moving else { return }
-    uninstallChosen = nil
-    uninstallPieces = nil
-    uninstallMessage = nil
-    scrollY = 0
-    if let mainWindow { InvalidateRect(mainWindow, nil, false) }
-}
-
 func uninstallChosenProgram() {
-    guard let entry = uninstallChosen, uninstallStage == .before, WinUninstallRules.canUninstall(entry),
+    guard let entry = uninstallChosen, uninstallAsks, WinUninstallRules.canUninstall(entry),
           let mainWindow, let places = uninstallPlaces else { return }
     let body = entry.isStore ? tf(.unConfirmStoreBodyWindows, ["program": entry.name])
         : entry.isPortable ? tf(.unPortableBodyWindows, ["app": ThisApp.name])
@@ -195,7 +200,7 @@ func uninstallChosenProgram() {
     guard confirm(title: tf(.unConfirmTitleWindows, ["program": entry.name]), body: body, action: t(.unUninstallActionWindows)) else { return }
     // A portable program has nothing to run (T85): its pieces are offered at once, as after an uninstaller.
     if entry.isPortable {
-        uninstallStage = .after
+        (uninstallStage, uninstallStillThere) = (.after, false)
         uninstallMessage = nil
         startPiecesRead()
         InvalidateRect(mainWindow, nil, false)
@@ -285,147 +290,208 @@ func moveTickedPieces() {
 
 // MARK: - The page
 
+/// The page's two columns, the Mac's (T333; owner, 2026-12-27): the programs at the left, what is picked there at the right, each scrolling by itself as on Clean up disk.
+let uninstallSideRegion = 3, uninstallDetailRegion = 4
+
 func drawUninstall(_ p: Painter, width: Double) -> (Double, [Drawn]) {
-    if goneOpen && uninstallChosen == nil { return drawGone(p, width: width) }
-    return uninstallChosen == nil ? drawProgramList(p, width: width) : drawChosenProgram(p, width: width)
-}
-
-/// A one-line status card; returns its height.
-func statusCard(_ p: Painter, _ text: String, x: Double, y: Double, w: Double, busy: Bool) -> Double {
-    let textW = w - 28
-    let h = max(44, wrappedHeight(p.context, text, p.f(12, FW_NORMAL), width: textW * p.k) / p.k + 24)
-    p.card(p.box(x, y, w, h))
-    drawWrapped(p.context, text, p.f(12, FW_NORMAL), p.box(x + 14, y, textW, h), busy ? Graphite.accent : Ink.white)
-    return h
-}
-
-func drawProgramList(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     var parts: [Drawn] = []
     let pad = 24.0, inner = width - 2 * pad
     var y = pad
     p.pageTitle(RailPage.uninstall.title, p.box(pad, y, inner, 34))
     y += 38
     y += p.wrapped(tf(.unSubtitleWindows, ["app": ThisApp.name]), x: pad, y: y, w: inner, 12, FW_NORMAL, Graphite.dim) + 18
-    y += drawGoneCard(p, x: pad, y: y, w: inner, parts: &parts) + 18
+    let c = UninstallColumns(pad: pad, inner: inner, top: y, view: pageViewHeight(p))
 
-    // The Mac's SearchField: a capsule drawn here, Windows' own text box inside it (SearchField.swift).
-    let fieldH = 34.0, fieldW = min(inner, 360.0)
-    let field = p.box(pad, y, fieldW, fieldH)
-    if p.isVisible(field) {
-        p.canvas.fillRounded(field, radius: Graphite.control * p.k, searchFieldFill, alpha: 1)
-        p.canvas.strokeRounded(field, radius: Graphite.control * p.k, Ink.white, alpha: 0.18, lineWidth: 1 * p.k)
-        drawText(p.context, "\u{E721}", p.f(13, FW_NORMAL, Face.icons), p.box(pad + 8, y, 24, fieldH),
-                 DT_CENTER | DT_VCENTER, Graphite.dim)  // not words: Segoe Fluent's magnifier
+    /// What `draw` lays out from `top` on, scrolled by itself between `top` and `bottom`; returns its parts, marked with what scrolls them.
+    func column(_ id: Int, x: Double, w: Double, top: Double, bottom: Double, takesKeys: Bool = false, _ draw: (Painter) -> (Double, [Drawn])) -> [Drawn] {
+        let offset = regionScroll[id] ?? 0, (end, drawn) = p.clipped(top: top, bottom: bottom, scrolled: offset, draw)
+        // `draw` says where it ended on the page and a region is asked how tall it is: by the end itself a column scrolled past its last row by all that stands above it.
+        let content = end - top
+        scrollRegions.append(ScrollRegion(id: id, box: p.box(x, top, w, bottom - top), content: content, takesKeys: takesKeys))
+        // One that grew shorter while scrolled is scrolled back, and painted once more at its new place.
+        if regionOffset(id, content: content, view: bottom - top) != offset, let mainWindow { InvalidateRect(mainWindow, nil, false) }
+        return drawn.map { var part = $0; part.region = id; return part }
     }
-    // Hidden while any of it is under the title band: a text box there would take clicks meant for dragging.
-    let fieldBox = p.box(pad + 36, y + 8, fieldW - 36 - 16, fieldH - 16)
+
+    p.card(p.box(c.listX, c.top, c.listWidth, c.bottom - c.top))
+    let x = c.listX + 10, w = c.listWidth - 20
+    y = c.top + 10
+    y += drawGoneRow(p, x: x, y: y, w: w, parts: &parts) + 8
+    y += drawProgramSearch(p, x: x, y: y, w: w, parts: &parts) + 8
+    let listTop = y, above = parts.count
+    parts += column(uninstallSideRegion, x: c.listX, w: c.listWidth, top: listTop, bottom: c.bottom - 8) { drawProgramList($0, x: x, y: listTop, w: w) }
+    let detail = column(uninstallDetailRegion, x: c.detailX, w: c.detailWidth, top: c.top, bottom: c.bottom, takesKeys: true) { dp in
+        goneOpen ? drawGone(dp, x: c.detailX, y: c.top, w: c.detailWidth)
+            : uninstallChosen != nil ? drawChosenProgram(dp, x: c.detailX, y: c.top, w: c.detailWidth)
+            : drawNothingPicked(dp, x: c.detailX, y: c.top, w: c.detailWidth, h: c.bottom - c.top)
+    }
+    // The leftovers' row is the first part; the list's follow `above` in the order they were drawn.
+    parts = UninstallColumns.order(parts, detail: detail, picked: goneOpen ? 0 : parts.indices.dropFirst(above).first { index in
+        if case .unProgram(let row) = parts[index].target { return drawnPrograms[row].id == uninstallChosen?.id }
+        return false
+    })
+    askForPictures()
+    return (c.bottom + pad, parts)
+}
+
+/// The right column before anything is picked, the Mac's.
+private func drawNothingPicked(_ p: Painter, x: Double, y: Double, w: Double, h: Double) -> (Double, [Drawn]) {
+    let title = t(.unPickApp), body = t(.unPickAppBody)
+    _ = drawInvitation(p, sign: "\u{E74D}", title: title, body: body, x: x, y: y, w: w, height: h)  // not words: Segoe Fluent's bin
+    return (y + h, [Drawn(box: p.box(x, y, w, h), target: .message) { title + ". " + body }])
+}
+
+/// A one-line status card; returns its height.
+func statusCard(_ p: Painter, _ text: String, x: Double, y: Double, w: Double, busy: Bool) -> Double {
+    let textW = w - 28
+    let h = max(44, wrappedHeight(p.context, text, p.f(12, FW_NORMAL), width: textW * p.k) / p.k + 24)
+    p.card(p.box(x, y, w, h), corner: Graphite.note)
+    drawWrapped(p.context, text, p.f(12, FW_NORMAL), p.box(x + 14, y, textW, h), busy ? Graphite.accent : Ink.white)
+    return h
+}
+
+/// The Mac's SearchField in the list's card: a capsule drawn here, Windows' own text box inside it (SearchField.swift). Returns its height.
+private func drawProgramSearch(_ p: Painter, x: Double, y: Double, w: Double, parts: inout [Drawn]) -> Double {
+    let h = 30.0, field = p.box(x, y, w, h)
+    p.canvas.fillRounded(field, radius: Graphite.control * p.k, searchFieldFill, alpha: 1)
+    p.canvas.strokeRounded(field, radius: Graphite.control * p.k, Ink.white, alpha: 0.18, lineWidth: 1 * p.k)
+    drawText(p.context, "\u{E721}", p.f(13, FW_NORMAL, Face.icons), p.box(x + 6, y, 24, h), DT_CENTER | DT_VCENTER, Graphite.dim)  // not words: Segoe Fluent's magnifier
+    let fieldBox = p.box(x + 34, y + 6, w - 34 - 10, h - 12)
+    // Hidden while any of it is under the title band (a low window whose page scrolls): a text box there would take clicks meant for dragging.
     searchFieldPlace = field.y >= titleBand * p.k ? fieldBox.rect : nil
+    // Windows' own text box says what it is; the part only keeps its place in the order Tab goes.
+    parts.append(Drawn(box: field, target: .searchField) { t(.unSearchApps) })
     // Windows draws the box's own grey words, so the text check holds them against its room here.
     if fitCuts != nil { fitCuts?.check(t(.unSearchApps), width: textWidth(p.context, t(.unSearchApps), p.f(13, FW_NORMAL)), room: fieldBox.w - 8 * p.k, .cut) }
-    y += fieldH + 18
+    return h
+}
 
-    var drawn: [WinInstalled] = []
-    var shown = 0
+/// A row of the left card on the accent's wash while it is picked.
+func drawSideRow(_ p: Painter, _ b: Box, isPicked: Bool) {
+    if isPicked { p.canvas.fillRounded(b, radius: Graphite.control * p.k, Graphite.accent, alpha: 0.16) }
+}
+
+func drawProgramList(_ p: Painter, x: Double, y top: Double, w: Double) -> (Double, [Drawn]) {
+    var parts: [Drawn] = [], drawn: [WinInstalled] = [], y = top + 4
+    let holds = uninstallHolds
 
     func section(_ title: String, _ list: [WinInstalled]?, refusal: Refusal?) {
-        y += p.eyebrow(title, x: pad, y: y, room: inner) + 10
+        let shown = list?.filter { WinUninstallRules.matches($0, search: uninstallSearch) }
+        // A heading over nothing says nothing: a kind this PC has none of, or one the search finds none of.
+        if refusal == nil, shown?.isEmpty == true { return }
+        y += p.eyebrow(title, x: x + 4, y: y, room: w - 8) + 6
         if let refusal {
-            let text = tf(.unStoreUnreadWindows, ["reason": refusal.text])
-            let top = y
-            y += p.wrapped(text, x: pad, y: y, w: inner, 12, FW_SEMIBOLD, Ink.amber) + 14
-            parts.append(Drawn(box: p.box(pad, top, inner, y - top), target: .message) { text })
+            let text = tf(.unStoreUnreadWindows, ["reason": refusal.text]), top = y
+            y += p.wrapped(text, x: x + 4, y: y, w: w - 8, 12, FW_SEMIBOLD, Ink.amber) + 12
+            parts.append(Drawn(box: p.box(x, top, w, y - top), target: .message) { text })
             return
         }
-        guard let list else {
-            y += p.state(t(.unReadingWindows), x: pad, y: y, w: inner) + 14
+        guard let shown else {
+            y += p.state(t(.unReadingWindows), x: x + 4, y: y, w: w - 8) + 12
             return
         }
-        let matching = list.filter { WinUninstallRules.matches($0, search: uninstallSearch) }
-        shown += matching.count
-        for entry in matching {
-            let h = 50.0, row = drawn.count
+        for entry in shown {
+            let h = 34.0, row = drawn.count, b = p.box(x, y, w, h), locked = !WinUninstallRules.canUninstall(entry), picked = !goneOpen && uninstallChosen?.id == entry.id
             drawn.append(entry)
-            let b = p.box(pad, y, inner, h)
-            let locked = !WinUninstallRules.canUninstall(entry)
-            let size = entry.estimatedBytes.map { Format.diskBytes($0) }
-            let detail = factLine([entry.publisher, entry.version])
             if p.isVisible(b) {
-                p.card(b)
-                var right = pad + inner - 14
-                if locked {
-                    right = chip(p, t(.unLockedWindows), right: right, y: y + 14, Graphite.dim, draw: true) - 8
-                } else {
-                    right = p.pill(t(.unUninstall), x: right, y: y + 11, fromRight: true, kind: .filledDestructive).x / p.k - p.originX - 10
-                }
-                if let size {
-                    p.text(size, p.box(right - 110, y, 110, h), 12, FW_SEMIBOLD, Graphite.accent, DT_RIGHT | DT_VCENTER)
-                    right -= 118
-                }
-                p.text(entry.name, p.box(pad + 14, y + 8, right - pad - 14, 20), 13, FW_SEMIBOLD, locked ? Graphite.dim : Ink.white, mayCut: true)
-                p.text(detail, p.box(pad + 14, y + 28, right - pad - 14, 16), 11, FW_NORMAL, Graphite.dim, mayCut: true)
-            }
-            let said = [entry.name, detail.isEmpty ? nil : detail, size, locked ? t(.unLockedWindows) : nil]
-                .compactMap { $0 }.joined(separator: ", ")
-            parts.append(Drawn(box: b, target: .unProgram(row)) { said })
-            if !locked {
-                // Each row's own Uninstall… (owner 2026-11-29: the button was hard to find): the same step as the
-                // program page's, which then shows its progress and leftovers.
-                let pill = p.pill(t(.unUninstall), x: pad + inner - 14, y: y + 11, fromRight: true, kind: .filledDestructive, draw: false)
-                parts.append(Drawn(box: pill, target: .unRowUninstall(row)) { t(.unUninstall) + ", " + entry.name })
-            }
-            y += h + 8
+                drawSideRow(p, b, isPicked: picked)
+                drawProgramPicture(p, entry, x: x + 8, y: y + (h - 24) / 2, side: 24, sign: 16, isPale: locked || holds)
+                p.text(entry.name, p.box(x + 42, y, w - 42 - (locked ? 28 : 8), h), 13, picked ? FW_SEMIBOLD : FW_NORMAL, locked || holds ? Graphite.dim : Ink.white, mayCut: true)
+                if locked { drawText(p.context, "\u{E72E}", p.f(10, FW_NORMAL, Face.icons), p.box(x + w - 26, y, 18, h), DT_CENTER | DT_VCENTER, Graphite.dim) }  // not words: Segoe Fluent's lock
+            } else { expectProgramPicture(p, entry, side: 24) }
+            let said = [entry.name, locked ? t(.unLockedWindows) : nil].compactMap { $0 }.joined(separator: ", ")
+            parts.append(Drawn(box: b, target: .unProgram(row)) { picked ? tf(.diskRowSelected, ["item": said]) : said })
+            y += h + 2
         }
-        y += 14
+        y += 12
     }
     section(t(.unSectionProgramsWindows), uninstallPrograms, refusal: nil)
     section(t(.unSectionStoreWindows), uninstallStore, refusal: uninstallStoreRefusal)
-    // Only when there is one: most PCs have none, and an empty heading says nothing.
-    if uninstallPortable?.isEmpty != true { section(t(.unSectionPortableWindows), uninstallPortable, refusal: nil) }
-    if shown == 0, !uninstallSearch.trimmingCharacters(in: .whitespaces).isEmpty, uninstallPrograms != nil {
-        let none = t(.bgNothingMatches), h = p.state(none, x: pad, y: y, w: inner)
-        parts.append(Drawn(box: p.box(pad, y, inner, h), target: .message) { none })
-        y += h + 14
+    section(t(.unSectionPortableWindows), uninstallPortable, refusal: nil)
+    if drawn.isEmpty, !uninstallSearch.trimmingCharacters(in: .whitespaces).isEmpty, uninstallPrograms != nil {
+        let none = t(.bgNothingMatches), h = p.state(none, x: x + 4, y: y, w: w - 8)
+        parts.append(Drawn(box: p.box(x, y, w, h), target: .message) { none })
+        y += h + 12
     }
     drawnPrograms = drawn
-    return (y + pad, parts)
+    return (y, parts)
 }
 
-func drawChosenProgram(_ p: Painter, width: Double) -> (Double, [Drawn]) {
-    guard let entry = uninstallChosen else { return (0, []) }
-    var parts: [Drawn] = []
-    let pad = 24.0, inner = width - 2 * pad
-    var y = pad
-    let busy = uninstallStage == .running || uninstallStage == .moving
-    let backTitle = "\u{2039} " + t(.unBackWindows)  // not words: an arrow before the catalog's words
-    let back = p.pill(backTitle, x: pad, y: y, kind: .plain)
-    parts.append(Drawn(box: back, target: .unBack) { t(.unBackWindows) })
-    y += 28 + 16
-    let headTop = y
-    p.text(entry.name, p.box(pad, y, inner, 30), 22, FW_BOLD, Ink.white, mayCut: true)
-    y += 32
-    let detail = factLine([entry.publisher, entry.version])
-    if !detail.isEmpty { p.text(detail, p.box(pad, y, inner, 16), 11, FW_NORMAL, Graphite.dim, mayCut: true); y += 20 }
-    let head = detail.isEmpty ? entry.name : entry.name + ", " + detail
-    parts.append(Drawn(box: p.box(pad, headTop, inner, y - headTop), target: .message) { head })
-    y += 10
+/// How a card's name, a program's of any length or the leftovers' title, stands in `w` points of it: 20 pt, smaller down to 14 while it takes more than two lines, then on as many lines as it needs, as the Mac's.
+/// `isCut`: a word of it alone is wider than that at 14, and GDI breaks none (a Store app without a name of its own is one long word): one line, its end cut.
+func nameFit(_ p: Painter, _ name: String, w: Double) -> (size: Int32, height: Double, isCut: Bool) {
+    func taken(_ size: Int32) -> (w: Double, h: Double) { wrappedSize(p.context, name, p.f(size, FW_BOLD), width: w * p.k) }
+    // A line is 1.33 of its size high, so three are 4 and two are 2.7.
+    let size = FontFit.size(20, smallest: 14) { taken($0).w <= w * p.k && taken($0).h <= Double($0) * 3 * p.k }
+    let isCut = taken(size).w > w * p.k
+    return (size, isCut ? Double(size) * 1.4 : taken(size).h / p.k, isCut)
+}
 
+/// A button on the card over the right column. - isDrawn: false while it may not be pressed; its room stays.
+struct HeadButton {
+    let words: String, spoken: String, kind: Painter.PillKind, target: MainTarget
+    var isDrawn = true
+}
+
+/// The card over the right column, the Mac's: a picture, the name, what is known of it, how much is ticked, and the buttons at its right end; under the words where those would be squeezed, and
+/// one under the other where even that line is too short (Malayalam's two ran 19 pt past the column in the narrowest window). Returns its height.
+/// - tag: a chip in place of the buttons. - buttons: the rightmost first. - picture: drawn from the corner given, `headPicture` wide.
+func drawHeadCard(_ p: Painter, x: Double, y: Double, w: Double, name: String, facts: String = "", counts: String? = nil, tag: String? = nil, buttons: [HeadButton],
+                  parts: inout [Drawn], picture: (Double, Double) -> Void) -> Double {
+    // 16 around, 14 from the picture to the words: the Mac's.
+    let left = x + 16 + headPicture + 14, tagW = tag.map { p.width($0, 11, FW_SEMIBOLD) + 18 + 12 } ?? 0
+    let controls = RowControls(widths: buttons.map { p.width($0.words, 12, FW_SEMIBOLD) + 28 }, left: left, end: x + w - 16, minimum: buttons.isEmpty ? 0 : 200)
+    let textW = controls.textRight - left - tagW, title = nameFit(p, name, w: textW)
+    let factsH = facts.isEmpty ? 0 : wrappedHeight(p.context, facts, p.f(11, FW_NORMAL), width: textW * p.k) / p.k + 4
+    let countsH = counts.map { wrappedHeight(p.context, $0, p.f(12, FW_SEMIBOLD), width: textW * p.k) / p.k + 4 } ?? 0
+    let wordsH = title.height + factsH + countsH, room = max(headPicture, wordsH)
+    let h = 16 + room + (controls.inline ? 0 : 12 + Double(controls.lines) * 36 - 8) + 16, b = p.box(x, y, w, h), shows = p.isVisible(b)
+    if shows {
+        p.card(b)
+        picture(x + 16, y + 16 + (room - headPicture) / 2)
+        let at = y + 16 + (room - wordsH) / 2
+        if title.isCut { p.text(name, p.box(left, at, textW, title.height), title.size, FW_BOLD, Ink.white, mayCut: true) }
+        else { p.wrapped(name, x: left, y: at, w: textW, title.size, FW_BOLD, Ink.white) }
+        if !facts.isEmpty { p.wrapped(facts, x: left, y: at + title.height + 4, w: textW, 11, FW_NORMAL, Graphite.dim) }
+        if let counts { p.wrapped(counts, x: left, y: at + title.height + factsH + 4, w: textW, 12, FW_SEMIBOLD, Ink.white) }
+        if let tag { _ = chip(p, tag, right: x + w - 16, y: y + (h - 22) / 2, Graphite.dim, draw: true) }
+    }
+    parts.append(Drawn(box: b, target: .message) { [name, facts, counts ?? "", tag ?? ""].filter { !$0.isEmpty }.joined(separator: ", ") })
+    // Drawn from the left, the order they are read and Tab goes in.
+    for (button, place) in zip(buttons, controls.places).reversed() where button.isDrawn {
+        let at = controls.inline ? y + (h - 28) / 2 : y + 16 + room + 12 + Double(place.line) * 36
+        let pill = p.pill(button.words, x: place.right, y: at, fromRight: true, kind: button.kind, draw: shows)
+        parts.append(Drawn(box: pill, target: button.target) { button.spoken })
+    }
+    return h
+}
+
+/// The picture on that card, the Mac's 56 pt.
+let headPicture = 56.0
+
+func drawChosenProgram(_ p: Painter, x pad: Double, y top: Double, w inner: Double) -> (Double, [Drawn]) {
+    guard let entry = uninstallChosen else { return (top, []) }
+    var parts: [Drawn] = [], y = top
+    let busy = uninstallStage == .running || uninstallStage == .moving, locked = !WinUninstallRules.canUninstall(entry)
     let pieces = uninstallPieces ?? []
     let ticked = pieces.filter { uninstallTicked.contains($0.id) }
     let after = uninstallStage == .after || uninstallStage == .moving
 
-    // What the page says and the one action it offers now.
+    // Nothing left: the line under the list says so; no count and no button for nothing. Nor while it is still being looked for, when "0 of 0" stood over "Reading" (T215, the Mac's 8ff13ba8).
+    let counts = !after || pieces.isEmpty ? nil : tf(.unParts, ["chosen": numberText(ticked.count), "all": numberText(pieces.count), "size": DiskWords.total(ticked.filter(\.piece.isOnDisk).map(\.bytes))])
+    var buttons: [HeadButton] = []
+    if uninstallAsks, !locked { buttons.append(HeadButton(words: t(.unUninstall), spoken: t(.unUninstall) + ", " + entry.name, kind: .filledDestructive, target: .unUninstall)) }
+    if counts != nil { buttons.append(HeadButton(words: t(.unMoveButtonWindows), spoken: t(.unMoveButtonWindows), kind: busy || ticked.isEmpty ? .plain : .destructive, target: .unMove)) }
+    y += drawHeadCard(p, x: pad, y: y, w: inner, name: entry.name, facts: factLine([entry.publisher, entry.version, entry.estimatedBytes.map { Format.diskBytes($0) }]), counts: counts,
+                      tag: locked ? t(.unLockedWindows) : nil, buttons: buttons, parts: &parts) { x, y in
+        drawProgramPicture(p, entry, x: x, y: y, side: headPicture, sign: 40, isPale: locked)
+    } + 14
+
+    // What the page says of the stage it is in.
     switch uninstallStage {
     case .before:
         let found = entry.isPortable ? tf(.unPortableBodyWindows, ["app": ThisApp.name]) : tf(.unFoundBodyWindows, ["app": ThisApp.name])
         y += p.wrapped(found, x: pad, y: y, w: inner, 12, FW_NORMAL, Graphite.dim) + 14
-        if WinUninstallRules.canUninstall(entry) {
-            let b = p.pill(t(.unUninstall), x: pad, y: y, kind: .filledDestructive, height: 36)
-            parts.append(Drawn(box: b, target: .unUninstall) { t(.unUninstall) + ", " + entry.name })
-        } else {
-            _ = chip(p, t(.unLockedWindows), right: pad + p.width(t(.unLockedWindows), 11, FW_SEMIBOLD) + 18, y: y + 3, Graphite.dim, draw: true)
-            parts.append(Drawn(box: p.box(pad, y, inner, 28), target: .message) { t(.unLockedWindows) })
-        }
-        y += 36 + 18
     case .running:
         let text = entry.isStore ? tf(.unRemovingStoreWindows, ["program": entry.name])
             : tf(.unWaitingWindows, ["program": entry.name, "app": ThisApp.name])
@@ -438,18 +504,9 @@ func drawChosenProgram(_ p: Painter, width: Double) -> (Double, [Drawn]) {
             y += 28 + 18
         }
     case .after, .moving:
-        // Nothing left: the line under the list says so; no count and no button for nothing. Nor while it is still being looked for, when
-        // "0 of 0" stood over "Reading" (T215, the Mac's 8ff13ba8).
-        if uninstallPieces?.isEmpty != false { break }
-        y += p.wrapped(t(.unLeftoversBodyWindows), x: pad, y: y, w: inner, 12, FW_NORMAL, Graphite.dim) + 10
-        let size = DiskWords.total(ticked.filter(\.piece.isOnDisk).map(\.bytes))
-        let line = tf(.unParts, ["chosen": numberText(ticked.count), "all": numberText(pieces.count), "size": size])
-        p.text(line, p.box(pad, y, inner, 18), 12, FW_SEMIBOLD, Graphite.accent)
-        parts.append(Drawn(box: p.box(pad, y, inner, 18), target: .message) { line })
-        y += 26
-        let move = p.pill(t(.unMoveButtonWindows), x: pad, y: y, kind: busy || ticked.isEmpty ? .plain : .destructive)
-        parts.append(Drawn(box: move, target: .unMove) { t(.unMoveButtonWindows) })
-        y += 28 + 18
+        if pieces.isEmpty { break }
+        // Still installed, it left nothing behind yet: what is there is the program's own.
+        y += p.wrapped(uninstallStillThere ? tf(.unFoundBodyWindows, ["app": ThisApp.name]) : t(.unLeftoversBodyWindows), x: pad, y: y, w: inner, 12, FW_NORMAL, Graphite.dim) + 14
     }
     if uninstallStage == .moving {
         let h = statusCard(p, t(.unMoveButtonWindows), x: pad, y: y, w: inner, busy: true)
@@ -465,10 +522,10 @@ func drawChosenProgram(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     guard let found = uninstallPieces else {
         let said = p.state(t(.unReadingWindows), x: pad, y: y, w: inner)
         drawnPieces = []
-        return (y + said + pad, parts)
+        return (y + said + 8, parts)
     }
     if found.isEmpty {
-        let text = after ? tf(.unNothingLeftWindows, ["program": entry.name]) : tf(.unNothingFoundWindows, ["app": ThisApp.name])
+        let text = after && !uninstallStillThere ? tf(.unNothingLeftWindows, ["program": entry.name]) : tf(.unNothingFoundWindows, ["app": ThisApp.name])
         let h = p.state(text, x: pad, y: y, w: inner)
         parts.append(Drawn(box: p.box(pad, y, inner, h), target: .message) { text })
         y += h + 10
@@ -496,7 +553,7 @@ func drawChosenProgram(_ p: Painter, width: Double) -> (Double, [Drawn]) {
             let on = uninstallTicked.contains(f.id)
             let size = f.bytes.map { Format.diskBytes($0) }
             if p.isVisible(b) {
-                p.card(b)
+                p.card(b, corner: Graphite.row)
                 if after {
                     let tick = p.box(pad + 14, y + (h - 18) / 2, 18, 18)
                     if on {
@@ -506,9 +563,8 @@ func drawChosenProgram(_ p: Painter, width: Double) -> (Double, [Drawn]) {
                         p.canvas.strokeRounded(tick, radius: Graphite.tick * p.k, Ink.white, alpha: 0.45, lineWidth: 1.5 * p.k)
                     }
                 }
-                if let size { p.text(size, p.box(pad + inner - 14 - 110, y, 110, 44), 12, FW_SEMIBOLD, Graphite.accent, DT_RIGHT | DT_VCENTER) }
-                p.pathText(WinUninstallWords.label(f.piece), p.box(textX, y, pad + inner - 14 - 118 - textX, 44), 12, FW_SEMIBOLD,
-                           Ink.white)
+                if let size { p.text(size, p.box(pad + inner - 14 - 110, y, 110, 44), 11, FW_SEMIBOLD, Graphite.dim, DT_RIGHT | DT_VCENTER) }
+                p.pathText(WinUninstallWords.label(f.piece), p.box(textX, y, pad + inner - 14 - 118 - textX, 44), 12, FW_NORMAL, Ink.white)
                 if !tags.isEmpty {
                     p.wrapped(facts, x: textX, y: y + 34, w: factsW, 11, FW_SEMIBOLD,
                               (after && (f.holdsPrograms || f.startedBy != nil)) || f.piece.match == .name || f.hold != nil ? Ink.amber : Graphite.dim)
@@ -523,5 +579,5 @@ func drawChosenProgram(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         y += 14
     }
     drawnPieces = drawn
-    return (y + pad, parts)
+    return (y, parts)
 }

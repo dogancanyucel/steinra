@@ -142,6 +142,12 @@ public final class ProcessProbe: Sendable {
         Date(timeIntervalSince1970: Double(bsd.pbi_start_tvsec) + Double(bsd.pbi_start_tvusec) / 1e6)
     }
 
+    /// For whom macOS says a helper of its own works: the browser's process a video decoder decodes for (`JobHelpers`, T338). A private call, as the sensors': gone, nothing is said and
+    /// a job counts as before.
+    public static func worksFor(_ pid: Int32) -> Int32? { responsible.map { $0(pid) }.flatMap { $0 > 0 ? $0 : nil } }
+    private static let responsible: (@convention(c) (Int32) -> Int32)? =
+        dlsym(UnsafeMutableRawPointer(bitPattern: -2), "responsibility_get_pid_responsible_for_pid").map { unsafeBitCast($0, to: (@convention(c) (Int32) -> Int32).self) }
+
     /// Whether the process stands still now (Ctrl-Z, a pause): asked of the kernel, not of the last list, which may be hours old.
     public static func isStopped(_ pid: Int32) -> Bool { bsd(pid)?.pbi_status == UInt32(SSTOP) }
 

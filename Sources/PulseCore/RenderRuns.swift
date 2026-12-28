@@ -13,18 +13,23 @@ public struct RenderRuns: Sendable, Equatable {
     public var clients: [Int32: Int32]
     /// The render heavy-run runs, or that runs heavy-run, under the render's own name: the same job, whose earlier runs heavy-run knows (T224).
     public var heavy: [Int32: HeavyHold]
-    public init(waiting: Set<Int32> = [], inGateJob: Set<Int32> = [], clients: [Int32: Int32] = [:], heavy: [Int32: HeavyHold] = [:]) {
-        (self.waiting, self.inGateJob, self.clients, self.heavy) = (waiting, inGateJob, clients, heavy)
+    /// They render nothing: a suite, an install, an emulator, a recorder. Since 2026-12-24 every background job of the agents starts through render-run, 467 in three days and not one a
+    /// render; each held the gate to its stricter GPU limit, and an idle Mac was never idle (T337).
+    public var noRender: Set<Int32>
+    public init(waiting: Set<Int32> = [], inGateJob: Set<Int32> = [], clients: [Int32: Int32] = [:], heavy: [Int32: HeavyHold] = [:], noRender: Set<Int32> = []) {
+        (self.waiting, self.inGateJob, self.clients, self.heavy, self.noRender) = (waiting, inGateJob, clients, heavy, noRender)
     }
 
     /// - renders: render-run's live processes. - work: the rows found in the same list. - heavyNames: as `ActiveWork.find` has them.
-    /// - names: each render's own name.
+    /// - names: each render's own name. - engines: what render-run read out of each one's command: "blender", or "other" for a script, which renders while a render program runs in it.
     public static func read(_ renders: [Int32], rows: [ProcessRow], work: [WorkItem], heavyNames: [Int32: String] = [:], names: [Int32: String] = [:],
-                            arguments: (Int32) -> [String]?) -> RenderRuns {
+                            engines: [Int32: String] = [:], arguments: (Int32) -> [String]?) -> RenderRuns {
         guard !renders.isEmpty else { return RenderRuns() }
+        let atWork = renderThemselves(Set(renders), rows: rows)
         return RenderRuns(waiting: ActiveWork.waitingAtGate(rows, renderRuns: Set(renders), pausedToo: true, arguments: arguments).intersection(renders),
-                          inGateJob: Set(work.filter(\.viaGate).compactMap(\.wrapper)).intersection(renders).subtracting(renderThemselves(Set(renders), rows: rows)),
-                          clients: clients(under: Set(renders), rows: rows), heavy: heavy(renders, rows: rows, heavyNames: heavyNames, names: names))
+                          inGateJob: Set(work.filter(\.viaGate).compactMap(\.wrapper)).intersection(renders).subtracting(atWork),
+                          clients: clients(under: Set(renders), rows: rows), heavy: heavy(renders, rows: rows, heavyNames: heavyNames, names: names),
+                          noRender: Set(renders.filter { engines[$0] == "other" }).subtracting(atWork))  // not words: render-run's own
     }
 
     /// A hold of another name is one step of the script's and ends before it.

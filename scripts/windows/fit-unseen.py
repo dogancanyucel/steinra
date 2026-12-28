@@ -59,6 +59,8 @@ MAC_KEYS = {
 }
 # Words whose callers their names do not tell: a type's, a shared function's, or a page's own function's (`updNews`, `bgNews` and `diskMessage` take them).
 WRAPPED = {"Refusal", "PlainError", "DiskProblem", "DiskFailure", "OwnFolderRefusal", "WinFreeUp.Note", "UpdateWords", "WinDiskWords.notAdded", "WinDiskWords.refusal", "installOutcome", "done"}
+# What a notification says: Windows draws it (JobMessages.swift).
+TOLD = {"JobMessage.words"}
 READ_ALOUD = {"HealthWords.status", "CrashWords.unseen", "MenuLabel.spoken", "LabelItem.spoken", "name", "spoken", "swatchNames"}
 
 
@@ -174,7 +176,7 @@ def main():
                     grew = True
     for kind, name, file, says in shared:
         whose = {kind, kind + "." + name}
-        for how in ["the Mac's"] if whose & set(MAC) else ["wraps"] if whose & WRAPPED else ["spoken"] if whose & READ_ALOUD else calls.get(name, ()):
+        for how in ["the Mac's"] if whose & set(MAC) else ["wraps"] if whose & WRAPPED else ["spoken"] if whose & READ_ALOUD else ["asked"] if whose & TOLD else calls.get(name, ()):
             for key in says & set(catalogue) if name in calls else ():
                 uses[key].add((how, file, (kind + "." if kind else "") + name))
 

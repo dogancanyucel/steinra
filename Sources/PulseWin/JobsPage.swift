@@ -58,7 +58,7 @@ func drawJobs(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     if let first { y = drawFirstBand(p, first, x: pad, y: y, w: inner, parts: &parts) }
     if !demo, let news = shownJobNews {
         let h = max(48, wrappedHeight(p.context, news, p.f(12, FW_NORMAL), width: (inner - 28) * p.k) / p.k + 24)
-        p.card(p.box(pad, y, inner, h))
+        p.card(p.box(pad, y, inner, h), corner: Graphite.note)
         drawWrapped(p.context, news, p.f(12, FW_NORMAL), p.box(pad + 14, y, inner - 28, h), Ink.white)
         parts.append(Drawn(box: p.box(pad, y, inner, h), target: .message) { news })
         y += h + 18
@@ -191,7 +191,7 @@ func drawSwitchCard(_ p: Painter, x: Double, y: Double, w: Double, on: Bool, tit
     let h = 14 + titleH + 4 + noteH + 14
     let b = p.box(x, y, w, h)
     if p.isVisible(b) {
-        p.card(b)
+        p.card(b, corner: Graphite.row)
         let tick = p.box(x + 14, y + 15, 18, 18)
         if on {
             p.canvas.fillRounded(tick, radius: Graphite.tick * p.k, Graphite.accent, alpha: 0.9)

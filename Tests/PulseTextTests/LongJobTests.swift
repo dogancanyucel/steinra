@@ -80,6 +80,8 @@ import Testing
         #expect(LongJobs.labelText([late], now: t0) == "—")
         let never = LongJob.heavy(name: "new-model", started: t0, runs: [], now: t0)
         #expect(never.status(at: t0) == "end not known yet")
+        #expect(LongJob.heavy(name: "second", started: t0.addingTimeInterval(-300), runs: [900], now: t0).left(at: t0) == 600, "from the first run on (T351)")
+        #expect(LongJob.heavy(name: "second", started: t0.addingTimeInterval(-1000), runs: [900], now: t0).status(at: t0) == "end not known yet", "one run is not its typical one")
         #expect(LongJob.heavy(name: "x", started: nil, runs: [600, 600, 600], now: t0).finishes == nil)
         let some = LongJob.heavy(name: "trellis", started: t0.addingTimeInterval(-1300), runs: [900, 1200, 1400], now: t0)
         #expect(some.left(at: t0) == 100, "past the middle one, not past the longest (T226)")

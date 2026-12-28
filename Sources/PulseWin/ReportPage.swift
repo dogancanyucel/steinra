@@ -47,12 +47,40 @@ nonisolated(unsafe) var reportNotifySetting: Int32?
 /// own switch is the only real way, and an agent may not have Settings.
 let forceNotifyOff = arguments.contains("--force-notify-off")
 
+/// The pages that say so when Windows shows none of Steinra's toasts: Weekly report and, once he wants to hear of a job's end, Settings (T339).
+func asksForNotifications(_ page: RailPage) -> Bool { page == .report || page == .settings }
+
 /// Asks Windows again whether Steinra's toasts show, and redraws the page when the answer changed.
 func readNotificationSetting() {
     let now = forceNotifyOff ? 1 : notificationSetting()
     guard now != reportNotifySetting else { return }
     reportNotifySetting = now
-    if currentPage == .report, let mainWindow { InvalidateRect(mainWindow, nil, false) }
+    if asksForNotifications(currentPage), let mainWindow { InvalidateRect(mainWindow, nil, false) }
+}
+
+/// Windows shows none of Steinra's toasts: that, and its own Settings page for them. Windows asks no permission, so there is no Allow button and no waiting state.
+/// - body: what it means on this page. Returns the card's lower edge.
+func drawNotificationsOff(_ p: Painter, x: Double, y: Double, w: Double, body: String?, parts: inout [Drawn]) -> Double {
+    let title = tf(.notifyOffTitle, ["app": ThisApp.name]), openTitle = t(.commonOpenSettings)
+    let textX = x + 16 + 30, pillW = p.width(openTitle, 12, FW_SEMIBOLD) + 28, textW = w - 32 - 30 - pillW - 12
+    // The title wraps as the Mac's does: on one line Greek's ran 6 pt past its room (F2's sample report).
+    let titleH = max(20, wrappedHeight(p.context, title, p.f(14, FW_SEMIBOLD), width: textW * p.k) / p.k)
+    let bodyH = body.map { wrappedHeight(p.context, $0, p.f(12, FW_NORMAL), width: textW * p.k) / p.k + 4 } ?? 0
+    // Alone, the title stands beside the middle of its button.
+    let top = y + 16 + (body == nil ? max(0, (28 - titleH) / 2) : 0), h = 16 + max(28, titleH + bodyH) + 16
+    let box = p.box(x, y, w, h), shows = p.isVisible(box)
+    // The card first: it is opaque and would hide a button drawn before it.
+    if shows { p.card(box) }
+    let open = p.pill(openTitle, x: x + w - 16, y: y + 16, fromRight: true, kind: .plain, draw: shows)
+    if shows {
+        drawText(p.context, "\u{E7ED}", p.f(18, FW_NORMAL, Face.icons), p.box(x + 16, top, 22, 22),
+                 DT_CENTER | DT_VCENTER, Ink.amber)  // not words: Segoe Fluent's bell with a slash, the Mac's bell.slash
+        p.wrapped(title, x: textX, y: top, w: textW, 14, FW_SEMIBOLD, Ink.white)
+        if let body { p.wrapped(body, x: textX, y: top + titleH + 4, w: textW, 12, FW_NORMAL, Graphite.dim) }
+    }
+    parts.append(Drawn(box: p.box(x, y, w - pillW - 16, h), target: .message) { [title, body].compactMap { $0 }.joined(separator: ". ") })
+    parts.append(Drawn(box: open, target: .reportNotifySettings) { openTitle })
+    return y + h
 }
 
 /// wParam 0: a read or a save landed; 1: an alert was logged or the week saved itself - read again if the page shows.
@@ -236,7 +264,7 @@ func saveSundayReportIfDue(_ now: Date) {
             // The Mac's `deliverReport`: a click opens Weekly report.
             if ended.savedNow {
                 showToast(title: tf(.notifyReportTitle, ["week": week]), body: tf(.notifyReportBody, ["app": ThisApp.name]),
-                          page: .report)
+                          page: .report, isSilent: true)
             }
         }
     }
@@ -371,32 +399,9 @@ func drawReport(_ p: Painter, width: Double) -> (Double, [Drawn]) {
     parts.append(Drawn(box: p.box(pad, pad, inner, 38 + subtitleH), target: .message) { RailPage.report.title + ", " + subtitle })
     y += subtitleH + 18
 
-    // Notifications are off: the Mac's permission card above the alerts, with Windows' Settings page for them.
-    // Windows asks no permission, so there is no Allow button and no waiting state.
+    // Notifications are off: the Mac's permission card above the alerts.
     if WinToast.showsOffCard(setting: reportNotifySetting) {
-        let title = tf(.notifyOffTitle, ["app": ThisApp.name])
-        let body = tf(.notifyOffBodyWindows, ["app": ThisApp.name])
-        let openTitle = t(.commonOpenSettings)
-        let textX = pad + 16 + 30
-        let pillW = p.width(openTitle, 12, FW_SEMIBOLD) + 28
-        let textW = inner - 32 - 30 - pillW - 12
-        // The title wraps as the Mac's does: on one line Greek's ran 6 pt past its room (F2's sample report).
-        let titleH = max(20, wrappedHeight(p.context, title, p.f(14, FW_SEMIBOLD), width: textW * p.k) / p.k)
-        let bodyH = wrappedHeight(p.context, body, p.f(12, FW_NORMAL), width: textW * p.k) / p.k
-        let h = 16 + titleH + 4 + bodyH + 16
-        let box = p.box(pad, y, inner, h)
-        // The card first: it is opaque and would hide a button drawn before it.
-        if p.isVisible(box) { p.card(box) }
-        let open = p.pill(openTitle, x: pad + inner - 16, y: y + 16, fromRight: true, kind: .plain, draw: p.isVisible(box))
-        if p.isVisible(box) {
-            drawText(p.context, "\u{E7ED}", p.f(18, FW_NORMAL, Face.icons), p.box(pad + 16, y + 16, 22, 22),
-                     DT_CENTER | DT_VCENTER, Ink.amber)  // not words: Segoe Fluent's bell with a slash, the Mac's bell.slash
-            p.wrapped(title, x: textX, y: y + 16, w: textW, 14, FW_SEMIBOLD, Ink.white)
-            p.wrapped(body, x: textX, y: y + 16 + titleH + 4, w: textW, 12, FW_NORMAL, Graphite.dim)
-        }
-        parts.append(Drawn(box: p.box(pad, y, inner - pillW - 16, h), target: .message) { title + ". " + body })
-        parts.append(Drawn(box: open, target: .reportNotifySettings) { openTitle })
-        y += h + 18
+        y = drawNotificationsOff(p, x: pad, y: y, w: inner, body: tf(.notifyOffBodyWindows, ["app": ThisApp.name]), parts: &parts) + 18
     }
 
     // Alerts of the last 7 days, newest first; past twenty the rest wait for a press (the Mac's card).
@@ -472,17 +477,8 @@ func drawReport(_ p: Painter, width: Double) -> (Double, [Drawn]) {
         (r.memory.pressureMinutes == 0 ? "\u{2014}" : Format.minutes(r.memory.redMinutes), t(.reportTilePressure), Ink.red),
         (r.disk.freeGB.map { Format.gigabytes($0, digits: 0) } ?? "\u{2014}", t(.reportTileDiskFree), Ink.green),
     ]
-    let gap = 12.0, tileW = (inner - gap * Double(tiles.count - 1)) / Double(tiles.count), tileH = 76.0
-    for (index, tile) in tiles.enumerated() {
-        let b = p.box(pad + Double(index) * (tileW + gap), y, tileW, tileH)
-        if p.isVisible(b) {
-            p.card(b)
-            p.fitted(tile.0, p.box(pad + Double(index) * (tileW + gap) + 16, y + 12, tileW - 32, 30), 22, FW_BOLD, tile.2)
-            p.text(tile.1, p.box(pad + Double(index) * (tileW + gap) + 16, y + 44, tileW - 32, 18), 11, FW_NORMAL, Graphite.dim)
-        }
-        parts.append(Drawn(box: b, target: .card(index)) { labelledText(tile.1, tile.0) })
-    }
-    y += tileH + gap
+    let gap = TileRow.gap
+    y += p.tiles(tiles, x: pad, y: y, w: inner, parts: &parts) + gap
 
     // Groups, disk, battery and heat in 320-point columns (the Mac's adaptive grid), each row as tall as its tallest card.
     var cards = [groupsCard(r), diskCard(r)]

@@ -45,7 +45,7 @@ import WinSDK
         guard case .memory(let need, let available, let startsAt, _) = w.first?.wait else {
             Issue.record("waits for memory"); return
         }
-        // Its need plus the system's margin: 16 GB on the Mac, 14 on Windows (Gate.margin).
+        // Its need plus the system's margin: 16 GB on the Mac, 13 on Windows (Gate.margin).
         #expect(need == 12 << 30 && startsAt == need + Gate.margin && available < startsAt!)
     }
 

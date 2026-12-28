@@ -73,6 +73,19 @@ import Testing
         GateState(time: t0 + seconds, availableRAM: nil, pressure: .normal, gpuBusy: nil, waiting: [], running: [], closedBy: by)
     }
 
+    /// T343, 03:10 on 2026-12-28: one look hung for four minutes, and a job was refused as if there were no Steinra, which ran on.
+    @Test func aSteinraThatRunsAndGivesNoSignIsWaitedFor() {
+        let app = JobKey(pid: 61460, started: Self.t0 - 9000)
+        var state = Self.closed(nil, at: 0)
+        func does(_ at: TimeInterval, alive: Bool = true) -> Gate.WhileStale { Gate.whileStale(startAfter: nil, state: state, now: Self.t0 + at, reopens: 0) { $0 == app && alive } }
+        #expect(does(30) == .reopen, "a state that does not say who wrote it")
+        state.app = app
+        #expect(does(30) == .slow && does(Gate.slowFor - 1) == .slow && does(Gate.slowFor) == .reopen, "a quarter of an hour, not for ever")
+        #expect(does(30, alive: false) == .reopen, "it crashed")
+        state.closedBy = .owner
+        #expect(does(30) == .end, "his Quit is his word, whatever still runs")
+    }
+
     /// T90 (owner 2026-11-29: My jobs must always run): a crash or End task writes nothing, so a job waiting for room
     /// opens Steinra again, a few times at most for a Steinra that dies on every start.
     @Test func aJobWaitingForRoomReopensSteinraAfterACrashAtMostThreeTimes() {

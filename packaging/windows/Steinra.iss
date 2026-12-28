@@ -74,14 +74,16 @@ Type: files; Name: "{app}\bin\*.dll"
 
 [Files]
 Source: "{#Stage}\Steinra.exe"; DestDir: "{app}"; Flags: ignoreversion
+; The gate's command for AI agents (`steinra run`, `steinra mcp`): its own folder, as Windows' names ignore case and
+; Steinra.exe is the app; Windows looks for its DLLs in that folder, where CurStepChanged links them.
+; Right behind Steinra.exe, whose code it shares: the packer looks back 64 MB, and behind the DLLs the shared code was
+; packed twice (T367, 2026-12-28: 23,030,837 bytes, here 21,903,857).
+Source: "{#Stage}\steinra-gate.exe"; DestDir: "{app}\bin"; DestName: "steinra.exe"; Flags: ignoreversion
 Source: "{#Stage}\runtime\*.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Stage}\version.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Stage}\Strings\*.json"; DestDir: "{app}\Strings"; Flags: ignoreversion
 Source: "{#Stage}\startup-task.ps1"; DestDir: "{app}\setup"; Flags: ignoreversion
 Source: "{#Repo}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
-; The gate's command for AI agents (`steinra run`, `steinra mcp`): its own folder, as Windows' names ignore case and
-; Steinra.exe is the app; Windows looks for its DLLs in that folder, where CurStepChanged links them.
-Source: "{#Stage}\steinra-gate.exe"; DestDir: "{app}\bin"; DestName: "steinra.exe"; Flags: ignoreversion
 
 [Icons]
 Name: "{userprograms}\Steinra"; Filename: "{app}\Steinra.exe"; Parameters: "--show-main"; WorkingDir: "{app}"; \
