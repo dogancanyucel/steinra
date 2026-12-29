@@ -98,8 +98,8 @@ final class Monitor {
         FrontApp.startWatching()
         // T44: a timed job an agent set is told like an alert — a notification, and a line on the Weekly report page.
         GateKeeper.shared.tell = { [weak self] a in
-            // A timed job set in the last seconds of the Steinra before may have been told by it.
-            guard let self, a.kind != .timedJob || !self.alerts.contains(where: { $0.key == a.key }) else { return }
+            // A timed job set in the last seconds of the Steinra before may have been told by it, and a crash of the Mac is told once, however often Steinra starts that day.
+            guard let self, ![.timedJob, .systemCrash].contains(a.kind) || !self.alerts.contains(where: { $0.key == a.key }) else { return }
             self.deliver(a)
         }
         GateKeeper.shared.tellEnd = { [weak self] in self?.notifier.deliverJobEnd($0) }

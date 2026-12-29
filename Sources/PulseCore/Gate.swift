@@ -726,13 +726,15 @@ public struct GateState: Codable, Sendable, Equatable {
         public var isStopped: Bool?
         /// When it is likely to start, and after which job's end (`GateForecast`, T315); both nil while nobody can say, and in a state written before.
         public var expectedAt: Date?, expectedAfter: String?
+        /// What its agent asked, where its earlier runs held more and `need` is that (T350); nil where the ask stands, and in a state written before.
+        public var asked: UInt64?
         public init(id: String, name: String, place: Int, wait: GateWait?, need: UInt64? = nil, startsAt: UInt64? = nil,
                     folder: String? = nil, client: Int32? = nil, isStopped: Bool? = nil) {
             self.id = id; self.name = name; self.place = place; self.need = need; self.startsAt = startsAt
             self.folder = folder; self.client = client; self.isStopped = isStopped
             self.wait = wait
         }
-        enum CodingKeys: String, CodingKey { case id, name, place, told = "wait", cpuBusy, isBehind, card, need, startsAt, folder, client, isStopped, expectedAt, expectedAfter }  // not words: the file's own keys
+        enum CodingKeys: String, CodingKey { case id, name, place, told = "wait", cpuBusy, isBehind, card, need, startsAt, folder, client, isStopped, expectedAt, expectedAfter, asked }  // not words: the file's own keys
     }
     public struct Job: Codable, Sendable, Equatable {
         public var id: String, name: String, pid: Int32?, gpu: Bool, needRAM: UInt64, grantedAt: Date, paused: Bool

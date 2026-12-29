@@ -21,7 +21,7 @@ Every version, with its notes: [Releases](https://github.com/dogancanyucel/stein
 
 ### <img src="docs/images/os-macos.svg" alt="macOS" height="22"> Mac
 
-Download [Steinra-0.1.7.dmg](https://github.com/dogancanyucel/steinra/releases/download/v0.1.7/Steinra-0.1.7.dmg), open it, and drag Steinra to
+Download [Steinra-0.1.12.dmg](https://github.com/dogancanyucel/steinra/releases/download/v0.1.12/Steinra-0.1.12.dmg), open it, and drag Steinra to
 Applications. The app is signed with a Developer ID and notarized by Apple.
 
 Or with [Homebrew](https://brew.sh):
@@ -65,7 +65,7 @@ Needs a 64-bit Windows 11 PC.
   red while memory pressure is red, the disk is almost full, or a job runs over its budget. A click opens a small
   preview.
 - **My jobs:** what the Mac is working on right now, one card for each Claude Code chat: its renders, its commands, its
-  jobs waiting their turn, and what they use in all. A job that has run three times says when it should end. Pause,
+  jobs waiting their turn, and what they use in all. A job that has run once before says when it should end. Pause,
   Resume and Stop, a run order you can set, and one project you can put first.
 - **The gate:** agents queue heavy jobs with `steinra run` or the MCP server (below).
 - **Free up memory:** every app and helper, biggest first, with a Quit you confirm.

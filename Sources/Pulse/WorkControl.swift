@@ -185,15 +185,17 @@ final class WorkControl {
         let renderNames = Dictionary(renders.map { ($0.id, $0.state.name) }, uniquingKeysWith: { a, _ in a })
         let engines = Dictionary(renders.map { ($0.state.pid, $0.state.engine) }, uniquingKeysWith: { a, _ in a })
         let (found, states, wrappedUse, runs, began, makers, whose) = await Task.detached(priority: .utility) {
+            step.now = .simulators
+            let simulators = SimulatorProbe.open(rows, previous: previous, interval: interval, now: now)
             step.now = .jobs
             /// What one program was started with, the question asked most: which program it hangs at stands in the log.
             @Sendable func arguments(_ pid: Int32) -> [String]? { step.asks(.arguments, pid) { ProcessProbe.arguments(pid) } }
             var whose: [JobOwners.Found] = []
-            let ended = EndedUse.since(before, at: then, now: rows), helpers = JobHelpers.bytes(rows, worksFor: ProcessProbe.worksFor)
+            let ended = EndedUse.since(before, at: then, now: rows), helpers = JobHelpers.bytes(rows, worksFor: { pid in step.asks(.helper, pid) { ProcessProbe.worksFor(pid) } })
             let found = ActiveWork.find(rows, previous: previous, interval: interval, myUID: getuid(), wrapped: wrapped,
                                         gateNames: gateNames, heavyNames: heavyNames, now: now,
-                                        last: last, simulators: SimulatorProbe.open(rows, previous: previous, interval: interval, now: now), ended: ended, helpers: helpers, pipes: { pid in step.asks(.pipes, pid) { ProcessProbe.pipes(pid) } }, underLaunchd: LaunchdProbe.shared.says,
-                                        atTerminal: { pid in step.asks(.terminal, pid) { ProcessProbe.atTerminal(pid) } }, readsKeys: { pid in step.asks(.terminal, pid) { ProcessProbe.readsKeys(pid) } }, chatName: ChatNames.shared.name, chatIDs: ChatNames.shared.ids, startedBy: { key in step.asks(.startedBy, key.pid) { ProcessProbe.startedBy(key) } },
+                                        last: last, simulators: simulators, ended: ended, helpers: helpers, pipes: { pid in step.asks(.pipes, pid) { ProcessProbe.pipes(pid) } }, underLaunchd: { key in step.asks(.launchd, key.pid) { LaunchdProbe.shared.says(key) } },
+                                        atTerminal: { pid in step.asks(.terminal, pid) { ProcessProbe.atTerminal(pid) } }, readsKeys: { pid in step.asks(.terminal, pid) { ProcessProbe.readsKeys(pid) } }, chatName: { pid in step.asks(.chat, pid) { ChatNames.shared.name(pid) } }, chatIDs: { pid in step.asks(.chat, pid) { ChatNames.shared.ids(pid) } }, startedBy: { key in step.asks(.startedBy, key.pid) { ProcessProbe.startedBy(key) } },
                                         projectsRoot: JobsProbe.projectsRoot, asked: nameless, owner: { whose.append($0) },
                                         cwd: { pid in step.asks(.folder, pid) { ProcessProbe.cwd(pid) } }, arguments: arguments)
             step.now = .sessions

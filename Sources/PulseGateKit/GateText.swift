@@ -143,11 +143,17 @@ public enum GateText {
 
     /// A row of `steinra status` and MCP's job_status.
     public static func describe(_ job: GateState.Waiting, in state: GateState? = nil, now: Date = Date()) -> String {
-        guard job.isStopped == true else { return describe(job.wait, in: state) + (expected(job, in: state, now: now).map { "; " + $0 } ?? "") }
+        guard job.isStopped == true else { return describe(job.wait, in: state) + (expected(job, in: state, now: now).map { "; " + $0 } ?? "") + (raised(job).map { "; " + $0 } ?? "") }
         let stands = "its steinra run is stopped (Ctrl-Z) — "
         // Before its time it does not start either: "starts once that goes on" sent the agent to a job that then stood for hours (T235).
         if case .timed(let at) = job.wait { return stands + "timed: starts at \(GateClock.local(at)) or later, once that goes on (fg)" }
         return stands + "keeps its place, starts once that goes on (fg)"
+    }
+
+    /// Its agent's own number was overruled (T350): a suite asked with one emulator waited for the 13.4 GB of its runs with two, and its line said "asks 13.4 GB" alone. nil where the ask stands.
+    static func raised(_ job: GateState.Waiting) -> String? {
+        guard case .memory? = job.wait, let asked = job.asked, let need = job.need else { return nil }
+        return "it waits for the \(gb(need)) its earlier runs held, not for the \(gb(asked)) asked — a run of another kind gets a --name of its own"
     }
 
     /// When a waiting job is likely to start (T315): what its agent plans by, instead of taking the wait for a hang and asking a second time. nil where the reason says it all.
@@ -274,7 +280,7 @@ public enum GateText {
         for w in s.waiting {
             var promised: Bool?
             if case .memory(_, _, _, let one) = w.wait { promised = one }
-            let ask = w.need.map { n in " — asks \(gb(n))" + (w.startsAt.map { ", starts at \(gb($0)) \(kind(promised))" } ?? "") } ?? ""
+            let ask = w.need.map { n in " — asks \(gb(w.asked ?? n))" + (w.asked == nil ? "" : ", counts with \(gb(n))") + (w.startsAt.map { ", starts at \(gb($0)) \(kind(promised))" } ?? "") } ?? ""
             lines.append("  #\(w.place) \(w.name)\(ask) — \(describe(w, in: s, now: now))\(from(w.folder))")
         }
         return lines.joined(separator: "\n")

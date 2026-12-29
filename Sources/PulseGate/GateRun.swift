@@ -60,7 +60,7 @@ struct GateRun {
         }
         // During a script's restart (SIGTERM, then the new copy) the run queues and waits for the new copy instead of
         // opening the old one (the laptop's c289a6c7, ported T123).
-        guard GateClient.reachable(files, now: Date(), isAlive: ProcessProbe.alive, ensureRunning: { Steinra.ensureRunning($0) }) else {
+        guard GateClient.reachable(files, now: Date(), isAlive: ProcessProbe.mayRun, ensureRunning: { Steinra.ensureRunning($0) }) else {
             Steinra.say("Steinra is not running and could not be opened — open it, then run this again")
             return end(75, .steinraGone)
         }
@@ -84,7 +84,7 @@ struct GateRun {
             return end(75)
         }
         let host = GateClientHost(ensureRunning: { Steinra.ensureRunning($0, stopped: { stopped() != nil }) }, stopped: stopped,
-                                  sleep: { stop.sleep($0) }, say: Steinra.say, isAlive: ProcessProbe.alive)
+                                  sleep: { stop.sleep($0) }, say: Steinra.say, isAlive: ProcessProbe.mayRun)
         if let waitEnd = GateClient.waitForGrant(id, startAfter: startAfter, files: files, host: host) {
             return end(stopped().map { 128 + $0 } ?? 75, waitEnd)
         }

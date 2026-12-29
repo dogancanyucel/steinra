@@ -65,7 +65,7 @@ import Testing
         #expect(paused.contains("agents.name(of: p.cwd)"), "a session paused")
         #expect(try Self.source("Sources/Pulse/Sampler.swift").contains("job.agent = whose[r.state.pid]"), "the preview's renders")
         #expect(try Self.source("Sources/Pulse/Sampler.swift").contains("OwnerMemory.shared.take(ActiveWork.owners(of: Set(pids)"), "by the memory My jobs has (T224)")
-        #expect(try Self.source("Sources/Pulse/WorkControl.swift").contains("chatName: ChatNames.shared.name"), "the rows of the process list")
+        #expect(try Self.source("Sources/Pulse/WorkControl.swift").contains("chatName: { pid in step.asks(.chat, pid) { ChatNames.shared.name(pid) } }"), "the rows of the process list")
     }
 
     /// The board is built again at each read; what it hands on is texts and handles, and no part under it reads the lists or a clock (T145b, T226).

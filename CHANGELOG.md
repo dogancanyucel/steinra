@@ -2,6 +2,13 @@
 Keep a Changelog format. The top version here is the app's version (`scripts/bundle.sh` reads it).
 
 ## [Unreleased]
+
+## 0.1.12 — 2026-12-29
+Mac only; Windows stays on 0.1.11 until its own next version.
+- Steinra on the Mac stays quick while the processor is full. macOS puts an app whose window nobody sees to the back, and Steinra shared out the whole Mac from there: a question of 41 milliseconds took six seconds, and jobs waited for looks that hung for minutes. It now stays awake while jobs of the agents run or wait, and rests with none.
+- An agent whose commands run in Claude Code's sandbox is no longer told that Steinra is not running. The sandbox hides other programs, and `steinra run` took the hidden Steinra for a closed one, tried to open it three times and refused the job.
+- When the Mac itself has crashed and is up again, Steinra says so once: when it went down, which of the agents' jobs were cut off, and the driver of another maker that macOS names in its report. For an hour `steinra status` says the same to the agents, whose chats come back without knowing why their jobs are gone. A Mac that lost its power leaves no such report, and nothing is said.
+- A waiting job whose earlier runs held more memory than its agent asked for is told both numbers. `steinra status` said "asks 13.4 GB" of a job asked with 7, because its runs had held 13.4 with two emulators. It now says "asks 7.0 GB, counts with 13.4 GB", why, and that a run of another kind gets a name of its own.
 - Jobs that wait on the Mac are no longer held up when macOS takes long to answer a question about a running program. Such a question had once stopped the whole line for four minutes. Steinra now waits five seconds for the list of programs, then goes on with what it knew: it takes a render for running and every job for as big as it was. The log says which question hung, and about which program.
 - Clean up disk on the Mac names what killed Android emulators leave behind. An emulator opened as read-only keeps its changes in files of up to 2.5 GB in a temporary folder and takes them along when it closes; one that is killed leaves them, 22 GB in two days on one Mac. They are one row under Developer tool caches. The files of an emulator that runs are never in it.
 - A job that is asked for while Steinra runs but is slow to answer is no longer refused on the Mac. It is queued, keeps its place and says why it waits. Steinra had once given no sign for four minutes, and a job was told that Steinra was not running.
@@ -28,7 +35,7 @@ Keep a Changelog format. The top version here is the app's version (`scripts/bun
 - `steinra status` names the jobs that Steinra makes stand still or run slowed, since when and why, and says that they do not hang.
 - A job that waits in Steinra's line is told when it will start: `steinra run`, `steinra status` and My jobs say "expected to start in about 6 min, once tests.sh ends", worked out from how long the jobs before it usually take. When nobody can know, Steinra says that too, and why. Agents no longer take a waiting job for one that hangs and start it a second time.
 - Steinra keeps memory for a running job that has not taken all of its own yet, for up to ten minutes. It kept it for the first minute only, handed the rest to the next job, and when both grew the system moved gigabytes of memory to the SSD.
-- While macOS or Windows moves memory to the SSD because it does not fit, Steinra starts nothing new. The notice of a disk that fills up names it when that is what takes the room; on Windows that is the page file, which Windows makes bigger by itself.
+- While macOS moves memory to the SSD because it does not fit, Steinra starts nothing new. The notice of a disk that fills up names it when that is what takes the room.
 - While you have given jobs a place in My jobs, a command that one of your Claude Code chats starts is no longer stopped ten seconds after its start. It used to stand still until the Mac had room or its turn came, sometimes for minutes, and the chat that waited for it took it for hung and started it again. It still joins the end of the order. A job you place yourself, a render that waits for the GPU and your own later work from a terminal wait as before, and so does everything in gamer mode.
 - In Arabic, Hebrew, Persian, Urdu, Uyghur, Sindhi and Yiddish a number that follows a program's name stands beside its unit again. It was read as part of the name, so "6.0" and "GB" stood on either side of it.
 - Steinra on the Mac tells you while the disk is filling up, not only when it is low: a notification says in about how many minutes it will be full and which program writes the most, with the chat it works for. My jobs and the menu bar panel say the same for as long as it lasts. When none of the programs you can see writes that much, it says so, because pausing jobs does not stop macOS's own services. Steinra holds and pauses no job for it. A last notice comes when less than 1 percent is free.
@@ -40,8 +47,7 @@ Keep a Changelog format. The top version here is the app's version (`scripts/bun
 - A small job on the Mac no longer waits for memory it never uses. One earlier run that had spread over an idle Mac made the next ones wait for 19 GB; a single run now counts for twice what the agent asked at the most, and of two runs the smaller counts. A job whose agent named no amount counts with what its last runs really held, instead of 4 GB each time.
 - `steinra run` on the Mac hears Ctrl-C and a cancel at once while it waits for Steinra to open. It took up to half a minute.
 - The help of `steinra run` says that a gigabyte is counted as 1,024 MB, as in Task Manager and Activity Monitor. Agents that counted it as 1,000 asked for more memory than their job takes.
-- `steinra run --at` with a full date works on a Mac or PC that counts its years otherwise, such as one set to the Buddhist calendar. The date was read as one of another century and the job was refused.
-- On an ASUS laptop the note that a setting was refused stays until that very setting is taken, and answering No to switching the separate graphics off puts back only the choice you had just changed.
+- A build or a suite on My jobs no longer says "other" on its row. That was the render script's own word for work that draws nothing.
 
 ## 0.1.11 — 2026-12-28
 Windows only; the Mac stays on 0.1.7, which these changes do not touch.

@@ -115,6 +115,10 @@ final class GateKeeper {
     @ObservationIgnored private var lookBegan = Date.distantPast
     @ObservationIgnored private var toldSlow = false
     private static let slowLook: TimeInterval = 10
+    /// No App Nap while there are jobs to share the Mac out to (T354).
+    @ObservationIgnored private let stays = StaysAwake()
+    /// The crash of this day, once it was read; each look puts it into the state.
+    @ObservationIgnored private var systemCrash: SystemCrash?
     /// The process list is waited for so long, then the look goes on without it: a render may run then, and a job holds what it held (T346). Beside 200 busy programs it takes 0.1 s.
     private static let listPatience: Duration = .seconds(5)
     @ObservationIgnored private var listStep = LookStep()
@@ -158,7 +162,9 @@ final class GateKeeper {
         }
         (looking, toldSlow, lookBegan) = (true, false, Date())
         if timedNotices == nil {
-            timedNotices = TimedNotices(last: files.state())
+            let before = files.state()
+            timedNotices = TimedNotices(last: before)
+            Task { await readCrash(before: before) }
             if first == nil { first = firstFile.current().first { $0.isOn(at: s.time) } }
             Task { await readPast() }
         }
@@ -168,6 +174,18 @@ final class GateKeeper {
             looking = false
             if toldSlow { Self.log.notice("gate: the look that hung took \(Int(Date().timeIntervalSince(self.lookBegan)), privacy: .public) s") }
             send(cancels.lookFinished())
+        }
+    }
+
+    /// The Mac went down by itself and is up again (T352, the laptop's T361): for an hour its agents read in `steinra status` why their jobs are gone, and he gets one notice. Read twice: macOS
+    /// writes the report as it comes up, now and then after Steinra stands, and he takes no notice yet as he signs in.
+    /// - before: the state the Steinra before this one left, read before the first look wrote over it.
+    private func readCrash(before: GateState?) async {
+        for wait in [0, 60] {
+            try? await Task.sleep(for: .seconds(wait))
+            guard let panics = await Task.detached(priority: .utility, operation: { PanicProbe.recent() }).value, let crash = SystemCrash.latest(panics: panics, before: before, now: Date()) else { continue }
+            systemCrash = crash
+            if wait > 0 { tell?(Alert(kind: .systemCrash, key: crash.key, facts: .systemCrash(crash), time: Date())) }
         }
     }
 
@@ -184,6 +202,7 @@ final class GateKeeper {
         // fresh reads exist the strict limit holds.
         LookStep.shared.now = .requests
         let asked = await Task.detached(priority: .utility) { files.listedRequests() }.value.subtracting(looked)
+        if !asked.isEmpty { stays.set(true) }
         LookStep.shared.now = .processes
         if state?.wantsFreshList(asked: asked, now: now, listTellsPauses: false) ?? !asked.isEmpty, control.readOlder(than: Self.renderReadAge) {
             // A step of its own for each read: one that hangs goes on naming where, whoever reads beside it.
@@ -228,7 +247,7 @@ final class GateKeeper {
             }.value
         } ?? held
         cancels.lookStarted()
-        let cancelledIDs = cancels.ids
+        let cancelledIDs = cancels.ids, crash = systemCrash
         let timed = runs, at = ReadTime(), awake = lastLook.map { at.awakeSince($0) } ?? 0
         lastLook = at
         LookStep.shared.now = .files
@@ -250,7 +269,7 @@ final class GateKeeper {
                                  gpuUse: { jobs in step(.gpuUse) { GPUUse.seen(jobs: jobs, reading: GPUHolderWatch.readNow(now), parent: ProcessProbe.parent) } },
                                  cpuOf: { use.most($0) }, runs: { past.of($0.name, in: $0.folder) }, worked: { timed.worked($0) },
                                  held: { past.counts($0) }, mostOf: { counted[$0] }, took: { past.memory($0.name, in: $0.folder) },
-                                 placed: order.placed, behind: order.behind, pressed: order.pressed, spilled: spilled, holds: holds, outside: { outside }, app: Self.app,
+                                 placed: order.placed, behind: order.behind, pressed: order.pressed, spilled: spilled, holds: holds, outside: { outside }, app: Self.app, crash: crash,
                                  stopped: { ProcessProbe.isStopped($0.pid) }, alive: ProcessProbe.alive)
             var clocks = timed
             let ended = clocks.look(look.state.running, awake: awake, now: now, done: files.done)
@@ -271,6 +290,7 @@ final class GateKeeper {
 
     private func apply(_ look: GateDesk.Look, reading: GateReading, at now: Date) async {
         state = look.state
+        stays.set(StaysAwake.hasWork(look.state))
         for _ in look.gpuSeen.subtracting(gpuSeen) { Self.log.notice("gate: a job asked without --gpu was seen on the GPU") }
         gpuSeen = look.gpuSeen
         if look.nearLine != nil, look.nearLine != nearLine { Self.log.notice("gate: the first job is near its start; jobs that fit near it are held for a while") }

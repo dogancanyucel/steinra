@@ -7,12 +7,12 @@
     "url": "https://github.com/dogancanyucel/steinra",
     "source": "github"
   },
-  "version": "0.1.7",
+  "version": "0.1.12",
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/dogancanyucel/steinra/releases/download/v0.1.7/steinra-mcp-0.1.7.mcpb",
-      "fileSha256": "5be8d26f19fb4838be95861f609b53f5922df0cc1644c05b6ac25e1c9e277948",
+      "identifier": "https://github.com/dogancanyucel/steinra/releases/download/v0.1.12/steinra-mcp-0.1.12.mcpb",
+      "fileSha256": "47d72264daf05cef8e8b284249f47ec2b75251d26eb18c9e7064ef54edeb5787",
       "transport": {
         "type": "stdio"
       }

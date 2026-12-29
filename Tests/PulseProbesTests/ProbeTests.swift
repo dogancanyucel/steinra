@@ -136,14 +136,19 @@ import Testing
 
     @Test func whatAProgramWroteIsRead() throws {
         func mine() throws -> UInt64 { try #require(ProcessProbe().read()?.first { $0.pid == getpid() }).written }
-        let before = try mine(), file = FileManager.default.temporaryDirectory.appendingPathComponent("written-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: file) }
-        FileManager.default.createFile(atPath: file.path, contents: nil)
-        let handle = try FileHandle(forWritingTo: file)
-        for i in 0..<16 { try handle.write(contentsOf: Data((0..<(1 << 20)).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ i) })) }
-        #expect(fcntl(handle.fileDescriptor, F_FULLFSYNC) == 0)
-        try handle.close()
-        #expect(try mine() >= before + 16 << 20)
+        /// - Returns: whether macOS counts 16 MB more of ours once they are on the disk.
+        func isCounted() throws -> Bool {
+            let before = try mine(), file = FileManager.default.temporaryDirectory.appendingPathComponent("written-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: file) }
+            FileManager.default.createFile(atPath: file.path, contents: nil)
+            let handle = try FileHandle(forWritingTo: file)
+            for i in 0..<16 { try handle.write(contentsOf: Data((0..<(1 << 20)).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ i) })) }
+            #expect(fcntl(handle.fileDescriptor, F_FULLFSYNC) == 0)
+            try handle.close()
+            return try mine() >= before + 16 << 20
+        }
+        // On a busy Mac another program's sync takes some of the pages to the disk first, and they are counted there (2026-12-28): one round of five without that is the proof.
+        #expect(try (0..<5).contains { _ in try isCounted() })
         #expect(ProcessProbe().read(includeUnreadable: true)?.first { $0.pid == 1 }?.written == 0, "launchd is root's: macOS does not say")
     }
 

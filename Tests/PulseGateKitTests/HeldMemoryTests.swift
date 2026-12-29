@@ -55,6 +55,34 @@ import TestSupport
         #expect(counts([9, 1, 1, 1, 1, 1], asked: nil) == 1)
     }
 
+    /// T350 (Cairn's report, 2026-12-28): a suite asked with one emulator, 7 GB, waited for the 13.4 of its runs with two, and "asks 13.4 GB" did not say whose number that was.
+    @Test func aRaisedAskSaysBothNumbers() throws {
+        func ask(_ id: String, _ ram: UInt64?) throws {
+            try files.ask(GateRequest(id: id, name: "suite-" + id, folder: "/p", command: ["true"], needRAM: ram.map { $0 * Self.gb }, gpu: false, client: JobKey(pid: 100, started: Self.t0), askedAt: Self.t0, via: "cli"))
+        }
+        try ask("aa", 7); try ask("bb", 14); try ask("cc", nil)
+        let reading = GateReading(availableRAM: 8 * Self.gb, pressure: .normal, gpuBusy: 0, totalRAM: 32 * Self.gb)
+        let look = GateDesk.look(files: files, reading: reading, now: Self.t0 + 1, paused: [], held: { _ in 13 * Self.gb }) { _ in true }
+        let rows = Dictionary(uniqueKeysWithValues: look.state.waiting.map { ($0.id, $0) })
+        #expect(rows["aa"]?.asked == 7 * Self.gb && rows["aa"]?.need == 13 * Self.gb)
+        #expect(rows["bb"]?.asked == nil && rows["cc"]?.asked == nil && rows["cc"]?.need == 13 * Self.gb, "the ask stands; nobody asked")
+        let told = "it waits for the 13.0 GB its earlier runs held, not for the 7.0 GB asked — a run of another kind gets a --name of its own"
+        let status = GateText.status(look.state, running: true, now: Self.t0 + 1).split(separator: "\n").filter { $0.contains("suite-") }
+        #expect(status.first { $0.contains("suite-aa") }.map { $0.contains(" — asks 7.0 GB, counts with 13.0 GB, starts at ") && $0.contains(told) } == true, "\(status)")
+        #expect(status.filter { !$0.contains("suite-aa") }.allSatisfy { !$0.contains("counts with") && !$0.contains("earlier runs held") } && status.count == 3, "\(status)")
+        // Its own `steinra run` and job_status read the same row; no other wait is told of the memory.
+        var row = try #require(rows["aa"])
+        #expect(GateText.describe(row, in: look.state, now: Self.t0 + 1).contains(told))
+        row.wait = .gpuJobStarting
+        #expect(!GateText.describe(row, now: Self.t0 + 1).contains("earlier runs held"))
+        // "For the 7.0 GB its earlier runs held, not for the 7.0 GB asked" reads as a fault.
+        let near = GateDesk.look(files: files, reading: reading, now: Self.t0 + 1, paused: [], held: { _ in 7 * Self.gb + (20 << 20) }) { _ in true }
+        #expect(near.state.waiting.first { $0.id == "aa" }.map { $0.asked == nil && $0.need == 7 * Self.gb + (20 << 20) } == true)
+        // An older `steinra` and an older state do without it.
+        let data = try JSONEncoder().encode(rows["bb"])
+        #expect(try JSONDecoder().decode(GateState.Waiting.self, from: data) == rows["bb"] && !String(decoding: data, as: UTF8.self).contains("asked"))
+    }
+
     /// Asked at 6, held at 14: with 13 GB free beside the margin, the Mac's 4 GB or Windows' 2, there is no room for it any more, and its row says why.
     @Test func aJobIsCountedWithWhatItHeld() throws {
         func ask(_ id: String, _ name: String, child: Int32? = nil) throws {

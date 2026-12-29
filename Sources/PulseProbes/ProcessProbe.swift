@@ -155,6 +155,14 @@ public final class ProcessProbe: Sendable {
     /// the pid. The one check for the gate, My jobs' buttons and MCP's cancel_job.
     public static func alive(_ key: JobKey) -> Bool { started(key.pid).map { JobKey(pid: key.pid, started: $0) == key } ?? false }
 
+    /// `alive`, for one who may not be allowed to look (T354). In Claude Code's sandbox macOS shows a command no program but its own: Steinra read as gone, was "opened" three times over, and the
+    /// job was refused. What is there and hidden answers a signal of nothing with "not permitted", what is gone with "no such process".
+    public static func mayRun(_ key: JobKey) -> Bool {
+        if let started = started(key.pid) { return JobKey(pid: key.pid, started: started) == key }
+        return isHidden(key.pid)
+    }
+    static func isHidden(_ pid: Int32, signal: (Int32) -> Int32 = { kill($0, 0) == 0 ? 0 : errno }) -> Bool { pid > 0 && signal(pid) == EPERM }
+
     /// One process's start, read the same way as `read()` so a `JobKey` made from a row matches; nil when it is gone.
     public static func started(_ pid: Int32) -> Date? {
         bsd(pid).map(started)

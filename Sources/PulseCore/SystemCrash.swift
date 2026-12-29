@@ -30,11 +30,26 @@ public struct SystemCrash: Codable, Sendable, Equatable {
     /// - before: the state the Steinra before this one left.
     public static func latest(_ events: [WinCrashes.Event], before: GateState?, now: Date) -> SystemCrash? {
         guard let stop = events.filter({ $0.id == 1001 && $0.time.isWithin(news, of: now) }).max(by: { $0.time < $1.time }) else { return nil }
-        // Opened anew within the hour, by an install: the one before it knew the jobs.
-        if let told = before?.crash, abs(told.back.timeIntervalSince(stop.time)) < 1 { return told }
         let driver = events.first { $0.id == 1019 && abs($0.time.timeIntervalSince(stop.time)) < 60 }?.data["SuspectedDriver"].flatMap(fileName)
-        let state = before.flatMap { s in s.closedBy == nil && s.time < stop.time && stop.time.timeIntervalSince(s.time) < lastLook ? s : nil }
-        return SystemCrash(back: stop.time, last: state?.time, stop: stop.data["param1"].flatMap(code), driver: driver, jobs: state?.running.map(\.name) ?? [])
+        return crash(back: stop.time, stop: stop.data["param1"].flatMap(code), driver: driver, before: before)
+    }
+
+    /// The Mac's half (T352): the same of macOS's own reports of a kernel panic, which it writes as it comes up again.
+    public static func latest(panics: [MacPanic], before: GateState?, now: Date) -> SystemCrash? {
+        let latest = panics.filter { $0.time.isWithin(news, of: now) }.sorted { $0.time > $1.time }
+        guard var first = latest.first else { return nil }
+        // One panic can leave two reports, a short one and the whole one, some moments apart: by the earlier of them it is one crash, whichever a start finds.
+        for one in latest.dropFirst() where first.time.timeIntervalSince(one.time) < Self.sameCrash { first = MacPanic(time: one.time, driver: first.driver ?? one.driver) }
+        return crash(back: first.time, stop: nil, driver: first.driver, before: before)
+    }
+
+    static let sameCrash: TimeInterval = 300
+
+    private static func crash(back: Date, stop: String?, driver: String?, before: GateState?) -> SystemCrash {
+        // Opened anew within the hour, by an install: the one before it knew the jobs.
+        if let told = before?.crash, abs(told.back.timeIntervalSince(back)) < 1 { return told }
+        let state = before.flatMap { s in s.closedBy == nil && s.time < back && back.timeIntervalSince(s.time) < lastLook ? s : nil }
+        return SystemCrash(back: back, last: state?.time, stop: stop, driver: driver, jobs: state?.running.map(\.name) ?? [])
     }
 
     /// "0x00000116 (0xffffa609f1102050, …)" -> "0x116".

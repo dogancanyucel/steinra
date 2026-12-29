@@ -9,6 +9,15 @@ import Testing
         try JobsRedrawTests.window(JobsRedrawTests.source("Sources/Pulse/WorkControl.swift"), from: start, to: end)
     }
 
+    /// T346: a read hung for 12 s at 18:53 on 2026-12-28 and the log said "jobs" alone, for four of its questions had no name. Each says which program it asks about.
+    @Test func everyQuestionOfTheJobsReadHasAName() throws {
+        let find = try JobsRedrawTests.window(String(Self.body("func observe(rows:", to: "step.now = .sessions")), from: "step.now = .simulators", to: "arguments: arguments)")
+        for bare in ["ProcessProbe", "LaunchdProbe", "ChatNames"] {
+            let asked = find.components(separatedBy: bare + ".").count - 1, named = find.matches(of: try Regex("step\\.asks\\(\\.\\w+, (pid|key\\.pid)\\) \\{ \(bare)\\.")).count
+            #expect(asked > 0 && asked == named, "\(bare): \(named) of \(asked)")
+        }
+    }
+
     /// T194: without it every bare Python prompt is a job the order may pause.
     @Test func theProcessListSaysWhatReadsATerminal() throws {
         #expect(try Self.body("func observe(rows:", to: "SessionActivity.busySessions").contains("atTerminal: { pid in step.asks(.terminal, pid) { ProcessProbe.atTerminal(pid) } }, readsKeys: { pid in step.asks(.terminal, pid) { ProcessProbe.readsKeys(pid) } }"))

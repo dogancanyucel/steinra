@@ -235,7 +235,7 @@ import TestSupport
         let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         func source(_ path: String) throws -> String { try String(contentsOf: repo.appendingPathComponent(path), encoding: .utf8) }
         let run = try source("Sources/PulseGate/GateRun.swift"), keeper = try source("Sources/Pulse/GateKeeper.swift")
-        #expect(run.contains("now: Date(), isAlive: ProcessProbe.alive,") && run.contains("say: Steinra.say, isAlive: ProcessProbe.alive)"))
+        #expect(run.contains("now: Date(), isAlive: ProcessProbe.mayRun,") && run.contains("say: Steinra.say, isAlive: ProcessProbe.mayRun)"))
         #expect(try source("Sources/PulseGateKit/GateMCP.swift").contains("isAlive: host.alive ?? { _ in false },"))
         #expect(keeper.contains("outside: { outside }, app: Self.app,") && keeper.contains("if !toldSlow, !lookBegan.isWithin(Self.slowLook, of: Date()) {"))
         // Windows' halves (T359). Which step hangs is not told there: the look stands on the thread that would have to say it.

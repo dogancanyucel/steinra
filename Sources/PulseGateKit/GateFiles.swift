@@ -618,7 +618,13 @@ public enum GateDesk {
                             stopped: (JobKey) -> Bool = { _ in false }, alive: (JobKey) -> Bool) -> Look {
         var requests = files.requests()
         // Less only where its agent asked for nothing (T303).
-        for i in requests.indices { if let most = held(requests[i]), most > requests[i].need || requests[i].needRAM == nil { requests[i].needRAM = most } }
+        var overruled: [String: UInt64] = [:]
+        for i in requests.indices {
+            guard let most = held(requests[i]), most > requests[i].need || requests[i].needRAM == nil else { continue }
+            // By less than a tenth of a GB both numbers would read the same.
+            if most >= requests[i].need + GateText.leastTold { overruled[requests[i].id] = requests[i].needRAM }
+            requests[i].needRAM = most
+        }
         // Whatever the file says: no client writes it.
         var measured: Set<String> = []
         for i in requests.indices {
@@ -725,6 +731,7 @@ public enum GateDesk {
         let unasked = GateState.Outside.wanted(why) ? outside() : []
         state.outside = unasked.isEmpty ? nil : unasked
         (state.app, state.card, state.crash) = (app, reading.card, crash.flatMap { $0.isForAgents(at: now) ? $0 : nil })
+        for i in state.waiting.indices { state.waiting[i].asked = overruled[state.waiting[i].id] }
         let starts = GateForecast.starts(waiting: still.filter { !stands.contains($0.id) }, running: running, reading: reading, why: why, now: now, nearLine: near, owners: owners,
                                          turns: turns, runs: runs, worked: { $0.child.flatMap { worked($0.pid) } })
         for i in state.waiting.indices { (state.waiting[i].expectedAt, state.waiting[i].expectedAfter) = (starts[state.waiting[i].id]?.at, starts[state.waiting[i].id]?.after) }

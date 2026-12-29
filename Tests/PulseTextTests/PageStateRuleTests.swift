@@ -187,7 +187,7 @@ import Testing
         #expect(page.contains("JobsProbe.candidates(processes: rows, simulators: simulators, now: readAt)") && page.contains("hosts: hosts, simulators: simulators, squeezed: SwapProbe.squeezed("))
         #expect(page.contains("SimulatorProbe.open(rows, previous: before, interval: interval, now: readAt)"), "an app open in one is told idle by two reads")
         let work = try JobsRedrawTests.source("Sources/Pulse/WorkControl.swift")
-        #expect(work.contains("simulators: SimulatorProbe.open(rows, previous: previous, interval: interval, now: now)"))
+        #expect(work.contains("let simulators = SimulatorProbe.open(rows, previous: previous, interval: interval, now: now)") && work.contains("simulators: simulators, ended"))
         // T281: a job of many short programs, and a render's wrapper, with what came and went between two reads.
         #expect(work.contains("let ended = EndedUse.since(before, at: then, now: rows)") && work.components(separatedBy: "ended: ended").count == 3 && work.contains("before = self.rows, then = lastRead?.date ?? now"))
         #expect(try JobsRedrawTests.source("Sources/Pulse/GateKeeper.swift").contains("simulators: { SimulatorProbe.open(rows) }, arguments: ProcessProbe.arguments)"))

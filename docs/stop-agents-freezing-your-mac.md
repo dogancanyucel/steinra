@@ -65,7 +65,7 @@ with a Cancel button. Nothing asks you first; that is the point, and the notific
 ## 4. Watch and steer
 
 **My jobs** in Steinra shows everything that is working, one card for each Claude Code chat: its renders and commands,
-and its jobs waiting at the gate with their place in line. Once a job has run three times under one name, its row says
+and its jobs waiting at the gate with their place in line. Once a job has run to its end under one name, its row says
 when it should end. You can pause, resume, stop, cancel a waiting job, or put jobs in a run order.
 
 If memory pressure still turns red — a running job kept growing — Steinra eases off: the least needed job is slowed,
